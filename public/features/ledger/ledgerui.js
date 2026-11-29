@@ -150,6 +150,11 @@ export function refreshLedger() {
 // The small card is just "+ Spend": the full form pops out in a sheet (#lgSheet) and the card stays put.
 // sheetView = "l" while that sheet is open.
 let sheetView = null;
+let savingSpending = false, savedPurchase = null;
+const purchaseActions = `<div class="actions" id="lgAfterSave" hidden>
+    <button type="button" id="lgStocky">Add item in Stocky</button>
+    <button type="button" id="lgNextReceipt">Next receipt</button>
+  </div>`;
 function renderAdd() {
   const card = $("ledgerAdd"), a = acct();
   if (cardForm || !live().length) { if (sheetView) closeSheet(); card.dataset.force = "l"; card.dataset.why = "card"; return renderCardForm(card); }
@@ -197,8 +202,10 @@ function renderAdd() {
       <div class="lwarn" id="lgWarn" role="status" hidden></div>
       <div class="actions"><button type="button" class="primary" id="lgSave">Save</button>${fewer != null ? `<button type="button" class="mini" id="lgFew" data-to="${fewer}">Fewer options</button>` : ""}<button type="button" class="mini" id="lgCard">＋ Card or wallet</button></div>
       <p class="msg" id="lgMsg" aria-live="polite"></p>`;
-    host.innerHTML = small ? `<div class="gsin ladd">${html}</div>` : html;
+    host.innerHTML = small ? `<div class="gsin ladd">${html}${purchaseActions}</div>` : html + purchaseActions;
   }
+  if ($("lgSave")) $("lgSave").disabled = savingSpending;
+  if ($("lgAfterSave")) $("lgAfterSave").hidden = !savedPurchase;
   paintSug();
   paintWhy(); paintWarn(); paintQuick();
   if ($("lgMsg")) $("lgMsg").textContent = msg;
@@ -232,9 +239,36 @@ function openAdd(size) {
   if (size) $("lgAmt")?.focus({ preventScroll: true });
   host.scrollIntoView({ block: "nearest" });
 }
+function clearSavedPurchase() {
+  savedPurchase = null;
+  if ($("lgAfterSave")) $("lgAfterSave").hidden = true;
+}
+function focusSpendingForm() {
+  if ($("lgOpen")) openAdd("l");
+  else {
+    $("ledgerAdd").scrollIntoView({ block: "nearest" });
+    $("lgAmt")?.focus({ preventScroll: true });
+  }
+}
+function openReceiptItem() {
+  if (!savedPurchase) return;
+  const receipt = savedPurchase;
+  clearSavedPurchase();
+  if (sheetView) closeSheet();
+  stocky.addFromLedger({
+    ...receipt,
+    onReturn() {
+      addEventListener("hashchange", () => {
+        if (location.hash === "#ledger") focusSpendingForm();
+      }, { once: true });
+      location.replace("#ledger");
+    },
+  });
+}
 function closeSheet() {
   const d = $("lgSheet");
   sheetView = null; formKey = "";
+  clearSavedPurchase();
   if (d.open) d.close();
   d.innerHTML = "";
 }
@@ -303,6 +337,7 @@ function warning() {
 }
 
 async function save() {
+  if (savingSpending) return;
   const a = acct(), sen = toSen(f.amount);
   if (!a) return say("Add a card or wallet first.");
   if (!(sen > 0)) return say("Type the amount, like 12.50.");
@@ -317,20 +352,27 @@ async function save() {
   store.set(ACCT_KEY, a.id);
   const cyc = cycleOf(a, t.posted);
   const what = f.type === "payment" ? `${rm(sen)} paid to ${a.name}` : `${f.type === "refund" ? "Refund of " : ""}${rm(sen)} at ${f.raw.trim()}`;
-  const save = $("lgSave"); if (save) save.disabled = true;
+  const receipt = t.type === "purchase" && stocky.addFromLedger ? { shop: raw.trim(), date: t.date } : null;
+  const savedFrom = location.hash, hadSheet = !!sheetView;
+  savingSpending = true;
+  $("lgSave").disabled = true;
   try {
     await commit(() => Promise.all([setDoc(doc(collection(db, "ledgerTxns")), t), a.type === "credit_card" ? saveCycle(db, cyc) : Promise.resolve()]),
       `Saved ${what} for ${personName(who())}.`);
   } catch (_) {
-    if (save) save.disabled = false;
     return say("Not saved yet. Your numbers are still here: try again.");
+  } finally {
+    savingSpending = false;
+    if ($("lgSave")) $("lgSave").disabled = false;
   }
   msg = "";
   Object.assign(f, { amount: "", raw: "", cat: "other", catAuto: true, bucket: null, bucketPicked: false, type: "purchase" });
   formKey = "";
   delete $("ledgerAdd").dataset.force; // "More options" opened it: back to the chosen size, the toast says it's saved
-  if (sheetView) closeSheet(); // the pop-out from the small card closes; the toast says it's saved
+  savedPurchase = location.hash === savedFrom && (!hadSheet || sheetView) ? receipt : null;
+  if (sheetView && !savedPurchase) closeSheet();
   refreshLedger();
+  if (savedPurchase) $("lgStocky")?.focus();
 }
 function say(text) { msg = text; const el = $("lgMsg"); if (el) el.textContent = text; }
 
@@ -670,7 +712,11 @@ export function refreshLedgerParts() {
 function wire() {
   // The form lives on the card, or in the pop-out sheet when the card is small: same handlers for both.
   const sheet = $("lgSheet");
-  sheet.addEventListener("close", () => { if (sheetView) closeSheet(); });
+  sheet.addEventListener("close", () => { if (!sheet.open && sheetView) closeSheet(); });
+  addEventListener("hashchange", () => {
+    clearSavedPurchase();
+    if (sheetView) closeSheet();
+  });
   // Tapping outside closes it, unless something's been typed (Escape or ✕ still close; typing is kept in `f`).
   sheet.addEventListener("click", (ev) => { if (ev.target === sheet && !f.amount.trim() && !f.raw.trim()) closeSheet(); });
   for (const add of [$("ledgerAdd"), sheet]) wireAdd(add);
@@ -689,6 +735,7 @@ function wireAdd(add) {
   });
   add.addEventListener("input", (ev) => {
     const id = ev.target.id;
+    if (id === "lgAmt" || id === "lgRaw") clearSavedPurchase();
     if (id === "lgAmt") { f.amount = ev.target.value; paintWarn(); }
     if (id === "lgRaw") { setWhere(ev.target.value); paintSug(true); }
     if (id === "lcStmt") paintCardForm();
@@ -704,10 +751,12 @@ function wireAdd(add) {
   });
   add.addEventListener("click", (ev) => {
     const b = ev.target.closest("button"); if (!b) return;
-    if (b.dataset.lgshop != null) { $("lgRaw").value = b.dataset.lgshop; setWhere(b.dataset.lgshop); paintSug(false); return; }
-    if (b.dataset.ltype) { f.type = b.dataset.ltype; msg = ""; formKey = ""; renderAdd(); }
+    if (b.dataset.lgshop != null) { clearSavedPurchase(); $("lgRaw").value = b.dataset.lgshop; setWhere(b.dataset.lgshop); paintSug(false); return; }
+    if (b.dataset.ltype) { clearSavedPurchase(); f.type = b.dataset.ltype; msg = ""; formKey = ""; renderAdd(); }
     if (b.dataset.lgbucket) { f.bucket = b.dataset.lgbucket; f.bucketPicked = true; paintAddBucket(); }
     if (b.id === "lgSave") save();
+    if (b.id === "lgStocky") openReceiptItem();
+    if (b.id === "lgNextReceipt") { clearSavedPurchase(); focusSpendingForm(); }
     if (b.id === "lgOpen") { msg = ""; openAdd("l"); } // the pop-out has the screen to itself: the full form
     if (b.id === "lgAll") openAdd("l");
     if (b.id === "lgFew") openAdd(b.dataset.to || null);

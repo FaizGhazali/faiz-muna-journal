@@ -22,6 +22,7 @@ let ledgerShops = []; // Ledger's shop names: one shop list for both journals (l
 // Page state: which row's "Bought" form is open, the item in the quick sheet, folded shelves, the meal plan, messages.
 let buying = null, pricing = false, editing = false, byShop = false, peek = null, msg = "", plan = {}, pending = false;
 let shut = new Set(), opened = new Set(), unfolded = new Set(); // folded shelves (kept per device), shelves showing every tile, open parts of the item page
+let ledgerReceipt = null;
 let homeQ = "", newName = ""; // the At home search (kept in memory), and the name "+ Add" carries to the add page
 let priceQ = "", priceShop = null, priceCalc = null;
 const store = {
@@ -43,11 +44,16 @@ export function initStocky(opts) {
   addEventListener("hashchange", () => {
     const { page, action } = route();
     if (page !== "add") newName = "";
+    if (!receiptForAdd()) ledgerReceipt = null;
     closePeek(); pricing = page === "item" && action === "price"; editing = false; unfolded.clear(); refreshStocky(true);
     if (pricing) $("stocky").querySelector('[data-skform="price"] input[name=price]')?.focus();
   });
   wire();
   wireReceipts($("stocky"));
+}
+export function openStockyAddFromLedger(receipt) {
+  ledgerReceipt = receipt;
+  location.hash = "#stocky/add/ledger";
 }
 export function startStocky() {
   const on = (c, set) => unsubs.push(onSnapshot(cols[c], (s) => { set(s.docs.map((d) => ({ id: d.id, ...d.data() }))); refreshStocky(); }));
@@ -439,7 +445,7 @@ const linkRow = (foods, a = {}, unit = "g") => `<div class="srow" data-link-row>
 function itemForm(p) {
   const { foods } = mealData(), v = (k, d = "") => esc(p?.[k] ?? d);
   const source = p ? "" : addSource();
-  const tracking = !!source;
+  const tracking = !!source, receipt = p ? null : receiptForAdd();
   return `<form class="mform" data-skform="item" novalidate>
     <label>Name<input type="text" name="name" maxlength="60" value="${p ? v("name") : esc(newName)}" placeholder="Beras, Telur, Tisu"></label>
     <div class="two">${kindField(p ? kindOf(p.kind, kinds).id : lastKind())}${unitSelect(p ? p.unit : lastUnit())}</div>
@@ -457,15 +463,19 @@ function itemForm(p) {
     </fieldset>
     ${p ? "" : `<label class="sk-check"><input type="checkbox" name="bought" checked data-sk-toggle="bought"> I just bought it</label>
     <div data-sk-show="bought"><div class="two"><label>Price paid, RM<input type="number" name="price" inputmode="decimal" min="0" step="0.01" placeholder="optional"></label>
-      <label>Shop<input type="text" name="shop" list="skShops" maxlength="40" value="${esc(lastShop())}" placeholder="optional"></label></div>
+      <label>Shop<input type="text" name="shop" list="skShops" maxlength="40" value="${esc(receipt?.shop ?? lastShop())}" placeholder="optional"></label></div>
+      ${receipt ? `<p class="note">Bought on ${esc(day(receipt.date))}</p>` : ""}
       <label class="sk-check"><input type="checkbox" name="sale"> It was on sale</label></div>${datalist()}`}`}
     <p class="note sk-msg" role="status">${esc(msg)}</p>
-    <div class="actions"><button type="submit" class="primary">${p ? "Save changes" : "Add item"}</button>${p ? `<button type="button" data-sk="cancel">Cancel</button>` : `<a class="btn" href="${addBack(source)}">Cancel</a>`}</div>
+    <div class="actions"><button type="submit" class="primary">${p ? "Save changes" : "Add item"}</button>${p ? `<button type="button" data-sk="cancel">Cancel</button>` : `<a class="btn" href="${receipt ? "#ledger" : addBack(source)}"${receipt ? ' data-sk="ledger-back"' : ""}>Cancel</a>`}</div>
   </form>`;
 }
 const addSource = () => ["prices", "wishlist"].includes(route().id) ? route().id : "";
 const addBack = (source) => source ? `#stocky/${source}` : "#stocky";
-const addPage = () => `<div class="fdtop"><a class="btn" href="${addBack(addSource())}">← Back</a></div>
+const receiptForAdd = () => location.hash === "#stocky/add/ledger" ? ledgerReceipt : null;
+const addPage = () => `<div class="fdtop">${receiptForAdd()
+  ? '<a class="btn" href="#ledger" data-sk="ledger-back">← Back to spending</a>'
+  : `<a class="btn" href="${addBack(addSource())}">← Back</a>`}</div>
   <section class="panel" aria-labelledby="skAddTitle"><h2 id="skAddTitle">Add an item</h2>${itemForm(null)}</section>`;
 
 function wishlistButton(p, iconOnly = false) {
@@ -730,7 +740,7 @@ async function savePrice(f) {
 async function saveItem(f) {
   if (f.dataset.saving) return;
   const el = f.elements, id = $("skSheet").contains(f) ? peek : route().page === "item" ? route().id : null, { foods } = mealData();
-  const source = route().page === "add" ? addSource() : "";
+  const source = route().page === "add" ? addSource() : "", receipt = id ? null : receiptForAdd();
   const k = kindFrom(f);
   if (k.error) { setMsg(f, k.error); return; }
   if (!el.unit.value) { setMsg(f, "Pick what it's counted in: grams, ml or pieces."); return; }
@@ -762,14 +772,15 @@ async function saveItem(f) {
   if (id) batch.update(ref, { ...item, links: item.links || [], noRestock, updated: at });
   else batch.set(ref, { ...item, created: at, updated: at, ...(noRestock ? { noRestock } : {}),
     ...(source === "wishlist" ? { wishlist: true } : {}) });
-  if (buy) batch.set(doc(cols.buys), { item: ref.id, date: today(), ...buy, by: me(), at });
+  if (buy) batch.set(doc(cols.buys), { item: ref.id, date: receipt?.date ?? today(), ...buy, by: me(), at });
   const message = id ? "Saved." : `Added ${item.name}.${newFood ? " It's in your Meals foods too." : ""}`;
   const submit = f.querySelector('[type="submit"]');
   f.dataset.saving = "1"; f.dataset.dirty = "1"; submit.disabled = true;
   try {
     await commit(() => batch.commit(), message);
     if (!f.isConnected) return;
-    if (source === "prices") location.hash = `#stocky/item/${ref.id}/price`;
+    if (receipt && receiptForAdd() === receipt) receipt.onReturn();
+    else if (source === "prices") location.hash = `#stocky/item/${ref.id}/price`;
     else if (source === "wishlist") location.hash = `#stocky/wishlist/${ref.id}`;
     else if (!id) location.hash = "#stocky";
     else { editing = false; msg = message; refreshStocky(true); }
@@ -859,6 +870,11 @@ function wire() {
     closeMenus(ev.target.closest(".sk-kindf"));
     const b = ev.target.closest("[data-sk]"); if (!b) return;
     const act = b.dataset.sk, id = b.dataset.id || route().id, here = sheet.open ? sheet : host;
+    if (act === "ledger-back" && receiptForAdd()) {
+      ev.preventDefault();
+      receiptForAdd().onReturn();
+      return;
+    }
     if (act === "peek") openPeek(b.dataset.id);
     if (act === "unpeek") { closePeek(); if (pending) refreshStocky(); }
     if (act === "wishlist-toggle") {
