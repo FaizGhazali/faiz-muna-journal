@@ -3,6 +3,7 @@ package com.faizmuna.journal.widget
 import android.app.Activity
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
+import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
@@ -42,6 +43,7 @@ class SetupActivity : Activity() {
     private fun show() {
         box.removeAllViews()
         heading("Next Move widget")
+        button("Scan receipt") { startActivity(Intent(this, ScanActivity::class.java)) }
         addWidgetOffer()
         when {
             !s.signedIn -> signInForm()

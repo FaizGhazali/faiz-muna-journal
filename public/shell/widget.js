@@ -17,16 +17,16 @@ export function offerWidget({ auto = false } = {}) {
   try { localStorage.setItem(OFFERED, "1"); } catch {}
   sheet.innerHTML = `<form method="dialog" class="gsin">
     <div class="gshead"><span class="gico big" aria-hidden="true">${ico("phone")}</span>
-      <div><p class="eyebrow">Android widget</p><h3 id="wsTitle">Your next move on the home screen</h3></div></div>
+      <div><p class="eyebrow">Android widget</p><h3 id="wsTitle">Install or update Next Move</h3></div></div>
     <p>A small card on your home screen shows your next move without opening the journal. Tap it to open the journal.</p>
     <ol class="glearn">
-      <li><span>Tap <b>Download widget</b> and open the file when it's done.</span></li>
+      <li><span>Tap <b>Download Next Move</b> and open the APK when it finishes downloading.</span></li>
       <li><span>If your phone asks, allow installing from your browser. You only do this once.</span></li>
-      <li><span>Open <b>Next Move</b>, type the family password and pick your name.</span></li>
-      <li><span>Tap <b>Add to home screen</b>.</span></li>
+      <li><span>Tap <b>Update</b> if Android offers it. For a first install, open <b>Next Move</b>, sign in and add the widget.</span></li>
     </ol>
+    <p class="note">If Android reports a signing conflict with an older debug build, switching to the signed release requires reinstalling Next Move once.</p>
     <div class="actions">
-      <a class="btn primary" href="${APK}" download="next-move.apk">Download widget</a>
+      <a class="btn primary" href="${APK}" download="next-move.apk">Download Next Move</a>
       <button value="close">Not now</button>
     </div>
   </form>`;
@@ -35,7 +35,7 @@ export function offerWidget({ auto = false } = {}) {
   sheet.querySelector("a.primary").focus();
   if (auto) {
     location.href = APK; // the sheet stays open with the steps; the button is there if the download didn't start
-    sheet.querySelector("li span").innerHTML = "The download has started. Open <b>next-move.apk</b> when it's done (or tap <b>Download widget</b> again).";
+    sheet.querySelector("li span").innerHTML = "The download has started. Open <b>next-move.apk</b> when it's done (or tap <b>Download Next Move</b> again).";
   }
 }
 
@@ -56,7 +56,7 @@ export function initWidget() {
   sheet?.addEventListener("click", (ev) => { if (ev.target === sheet) sheet.close(); }); // tap outside closes
   // Any [data-widget] button (Next Move card, Show me how) opens the sheet, so it can be installed again after removing it.
   document.addEventListener("click", (ev) => { if (ev.target.closest?.("[data-widget]")) { ev.preventDefault(); offerWidget(); } });
-  // The wheel's ⋯ menu entry only shows where the widget can be installed.
+  // The wheel's ⋯ menu entry only shows on Android.
   document.querySelectorAll("[data-go=widget]").forEach((b) => { b.hidden = !canWidget(); });
   firstOpen();
 }

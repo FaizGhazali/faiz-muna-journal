@@ -1,6 +1,6 @@
 # Builds the Next Move home-screen widget (android/) into an APK. Separate from deploy.yml: this never touches the live site.
 # Signing: set the repo secrets WIDGET_KEYSTORE (base64 of the .jks), WIDGET_STORE_PASSWORD, WIDGET_KEY_ALIAS and
-# WIDGET_KEY_PASSWORD. Without them a debug APK is built instead, which can't be updated in place by later builds.
+# WIDGET_KEY_PASSWORD. Without them the debug APK is available only as a workflow artifact.
 name: Android widget
 
 on:
@@ -37,7 +37,7 @@ jobs:
             echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/widget.jks"
             echo "SIGNING_STORE_FILE=$RUNNER_TEMP/widget.jks" >> "$GITHUB_ENV"
           else
-            echo "::warning::No WIDGET_KEYSTORE secret, so this is a debug APK. Add the signing secrets before installing it for real."
+            echo "::warning::No WIDGET_KEYSTORE secret. This debug APK will not be published to the journal's download link."
           fi
 
       - name: Build APK
@@ -63,16 +63,16 @@ jobs:
           path: next-move.apk
           retention-days: 30
 
-      # One release per build, always with the same file name, so this link is always the newest APK (no login):
+      # Only signed main builds update the journal's public download:
       # https://github.com/FaizGhazali/faiz-muna-journal/releases/latest/download/next-move.apk
       - name: Publish release
+        if: github.ref == 'refs/heads/main' && env.SIGNING_STORE_FILE != ''
         env:
           GH_TOKEN: ${{ github.token }}
           RUN: ${{ github.run_number }}
         run: |
-          if [ -n "$SIGNING_STORE_FILE" ]; then kind="signed"; else kind="debug"; fi
           gh release create "widget-$RUN" next-move.apk \
             --target "${{ github.sha }}" \
-            --title "Next Move widget 1.0.$RUN ($kind)" \
-            --notes "Home-screen widget for the journal, built from ${GITHUB_REF_NAME} (${GITHUB_SHA::7}). On the phone: download next-move.apk, open it, allow installing from this source once, then open Next Move and sign in. $( [ "$kind" = debug ] && echo 'Debug build: a later signed build will not install over it; uninstall this one first.' )" \
+            --title "Next Move widget 1.0.$RUN (signed)" \
+            --notes "Download and open next-move.apk from the journal to install or update Next Move. If your current copy is a debug build, Android requires a one-time reinstall to switch to this signed release." \
             --latest
