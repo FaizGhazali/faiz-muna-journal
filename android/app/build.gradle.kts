@@ -7,7 +7,7 @@ plugins {
 
 // The release key comes from the environment (GitHub secrets in CI). It is never in the repo.
 // Every APK must be signed with the same key, or it won't install over the old one.
-val storeFile: String? = System.getenv("SIGNING_STORE_FILE")
+val releaseKeystorePath = System.getenv("SIGNING_STORE_FILE")
 
 android {
     namespace = "com.faizmuna.journal.widget"
@@ -23,9 +23,9 @@ android {
     }
 
     signingConfigs {
-        if (storeFile != null) {
+        if (releaseKeystorePath != null) {
             create("release") {
-                this.storeFile = file(storeFile)
+                storeFile = file(releaseKeystorePath)
                 storePassword = System.getenv("SIGNING_STORE_PASSWORD")
                 keyAlias = System.getenv("SIGNING_KEY_ALIAS")
                 keyPassword = System.getenv("SIGNING_KEY_PASSWORD")
@@ -36,7 +36,7 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = if (storeFile != null) signingConfigs.getByName("release") else null
+            signingConfig = if (releaseKeystorePath != null) signingConfigs.getByName("release") else null
         }
     }
 
