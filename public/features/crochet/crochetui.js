@@ -4,7 +4,7 @@
 // { version, done: { <piece>: steps }, started, updated }. Always the signed-in person's own progress, not who "For" shows.
 // Only signed-in people get the whole tutorial: the demo shows a sneak peek (the first rounds), and nothing is drawn
 // at all while nobody is signed in (the landing page has its own sneak peek, peek.js).
-import { DESIGNS, drawing } from "./designs.js";
+import { DESIGNS, drawing, family } from "./designs.js";
 import { yarnVars, swatch, stepHtml, shapeHtml, lockHtml } from "./draw.js";
 import { partRows, copies, pieceKey, total, doneIn, tapRow, stepRow, versionOf, partsOf, progress, nextLabel, PEEK_ROWS } from "../../logic/crochet.js";
 import { findByName, SEARCH_MIN } from "../../logic/search.js";
@@ -25,10 +25,11 @@ let query = "";         // the list's search, while the app is open
 const piece = {};       // which copy of a part shows ("legs" → 2), while the app is open
 
 const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
-const route = () => restrictedDesign ? [null, restrictedDesign] : /^#crochet(?:\/([\w-]+))?$/.exec(location.hash);
+const route = (hash = location.hash) => restrictedDesign ? [null, restrictedDesign] : /^#crochet(?:\/([\w-]+))?$/.exec(hash);
 const designOf = (id) => DESIGNS.find((d) => d.id === id);
 const mine = (d) => work[d.id] || {};
-const versionId = (d) => versionOf(d, mine(d).version).id;
+// The size last picked; a doll not opened before starts on the size picked for its other look.
+const versionId = (d) => versionOf(d, mine(d).version || family(d).map((x) => mine(x).version).find(Boolean)).id;
 // What a page shows: everything, or in a sneak peek the first part's first rounds.
 const partsShown = (d) => { const parts = partsOf(d, versionId(d)); return peeking ? parts.slice(0, 1) : parts; };
 const rowsShown = (part) => { const rows = partRows(part); return peeking ? rows.slice(0, PEEK_ROWS) : rows; };
@@ -49,8 +50,11 @@ export function initCrochet(o = {}) {
   });
   addEventListener("hashchange", (ev) => {
     if (!route()) return;
-    if (new URL(ev.oldURL).hash !== location.hash) scrollTo(0, 0);
+    const was = new URL(ev.oldURL).hash, from = designOf(route(was)?.[1]), to = designOf(route()[1]);
+    const look = from && to && from !== to && family(to).includes(from); // another look of the same doll: the page stays put
+    if (was !== location.hash && !look) scrollTo(0, 0);
     refreshCrochet();
+    if (look) $("crochet").querySelector(`[data-look="${to.id}"]`)?.focus({ preventScroll: true });
   });
 }
 
@@ -122,9 +126,13 @@ function partHtml(d, part) {
   </section>`;
 }
 
+// Another look of the same doll (male, female): its own tutorial and ticks. Right under the picture, which is the same
+// height for every look, so the chips stay under the finger when you go back and forth. Not on the guest page (loreng.js),
+// which opens one design only.
+const looksHtml = (d) => (restrictedDesign || family(d).length < 2 ? "" : `<div class="chips cr-looks" role="group" aria-label="Which one">${family(d).map((x) => `<button type="button" class="chip" data-cr="look" data-look="${x.id}" aria-pressed="${x === d}">${esc(x.look)}</button>`).join("")}</div>`);
 const only = (list, v) => list.filter((x) => !x.only || x.only === v.id);
 const topHtml = (d, v) => `<section class="panel cr-top" id="cr-top" aria-labelledby="crName">
-    <div class="cr-pic">${drawing(d, "finished", { version: v.id })}</div>
+    <div class="cr-pic">${drawing(d, "finished", { version: v.id })}${looksHtml(d)}</div>
     <div class="cr-about">
       <p class="eyebrow">${peeking ? "Crochet tutorial · sneak peek" : "Crochet tutorial"}</p>
       <h2 id="crName">${esc(d.name)}</h2>
@@ -242,6 +250,7 @@ function goNext(d) {
 const ACTIONS = {
   signin(d) { signIn(d.id); },
   version(d, b) { if (b.dataset.v !== versionId(d)) { save(d, { version: b.dataset.v }); refreshCrochet(); $("crochet").querySelector(`[data-v="${b.dataset.v}"]`)?.focus({ preventScroll: true }); } },
+  look(d, b) { if (b.dataset.look !== d.id) location.replace(`#crochet/${b.dataset.look}`); }, // replace: Back still goes to the list
   go(d) { goNext(d); },
   piece(d, b) { piece[b.dataset.part] = Number(b.dataset.copy); paintPart(d, d.parts.find((p) => p.id === b.dataset.part)); refocus(b); },
   async reset(d) {
@@ -253,7 +262,7 @@ const ACTIONS = {
     paintAll(d);
   },
 };
-const NEEDS_NOTHING = ["go", "signin"]; // these save nothing, so they work before the saved progress has loaded
+const NEEDS_NOTHING = ["go", "look", "signin"]; // these save nothing, so they work before the saved progress has loaded
 function rowAction(d, b) {
   const part = d.parts.find((p) => p.id === b.dataset.part), copy = Number(b.dataset.copy), r = partRows(part)[Number(b.dataset.i)], now = doneIn(part, copy, mine(d).done);
   const act = b.dataset.cr, to = act === "tick" ? tapRow(r, now) : stepRow(r, now, act === "more" ? 1 : -1);

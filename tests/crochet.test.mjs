@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { tally, colours, runs, partRows, problems, total, doneIn, tapRow, stepRow, progress, nextLabel, versionOf, partsOf, pieceKey, peek, PEEK_ROWS } from "../public/logic/crochet.js";
-import { DESIGNS, drawing } from "../public/features/crochet/designs.js";
+import { DESIGNS, drawing, family } from "../public/features/crochet/designs.js";
 import { SIZES } from "../public/features/crochet/lorengsoldier.js";
+import { SIZES as HERS, fitOf } from "../public/features/crochet/lorengtudung.js";
 
 test("tally reads the written rounds", () => {
   assert.deepEqual(tally("6 sc in magic ring"), { uses: 0, makes: 6 });
@@ -156,13 +157,17 @@ test("the sneak peek: the first rounds, and only a count of the rest", () => {
   }
 });
 
-// The Loreng Soldier's two sizes: what one piece says about another must be true in both.
-const loreng = DESIGNS.find((d) => d.id === "loreng-soldier");
-const rowsOf = (z, name) => partRows(loreng.parts.find((p) => p.id === `${z.k}-${name}`));
+// The Loreng Soldier, male and with a tudung, each in two sizes: what one piece says about another must be true in all four.
+const him = DESIGNS.find((d) => d.id === "loreng-soldier"), her = DESIGNS.find((d) => d.id === "loreng-soldier-tudung");
+const rowsOf = (d, z, name) => partRows(d.parts.find((p) => p.id === `${z.k}-${name}`));
+const roundsOf = (d, z) => (name) => rowsOf(d, z, name).filter((r) => r.do);
 const lastRound = (r) => r.round + r.n - 1;
-for (const [size, z] of Object.entries(SIZES)) test(`loreng soldier, ${size}: the pieces fit each other`, () => {
-  const round = (name) => rowsOf(z, name).filter((r) => r.do), legs = round("legs"), body = round("body"), head = round("head"), beret = round("beret"), widest = (rows) => Math.max(...rows.map((r) => r.st));
-  // One piece from the boots up: the rounds count on, and each piece starts on the stitches the last one left.
+const widest = (rows) => Math.max(...rows.map((r) => r.st));
+const straightOf = (head) => head.find((r) => r.st === widest(head) && r.n > 1);
+
+for (const [d, sizes] of [[him, SIZES], [her, HERS]]) for (const [size, z] of Object.entries(sizes)) test(`${d.name}, ${size}: one piece from the boots up, and the uniform fits it`, () => {
+  const round = roundsOf(d, z), legs = round("legs"), body = round("body"), head = round("head"), p = z.put;
+  // The rounds count on, and each piece starts on the stitches the last one left.
   assert.equal(body[0].round, lastRound(legs.at(-1)) + 1);
   assert.equal(head[0].round, lastRound(body.at(-1)) + 1);
   assert.equal(head[0].from, body.at(-1).st);
@@ -176,30 +181,105 @@ for (const [size, z] of Object.entries(SIZES)) test(`loreng soldier, ${size}: th
   }
   // Colour changes named in the words happen on the round before.
   assert.ok(head[0].note.includes(`R${lastRound(body.at(-1))}.`));
-  // The arm's flat top and the beret's band.
+  // The arm's flat top.
   const arm = round("arms");
   assert.equal(arm.at(-1).from * 2, arm.at(-2).st);
-  assert.equal(beret.at(-1).st, widest(head) + 6, "the band is a little wider than the head");
-  assert.ok(widest(beret) >= widest(head) * 1.4, "the beret is much wider than the head");
-  // Where things go: eyes on the straight rounds, then the beret's edge, ears level with the eyes, smile under them.
-  const p = z.put, straight = head.find((r) => r.n > 1);
-  assert.equal(p.eyes[1], p.eyes[0] + 1);
-  for (const r of [p.eyes[0], p.eyes[1], p.edge, p.smile]) assert.ok(r >= straight.round && r <= lastRound(straight), `R${r} is on the straight rounds`);
-  assert.ok(p.smile < p.eyes[0] && p.eyes[1] < p.edge);
-  assert.ok(p.ears[0] <= p.eyes[0] && p.eyes[1] <= p.ears[1] && p.ears[1] < p.edge);
-  assert.equal(p.quarter * 4, widest(head));
-  assert.ok(p.apart < p.quarter);
   // Arms on the shoulders, the shirt's line from just above the belt up to them.
-  const shoulders = body.filter((r) => r.do.includes("dec") && r.round > 0).at(-1);
+  const shoulders = body.filter((r) => r.do.includes("dec")).at(-1);
   assert.ok(p.arms < lastRound(shoulders) && p.arms >= p.front[0]);
   assert.equal(p.front[0], body.find((r) => r.lead?.includes("BLO")).round);
   assert.equal(p.front[1], p.arms);
+  // The eyes and smile are on the straight rounds, the smile under the eyes.
+  const straight = straightOf(head);
+  assert.equal(p.eyes[1], p.eyes[0] + 1);
+  for (const r of [...p.eyes, p.smile]) assert.ok(r >= straight.round && r <= lastRound(straight), `R${r} is on the straight rounds`);
+  assert.ok(p.smile < p.eyes[0]);
 });
 
-test("loreng soldier: both sizes have the same pieces, the small one with fewer stitches", () => {
-  const [small, medium] = loreng.versions.map((v) => partsOf(loreng, v.id));
+for (const [size, z] of Object.entries(SIZES)) test(`Loreng Soldier, ${size}: the beret fits the head, with the ears under it`, () => {
+  const round = roundsOf(him, z), head = round("head"), beret = round("beret"), p = z.put, straight = straightOf(head);
+  assert.equal(beret.at(-1).st, widest(head) + 6, "the band is a little wider than the head");
+  assert.ok(widest(beret) >= widest(head) * 1.4, "the beret is much wider than the head");
+  // The beret's edge above the eyes, ears level with them.
+  assert.ok(p.edge >= straight.round && p.edge <= lastRound(straight) && p.eyes[1] < p.edge);
+  assert.ok(p.ears[0] <= p.eyes[0] && p.eyes[1] <= p.ears[1] && p.ears[1] < p.edge);
+  assert.equal(p.quarter * 4, widest(head));
+  assert.ok(p.apart < p.quarter);
+});
+
+const MM = 4; // one stitch is about 4 mm wide (the gauge: 10 sc = 4 cm)
+for (const [size, z] of Object.entries(HERS)) test(`Loreng Soldier with Tudung, ${size}: the tudung fits the head and the beret fits the tudung`, () => {
+  const round = roundsOf(her, z), head = round("head"), rows = round("tudung"), beret = round("beret"), f = fitOf(z), p = z.put;
+  // The ridge: moss green up to it, then the face in skin, in the back loops.
+  const face = head.find((r) => r.yarn === "skin"), jaw = head[head.indexOf(face) - 1];
+  assert.equal(jaw.yarn, "moss");
+  assert.match(face.lead, /BLO/);
+  assert.equal(f.ridge, lastRound(jaw));
+  assert.equal(f.loops, jaw.st);
+  assert.ok(face.note.includes(`R${f.ridge}.`));
+  // A cap one increase bigger than the head, then flat rows that leave the opening and end on a stitch for each loop but the chin's.
+  const edge = rows.at(-1), last = rows.at(-2), at = rows.findIndex((r) => r.round === f.first), first = rows[at], full = rows[at - 1];
+  assert.equal(full.st, widest(head) + 6);
+  assert.equal(full.st, widest(rows));
+  assert.equal(full.round, f.band);
+  assert.equal(first.from, full.st - f.free);
+  assert.equal(last.st, f.loops - f.chin);
+  assert.equal(lastRound(last) - first.round + 1, f.high);
+  assert.equal(edge.st, f.free + f.chin + 2 * f.high);
+  for (const n of [f.free, f.chin]) assert.ok(n > 0 && n % 2 === 0, "the same on both sides of the middle");
+  // As deep as the head: rows and straight rounds reach from the ridge to the head's last straight round.
+  assert.equal(f.high + full.n, lastRound(straightOf(head)) - f.ridge);
+  assert.equal(lastRound(last), lastRound(head.at(-1)) - f.ridge + 2, "two more rounds than the head has above the ridge, because it lies on the outside");
+  // The eyes are where the opening is widest, and fit it with some cheek left on both sides.
+  const over = (r) => { const n = f.first + f.high - (r - f.ridge); return rows.find((x) => n >= x.round && n <= lastRound(x)); };
+  const sides = over(p.eyes[0]).st, opening = (full.st - sides) / full.st;
+  for (const r of [...p.eyes, p.cheeks, p.smile]) assert.equal(over(r).st, sides, `the opening is widest at R${r}`);
+  for (const [end, share] of [["top", f.free / full.st], ["chin", f.chin / f.loops]]) assert.ok(share < opening && share > opening * 0.7, `an egg shape, a bit narrower at the ${end}`);
+  assert.ok((p.apart + 1 + p.mm / MM) / widest(head) < opening * 0.85, "the eyes fit");
+  // From the bottom up: chin, smile and cheeks, eyes, then the top of the opening.
+  assert.ok(f.ridge + 1 < p.smile && p.smile <= p.cheeks && p.cheeks < p.eyes[0] && p.wide < p.apart);
+  const above = f.high - (p.eyes[0] - f.ridge);
+  assert.ok(above >= 3);
+  assert.ok(full.note.includes(`${above - 1} or ${above} rounds above the eyes`));
+  // The beret goes over the tudung: one round bigger than his, its band on the first straight round so the next one shows.
+  assert.equal(beret.at(-1).st, widest(rows) + 6, "the band is a little wider than the tudung");
+  assert.ok(widest(beret) >= widest(rows) * 1.4, "the beret is much wider than the tudung");
+  assert.equal(widest(beret), widest(roundsOf(him, SIZES[size])("beret")) + 6);
+  assert.equal(lastRound(full), f.band + 1);
+  const words = rowsOf(her, z, "together")[0].text;
+  assert.ok(words.includes(`R${f.band},`) && words.includes(`R${f.band + 1} shows`), words);
+});
+
+test("the two Loreng Soldiers wear the same uniform; one has a tudung where the other has ears", () => {
+  const said = (rows) => rows.map((r) => [r.do, r.st, r.n, r.yarn, r.text]);
+  for (const [size, z] of Object.entries(HERS)) {
+    for (const name of ["legs", "body", "belt", "collar", "arms", "badge"]) assert.deepEqual(said(rowsOf(her, z, name)), said(rowsOf(him, SIZES[size], name)), `${size} ${name}`);
+    const names = (d) => partsOf(d, size).map((p) => p.name);
+    assert.ok(names(him).includes("Ears") && names(her).includes("Tudung"));
+    assert.deepEqual(names(her).filter((n) => n !== "Tudung"), names(him).filter((n) => n !== "Ears"));
+    const words = JSON.stringify(partsOf(her, size));
+    assert.doesNotMatch(words, /\bears?\b/, "nothing she's told to do is about ears");
+  }
+});
+
+for (const d of [him, her]) test(`${d.name}: both sizes have the same pieces, the small one with fewer stitches`, () => {
+  const [small, medium] = d.versions.map((v) => partsOf(d, v.id));
   assert.deepEqual(small.map((p) => p.name), medium.map((p) => p.name));
   assert.deepEqual(small.map((p) => p.make), medium.map((p) => p.make));
   const stitches = (parts) => parts.reduce((n, p) => n + partRows(p).filter((r) => r.do).reduce((a, r) => a + r.st * r.n, 0), 0);
   assert.ok(stitches(small) < stitches(medium) * 0.6);
+});
+
+test("looks of the same doll belong together and have the same sizes", () => {
+  assert.deepEqual(family(him).map((d) => d.look), ["Male", "Female, with tudung"]);
+  assert.deepEqual(family(her), family(him));
+  const gwen = DESIGNS.find((d) => d.id === "spider-gwen");
+  assert.deepEqual(family(gwen), [gwen]);
+  for (const d of DESIGNS) for (const x of family(d)) {
+    assert.ok(family(d).length === 1 || x.look, `${x.id} needs a look`);
+    assert.deepEqual(x.versions.map((v) => v.id), d.versions.map((v) => v.id)); // the size carries over when you switch
+  }
+  // Folded cards and which copy shows are remembered by part, so no two designs may share one.
+  const ids = DESIGNS.flatMap((d) => d.parts.map((p) => p.id));
+  assert.equal(new Set(ids).size, ids.length);
 });

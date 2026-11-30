@@ -4,7 +4,7 @@
 // rounds and measurements, partsFor() the words they share. The round numbers named in the words are tested too.
 import { STITCH, BASICS, TERMS } from "./stitches.js";
 
-const ALL = "sc in each st";
+export const ALL = "sc in each st";
 const SOLE = "This ridge is the edge of the sole.";
 const PATCHES = "Don't try to match the two legs. Patches that fall anywhere are what makes it look like loreng.";
 const HOLE = "Don't pull the ring quite shut. The little hole is the middle of the badge.";
@@ -12,7 +12,7 @@ const SHIFT = "The increases shift on every other round so it stays round, not s
 const EYES = { eyes: true }; // where the safety eyes go in: partsFor() writes the words from `put`
 
 const SMALL = {
-  k: "s",
+  k: "s", hang: true, // it hangs from a bag
   legs: [
     { do: "6 sc in magic ring", st: 6, start: true, yarn: "black" },
     { do: "inc x 6", st: 12 },
@@ -170,15 +170,16 @@ const MEDIUM = {
 
 export const SIZES = { small: SMALL, medium: MEDIUM };
 
-const rounds = (rows) => rows.reduce((n, r) => n + (r.do ? r.n || 1 : 0), 0);
+export const rounds = (rows) => rows.reduce((n, r) => n + (r.do ? r.n || 1 : 0), 0);
+export const pieceId = (z, name) => `${z.k}-${name}`;
+export const bodyEnd = (z) => rounds(z.legs) + rounds(z.body); // the body's last round, right under the neck
 
-function partsFor(z) {
-  const id = (name) => `${z.k}-${name}`, p = z.put;
-  const bodyFrom = rounds(z.legs) + 1, headFrom = bodyFrom + rounds(z.body);
+/** The pieces both soldiers have, by name (the other one is lorengtudung.js). */
+export function piecesFor(z) {
+  const id = (name) => pieceId(z, name), p = z.put, bodyFrom = rounds(z.legs) + 1;
   const eyes = { art: "face", text: `<b>Eyes.</b> Find the <b>centre front</b> by looking straight up from the gap between the legs. Spirals drift, so don't count to it. Push the ${p.mm} mm eyes in between <b>R${p.eyes[0]} and R${p.eyes[1]}, ${p.apart} stitches apart</b>, the same distance from the centre. Check from the front before you press the washers on.` };
-  const hang = { text: "To hang it: pull a loop of dark green through the top of the beret and the head, <b>ch 10</b>, sl st in the same place and fasten off. Sew back and forth through the loop's base into the head 4 or 5 times, then slip the key ring on." };
-  return [
-    {
+  return {
+    legs: {
       id: id("legs"), name: "Legs and boots", make: 2, copies: ["1st leg", "2nd leg"], hook: "2.5 mm", up: true,
       intro: "From the sole up: a black boot, then loreng trousers. Both legs are the same, and the body carries on from the second one.",
       rows: [
@@ -187,17 +188,17 @@ function partsFor(z) {
         { text: ["Fasten off with a <b>15 cm tail</b>. It closes the gap between the legs later.", "<b>Don't fasten off.</b> The body carries on from here."] },
       ],
     },
-    {
+    body: {
       id: id("body"), name: "Body", hook: "2.5 mm", up: true, art: "map", firstRound: bodyFrom,
       intro: `Carry on from the 2nd leg, in loreng. The rounds keep counting from the legs, so this starts at R${bodyFrom}.`,
       rows: z.body,
     },
-    {
-      id: id("head"), name: "Head", hook: "2.5 mm", up: true, firstRound: headFrom,
+    head: {
+      id: id("head"), name: "Head", hook: "2.5 mm", up: true, firstRound: bodyEnd(z) + 1,
       intro: "Straight on from the body, so there's no head to sew on. The top ends up under the beret, so only the face has to look perfect.",
       rows: [...z.head.map((r) => (r === EYES ? eyes : r)), { text: "Fasten off, close the last 6 stitches and hide the tail. It doesn't have to be pretty, the beret covers it." }],
     },
-    {
+    belt: {
       id: id("belt"), name: "Belt", hook: "2.5 mm",
       intro: "A line of slip stitches round the waist, worked straight onto the body.",
       rows: [
@@ -205,7 +206,7 @@ function partsFor(z) {
         { text: "Sl st in the first one, fasten off and hide both tails inside." },
       ],
     },
-    {
+    collar: {
       id: id("collar"), name: "Collar", hook: "2.5 mm", art: "collar",
       intro: "Worked onto the neck with the doll upside down, so it falls over the shoulders and stays open at the front.",
       rows: [
@@ -213,44 +214,60 @@ function partsFor(z) {
         { text: "Fasten off with a 15 cm tail. Fold the collar down and catch each point to the chest with one small stitch." },
       ],
     },
-    {
+    arms: {
       id: id("arms"), name: "Arms", make: 2, copies: ["1st arm", "2nd arm"], hook: "2.5 mm", up: true,
       intro: "Hand first, then up the sleeve to the shoulder.",
       rows: [...z.arms, { text: `Fasten off with a <b>${z.tail.arm} tail</b> for sewing.` }],
     },
-    {
-      id: id("ears"), name: "Ears", make: 2, copies: ["1st ear", "2nd ear"], hook: "2.5 mm",
-      intro: "Two tiny ears, both the same.",
-      rows: [...z.ears, { text: "Fasten off with a <b>15 cm tail</b> for sewing. Don't stuff it." }],
-    },
-    {
+    beret: {
       id: id("beret"), name: "Beret", hook: "2.5 mm", art: "beret",
       intro: "A flat circle that turns under at the edge, then a narrow band. It's much wider than the head on purpose, so it can flop to one side.",
       rows: [...z.beret, { text: `Sl st in the first stitch and fasten off with a <b>${z.tail.beret} tail</b> for sewing.` }],
     },
-    {
+    badge: {
       id: id("badge"), name: "Badge", hook: "2.5 mm",
       intro: "The gold badge on the front of the beret.",
       rows: [...z.badge, { text: "Sl st in the first stitch and fasten off with a <b>20 cm tail</b> for sewing." }],
     },
-    {
-      id: id("together"), name: "Put it all together", jobs: true, art: "whole",
-      intro: "The beret goes on first, because everything on the face is placed under it. Left and right here are as you look at the doll.",
-      rows: [
-        { text: `Pull the beret over the head. At the front its band sits on R${p.edge}, ${p.edge - p.eyes[1]} rounds above the eyes. <b>Tilt it</b>: about ${p.tilt} round${p.tilt > 1 ? "s" : ""} higher on the right, and lower on the left, almost down to the ear.` },
-        { text: "Pin it all the way round. Tuck a little stuffing in at the front on the right, so that side stands up. Whip-stitch the band to the head with the tail." },
-        { text: "Pull the top of the beret over to the <b>left</b> and down a bit. Catch it to the head with 3 or 4 hidden stitches through the band, so it stays flopped to that side." },
-        { text: "Sew the badge on the front of the beret, right above the eye on the <b>right</b>." },
-        { text: `Pin an ear on each side over R${p.ears[0]} to R${p.ears[1]}, a quarter of the way round from the centre front (${p.quarter} stitches). They sit level with the eyes. Sew them on with the open edge flat against the head.` },
-        { text: `Smile, in black split to 2 strands: one stitch ${p.wide} stitches wide over R${p.smile}, centred between the eyes. Leave it a bit loose and hold its middle down with a tiny stitch.` },
-        { text: "Optional: one short slanted black stitch above each eye for the eyebrows." },
-        { text: `Pin the arms right below the ears, the flat edge along R${p.arms}, just under the collar. Sew them on, then take one hidden stitch under each arm so they hang a little out from the body.` },
-        { text: `Shirt front: with the light green thread, back-stitch one straight line down the centre front, from the collar to the belt (R${p.front[0]} to R${p.front[1]}).` },
-        ...(z.k === "s" ? [hang] : []),
-        { text: "Weave in everything, stand it up and give it a salute. <b>Done!</b>" },
-      ],
-    },
-  ];
+  };
+}
+
+/** The sewing steps both have, by name. `to` = what the beret is sewn to, `arms` = where the arms go. */
+export function sewingFor(z, { to, arms }) {
+  const p = z.put;
+  return {
+    pin: { text: `Pin it all the way round. Tuck a little stuffing in at the front on the right, so that side stands up. Whip-stitch the band to the ${to} with the tail.` },
+    flop: { text: `Pull the top of the beret over to the <b>left</b> and down a bit. Catch it to the ${to} with 3 or 4 hidden stitches through the band, so it stays flopped to that side.` },
+    badge: { text: "Sew the badge on the front of the beret, right above the eye on the <b>right</b>." },
+    smile: { text: `Smile, in black split to 2 strands: one stitch ${p.wide} stitches wide over R${p.smile}, centred between the eyes. Leave it a bit loose and hold its middle down with a tiny stitch.` },
+    arms: { text: `Pin the arms ${arms}, the flat edge along R${p.arms}, just under the collar. Sew them on, then take one hidden stitch under each arm so they hang a little out from the body.` },
+    front: { text: `Shirt front: with the light green thread, back-stitch one straight line down the centre front, from the collar to the belt (R${p.front[0]} to R${p.front[1]}).` },
+    hang: z.hang ? [{ text: "To hang it: pull a loop of dark green through the top of the beret and the head, <b>ch 10</b>, sl st in the same place and fasten off. Sew back and forth through the loop's base into the head 4 or 5 times, then slip the key ring on." }] : [],
+    done: { text: "Weave in everything, stand it up and give it a salute. <b>Done!</b>" },
+  };
+}
+export const TOGETHER = { name: "Put it all together", jobs: true, art: "whole", intro: "The beret goes on first, because everything on the face is placed under it. Left and right here are as you look at the doll." };
+export const tilt = (z) => `<b>Tilt it</b>: about ${z.put.tilt} round${z.put.tilt > 1 ? "s" : ""} higher on the right, and lower on the left`;
+
+function partsFor(z) {
+  const id = (name) => pieceId(z, name), p = z.put, all = piecesFor(z), sew = sewingFor(z, { to: "head", arms: "right below the ears" });
+  const ears = {
+    id: id("ears"), name: "Ears", make: 2, copies: ["1st ear", "2nd ear"], hook: "2.5 mm",
+    intro: "Two tiny ears, both the same.",
+    rows: [...z.ears, { text: "Fasten off with a <b>15 cm tail</b> for sewing. Don't stuff it." }],
+  };
+  const together = {
+    id: id("together"), ...TOGETHER,
+    rows: [
+      { text: `Pull the beret over the head. At the front its band sits on R${p.edge}, ${p.edge - p.eyes[1]} rounds above the eyes. ${tilt(z)}, almost down to the ear.` },
+      sew.pin, sew.flop, sew.badge,
+      { text: `Pin an ear on each side over R${p.ears[0]} to R${p.ears[1]}, a quarter of the way round from the centre front (${p.quarter} stitches). They sit level with the eyes. Sew them on with the open edge flat against the head.` },
+      sew.smile,
+      { text: "Optional: one short slanted black stitch above each eye for the eyebrows." },
+      sew.arms, sew.front, ...sew.hang, sew.done,
+    ],
+  };
+  return [all.legs, all.body, all.head, all.belt, all.collar, all.arms, ears, all.beret, all.badge, together];
 }
 
 const small = partsFor(SMALL), medium = partsFor(MEDIUM), ids = (parts) => parts.map((p) => p.id);
@@ -258,6 +275,7 @@ const small = partsFor(SMALL), medium = partsFor(MEDIUM), ids = (parts) => parts
 export const lorengSoldier = {
   id: "loreng-soldier",
   name: "Loreng Soldier",
+  family: "loreng", look: "Male", // the same soldier in another look: lorengtudung.js
   blurb: "A little soldier in loreng (camouflage) with a big floppy beret. Make it small for a bag, or medium to stand on a desk.",
   level: "Easy to intermediate",
   terms: TERMS,

@@ -1782,12 +1782,13 @@ button.cr-card { width: 100%; text-align: left; font-weight: 400 }
 .cr-txt .gtag.on { color: var(--accent); border-color: var(--accent); background: var(--accent-soft) }
 .cr-top { display: grid; grid-template-columns: minmax(0, 260px) minmax(0, 1fr); gap: 20px 28px; align-items: center }
 @media (max-width: 640px) { .cr-top { grid-template-columns: minmax(0, 1fr) } }
-.cr-pic { display: grid; place-items: center }
+.cr-pic { display: grid; place-items: center; gap: 12px }
+.cr-looks { justify-content: center }
 .cr-hero { width: 100%; height: auto; max-width: 260px; max-height: 330px }
 .cr-hero.cr-pair { max-width: 340px; max-height: none }
 .cr-about { display: grid; gap: 10px; min-width: 0 }
 .cr-about > p { margin: 0 }
-.cr-about .chip { min-height: 40px; padding: 8px 16px }
+.cr-about .chip, .cr-looks .chip { min-height: 40px; padding: 8px 16px }
 .cr-facts { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 0 }
 .cr-facts dt { font-size: 13px; color: var(--muted) }
 .cr-facts dd { margin: 0; font-weight: 700; font-size: 15px }
