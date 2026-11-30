@@ -3,7 +3,7 @@ service cloud.firestore {
   match /databases/{database}/documents {
     // LOCAL EMULATOR ONLY (npm run dev). Never deploy this file; production uses firestore.rules.
     match /{document=**} {
-      allow read, write: if request.auth != null;
+      allow read, write: if request.auth != null && request.auth.token.get('email', '') != 'loreng@journal.invalid' && request.auth.token.get('lorengGuest', false) != true;
     }
 
     // Visitor counts for the landing page: visits/{country code} -> { n }. Anyone may read them,

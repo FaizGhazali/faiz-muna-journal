@@ -16,7 +16,8 @@ import { toast } from "../../core/toast.js";
 import { ico } from "../../core/icons.js";
 import { $, esc, today } from "../../core/util.js";
 
-const prefs = ownPrefs("crochet");
+let restrictedDesign = "";
+let prefs = ownPrefs("crochet");
 let peeking = false, signIn = () => {}; // the demo: only a sneak peek, and how to go and sign in
 let work = {};          // every design's progress, as saved
 let shown = "";         // what's drawn now: "list" or "<design>/<version>"
@@ -24,7 +25,7 @@ let query = "";         // the list's search, while the app is open
 const piece = {};       // which copy of a part shows ("legs" → 2), while the app is open
 
 const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
-const route = () => /^#crochet(?:\/([\w-]+))?$/.exec(location.hash);
+const route = () => restrictedDesign ? [null, restrictedDesign] : /^#crochet(?:\/([\w-]+))?$/.exec(location.hash);
 const designOf = (id) => DESIGNS.find((d) => d.id === id);
 const mine = (d) => work[d.id] || {};
 const versionId = (d) => versionOf(d, mine(d).version).id;
@@ -34,6 +35,11 @@ const rowsShown = (part) => { const rows = partRows(part); return peeking ? rows
 
 export function initCrochet(o = {}) {
   ({ peek: peeking = false, signIn = () => {} } = o);
+  if (o.guestPrefs) {
+    restrictedDesign = "loreng-soldier";
+    prefs = o.guestPrefs;
+    work = prefs.get();
+  }
   wire();
   prefs.changed(() => {
     const got = prefs.get();
@@ -51,7 +57,7 @@ export function initCrochet(o = {}) {
 // Draws the page that's open; a tutorial already on screen is only brought up to date, so nothing jumps.
 export function refreshCrochet() {
   const r = route();
-  if (!r || !selfId()) return; // nobody signed in: no tutorial in the page
+  if (!r || (!restrictedDesign && !selfId())) return; // nobody signed in: no tutorial in the page
   const d = designOf(r[1]);
   if (r[1] && !d) { location.replace("#crochet"); return; }
   const want = d ? `${d.id}/${versionId(d)}` : "list";
@@ -152,7 +158,7 @@ const fixHtml = (d) => `<section class="panel cr-fix" id="cr-fix" aria-labelledb
 function pageHtml(d) {
   const v = versionOf(d, versionId(d));
   return `<div class="cr-page" style="${yarnVars(d)}">
-  <div class="fdtop"><a class="btn" href="#crochet">← All designs</a></div>
+  ${restrictedDesign ? "" : `<div class="fdtop"><a class="btn" href="#crochet">← All designs</a></div>`}
   ${topHtml(d, v)}${needHtml(d, v)}${peeking ? "" : howHtml(d, v)}
   ${partsShown(d).map((p) => partHtml(d, p)).join("")}
   ${peeking ? "" : fixHtml(d)}</div>`;
