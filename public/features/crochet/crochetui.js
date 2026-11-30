@@ -1,12 +1,14 @@
 // Crochet, a section of Activities: #crochet lists the designs, #crochet/<design id> is that design's tutorial.
-// The designs are data (designs.js); stitch counts and progress are worked out in logic/crochet.js, draw.js draws a round.
-// How far each person has got follows them to any phone: prefs/{person}.crochet[<design id>] →
+// The designs come from the private database (designs.js); stitch counts and progress are worked out in logic/crochet.js,
+// draw.js draws. How far each person has got follows them to any phone: prefs/{person}.crochet[<design id>] →
 // { version, done: { <piece>: steps }, started, updated }. Always the signed-in person's own progress, not who "For" shows.
-// Only signed-in people get the whole tutorial: the demo shows a sneak peek (the first rounds), and nothing is drawn
-// at all while nobody is signed in (the landing page has its own sneak peek, peek.js).
-import { DESIGNS, drawing } from "./designs.js";
-import { yarnVars, swatch, stepHtml, shapeHtml, lockHtml } from "./draw.js";
-import { partRows, copies, pieceKey, total, doneIn, tapRow, stepRow, versionOf, partsOf, progress, nextLabel, PEEK_ROWS } from "../../logic/crochet.js";
+// Only signed-in people have the whole tutorial. The demo only ever has the sneak peeks (peeks.js), and nothing is drawn at
+// all while nobody is signed in (the landing page shows its own sneak peeks, peek.js).
+import { PEEKS } from "./peeks.js";
+import { initDesigns, startDesigns, stopDesigns, designs, designsChanged, addDesigns } from "./designs.js";
+import { drawing, yarnVars, stepHtml, shapeHtml, cardBody, topHtml, needHtml, partNote, glossHtml, firstRows, lockHtml, FAMILY_ONLY } from "./draw.js";
+import { partRows, copies, pieceKey, total, doneIn, tapRow, stepRow, versionOf, partsOf, progress, nextLabel } from "../../logic/crochet.js";
+import { rich } from "../../logic/crochetfile.js";
 import { findByName, SEARCH_MIN } from "../../logic/search.js";
 import { ownPrefs } from "../../shell/prefs.js";
 import { confirmDelete } from "../../core/confirm.js";
@@ -17,24 +19,26 @@ import { ico } from "../../core/icons.js";
 import { $, esc, today } from "../../core/util.js";
 
 const prefs = ownPrefs("crochet");
-let peeking = false, signIn = () => {}; // the demo: only a sneak peek, and how to go and sign in
+let demo = false, signIn = () => {}; // the demo: sneak peeks only, and how to go and sign in
 let work = {};          // every design's progress, as saved
-let shown = "";         // what's drawn now: "list" or "<design>/<version>"
+let shown = "";         // what's drawn now: "list", or a page and what it was drawn from
 let query = "";         // the list's search, while the app is open
+let said = "";          // what went wrong with the last pattern file (HTML), under the button
 const piece = {};       // which copy of a part shows ("legs" → 2), while the app is open
+const peekPick = {};    // the version picked on a sneak peek, while the app is open
 
 const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const route = () => /^#crochet(?:\/([\w-]+))?$/.exec(location.hash);
-const designOf = (id) => DESIGNS.find((d) => d.id === id);
+const designOf = (id) => designs()?.find((d) => d.id === id);
+const peekOf = (id) => PEEKS.find((p) => p.id === id);
 const mine = (d) => work[d.id] || {};
 const versionId = (d) => versionOf(d, mine(d).version).id;
-// What a page shows: everything, or in a sneak peek the first part's first rounds.
-const partsShown = (d) => { const parts = partsOf(d, versionId(d)); return peeking ? parts.slice(0, 1) : parts; };
-const rowsShown = (part) => { const rows = partRows(part); return peeking ? rows.slice(0, PEEK_ROWS) : rows; };
 
-export function initCrochet(o = {}) {
-  ({ peek: peeking = false, signIn = () => {} } = o);
+export function initCrochet(o) {
+  ({ demo = false, signIn = () => {} } = o);
+  initDesigns(o);
   wire();
+  designsChanged(refreshCrochet);
   prefs.changed(() => {
     const got = prefs.get();
     if (got === undefined || JSON.stringify(got || {}) === JSON.stringify(work)) return;
@@ -43,49 +47,101 @@ export function initCrochet(o = {}) {
   });
   addEventListener("hashchange", (ev) => {
     if (!route()) return;
-    if (new URL(ev.oldURL).hash !== location.hash) scrollTo(0, 0);
+    if (new URL(ev.oldURL).hash !== location.hash) { scrollTo(0, 0); said = ""; }
     refreshCrochet();
   });
 }
+export function startCrochet() { if (!demo) startDesigns(); }
+export function stopCrochet() { stopDesigns(); }
 
 // Draws the page that's open; a tutorial already on screen is only brought up to date, so nothing jumps.
 export function refreshCrochet() {
   const r = route();
   if (!r || !selfId()) return; // nobody signed in: no tutorial in the page
-  const d = designOf(r[1]);
-  if (r[1] && !d) { location.replace("#crochet"); return; }
-  const want = d ? `${d.id}/${versionId(d)}` : "list";
-  if (d && shown === want) { paintAll(d); return; }
-  shown = want;
-  $("crochet").innerHTML = d ? pageHtml(d) : listHtml();
-  if (d) paintAll(d);
+  const d = designOf(r[1]), p = d ? null : peekOf(r[1]), loading = !demo && !designs();
+  if (r[1] && loading) { draw("loading", `<section class="panel">${LOADING}</section>`); return; }
+  if (r[1] && !d && !p) { location.replace("#crochet"); return; }
+  if (p) { draw(`peek/${p.id}/${versionOf(p, peekPick[p.id]).id}/${said}`, peekHtml(p)); return; }
+  if (!d) { draw("list", listHtml(loading), true); return; }
+  draw(`${d.id}/${versionId(d)}/${d.updated}`, pageHtml(d));
+  paintAll(d);
+}
+function draw(what, html, always = false) {
+  if (shown === what && !always) return;
+  shown = what;
+  $("crochet").innerHTML = html;
 }
 
 // ---------- the designs ----------
 const NAV = `<nav class="chips sk-nav" aria-label="Activities pages"><a class="chip" href="#activities" aria-pressed="false">${ico("check")} My list</a><a class="chip" href="#crochet" aria-pressed="true">${ico("yarn")} Crochet</a></nav>`;
 
+const LOADING = `<p class="note">Opening your patterns… The first time needs the internet.</p>`;
+// The family's designs, then any the journal knows of but doesn't have yet (the demo has none of them).
+const everything = () => { const have = designs() || []; return [...have, ...PEEKS.filter((p) => !have.some((d) => d.id === p.id))]; };
 function cardHtml(d) {
-  const p = progress(d, versionId(d), mine(d).done), v = versionOf(d, versionId(d));
-  const tag = peeking ? `${ico("lock")} Sneak peek` : !p.started ? "Not started" : p.next ? `${p.pct}% · ${v.name}` : "Finished";
-  return `<li><a class="cr-card" href="#crochet/${d.id}" style="${yarnVars(d)}">
-    <span class="cr-thumb" aria-hidden="true">${drawing(d, "finished", { version: v.id, plain: true })}</span>
-    <span class="cr-txt"><b>${esc(d.name)}</b><span>${esc(d.blurb)}</span>
-      <span class="cr-meta">${esc(d.level)} · ${d.versions.map((x) => esc(x.name.toLowerCase())).join(" or ")}</span>
-      <span class="gtag${p.started && !peeking ? " on" : ""}">${tag}</span></span></a></li>`;
+  const own = designOf(d.id), p = own && progress(d, versionId(d), mine(d).done);
+  const tag = demo ? `${ico("lock")} Sneak peek` : !own ? "Not in your journal yet" : !p.started ? "Not started" : p.next ? `${p.pct}% · ${esc(versionOf(d, versionId(d)).name)}` : "Finished";
+  return `<li><a class="cr-card" href="#crochet/${esc(d.id)}" style="${yarnVars(d)}">${cardBody(d, tag, own ? { on: p.started, version: versionId(d) } : {})}</a></li>`;
 }
 function resultsHtml() {
-  const { hits, close } = findByName(DESIGNS, query);
+  const { hits, close } = findByName(everything(), query);
   if (hits.length) return `<ul class="glist">${hits.map(cardHtml).join("")}</ul>`;
-  return `<p class="note">Nothing called "${esc(query.trim())}".</p>${close.length ? `<p class="note">Did you mean ${close.map((d) => `<a href="#crochet/${d.id}">${esc(d.name)}</a>`).join(", ")}?</p>` : ""}`;
+  if (!query.trim()) return "";
+  return `<p class="note">Nothing called "${esc(query.trim())}".</p>${close.length ? `<p class="note">Did you mean ${close.map((d) => `<a href="#crochet/${esc(d.id)}">${esc(d.name)}</a>`).join(", ")}?</p>` : ""}`;
 }
-function listHtml() {
+function listHtml(loading) {
+  const n = everything().length;
   return `${NAV}<section class="panel cr-list" id="crochetList" aria-labelledby="crTitle">
     <p class="eyebrow">Crochet</p>
     <h2 id="crTitle">Designs to make</h2>
-    <p class="note">${peeking ? "Pick one for a sneak peek. The whole tutorial opens when you sign in." : "Pick one to see the whole tutorial. Tick each round as you go and it remembers your place, on any phone."}</p>
-    ${DESIGNS.length >= SEARCH_MIN ? `<input type="search" id="crSearch" class="gsearch" placeholder="Search ${DESIGNS.length} designs" aria-label="Search designs" autocomplete="off" enterkeyhint="search" value="${esc(query)}">` : ""}
+    <p class="note">${demo ? "Pick one for a sneak peek. The whole tutorial opens when you sign in." : "Pick one to see the whole tutorial. Tick each round as you go and it remembers your place, on any phone."}</p>
+    ${loading ? LOADING : `
+    ${n >= SEARCH_MIN ? `<input type="search" id="crSearch" class="gsearch" placeholder="Search ${n} designs" aria-label="Search designs" autocomplete="off" enterkeyhint="search" value="${esc(query)}">` : ""}
     <div id="crResults">${resultsHtml()}</div>
+    ${demo ? "" : `<div class="cr-add"><button type="button" data-cr="load">${ico("plus")} Add a design</button>
+      <p class="note">From a pattern file. Loading one you already have brings it up to date and keeps your ticks.</p>${saidHtml()}</div>`}`}
   </section>`;
+}
+const saidHtml = () => (said ? `<div class="cr-said" role="alert">${said}</div>` : "");
+
+// ---------- taking in a pattern file ----------
+// The file box lives outside the page, so a redraw while the phone's file list is open never loses the answer.
+let box = null;
+function pickFile() {
+  if (!box) {
+    box = Object.assign(document.createElement("input"), { type: "file", accept: ".json,application/json", hidden: true });
+    document.body.append(box);
+    box.addEventListener("change", () => { const f = box.files[0]; if (f) takeIn(f); });
+  }
+  box.value = "";
+  box.click();
+}
+export async function takeIn(file) {
+  document.querySelectorAll("#crochet [data-cr=load]").forEach((b) => { b.disabled = true; });
+  let names = [], problems = [];
+  try { ({ names, problems } = await addDesigns(file)); } catch (_) { problems = ["That didn't save. Check your connection and load the file again."]; }
+  said = problems.length ? `<p><b>Nothing was added.</b></p><ul>${problems.slice(0, 6).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : "";
+  shown = "";
+  refreshCrochet();
+  if (names.length) toast(`${names.join(" and ")} ${names.length > 1 ? "are" : "is"} in your journal.`);
+}
+
+// ---------- a sneak peek: the demo, or a design that isn't in the journal yet ----------
+function peekHtml(p) {
+  const v = versionOf(p, peekPick[p.id]);
+  const how = demo
+    ? { title: "Sign in to see the whole tutorial", buttons: `<button type="button" class="primary" data-cr="signin">Sign in to see it all</button>`, note: FAMILY_ONLY }
+    : { title: "This pattern isn't in your journal yet", buttons: `<button type="button" class="primary" data-cr="load">Load its pattern file</button>${saidHtml()}`, note: "Load it once and it's on both your phones." };
+  return `<div class="cr-page" style="${yarnVars(p)}">
+  <div class="fdtop"><a class="btn" href="#crochet">← All designs</a></div>
+  ${topHtml(p, v, "Crochet tutorial · sneak peek")}
+  ${needHtml(p, v)}
+  <section class="panel cr-part" id="cr-first" aria-labelledby="crFirst">
+    <div class="cr-phead"><div><h2 id="crFirst">${esc(v.first.name)}</h2>${partNote(v.first)}</div></div>
+    <p>${rich(v.first.intro)}</p>
+    ${firstRows(p, v)}
+    ${lockHtml(v, how)}
+  </section></div>`;
 }
 
 // ---------- one tutorial ----------
@@ -103,47 +159,27 @@ function rowHtml(d, part, copy, r, i, now) {
 }
 
 function partHtml(d, part) {
-  const art = part.art ? drawing(d, part.art, { version: versionId(d) }) : "";
+  const art = part.art ? drawing(d, part.art, versionId(d)) : "";
   return `<section class="panel cr-part" id="cr-${part.id}" data-partcard="${part.id}" aria-labelledby="crp-${part.id}">
-    <div class="cr-phead"><div><h2 id="crp-${part.id}">${esc(part.name)}</h2>
-      <p class="note">${[copies(part) > 1 ? `Make ${copies(part)}` : "", part.hook ? `${part.hook} hook` : ""].filter(Boolean).join(" · ")}</p></div>
+    <div class="cr-phead"><div><h2 id="crp-${part.id}">${esc(part.name)}</h2>${partNote(part)}</div>
       <span class="count" data-partcount></span></div>
-    <div class="cr-intro"><p>${part.intro}</p>${part.jobs ? "" : shapeHtml(part, d)}</div>
+    <div class="cr-intro"><p>${rich(part.intro)}</p>${part.jobs ? "" : shapeHtml(part, d)}</div>
     ${art ? `<figure class="cr-fig">${art}</figure>` : ""}
     <div data-pieces></div>
     <ol class="cr-rows" data-rows></ol>
-    ${peeking ? lockHtml(d, versionId(d), `<button type="button" class="primary" data-cr="signin">Sign in to see it all</button>`) : part.after ? `<p class="note">${part.after}</p>` : ""}
+    ${part.after ? `<p class="note">${rich(part.after)}</p>` : ""}
   </section>`;
 }
 
-const only = (list, v) => list.filter((x) => !x.only || x.only === v.id);
-const topHtml = (d, v) => `<section class="panel cr-top" id="cr-top" aria-labelledby="crName">
-    <div class="cr-pic">${drawing(d, "finished", { version: v.id })}</div>
-    <div class="cr-about">
-      <p class="eyebrow">${peeking ? "Crochet tutorial · sneak peek" : "Crochet tutorial"}</p>
-      <h2 id="crName">${esc(d.name)}</h2>
-      <p>${esc(d.blurb)}</p>
-      <div class="chips" role="group" aria-label="${d.pick || "Version"}">${d.versions.map((x) => `<button type="button" class="chip" data-cr="version" data-v="${x.id}" aria-pressed="${x.id === v.id}">${esc(x.name)}</button>`).join("")}</div>
-      <dl class="cr-facts"><div><dt>Level</dt><dd>${esc(d.level)}</dd></div><div><dt>Size</dt><dd>${esc(v.size)}</dd></div><div><dt>Time</dt><dd>${esc(v.time)}</dd></div></dl>
-      <div data-hero></div>
-    </div>
-  </section>`;
-const needHtml = (d, v) => `<section class="panel cr-need" id="cr-need" aria-labelledby="crNeed">
-    <h2 id="crNeed">What you need</h2>
-    <ul class="cr-yarns">${d.yarns.filter((y) => y.need[v.id]).map((y) => `<li>${swatch(y)}<b>${esc(y.name)}</b><span>${esc(y.need[v.id])}</span></li>`).join("")}</ul>
-    <p class="note">${esc(d.yarnNote)}</p>
-    <ul class="cr-tools">${only(d.tools, v).map((t) => `<li>${t.text}</li>`).join("")}</ul>
-    <h3>Gauge</h3><p class="note">${d.gauge}</p>
-  </section>`;
 const howHtml = (d, v) => `<section class="panel cr-how" id="cr-how" aria-labelledby="crHow">
     <h2 id="crHow">Before you start</h2>
-    <ul class="cr-basics">${d.basics.map((b) => `<li>${b}</li>`).join("")}</ul>
+    <ul class="cr-basics">${d.basics.map((b) => `<li>${rich(b)}</li>`).join("")}</ul>
     <details><summary>Stitches and short forms</summary><p class="note">${esc(d.terms)}</p>
-      <dl class="cr-gloss">${only(d.stitches, v).map((s) => `<div><dt>${esc(s.k)}</dt><dd><b>${esc(s.name)}.</b> ${s.how}</dd></div>`).join("")}</dl></details>
+      <dl class="cr-gloss">${glossHtml(d, v)}</dl></details>
   </section>`;
 const fixHtml = (d) => `<section class="panel cr-fix" id="cr-fix" aria-labelledby="crFix">
     <h2 id="crFix">If something looks off</h2>
-    ${d.fixes.map((f) => `<details><summary>${esc(f.q)}</summary><p>${f.a}</p></details>`).join("")}
+    ${d.fixes.map((f) => `<details><summary>${esc(f.q)}</summary><p>${rich(f.a)}</p></details>`).join("")}
     <p class="note">${esc(d.care)}</p>
     <p class="note">${esc(d.credit)}</p>
     <div class="actions"><button type="button" class="mini" data-cr="reset">Start this design over</button></div>
@@ -153,27 +189,24 @@ function pageHtml(d) {
   const v = versionOf(d, versionId(d));
   return `<div class="cr-page" style="${yarnVars(d)}">
   <div class="fdtop"><a class="btn" href="#crochet">← All designs</a></div>
-  ${topHtml(d, v)}${needHtml(d, v)}${peeking ? "" : howHtml(d, v)}
-  ${partsShown(d).map((p) => partHtml(d, p)).join("")}
-  ${peeking ? "" : fixHtml(d)}</div>`;
+  ${topHtml(d, v, "Crochet tutorial")}${needHtml(d, v)}${howHtml(d, v)}
+  ${partsOf(d, v.id).map((p) => partHtml(d, p)).join("")}
+  ${fixHtml(d)}</div>`;
 }
 
 // Progress, in place: the top card, then each part's list. Run after drawing and after every tick.
-function paintAll(d) { paintHero(d); partsShown(d).forEach((p) => paintPart(d, p)); }
+function paintAll(d) { paintHero(d); partsOf(d, versionId(d)).forEach((p) => paintPart(d, p)); }
 
 function paintHero(d) {
   const el = $("crochet").querySelector("[data-hero]");
   if (!el) return;
   const p = progress(d, versionId(d), mine(d).done);
   // Only the part you're on (or any you've begun) lights up its next row.
-  for (const part of partsShown(d)) {
+  for (const part of partsOf(d, versionId(d))) {
     const begun = Array.from({ length: copies(part) }, (_, i) => doneIn(part, i + 1, mine(d).done)).some(Boolean);
     $(`cr-${part.id}`)?.classList.toggle("is-live", begun || p.next?.part === part);
   }
-  el.innerHTML = peeking
-    ? `<p class="note">${ico("lock")} This is a sneak peek. Sign in to see the whole tutorial.</p>
-    <div class="actions"><button type="button" class="primary" data-cr="signin">Sign in</button></div>`
-    : `<div class="cr-bar" role="img" aria-label="${p.pct}% done"><i style="width:${p.pct}%"></i></div>
+  el.innerHTML = `<div class="cr-bar" role="img" aria-label="${p.pct}% done"><i style="width:${p.pct}%"></i></div>
     <p class="note">${!p.next ? "All done. It's finished!" : p.started ? `${p.pct}% done · next is ${esc(nextLabel(p.next))}` : "Not started yet."}</p>
     ${p.next ? `<div class="actions"><button type="button" class="primary" data-cr="go">${p.started ? "Continue" : "Start with the first round"}</button></div>` : ""}`;
 }
@@ -189,7 +222,7 @@ function paintPart(d, part) {
     const full = doneIn(part, i + 1, done) >= total(part);
     return `<button type="button" class="chip" data-cr="piece" data-part="${part.id}" data-copy="${i + 1}" aria-pressed="${i + 1 === copy}">${esc(part.copies?.[i] || `No. ${i + 1}`)}${full ? ` ${ico("check")}` : ""}</button>`;
   }).join("")}</div>`;
-  card.querySelector("[data-rows]").innerHTML = rowsShown(part).map((r, i) => rowHtml(d, part, copy, r, i, now)).join("");
+  card.querySelector("[data-rows]").innerHTML = partRows(part).map((r, i) => rowHtml(d, part, copy, r, i, now)).join("");
 }
 
 // ---------- ticking ----------
@@ -234,12 +267,11 @@ function goNext(d) {
 }
 
 const ACTIONS = {
-  signin(d) { signIn(d.id); },
-  version(d, b) { if (b.dataset.v !== versionId(d)) { save(d, { version: b.dataset.v }); refreshCrochet(); $("crochet").querySelector(`[data-v="${b.dataset.v}"]`)?.focus({ preventScroll: true }); } },
+  version(d, b) { if (b.dataset.v !== versionId(d)) { save(d, { version: b.dataset.v }); refreshCrochet(); focusVersion(b.dataset.v); } },
   go(d) { goNext(d); },
   piece(d, b) { piece[b.dataset.part] = Number(b.dataset.copy); paintPart(d, d.parts.find((p) => p.id === b.dataset.part)); refocus(b); },
   async reset(d) {
-    const ok = await confirmDelete({ title: `Start ${d.name} over?`, yes: "Clear my ticks", body: `<p>Every round you ticked goes back to not done, in every ${(d.pick || "version").toLowerCase()}. The tutorial stays.</p>` });
+    const ok = await confirmDelete({ title: `Start ${d.name} over?`, yes: "Clear my ticks", body: `<p>Every round you ticked goes back to not done, in every ${esc((d.pick || "version").toLowerCase())}. The tutorial stays.</p>` });
     if (!ok) return;
     const done = Object.fromEntries(Object.keys(mine(d).done || {}).map((k) => [k, 0]));
     Object.keys(piece).forEach((k) => delete piece[k]);
@@ -247,7 +279,13 @@ const ACTIONS = {
     paintAll(d);
   },
 };
-const NEEDS_NOTHING = ["go", "signin"]; // these save nothing, so they work before the saved progress has loaded
+const focusVersion = (v) => $("crochet").querySelector(`[data-v="${v}"]`)?.focus({ preventScroll: true });
+// On the list and on sneak peeks: nothing here saves progress.
+const PEEK_ACTIONS = {
+  load() { pickFile(); },
+  signin(p) { signIn(p.id); },
+  version(p, b) { peekPick[p.id] = b.dataset.v; refreshCrochet(); focusVersion(b.dataset.v); },
+};
 function rowAction(d, b) {
   const part = d.parts.find((p) => p.id === b.dataset.part), copy = Number(b.dataset.copy), r = partRows(part)[Number(b.dataset.i)], now = doneIn(part, copy, mine(d).done);
   const act = b.dataset.cr, to = act === "tick" ? tapRow(r, now) : stepRow(r, now, act === "more" ? 1 : -1);
@@ -260,8 +298,10 @@ function rowAction(d, b) {
 function wire() {
   const el = $("crochet");
   el.addEventListener("click", (ev) => {
-    const b = ev.target.closest("[data-cr]"), d = designOf(route()?.[1]);
-    if (!b || !d || (!NEEDS_NOTHING.includes(b.dataset.cr) && prefs.get() === undefined)) return; // not loaded yet: a tick would write over what's saved
+    const b = ev.target.closest("[data-cr]"), id = route()?.[1], d = designOf(id);
+    if (!b) return;
+    if (!d) { PEEK_ACTIONS[b.dataset.cr]?.(peekOf(id), b); return; }
+    if (b.dataset.cr !== "go" && prefs.get() === undefined) return; // not loaded yet: a tick would write over what's saved
     if (ACTIONS[b.dataset.cr]) ACTIONS[b.dataset.cr](d, b); else rowAction(d, b);
   });
   el.addEventListener("input", (ev) => { if (ev.target.id === "crSearch") { query = ev.target.value; $("crResults").innerHTML = resultsHtml(); } });

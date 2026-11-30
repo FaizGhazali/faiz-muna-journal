@@ -20,7 +20,7 @@ import { visitors } from "./shell/visitors.js";
 import { initTheme } from "./shell/theme.js";
 import { initInstall } from "./shell/install.js";
 import { initActivities, startActivities, stopActivities, refresh as refreshActivities, refreshMove, currentPerson, habitFacts } from "./features/activities/activities.js";
-import { initCrochet, refreshCrochet } from "./features/crochet/crochetui.js";
+import { initCrochet, startCrochet, stopCrochet, refreshCrochet } from "./features/crochet/crochetui.js";
 import { initPeek, showPeek } from "./features/crochet/peek.js";
 import { initBackup } from "./shell/backup.js";
 import { initFitDetail, refreshFitDetail } from "./features/weight/fitdetail.js";
@@ -96,12 +96,12 @@ initEntryForm({ entriesCol, people, entries: allEntries, commit });
 initSetup({ db, entriesCol });
 initActivities({ db, people, commit, exercisedToday, onChange: () => refreshMood(), bills: { due: billsDue, pay: payBill, undo: undoPayBill } });
 initBrainDump({ db, commit }); // ✎ above the wheel: a bug or idea straight into your Ideas, from any page
-initCrochet({ peek: DEMO, signIn: (id) => exitDemo(`#crochet/${id}`) }); // a section of Activities (#crochet); the demo only gets a sneak peek
-initPeek(); // the same sneak peek on the landing page
 initBackup({ db });
 initMeals({ db, people, me: currentPerson, entries: allEntries, commit, stock: { of: stockOf, list: listFood, items: priceItems, cost: costOf, changed: () => refreshStocky() } });
 // Shared journals stamp who did it (a buy, a bill ticked, new spending): the one signed in, not who "For" shows.
 const doer = () => selfId() ?? currentPerson();
+initCrochet({ db, commit, me: doer, demo: DEMO, signIn: (id) => exitDemo(`#crochet/${id}`) }); // a section of Activities (#crochet); the demo only gets sneak peeks
+initPeek(); // the sneak peeks on the landing page
 initStocky({ db, people, me: doer, commit, mealData, pricesChanged: refreshMealCost, ledgerShops, demo: DEMO, token: async () => (auth?.currentUser ? auth.currentUser.getIdToken() : null) });
 initPrefs({ db, commit, demo: DEMO }); // card layouts that follow each person (before the Ledger board uses it)
 initLedger({ db, people, me: doer, commit, token: DEMO ? null : () => auth?.currentUser?.getIdToken(), billsChanged: refreshActivities, stocky: { shops: stockyShops, at: stockyAtShop, since: stockySince, rename: renameStockyShop, addFromLedger: openStockyAddFromLedger }, shopsChanged: () => refreshStocky() });
@@ -152,8 +152,9 @@ function startApp() {
   startDiary();
   startStocky();
   startLedger();
+  startCrochet();
 }
-function stop() { unsubs.forEach((u) => u()); unsubs = []; stopPrefs(); stopActivities(); stopMeals(); stopDiary(); stopStocky(); stopLedger(); }
+function stop() { unsubs.forEach((u) => u()); unsubs = []; stopPrefs(); stopActivities(); stopMeals(); stopDiary(); stopStocky(); stopLedger(); stopCrochet(); }
 
 initDemo();
 if (DEMO) {

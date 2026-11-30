@@ -1867,6 +1867,10 @@ button.cr-card { width: 100%; text-align: left; font-weight: 400 }
 .cr-inside { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px }
 .cr-inside li { padding: 4px 11px; border-radius: 99px; background: var(--surface-2); font-size: 13px; font-weight: 600 }
 .cr-card .gtag .ico, .cr-about .note .ico { width: 1em; height: 1em; vertical-align: -.14em }
+.cr-add { display: grid; justify-items: start; gap: 6px; padding-top: 8px }
+.cr-said { width: 100%; padding: 12px 14px; border-radius: var(--r-sm); background: color-mix(in srgb, var(--obese) 12%, var(--surface)); font-size: 14px }
+.cr-said p, .cr-said ul { margin: 0 }
+.cr-said ul { padding-left: 18px }
 .cr-peektip { margin: 0 0 12px; font-weight: 600 }
 .scene .glist { gap: 12px }
 .scene .cr-card { background: var(--surface) }
