@@ -4,8 +4,7 @@
   "scripts": {
     "dev": "node tools/dev.js",
     "icons": "node tools/make-icons.js",
-    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test \"tests/*.test.mjs\" \"patterns/*.test.mjs\"",
-    "patterns": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tools/patterns.js",
+    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test \"tests/*.test.mjs\"",
     "devlog": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tools/devlog.js"
   },
   "devDependencies": {

@@ -7,6 +7,3 @@ __pycache__/
 
 # Made from the git history by tools/devlog.js on every deploy
 public/devlog.json
-
-# The crochet patterns (sources and the built file): private, never in a public repo. See CLAUDE.md (Crochet).
-patterns/

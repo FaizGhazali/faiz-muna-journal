@@ -1,0 +1,26 @@
+// The stitches and basics every design explains in the same words. A design lists the ones it uses and adds its own.
+// Pure data; text may use <b> and <i>.
+
+export const TERMS = "US terms. In UK terms sc is dc, hdc is htr and dc is tr.";
+
+export const STITCH = {
+  mr: { k: "MR", name: "Magic ring", how: "Wrap the yarn around your finger, pull up a loop, ch 1 (doesn't count), work the stitches into the ring, then pull the tail to close it. The ch 2 start works too: ch 2 and work the first round into the 2nd ch from the hook." },
+  sc: { k: "sc", name: "Single crochet", how: "Insert, yarn over, pull up a loop, yarn over, pull through both. Yarn <b>under</b> instead of over makes neat little x stitches; pick one and stay with it." },
+  inc: { k: "inc", name: "Increase", how: "2 sc in the same stitch." },
+  dec: { k: "dec", name: "Invisible decrease", how: "Insert into the <b>front loop only</b> of the next 2 stitches, yarn over, pull through both front loops, yarn over, pull through both loops. Uses 2 stitches, makes 1." },
+  blo: { k: "BLO", name: "Back loops only", how: "Insert under the back loop only (the one further from you). The front loops left behind make a ridge that the fabric folds along." },
+  flo: { k: "FLO", name: "Front loops only", how: "Insert under the front loop only (the one closer to you)." },
+  hdc: { k: "hdc", name: "Half double crochet", how: "Yarn over, insert, pull up a loop, yarn over, pull through all 3 loops." },
+  dc: { k: "dc", name: "Double crochet", how: "Yarn over, insert, pull up a loop, (yarn over, pull through 2) twice." },
+  slst: { k: "sl st", name: "Slip stitch", how: "Insert, yarn over, pull straight through everything." },
+  repeat: { k: "( ) × 6", name: "Repeat", how: "Work what's in the brackets that many times." },
+  count: { k: "[48]", name: "Stitch count", how: "How many stitches the round has when you finish it." },
+};
+
+export const BASICS = {
+  spiral: "Work in a <b>continuous spiral</b>: don't join and don't turn. Move the marker to the first stitch of every round.",
+  right: "The right side faces out the whole time.",
+  colour: "<b>Change colour</b> on the last yarn over of the stitch <b>before</b> the new colour, so the new stitch starts clean. Carry the old yarn along the inside, or cut and knot it if you won't need it again.",
+  close: "To <b>close the last 6 stitches</b>: fasten off with a 15 cm tail, thread it through the 6 front loops, pull tight, then poke the tail out somewhere hidden and trim.",
+  left: "Left-handed? Everything works the same, just mirrored.",
+};
