@@ -1,8 +1,9 @@
 // Crochet designs: reads a written round, checks its stitch count, and keeps track of how far someone has got.
 // Pure: no DOM, no Firestore. The designs themselves are data (features/crochet/<design>.js).
 //
-// A design → { id, name, level, yarns, versions: [{ id, name, parts: [part ids] }], parts: [part] }
-// A part   → { id, name, make?: how many of it, rows: [row] }
+// A design → { id, name, level, yarns, versions: [{ id, name, parts: [part ids] }], start?: the version shown first, parts: [part] }
+// A yarn   → { id, name, hex, mix?: [its colours], need }
+// A part   → { id, name, make?: how many of it, up?: grows from the floor up, rows: [row] }
 // A row is one step, in order:
 //   a round: { do: "(3 sc, inc) x 6", st: 30, n?: rounds worked the same, yarn?, lead?, note? }
 //            start: true = a first round; chain: 4 = it goes round both sides of a chain that long;
@@ -70,6 +71,19 @@ export function colours(row, yarn, have = null) {
   return out;
 }
 
+/** A round in a yarn with several colours in it (`mix`), as the short runs it works up in: [{ hex, n }]. A plain yarn is one run. */
+export function runs(yarn, n, seed = 0) {
+  if (!yarn?.mix) return [{ hex: yarn?.hex, n }];
+  let x = (seed + 1) * 48271 % 2147483647, k = seed;
+  const rnd = (to) => { x = (x * 16807) % 2147483647; return x % to; }, out = [];
+  for (let left = n; left > 0;) {
+    const len = Math.min(left, 2 + rnd(4)), shade = k++ % 2 ? 1 + rnd(yarn.mix.length - 1) : 0; // the main colour comes back every other run
+    out.push({ hex: yarn.mix[shade], n: len });
+    left -= len;
+  }
+  return out;
+}
+
 const units = (row) => (row.do ? row.n || 1 : 1);
 
 /** A part's rows with what the page needs: label ("R9–R16"), `at` / `end` (steps done before / after it), yarn in use. */
@@ -113,7 +127,7 @@ export const tapRow = (row, now) => (now >= row.end ? row.at : row.end);
 /** One round more or less on a row worked several times; stays inside that row. */
 export const stepRow = (row, now, by) => Math.max(row.at, Math.min(row.end, Math.max(now, row.at) + by));
 
-export const versionOf = (design, id) => design.versions.find((v) => v.id === id) || design.versions[0];
+export const versionOf = (design, id) => design.versions.find((v) => v.id === id) || design.versions.find((v) => v.id === design.start) || design.versions[0];
 export const partsOf = (design, versionId) => versionOf(design, versionId).parts.map((id) => design.parts.find((p) => p.id === id));
 
 const JOB_WEIGHT = 40; // a sewing or stuffing step counts about as much as a 40-stitch round
@@ -145,4 +159,19 @@ export function nextLabel(next) {
   const piece = copies(part) > 1 ? `${part.copies?.[copy - 1] || `${part.name} ${copy}`}` : part.name;
   if (!row.do) return `${piece}, ${part.jobs ? "next step" : "finishing"}`;
   return `${piece}, R${row.round + Math.max(0, now - row.at)}`;
+}
+
+// ---------- the sneak peek ----------
+export const PEEK_ROWS = 3; // how many rounds show before signing in
+const roundsIn = (part) => copies(part) * part.rows.reduce((n, r) => n + (r.do ? units(r) : 0), 0);
+
+/** What shows of one version before signing in: { part, rows } (its first rounds), and what's kept for after: `rounds` left, `parts` inside. */
+export function peek(design, versionId) {
+  const parts = partsOf(design, versionId), rows = partRows(parts[0]).slice(0, PEEK_ROWS);
+  const shown = rows.reduce((n, r) => n + (r.do ? r.n : 0), 0);
+  return {
+    part: parts[0], rows,
+    rounds: parts.reduce((n, p) => n + roundsIn(p), 0) - shown,
+    parts: parts.map((p) => ({ id: p.id, name: p.name, make: copies(p), rounds: roundsIn(p) })),
+  };
 }

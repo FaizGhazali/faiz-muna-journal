@@ -12,12 +12,21 @@ function clearDemo(keepOn) {
 }
 const restart = () => { scrollTo(0, 0); location.replace(location.pathname); }; // start at the dashboard, not a #page
 
+/** Leaves the demo for the sign-in form. `page` (a #hash) stays in the address, so it's what opens after signing in. */
+export function exitDemo(page = "") {
+  clearDemo(false);
+  if (!page) return restart();
+  scrollTo(0, 0);
+  history.replaceState(null, "", location.pathname + page);
+  location.reload();
+}
+
 export function initDemo() {
   document.querySelectorAll("[data-demo]").forEach((b) => b.addEventListener("click", () => {
     try { sessionStorage.setItem("journal-demo", "1"); } catch (_) { $("loginMsg").textContent = "The demo needs this browser to allow site storage."; return; }
     restart();
   }));
   $("demoReset").addEventListener("click", () => { clearDemo(true); restart(); });
-  $("demoExit").addEventListener("click", () => { clearDemo(false); restart(); });
+  $("demoExit").addEventListener("click", () => exitDemo());
   if (DEMO) { $("demoBar").hidden = false; $("signOut").hidden = true; }
 }

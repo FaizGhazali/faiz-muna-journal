@@ -12,7 +12,7 @@ import { collection, doc, setDoc, getDoc, onSnapshot, useMemory } from "./core/f
 import { initAccount, signIn, personOf, mustChoosePassword, choosePassword } from "./shell/account.js";
 import { openMemory } from "./core/memdb.js";
 import { sampleData } from "./shell/sample.js";
-import { DEMO, initDemo } from "./shell/demo.js";
+import { DEMO, initDemo, exitDemo } from "./shell/demo.js";
 import { initWeight, renderPeople, renderFeed, renderFoot } from "./features/weight/weightui.js";
 import { initEntryForm, setPeople } from "./features/weight/entryform.js";
 import { initSetup, buildSetup } from "./shell/setup.js";
@@ -21,6 +21,7 @@ import { initTheme } from "./shell/theme.js";
 import { initInstall } from "./shell/install.js";
 import { initActivities, startActivities, stopActivities, refresh as refreshActivities, refreshMove, currentPerson, habitFacts } from "./features/activities/activities.js";
 import { initCrochet, refreshCrochet } from "./features/crochet/crochetui.js";
+import { initPeek, showPeek } from "./features/crochet/peek.js";
 import { initBackup } from "./shell/backup.js";
 import { initFitDetail, refreshFitDetail } from "./features/weight/fitdetail.js";
 import { initMood, refreshMood } from "./features/mood/moodui.js";
@@ -95,7 +96,8 @@ initEntryForm({ entriesCol, people, entries: allEntries, commit });
 initSetup({ db, entriesCol });
 initActivities({ db, people, commit, exercisedToday, onChange: () => refreshMood(), bills: { due: billsDue, pay: payBill, undo: undoPayBill } });
 initBrainDump({ db, commit }); // ✎ above the wheel: a bug or idea straight into your Ideas, from any page
-initCrochet(); // a section of Activities (#crochet)
+initCrochet({ peek: DEMO, signIn: (id) => exitDemo(`#crochet/${id}`) }); // a section of Activities (#crochet); the demo only gets a sneak peek
+initPeek(); // the same sneak peek on the landing page
 initBackup({ db });
 initMeals({ db, people, me: currentPerson, entries: allEntries, commit, stock: { of: stockOf, list: listFood, items: priceItems, cost: costOf, changed: () => refreshStocky() } });
 // Shared journals stamp who did it (a buy, a bill ticked, new spending): the one signed in, not who "For" shows.
@@ -163,7 +165,7 @@ if (DEMO) {
   // old shared login, or any other, is signed out. The first time, they choose their own password first.
   onAuthStateChanged(auth, async (user) => {
     stop();
-    if (!user) { show("login"); visitors(db); return; }
+    if (!user) { show("login"); showPeek(); visitors(db); return; }
     const pid = personOf(user.email);
     if (!pid) { await signOut(auth); $("loginMsg").textContent = "You each have your own password now. Enter yours."; return; }
     try { localStorage.setItem("journal-me", JSON.stringify(pid)); } catch (_) {}

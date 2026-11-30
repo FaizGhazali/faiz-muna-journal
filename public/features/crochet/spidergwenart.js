@@ -1,12 +1,5 @@
 // Drawings for the Spider-Gwen design, as SVG text. Our own drawings of our own pattern; pure strings, no DOM.
-// Yarn colours come from the design through --y-<yarn id> (set on the page), words and lines from the app's theme.
-
-let n = 0; // every drawing gets its own ids, so two on one page never share a clip or a pattern
-
-const LINE = `stroke="var(--cr-line)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"`;
-const svg = (box, label, body, cls = "") => `<svg class="cr-art${cls ? ` ${cls}` : ""}" viewBox="${box}" role="img" aria-label="${label}">${body}</svg>`;
-const stitchDefs = (id) => `<pattern id="${id}-v" width="16" height="13" patternUnits="userSpaceOnUse"><path d="M1.5 3l6.5 7 6.5-7" fill="none" stroke="#000" stroke-opacity=".1" stroke-width="2.4" stroke-linecap="round"/></pattern>
-  <pattern id="${id}-w" width="13" height="11" patternUnits="userSpaceOnUse"><path d="M1.5 2.5l5 5.5 5-5.5" fill="none" stroke="#fff" stroke-opacity=".16" stroke-width="2" stroke-linecap="round"/></pattern>`;
+import { LINE, svg, stitchDefs, uid } from "./artkit.js";
 
 const HOOD = "M300 16C196 16 124 92 104 188 98 222 74 262 76 312 78 354 120 384 182 391 250 398 350 398 418 391 480 384 522 354 524 312 526 262 502 222 496 188 476 92 404 16 300 16Z";
 const OPENING = "M300 112C222 112 162 152 126 214 102 256 94 286 98 318 102 350 142 362 192 368 262 377 338 377 408 368 458 362 498 350 502 318 506 286 498 256 474 214 438 152 378 112 300 112Z";
@@ -45,7 +38,7 @@ function bodyFront(id) {
 
 // The finished thing: { version: "head" | "body" }.
 function finished({ version = "head" } = {}) {
-  const id = `cr${++n}`, body = version === "body";
+  const id = uid(), body = version === "body";
   return svg(body ? "40 0 520 656" : "40 -22 520 440", body ? "The finished doll with its body" : "The finished head in its hood",
     `<defs>${stitchDefs(id)}</defs>${body ? bodyFront(id) : `<circle cx="300" cy="4" r="13" fill="none" stroke="var(--cr-line)" stroke-width="5"/>`}${headFront(id)}`, "cr-hero");
 }
@@ -98,7 +91,7 @@ function flare() {
 
 // Where the eyes sit on the face.
 function face() {
-  const id = `cr${++n}`;
+  const id = uid();
   return svg("60 0 480 430", "Eye placement: points toward the nose and three stitches apart, centred on the middle of the head, top edges slanting up and out",
     `<defs>${stitchDefs(id)}</defs>${headFront(id)}
     <path d="M110 250H490" fill="none" stroke="var(--y-teal)" stroke-width="3" stroke-dasharray="8 7"/>
@@ -120,7 +113,7 @@ function join() {
 
 // Where each piece is sewn on.
 function whole() {
-  const id = `cr${++n}`;
+  const id = uid();
   return svg("0 4 600 660", "Assembly: the neck goes under the hood behind the chin, the arms at body round 17, white patches on the hips",
     `<defs>${stitchDefs(id)}</defs>${bodyFront(id)}${headFront(id)}
     <g class="cr-words huge"><text x="430" y="520">neck under</text><text x="430" y="550">the hood</text><path d="M424 506L338 404" class="cr-lead"/>

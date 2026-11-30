@@ -1764,11 +1764,12 @@ html { scrollbar-color: color-mix(in srgb, var(--muted) 45%, transparent) transp
 .sk-aka { display: inline-block; margin-left: 4px; padding: 0 7px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); font: 600 11px/1.6 var(--body); vertical-align: middle; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis }
 
 /* ---------- Crochet (a section of Activities): designs and their tutorials ---------- */
-#crochet { --cr-line: color-mix(in oklab, var(--muted) 78%, transparent) }
+#crochet, .cr-scope { --cr-line: color-mix(in oklab, var(--muted) 78%, transparent) }
 .cr-page { display: grid; gap: 20px; min-width: 0 }
 .cr-list { display: grid; gap: 10px }
 .cr-list h2, .cr-top h2, .cr-part h2, .cr-need h2, .cr-how h2, .cr-fix h2 { margin: 0 }
 .cr-card { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 14px; align-items: center; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--bg); color: var(--ink); text-decoration: none; transition: border-color .15s, transform .15s }
+button.cr-card { width: 100%; text-align: left; font-weight: 400 }
 .cr-card:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)) }
 .cr-card:active { transform: scale(.99) }
 .cr-thumb { display: grid; place-items: center }
@@ -1783,6 +1784,7 @@ html { scrollbar-color: color-mix(in srgb, var(--muted) 45%, transparent) transp
 @media (max-width: 640px) { .cr-top { grid-template-columns: minmax(0, 1fr) } }
 .cr-pic { display: grid; place-items: center }
 .cr-hero { width: 100%; height: auto; max-width: 260px; max-height: 330px }
+.cr-hero.cr-pair { max-width: 340px; max-height: none }
 .cr-about { display: grid; gap: 10px; min-width: 0 }
 .cr-about > p { margin: 0 }
 .cr-about .chip { min-height: 40px; padding: 8px 16px }
@@ -1796,7 +1798,7 @@ html { scrollbar-color: color-mix(in srgb, var(--muted) 45%, transparent) transp
 .cr-need, .cr-how, .cr-fix { display: grid; gap: 12px }
 .cr-need h3 { margin-bottom: -8px }
 .cr-yarns, .cr-tools, .cr-basics { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px }
-.cr-yarns li { display: grid; grid-template-columns: auto 84px minmax(0, 1fr); gap: 10px; align-items: center }
+.cr-yarns li { display: grid; grid-template-columns: auto 92px minmax(0, 1fr); gap: 10px; align-items: center }
 .cr-yarns .cr-dot { width: 22px; height: 22px }
 .cr-yarns span { color: var(--muted); font-size: 14px }
 .cr-tools li, .cr-basics li { padding-left: 18px; position: relative; font-size: 15px }
@@ -1819,10 +1821,12 @@ html { scrollbar-color: color-mix(in srgb, var(--muted) 45%, transparent) transp
 .cr-shape rect { stroke: var(--cr-line); stroke-width: .5 }
 .cr-fig { margin: 0; display: grid; place-items: center }
 .cr-fig .cr-art { width: 100%; max-width: 400px; height: auto }
+.cr-row:not(.is-read) .cr-fig { margin-left: -54px } /* a drawing in a row uses the tick's column too, so its words stay readable on a phone */
 .cr-words, .cr-words text { font: 600 14px var(--body); fill: var(--ink) }
 .cr-words.big text { font-size: 21px }
 .cr-words.huge text { font-size: 27px }
 .cr-words.onyarn text { fill: var(--y-black) }
+.cr-words .cr-dim { fill: var(--muted) }
 .cr-lead { stroke: var(--muted); stroke-width: 1.5; fill: none }
 .cr-pieces .chip { min-height: 40px; padding: 8px 14px }
 .cr-rows { list-style: none; margin: 0; padding: 0; display: grid }
@@ -1850,5 +1854,34 @@ html { scrollbar-color: color-mix(in srgb, var(--muted) 45%, transparent) transp
 .cr-count { display: flex; align-items: center; gap: 10px; margin-top: 6px; font-variant-numeric: tabular-nums }
 .cr-count button { min-height: 44px; min-width: 44px; padding: 8px 14px }
 .cr-count b { min-width: 62px; text-align: center }
+/* The sneak peek: what shows of a tutorial before signing in (draw.js lockHtml, peek.js on the landing page). */
+.cr-lock { display: grid }
+.cr-blur { display: grid; gap: 18px; padding: 16px 8px 0; filter: blur(2.5px); -webkit-mask-image: linear-gradient(#000, transparent 92%); mask-image: linear-gradient(#000, transparent 92%) }
+.cr-blur div { display: flex; gap: 16px; align-items: center; height: 34px }
+.cr-blur i { flex: none; width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--line) }
+.cr-blur span { height: 14px; border-radius: 7px; background: color-mix(in oklab, var(--muted) 40%, transparent) }
+.cr-lockbox { position: relative; display: grid; gap: 12px; margin-top: -34px; padding: 18px 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--bg) }
+.cr-lockbox p { margin: 0 }
+.cr-lockhead { display: flex; gap: 8px; align-items: baseline; font: 650 19px/1.25 var(--display) }
+.cr-lockhead .ico { color: var(--accent) }
+.cr-inside { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px }
+.cr-inside li { padding: 4px 11px; border-radius: 99px; background: var(--surface-2); font-size: 13px; font-weight: 600 }
+.cr-card .gtag .ico, .cr-about .note .ico { width: 1em; height: 1em; vertical-align: -.14em }
+.cr-peektip { margin: 0 0 12px; font-weight: 600 }
+.scene .glist { gap: 12px }
+.scene .cr-card { background: var(--surface) }
+.scene .glist li { display: block; font-weight: 400 }
+.scene .glist li::before { content: none }
+.cr-sheet { display: grid; gap: 14px; padding: 0 20px 20px }
+.cr-sheet p, .cr-sheet h4 { margin: 0 }
+.cr-sheet h4 { font-size: 15px; margin-bottom: -8px }
+.cr-shead { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 0 -20px; padding: 16px 20px 10px; background: var(--surface) }
+.cr-shead h3 { margin: 2px 0 0; font: 650 23px/1.15 var(--display) }
+.cr-shead .mini { flex: none; min-height: 40px; padding-inline: 16px }
+.cr-sheet .cr-pic svg { max-height: 230px }
+.cr-yarnline { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 14px; font-weight: 600 }
+.cr-row.is-read { grid-template-columns: minmax(0, 1fr); padding: 4px 0 10px }
+.cr-for { margin: 0; padding: 11px 14px; border-radius: var(--r-sm); background: var(--accent-soft); font-size: 14px }
+.cr-for .ico { color: var(--accent) }
 @media (max-width: 420px) { .cr-shape { width: 64px } .cr-card { grid-template-columns: 84px minmax(0, 1fr); padding: 12px } .cr-thumb svg { width: 84px } }
 @media (prefers-reduced-motion: reduce) { .cr-bar i { transition: none } }

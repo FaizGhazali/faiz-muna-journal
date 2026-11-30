@@ -2,12 +2,14 @@
 // Pure data: the shape is described in logic/crochet.js, and tests/crochet.test.mjs adds up every round.
 // Text may use <b> and <i>; nothing here is typed by a user. `art` names a drawing in spidergwenart.js.
 
+import { STITCH, BASICS, TERMS } from "./stitches.js";
+
 export const spiderGwen = {
   id: "spider-gwen",
   name: "Spider-Gwen",
   blurb: "A chibi amigurumi with a big rolled hood. Make just the head as a charm, or add the little body.",
   level: "Intermediate",
-  terms: "US terms. In UK terms sc is dc, hdc is htr and dc is tr.",
+  terms: TERMS,
   credit: "A fan-made pattern, written for our own making. The character belongs to Marvel.",
 
   versions: [
@@ -37,25 +39,11 @@ export const spiderGwen = {
   gauge: "10 sc and 11 rounds = about 4 cm, worked tight. Hold the piece to the light: if you can see the stuffing side through the stitches, go down half a hook size. Thicker yarn and a bigger hook just make a bigger doll; the counts stay the same.",
 
   stitches: [
-    { k: "MR", name: "Magic ring", how: "Wrap the yarn around your finger, pull up a loop, ch 1 (doesn't count), work the stitches into the ring, then pull the tail to close it. The ch 2 start works too: ch 2 and work the first round into the 2nd ch from the hook." },
-    { k: "sc", name: "Single crochet", how: "Insert, yarn over, pull up a loop, yarn over, pull through both. Yarn <b>under</b> instead of over makes neat little x stitches; pick one and stay with it." },
-    { k: "inc", name: "Increase", how: "2 sc in the same stitch." },
-    { k: "dec", name: "Invisible decrease", how: "Insert into the <b>front loop only</b> of the next 2 stitches, yarn over, pull through both front loops, yarn over, pull through both loops. Uses 2 stitches, makes 1." },
-    { k: "BLO", name: "Back loops only", how: "Insert under the back loop only (the one further from you). The front loops left behind make a ridge that the fabric folds along." },
-    { k: "hdc", name: "Half double crochet", how: "Yarn over, insert, pull up a loop, yarn over, pull through all 3 loops." },
-    { k: "dc", name: "Double crochet", how: "Yarn over, insert, pull up a loop, (yarn over, pull through 2) twice." },
+    STITCH.mr, STITCH.sc, STITCH.inc, STITCH.dec, STITCH.blo, STITCH.hdc, STITCH.dc,
     { k: "bob", name: "Bobble (the thumb)", how: "Yarn over, insert, pull up a loop, yarn over, pull through 2. Do that 4 times in the same stitch (5 loops on the hook), then yarn over and pull through all 5. Poke it out to the right side.", only: "body" },
-    { k: "sl st", name: "Slip stitch", how: "Insert, yarn over, pull straight through everything." },
-    { k: "( ) × 6", name: "Repeat", how: "Work what's in the brackets that many times." },
-    { k: "[48]", name: "Stitch count", how: "How many stitches the round has when you finish it." },
+    STITCH.slst, STITCH.repeat, STITCH.count,
   ],
-  basics: [
-    "Work in a <b>continuous spiral</b>: don't join and don't turn. Move the marker to the first stitch of every round.",
-    "The right side faces out the whole time.",
-    "<b>Change colour</b> on the last yarn over of the stitch <b>before</b> the new colour, so the new stitch starts clean. Carry the old yarn along the inside, or cut and knot it if you won't need it again.",
-    "To <b>close the last 6 stitches</b>: fasten off with a 15 cm tail, thread it through the 6 front loops, pull tight, then poke the tail out somewhere hidden and trim.",
-    "Left-handed? Everything works the same, just mirrored.",
-  ],
+  basics: [BASICS.spiral, BASICS.right, BASICS.colour, BASICS.close, BASICS.left],
 
   parts: [
     {
@@ -149,7 +137,7 @@ export const spiderGwen = {
       ],
     },
     {
-      id: "legs", name: "Legs and shoes", make: 2, copies: ["1st leg", "2nd leg"], hook: "2.5 mm", art: "",
+      id: "legs", name: "Legs and shoes", make: 2, copies: ["1st leg", "2nd leg"], hook: "2.5 mm", up: true, art: "",
       intro: "From the sole up: white sole, teal shoe, black leg. The far end of the chain is the toe.",
       rows: [
         { do: "sc, sc, 3 sc in next st, sc, inc", st: 8, start: true, chain: 4, yarn: "white", lead: "<b>Ch 4.</b> Start in the 2nd ch from the hook and go round both sides of the chain:", note: "The 3 sc go in the last ch; then carry on along the other side. The final inc is in the same ch as your first sc." },
@@ -162,7 +150,7 @@ export const spiderGwen = {
       ],
     },
     {
-      id: "body", name: "Body", hook: "2.5 mm", art: "join", firstRound: 10,
+      id: "body", name: "Body", hook: "2.5 mm", up: true, art: "join", firstRound: 10,
       intro: "Carry on from the 2nd leg, in black. The rounds keep counting from the legs, so this starts at R10.",
       rows: [
         { do: "10 sc, sc, 10 sc, sc", st: 22, from: 22, yarn: "black", lead: "<b>Ch 1.</b> Put the legs side by side, toes both pointing to the <b>front</b>. Join into the marked stitch of the 1st leg:", note: "That's 10 round the 1st leg, 1 in the ch, 10 round the 2nd leg, 1 in the other side of the ch. Your round now starts at the centre back. Close any gap between the legs later with a stitch." },
