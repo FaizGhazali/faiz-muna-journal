@@ -16,7 +16,8 @@ import { toast } from "../../core/toast.js";
 import { ico } from "../../core/icons.js";
 import { $, esc, today } from "../../core/util.js";
 
-let restrictedDesign = "";
+let guestMode = false;
+const guestLooks = ["loreng-soldier", "loreng-soldier-tudung"];
 let prefs = ownPrefs("crochet");
 let peeking = false, signIn = () => {}; // the demo: only a sneak peek, and how to go and sign in
 let work = {};          // every design's progress, as saved
@@ -25,7 +26,11 @@ let query = "";         // the list's search, while the app is open
 const piece = {};       // which copy of a part shows ("legs" → 2), while the app is open
 
 const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
-const route = (hash = location.hash) => restrictedDesign ? [null, restrictedDesign] : /^#crochet(?:\/([\w-]+))?$/.exec(hash);
+function route(hash = location.hash) {
+  const match = /^#crochet(?:\/([\w-]+))?$/.exec(hash);
+  if (!guestMode || guestLooks.includes(match?.[1])) return match;
+  return [null, guestLooks[0]];
+}
 const designOf = (id) => DESIGNS.find((d) => d.id === id);
 const mine = (d) => work[d.id] || {};
 // The size last picked; a doll not opened before starts on the size picked for its other look.
@@ -37,7 +42,7 @@ const rowsShown = (part) => { const rows = partRows(part); return peeking ? rows
 export function initCrochet(o = {}) {
   ({ peek: peeking = false, signIn = () => {} } = o);
   if (o.guestPrefs) {
-    restrictedDesign = "loreng-soldier";
+    guestMode = true;
     prefs = o.guestPrefs;
     work = prefs.get();
   }
@@ -61,7 +66,7 @@ export function initCrochet(o = {}) {
 // Draws the page that's open; a tutorial already on screen is only brought up to date, so nothing jumps.
 export function refreshCrochet() {
   const r = route();
-  if (!r || (!restrictedDesign && !selfId())) return; // nobody signed in: no tutorial in the page
+  if (!r || (!guestMode && !selfId())) return; // nobody signed in: no tutorial in the page
   const d = designOf(r[1]);
   if (r[1] && !d) { location.replace("#crochet"); return; }
   const want = d ? `${d.id}/${versionId(d)}` : "list";
@@ -129,7 +134,8 @@ function partHtml(d, part) {
 // Another look of the same doll (male, female): its own tutorial and ticks. Right under the picture, which is the same
 // height for every look, so the chips stay under the finger when you go back and forth. Not on the guest page (loreng.js),
 // which opens one design only.
-const looksHtml = (d) => (restrictedDesign || family(d).length < 2 ? "" : `<div class="chips cr-looks" role="group" aria-label="Which one">${family(d).map((x) => `<button type="button" class="chip" data-cr="look" data-look="${x.id}" aria-pressed="${x === d}">${esc(x.look)}</button>`).join("")}</div>`);
+const availableLooks = (d) => family(d).filter(x => !guestMode || guestLooks.includes(x.id));
+const looksHtml = (d) => (availableLooks(d).length < 2 ? "" : `<div class="chips cr-looks" role="group" aria-label="Which one">${availableLooks(d).map((x) => `<button type="button" class="chip" data-cr="look" data-look="${x.id}" aria-pressed="${x === d}">${esc(x.look)}</button>`).join("")}</div>`);
 const only = (list, v) => list.filter((x) => !x.only || x.only === v.id);
 const topHtml = (d, v) => `<section class="panel cr-top" id="cr-top" aria-labelledby="crName">
     <div class="cr-pic">${drawing(d, "finished", { version: v.id })}${looksHtml(d)}</div>
@@ -166,7 +172,7 @@ const fixHtml = (d) => `<section class="panel cr-fix" id="cr-fix" aria-labelledb
 function pageHtml(d) {
   const v = versionOf(d, versionId(d));
   return `<div class="cr-page" style="${yarnVars(d)}">
-  ${restrictedDesign ? "" : `<div class="fdtop"><a class="btn" href="#crochet">← All designs</a></div>`}
+  ${guestMode ? "" : `<div class="fdtop"><a class="btn" href="#crochet">← All designs</a></div>`}
   ${topHtml(d, v)}${needHtml(d, v)}${peeking ? "" : howHtml(d, v)}
   ${partsShown(d).map((p) => partHtml(d, p)).join("")}
   ${peeking ? "" : fixHtml(d)}</div>`;
