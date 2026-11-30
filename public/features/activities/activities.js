@@ -97,14 +97,14 @@ export function habitFacts(pid) {
   return out;
 }
 
-const RESUME = /^#(activities|mood|mealsets|fitness\/[\w-]+|diary(?:\/(?:write|ai|(?:edit|read)\/[\w-]+))?|stocky(?:\/(?:add|prices|plan|receipts|(?:item|receipt)\/[\w-]+))?|ledger(?:\/spend\/[\w-]+|\/analytics)?)$/;
+const RESUME = /^#(activities|crochet(?:\/[\w-]+)?|mood|mealsets|fitness\/[\w-]+|diary(?:\/(?:write|ai|(?:edit|read)\/[\w-]+))?|stocky(?:\/(?:add|prices|plan|receipts|(?:item|receipt)\/[\w-]+))?|ledger(?:\/spend\/[\w-]+|\/analytics)?)$/;
 function showView() {
   const h = location.hash;
   store.set("journal-page", RESUME.test(h) ? h : "");
   // The Dashboard tab shows the journal picked on the wheel (journalView in journal.js).
-  const view = h === "#activities" ? "activities" : h.startsWith("#fitness") ? "fitness" : h === "#mood" ? "mood" : h === "#soon" ? "soon" : h === "#guide" ? "guide"
+  const view = h === "#activities" ? "activities" : /^#crochet(\/|$)/.test(h) ? "crochet" : h.startsWith("#fitness") ? "fitness" : h === "#mood" ? "mood" : h === "#soon" ? "soon" : h === "#guide" ? "guide"
     : h.startsWith("#diary") ? "diary" : h.startsWith("#stocky") ? "stocky" : h.startsWith("#ledger") ? "ledger" : h === "#meals" ? "meals" : h === "#mealsets" ? "mealsets" : journalView();
-  ["home", "meals", "mealsets", "soon", "guide", "diary", "stocky", "ledger", "activities", "fitness", "mood"].forEach((v) => { $(v).hidden = v !== view; });
+  ["home", "meals", "mealsets", "soon", "guide", "diary", "stocky", "ledger", "activities", "crochet", "fitness", "mood"].forEach((v) => { $(v).hidden = v !== view; });
   // Each journal has its own dashboard (DASH in journal.js): only Weight shows the shared top. Meals and Ledger
   // get the person cards with just their own part, under their own cards; a Ledger page (#ledger/…) keeps to itself.
   const dash = DASH[view] || {}, subpage = view === "ledger" && h.includes("/");
@@ -114,8 +114,8 @@ function showView() {
   people.hidden = !journal;
   if (people.dataset.journal !== journal) { people.dataset.journal = journal; dispatchEvent(new Event("journalchange")); }
   $("jline").textContent = dash.line || DASH_LINE;
-  $("meBox").hidden = ["fitness", "mealsets", "guide", "stocky"].includes(view); // the fitness page has its own person switch; sets and groceries are shared
-  const tab = ["home", "meals", "mealsets", "soon", "guide", "diary", "stocky", "ledger"].includes(view) ? "home" : view;
+  $("meBox").hidden = ["fitness", "mealsets", "guide", "stocky", "crochet"].includes(view); // the fitness page has its own person switch; sets and groceries are shared; crochet is always your own
+  const tab = ["home", "meals", "mealsets", "soon", "guide", "diary", "stocky", "ledger"].includes(view) ? "home" : view === "crochet" ? "activities" : view; // Crochet is a section of Activities
   document.querySelectorAll("#nav a").forEach((a) => a.toggleAttribute("aria-current", a.dataset.view === tab));
 }
 

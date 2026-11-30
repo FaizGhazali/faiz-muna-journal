@@ -1,0 +1,131 @@
+// Drawings for the Spider-Gwen design, as SVG text. Our own drawings of our own pattern; pure strings, no DOM.
+// Yarn colours come from the design through --y-<yarn id> (set on the page), words and lines from the app's theme.
+
+let n = 0; // every drawing gets its own ids, so two on one page never share a clip or a pattern
+
+const LINE = `stroke="var(--cr-line)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"`;
+const svg = (box, label, body, cls = "") => `<svg class="cr-art${cls ? ` ${cls}` : ""}" viewBox="${box}" role="img" aria-label="${label}">${body}</svg>`;
+const stitchDefs = (id) => `<pattern id="${id}-v" width="16" height="13" patternUnits="userSpaceOnUse"><path d="M1.5 3l6.5 7 6.5-7" fill="none" stroke="#000" stroke-opacity=".1" stroke-width="2.4" stroke-linecap="round"/></pattern>
+  <pattern id="${id}-w" width="13" height="11" patternUnits="userSpaceOnUse"><path d="M1.5 2.5l5 5.5 5-5.5" fill="none" stroke="#fff" stroke-opacity=".16" stroke-width="2" stroke-linecap="round"/></pattern>`;
+
+const HOOD = "M300 16C196 16 124 92 104 188 98 222 74 262 76 312 78 354 120 384 182 391 250 398 350 398 418 391 480 384 522 354 524 312 526 262 502 222 496 188 476 92 404 16 300 16Z";
+const OPENING = "M300 112C222 112 162 152 126 214 102 256 94 286 98 318 102 350 142 362 192 368 262 377 338 377 408 368 458 362 498 350 502 318 506 286 498 256 474 214 438 152 378 112 300 112Z";
+const FACE = "M300 126C230 126 174 162 144 214 122 254 118 292 130 320 146 348 230 358 300 358 370 358 454 348 470 320 482 292 478 254 456 214 426 162 370 126 300 126Z";
+const EYE = "M272 252C258 284 206 310 164 300 134 292 122 262 132 232 140 204 164 176 190 172 218 186 254 218 272 252Z";
+
+// The head in its hood, as seen from the front.
+function headFront(id) {
+  const spokes = Array.from({ length: 28 }, (_, i) => { const a = (i / 28) * Math.PI * 2; return `M300 245L${(300 + Math.cos(a) * 300).toFixed(1)} ${(245 + Math.sin(a) * 220).toFixed(1)}`; }).join("");
+  const eye = `<path d="${EYE}" fill="var(--y-white)" stroke="var(--y-magenta)" stroke-width="19" stroke-linejoin="round"/>`;
+  return `<clipPath id="${id}-o"><path d="${OPENING}"/></clipPath>
+    <path d="${HOOD}" fill="var(--y-white)" ${LINE}/><path d="${HOOD}" fill="url(#${id}-v)"/>
+    <path d="${OPENING}" fill="var(--y-magenta)" ${LINE}/>
+    <g clip-path="url(#${id}-o)" fill="none" stroke="var(--y-teal)" stroke-width="4"><path d="${spokes}"/>
+      <path d="M300 119C226 119 168 157 135 214 112 255 106 289 114 319 124 349 186 355 246 363 280 366 320 366 354 363 414 355 476 349 486 319 494 289 488 255 465 214 432 157 374 119 300 119Z"/></g>
+    <path d="${FACE}" fill="var(--y-white)" ${LINE}/><path d="${FACE}" fill="url(#${id}-v)"/>
+    ${eye}<g transform="translate(600 0) scale(-1 1)">${eye}</g>`;
+}
+
+function bodyFront(id) {
+  const arm = `<g><path d="M268 408L206 444" fill="none" stroke="var(--cr-line)" stroke-width="33" stroke-linecap="round"/>
+      <circle cx="184" cy="456" r="19" fill="var(--y-white)" ${LINE}/><circle cx="186" cy="436" r="9" fill="var(--y-white)" ${LINE}/>
+      <path d="M268 408L206 444" fill="none" stroke="var(--y-white)" stroke-width="27" stroke-linecap="round"/>
+      <path d="M222 435L203 446" fill="none" stroke="var(--y-magenta)" stroke-width="28"/>
+      <path d="M229 444L206 426M220 449L197 431M212 433L219 446" fill="none" stroke="var(--y-teal)" stroke-width="3" stroke-linecap="round"/></g>`;
+  const leg = `<rect x="252" y="516" width="46" height="84" rx="16" fill="var(--y-black)" ${LINE}/>
+      <path d="M245 618C240 592 256 580 273 580 288 580 300 592 298 618Z" fill="var(--y-teal)" ${LINE}/>
+      <path d="M240 618H298.500C299 634 290 638 270 638 248 638 236 634 240 618Z" fill="var(--y-white)" ${LINE}/>`;
+  const torso = "M256 384H344C350 424 338 446 334 466 338 486 352 504 350 528 330 538 270 538 250 528 248 504 262 486 266 466 262 446 250 424 256 384Z";
+  return `${leg}<g transform="translate(600 0) scale(-1 1)">${leg}</g>
+    <path d="${torso}" fill="var(--y-black)" ${LINE}/><path d="${torso}" fill="url(#${id}-w)"/>
+    <path d="M255 384H345L341 404 300 438 259 404Z" fill="var(--y-white)"/>
+    <path d="M252 508L266 520 252 526Z" fill="var(--y-white)"/><path d="M348 508L334 520 348 526Z" fill="var(--y-white)"/>
+    ${arm}<g transform="translate(600 0) scale(-1 1)">${arm}</g>`;
+}
+
+// The finished thing: { version: "head" | "body" }.
+function finished({ version = "head" } = {}) {
+  const id = `cr${++n}`, body = version === "body";
+  return svg(body ? "40 0 520 656" : "40 -22 520 440", body ? "The finished doll with its body" : "The finished head in its hood",
+    `<defs>${stitchDefs(id)}</defs>${body ? bodyFront(id) : `<circle cx="300" cy="4" r="13" fill="none" stroke="var(--cr-line)" stroke-width="5"/>`}${headFront(id)}`, "cr-hero");
+}
+
+// How an eye piece is built up, round by round.
+function eye() {
+  return svg("0 0 340 190", "One eye: a white teardrop with a magenta outline, the point made by the chain two in round three",
+    `<path d="M286 96C262 144 196 172 140 160 84 148 62 118 64 92 66 62 92 36 140 30 200 24 260 54 286 96Z" fill="var(--y-magenta)" ${LINE}/>
+    <path d="M262 96C240 130 188 152 142 142 100 133 82 114 84 93 86 70 106 52 142 48 190 43 240 64 262 96Z" fill="var(--y-white)" ${LINE}/>
+    <circle cx="146" cy="95" r="33" fill="none" stroke="var(--cr-line)" stroke-width="2" stroke-dasharray="5 5"/><circle cx="146" cy="95" r="15" fill="none" stroke="var(--cr-line)" stroke-width="2" stroke-dasharray="5 5"/>
+    <g class="cr-words onyarn"><text x="146" y="100" text-anchor="middle">R1</text><text x="146" y="123" text-anchor="middle">R2</text><text x="206" y="100" text-anchor="middle">R3</text></g>
+    <g class="cr-words"><text x="30" y="100" text-anchor="middle">R4</text><path d="M46 95H62" class="cr-lead"/>
+    <text x="292" y="42" text-anchor="middle">ch 2 point,</text><text x="292" y="58" text-anchor="middle">to the nose</text><path d="M290 66L284 88" class="cr-lead"/></g>`);
+}
+
+// The hood cut in half, seen from the side: how the rounds run and where the lining folds.
+function hood() {
+  const wall = "M62 152C62 88 108 48 166 48 190 48 206 46 222 28", low = "M62 152C62 216 108 256 166 256 190 256 206 258 222 276";
+  return svg("0 0 360 300", "Side view of the hood: rounds 1 to 9 grow at the back, 10 to 17 go straight, 18 to 20 flare out at the front, and the lining folds inside to meet the head",
+    `<ellipse cx="172" cy="152" rx="92" ry="80" fill="none" stroke="var(--cr-line)" stroke-width="2" stroke-dasharray="6 6"/><text class="cr-words" x="172" y="157" text-anchor="middle">head</text>
+    <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <path d="${wall}${low}" stroke="var(--cr-line)" stroke-width="15"/><path d="${wall}${low}" stroke="var(--y-white)" stroke-width="10"/>
+      <path d="M226 30C230 48 220 66 206 78M226 274C230 256 220 238 206 226" stroke="var(--y-magenta)" stroke-width="9"/></g>
+    <circle cx="62" cy="152" r="6" fill="var(--accent)"/>
+    <g class="cr-words"><text x="50" y="148" text-anchor="end">magic</text><text x="50" y="164" text-anchor="end">ring</text>
+      <text x="62" y="46" text-anchor="middle">R1–R9</text><text x="62" y="62" text-anchor="middle">grow</text>
+      <text x="140" y="26" text-anchor="middle">R10–R17 straight</text>
+      <text x="242" y="24">R18–R20 flare</text>
+      <text x="250" y="76">R21–R24 lining,</text><text x="250" y="92">folds inside</text><path d="M246 72L226 60" class="cr-lead"/>
+      <text x="290" y="157">face</text><path d="M284 152H268" class="cr-lead"/>
+      <text x="242" y="284">chin marker</text></g>`);
+}
+
+// R18 laid out like a clock: where the increases go.
+function flare() {
+  const at = (st, r) => { const a = Math.PI / 2 + (st / 54) * Math.PI * 2; return [150 + Math.cos(a) * r, 150 + Math.sin(a) * r]; };
+  const incs = [8, 11, 24, 31, 44, 47];
+  const ticks = Array.from({ length: 54 }, (_, i) => {
+    const on = incs.includes(i + 1), [x1, y1] = at(i + 0.5, 88), [x2, y2] = at(i + 0.5, on ? 112 : 99);
+    return `<path d="M${x1.toFixed(1)} ${y1.toFixed(1)}L${x2.toFixed(1)} ${y2.toFixed(1)}" stroke="${on ? "var(--y-magenta)" : "var(--cr-line)"}" stroke-width="${on ? 7 : 3}" stroke-linecap="round"/>`;
+  }).join("");
+  return svg("0 0 300 316", "Round 18 as a clock: it starts at the bottom centre under the chin. Increases are in stitches 8 and 11, 24 and 31, 44 and 47",
+    `<circle cx="150" cy="150" r="80" fill="var(--y-white)" ${LINE}/>${ticks}
+    <path d="M150 238l-8 14h16z" fill="var(--accent)"/>
+    <g class="cr-words onyarn"><text x="150" y="146" text-anchor="middle">looking into</text><text x="150" y="164" text-anchor="middle">the opening</text></g>
+    <g class="cr-words"><text x="150" y="272" text-anchor="middle">start of R18 = chin</text>
+      <text x="150" y="24" text-anchor="middle">top: 24 and 31</text>
+      <text x="4" y="304">corner: 8 and 11</text><text x="296" y="304" text-anchor="end">corner: 44 and 47</text></g>`);
+}
+
+// Where the eyes sit on the face.
+function face() {
+  const id = `cr${++n}`;
+  return svg("60 0 480 430", "Eye placement: points toward the nose and three stitches apart, centred on the middle of the head, top edges slanting up and out",
+    `<defs>${stitchDefs(id)}</defs>${headFront(id)}
+    <path d="M110 250H490" fill="none" stroke="var(--y-teal)" stroke-width="3" stroke-dasharray="8 7"/>
+    <path d="M284 226V274M316 226V274" fill="none" stroke="var(--y-teal)" stroke-width="4" stroke-linecap="round"/>
+    <g class="cr-words big onyarn"><text x="300" y="210" text-anchor="middle">3 sts</text><text x="300" y="302" text-anchor="middle">R12 | R13</text></g>
+    <g class="cr-words big"><text x="300" y="422" text-anchor="middle">hood marker under the chin</text></g>`);
+}
+
+// The legs from above, about to be joined.
+function join() {
+  const leg = (x, label) => `<path d="M${x} 60C${x + 46} 60 ${x + 50} 104 ${x + 44} 150 ${x + 38} 188 ${x - 38} 188 ${x - 44} 150 ${x - 50} 104 ${x - 46} 60 ${x} 60Z" fill="var(--y-black)" ${LINE}/><ellipse cx="${x}" cy="126" rx="24" ry="40" fill="var(--surface-2)" ${LINE}/>
+    <text class="cr-words" x="${x}" y="131" text-anchor="middle">${label}</text>`;
+  return svg("0 0 360 252", "The two legs from above, side by side with toes to the front. The inner stitches are marked and joined by one chain, and the round goes all the way round both",
+    `${leg(112, "1st")}${leg(248, "2nd")}
+    <path d="M159 128H201" stroke="var(--accent)" stroke-width="9" stroke-linecap="round"/>
+    <circle cx="158" cy="128" r="7" fill="var(--accent)"/><circle cx="202" cy="128" r="7" fill="var(--accent)"/>
+    <g class="cr-words"><text x="180" y="30" text-anchor="middle">front (toes)</text><text x="180" y="112" text-anchor="middle">ch 1</text><text x="180" y="244" text-anchor="middle">back: your round starts here</text><path d="M180 226V150" class="cr-lead"/></g>`);
+}
+
+// Where each piece is sewn on.
+function whole() {
+  const id = `cr${++n}`;
+  return svg("0 4 600 660", "Assembly: the neck goes under the hood behind the chin, the arms at body round 17, white patches on the hips",
+    `<defs>${stitchDefs(id)}</defs>${bodyFront(id)}${headFront(id)}
+    <g class="cr-words huge"><text x="430" y="520">neck under</text><text x="430" y="550">the hood</text><path d="M424 506L338 404" class="cr-lead"/>
+      <text x="14" y="534">arms at</text><text x="14" y="564">body R17</text><path d="M124 522L250 428" class="cr-lead"/>
+      <text x="430" y="620">hip patch</text><path d="M424 606L350 524" class="cr-lead"/></g>`);
+}
+
+export const ART = { finished, eye, hood, flare, face, join, whole };

@@ -20,6 +20,7 @@ import { visitors } from "./shell/visitors.js";
 import { initTheme } from "./shell/theme.js";
 import { initInstall } from "./shell/install.js";
 import { initActivities, startActivities, stopActivities, refresh as refreshActivities, refreshMove, currentPerson, habitFacts } from "./features/activities/activities.js";
+import { initCrochet, refreshCrochet } from "./features/crochet/crochetui.js";
 import { initBackup } from "./shell/backup.js";
 import { initFitDetail, refreshFitDetail } from "./features/weight/fitdetail.js";
 import { initMood, refreshMood } from "./features/mood/moodui.js";
@@ -94,6 +95,7 @@ initEntryForm({ entriesCol, people, entries: allEntries, commit });
 initSetup({ db, entriesCol });
 initActivities({ db, people, commit, exercisedToday, onChange: () => refreshMood(), bills: { due: billsDue, pay: payBill, undo: undoPayBill } });
 initBrainDump({ db, commit }); // ✎ above the wheel: a bug or idea straight into your Ideas, from any page
+initCrochet(); // a section of Activities (#crochet)
 initBackup({ db });
 initMeals({ db, people, me: currentPerson, entries: allEntries, commit, stock: { of: stockOf, list: listFood, items: priceItems, cost: costOf, changed: () => refreshStocky() } });
 // Shared journals stamp who did it (a buy, a bill ticked, new spending): the one signed in, not who "For" shows.
@@ -133,6 +135,7 @@ function startApp() {
     show("app");
     render();
     refreshActivities();
+    refreshCrochet();
     refreshMeals();
     refreshDiary();
     refreshStocky();

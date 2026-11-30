@@ -1,5 +1,5 @@
 // Settings that follow a person to any phone, and the family's starting choices (today: card layouts).
-// - Each person's own: prefs/{person id} → { person, boards: { <journal>: [{ id, size }] }, created, updated }.
+// - Each person's own: prefs/{person id} → { person, boards: { <journal>: [{ id, size }] }, crochet?, created, updated }.
 //   Only that person writes it (firestore.rules). Their phone keeps a copy too (shell/board.js), so it opens
 //   instantly and offline; a newer copy from the account replaces it when it arrives.
 // - The family's starting layout: config/boards → { boards: { <journal>: [{ id, size }] }, by, created, updated },
@@ -25,6 +25,17 @@ export function startPrefs(person) {
   tell(); // a different person on this phone: the board switches to their phone copy straight away
 }
 export function stopPrefs() { unsubs.forEach((u) => u()); unsubs = []; pid = null; mine = family = undefined; }
+
+// One more field of a person's own settings (e.g. "crochet": how far they've got with each design).
+export function ownPrefs(field) {
+  return {
+    // undefined while loading, null when there's nothing saved yet.
+    get: () => (mine === undefined ? undefined : mine[field] ?? null),
+    save: (value, ok) => (pid ? commit(() => setDoc(doc(db, "prefs", pid),
+      { person: pid, [field]: value, updated: Date.now(), ...(mine?.created ? {} : { created: Date.now() }) }, { merge: true }), ok) : Promise.resolve()),
+    changed: (fn) => subs.add(fn),
+  };
+}
 
 // What one board (key = the journal, e.g. "ledger") needs.
 export function boardPrefs(key) {

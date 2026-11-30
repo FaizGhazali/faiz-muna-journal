@@ -1736,6 +1736,7 @@ html.bd-locked { overflow: hidden }
 .toasttext { flex: 1; min-width: 0; overflow-wrap: anywhere }
 .toastx { flex: none; border: 0; background: none; color: inherit; opacity: .6; padding: 6px 8px; min-height: 0; font-size: 14px; box-shadow: none }
 .toastx:hover { opacity: 1 }
+.toastdo { flex: none; min-height: 40px; padding: 6px 14px; background: none; color: inherit; border-color: currentColor }
 @media (prefers-reduced-motion: reduce) { .toast { transition: opacity .15s; transform: none } }
 /* Ledger: fixing a Recent item inside its own row, and the glow after it is saved */
 .lrow.editing { padding: 12px; margin: 6px 0; border: 2px solid var(--accent); border-radius: 12px; background: var(--surface) }
@@ -1761,3 +1762,93 @@ html { scrollbar-color: color-mix(in srgb, var(--muted) 45%, transparent) transp
 
 /* A shop's other name (from Ledger) beside the one shown first */
 .sk-aka { display: inline-block; margin-left: 4px; padding: 0 7px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); font: 600 11px/1.6 var(--body); vertical-align: middle; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis }
+
+/* ---------- Crochet (a section of Activities): designs and their tutorials ---------- */
+#crochet { --cr-line: color-mix(in oklab, var(--muted) 78%, transparent) }
+.cr-page { display: grid; gap: 20px; min-width: 0 }
+.cr-list { display: grid; gap: 10px }
+.cr-list h2, .cr-top h2, .cr-part h2, .cr-need h2, .cr-how h2, .cr-fix h2 { margin: 0 }
+.cr-card { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 14px; align-items: center; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--bg); color: var(--ink); text-decoration: none; transition: border-color .15s, transform .15s }
+.cr-card:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)) }
+.cr-card:active { transform: scale(.99) }
+.cr-thumb { display: grid; place-items: center }
+.cr-thumb svg { width: 104px; height: auto; max-height: 130px }
+.cr-txt { display: grid; gap: 3px; justify-items: start }
+.cr-txt b { font: 650 20px/1.2 var(--display) }
+.cr-txt > span { color: var(--muted); font-size: 14px; line-height: 1.4 }
+.cr-txt .cr-meta { font-size: 13px }
+.cr-txt .gtag { grid-column: 1; margin-top: 4px }
+.cr-txt .gtag.on { color: var(--accent); border-color: var(--accent); background: var(--accent-soft) }
+.cr-top { display: grid; grid-template-columns: minmax(0, 260px) minmax(0, 1fr); gap: 20px 28px; align-items: center }
+@media (max-width: 640px) { .cr-top { grid-template-columns: minmax(0, 1fr) } }
+.cr-pic { display: grid; place-items: center }
+.cr-hero { width: 100%; height: auto; max-width: 260px; max-height: 330px }
+.cr-about { display: grid; gap: 10px; min-width: 0 }
+.cr-about > p { margin: 0 }
+.cr-about .chip { min-height: 40px; padding: 8px 16px }
+.cr-facts { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 0 }
+.cr-facts dt { font-size: 13px; color: var(--muted) }
+.cr-facts dd { margin: 0; font-weight: 700; font-size: 15px }
+.cr-bar { height: 8px; border-radius: 99px; background: var(--surface-2); overflow: hidden; margin-bottom: 6px }
+.cr-bar i { display: block; height: 100%; border-radius: 99px; background: var(--good); transition: width .46s var(--ease) }
+[data-hero] .actions { margin-top: 10px }
+.cr-dot { display: inline-block; width: 14px; height: 14px; border-radius: 50%; background: var(--c); border: 1px solid var(--cr-line); vertical-align: -2px; flex: none }
+.cr-need, .cr-how, .cr-fix { display: grid; gap: 12px }
+.cr-need h3 { margin-bottom: -8px }
+.cr-yarns, .cr-tools, .cr-basics { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px }
+.cr-yarns li { display: grid; grid-template-columns: auto 84px minmax(0, 1fr); gap: 10px; align-items: center }
+.cr-yarns .cr-dot { width: 22px; height: 22px }
+.cr-yarns span { color: var(--muted); font-size: 14px }
+.cr-tools li, .cr-basics li { padding-left: 18px; position: relative; font-size: 15px }
+.cr-tools li::before, .cr-basics li::before { content: ""; position: absolute; left: 2px; top: .62em; width: 6px; height: 6px; border-radius: 50%; background: var(--muted) }
+.cr-how details, .cr-fix details { padding: 4px 0 }
+.cr-how details { border-bottom: 0 }
+.cr-how summary, .cr-fix summary { min-height: 40px; align-content: center }
+.cr-gloss { margin: 10px 0 0; display: grid; gap: 12px }
+.cr-gloss > div { display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 10px }
+.cr-gloss dt { font-weight: 700; color: var(--accent); font-size: 14px }
+.cr-gloss dd { margin: 0; font-size: 15px }
+.cr-part { display: grid; gap: 12px }
+.cr-phead { display: flex; justify-content: space-between; align-items: baseline; gap: 12px }
+.cr-phead .note { margin: 2px 0 0 }
+.cr-phead .count { color: var(--muted); white-space: nowrap }
+.cr-part.is-done .cr-phead .count { color: var(--good) }
+.cr-intro { display: flex; gap: 16px; align-items: center; justify-content: space-between }
+.cr-intro p { margin: 0; max-width: 60ch }
+.cr-shape { width: 84px; max-height: 110px; flex: none }
+.cr-shape rect { stroke: var(--cr-line); stroke-width: .5 }
+.cr-fig { margin: 0; display: grid; place-items: center }
+.cr-fig .cr-art { width: 100%; max-width: 400px; height: auto }
+.cr-words, .cr-words text { font: 600 14px var(--body); fill: var(--ink) }
+.cr-words.big text { font-size: 21px }
+.cr-words.huge text { font-size: 27px }
+.cr-words.onyarn text { fill: var(--y-black) }
+.cr-lead { stroke: var(--muted); stroke-width: 1.5; fill: none }
+.cr-pieces .chip { min-height: 40px; padding: 8px 14px }
+.cr-rows { list-style: none; margin: 0; padding: 0; display: grid }
+.cr-row { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 4px 10px; padding: 10px 8px 10px 4px; border-top: 1px solid var(--line); border-radius: 0; scroll-margin: 90px }
+.cr-row:first-child { border-top: 0 }
+.is-live .cr-row.is-now { background: var(--accent-soft); border-radius: var(--r-sm); border-top-color: transparent }
+.is-live .cr-row.is-now + .cr-row { border-top-color: transparent }
+.cr-row.is-done .cr-step { opacity: .62 }
+.cr-tick { width: 44px; height: 44px; padding: 0; display: grid; place-items: center; background: none; border-color: transparent }
+.cr-tick::before { content: ""; grid-area: 1 / 1; width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--line); background: var(--surface); transition: background-color .2s, border-color .2s }
+.cr-tick .ico { grid-area: 1 / 1; width: 18px; height: 18px; color: var(--on-accent); stroke-width: 2.4 }
+.is-live .cr-row.is-now .cr-tick::before { border-color: var(--accent) }
+.cr-row.is-done .cr-tick::before { background: var(--good); border-color: var(--good) }
+.cr-step { min-width: 0; display: grid; gap: 4px; padding-top: 8px }
+.cr-step p { margin: 0 }
+.cr-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 13px }
+.cr-r { color: var(--accent); font-variant-numeric: tabular-nums }
+.cr-use { display: inline-flex; align-items: center; gap: 6px; font-weight: 700 }
+.cr-lead-in, .cr-note { font-size: 14px; color: var(--muted) }
+.cr-note b, .cr-lead-in b { color: var(--ink) }
+.cr-do { font-size: 17px; line-height: 1.45; font-weight: 600; overflow-wrap: anywhere }
+.cr-st { color: var(--muted); font-weight: 400; white-space: nowrap }
+.cr-yarn { font-weight: 400; white-space: nowrap }
+.cr-job { line-height: 1.5 }
+.cr-count { display: flex; align-items: center; gap: 10px; margin-top: 6px; font-variant-numeric: tabular-nums }
+.cr-count button { min-height: 44px; min-width: 44px; padding: 8px 14px }
+.cr-count b { min-width: 62px; text-align: center }
+@media (max-width: 420px) { .cr-shape { width: 64px } .cr-card { grid-template-columns: 84px minmax(0, 1fr); padding: 12px } .cr-thumb svg { width: 84px } }
+@media (prefers-reduced-motion: reduce) { .cr-bar i { transition: none } }
