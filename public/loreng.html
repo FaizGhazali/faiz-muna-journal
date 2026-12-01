@@ -1,8 +1,52 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Loreng Soldier</title><link rel="stylesheet" href="/styles.css"></head>
-<body><main class="wrap">
-<h1>Loreng Soldier</h1>
-<form id="guestLogin" class="panel"><label>Guest password <input id="password" type="password" autocomplete="current-password" required></label>
-<button class="primary">Sign in</button></form><p role="status" id="guestStatus"></p>
-<button id="guestOut" hidden>Sign out</button><section id="crochet" hidden></section>
-</main><script type="module" src="/loreng.js"></script></body></html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#f7f4f0" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#111118" media="(prefers-color-scheme: dark)">
+<title>Loreng Soldier</title>
+<link rel="icon" href="/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght,SOFT,WONK@0,9..144,500..800,0..100,0..1;1,9..144,500..800,0..100,0..1&family=Plus+Jakarta+Sans:wght@400..800&display=swap">
+<link rel="stylesheet" href="/styles.css">
+<script>
+// Apply the saved day/night choice before the page draws, so it never flashes the wrong colours.
+try { const t = localStorage.getItem("journal-theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch (_) {}
+</script>
+</head>
+<body>
+<button type="button" class="theme corner"></button>
+<div class="gate" id="guestLoading"><p class="note">Opening the tutorial…</p></div>
+
+<!-- The crochet guest's own sign-in: the same look as the journal's (index.html #login). -->
+<div class="gate signin" id="guestGate" hidden>
+  <div class="si">
+    <div class="si-hello">
+      <div class="si-dolls" id="guestDolls" aria-hidden="true"></div>
+      <h1>Loreng Soldier</h1>
+      <p class="tagline">Your crochet guest pass. Every round, ready to tick off.</p>
+    </div>
+    <div class="si-in">
+      <form id="guestLogin">
+        <label for="password">Guest password</label>
+        <div class="pwbox"><input type="password" id="password" autocomplete="current-password" autocapitalize="none" spellcheck="false" enterkeyhint="go" aria-describedby="guestMsg" required><button type="button" data-eye="password"></button></div>
+        <p id="guestMsg" class="si-msg" role="status"></p>
+        <button type="submit" class="primary" id="guestIn">Sign in</button>
+      </form>
+      <a class="si-back" href="/">← Our Journal</a>
+    </div>
+  </div>
+</div>
+
+<main class="wrap" id="app" hidden>
+  <header class="top">
+    <div><h1>Loreng Soldier</h1><p>Your progress is saved on this device.</p></div>
+    <div class="actions"><button type="button" class="theme"></button><button type="button" id="guestOut">Sign out</button></div>
+  </header>
+  <section class="view" id="crochet"></section>
+</main>
+<script type="module" src="/loreng.js"></script>
+</body>
+</html>

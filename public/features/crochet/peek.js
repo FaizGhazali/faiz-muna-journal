@@ -26,6 +26,9 @@ export function initPeek() {
 // Called when nobody is signed in.
 export function showPeek() {
   $("crPeeks").innerHTML = DESIGNS.map(cardHtml).join("");
+  const guest = DESIGNS.find((d) => d.id === "loreng-soldier"); // the picture on the sign-in's crochet guest button
+  $("guestArt").style.cssText = yarnVars(guest);
+  $("guestArt").innerHTML = drawing(guest, "finished", { plain: true });
   paintAsked();
 }
 

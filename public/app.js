@@ -7,9 +7,11 @@ import { getAuth, connectAuthEmulator, onAuthStateChanged, signOut } from "https
 import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager, connectFirestoreEmulator, terminate, clearIndexedDbPersistence,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import { initPassFields } from "./core/passfield.js";
 import "./core/icons.js"; // adds the icon sprite every page uses
 import { collection, doc, setDoc, getDoc, onSnapshot, useMemory } from "./core/fs.js";
 import { initAccount, signIn, personOf, mustChoosePassword, choosePassword } from "./shell/account.js";
+import { signInError } from "./logic/account.js";
 import { openMemory } from "./core/memdb.js";
 import { sampleData } from "./shell/sample.js";
 import { DEMO, initDemo, exitDemo } from "./shell/demo.js";
@@ -188,14 +190,14 @@ $("loginForm").addEventListener("submit", async (ev) => {
   const msg = $("loginMsg");
   msg.textContent = "";
   $("signIn").disabled = true;
+  $("signIn").textContent = "Signing in…";
   try {
     await signIn(auth, $("password").value);
     $("password").value = "";
   } catch (e) {
-    msg.textContent = e.code === "auth/too-many-requests" ? "Too many tries. Wait a few minutes, then try again."
-      : e.code === "auth/network-request-failed" ? "No connection. Check your internet and try again."
-      : "That password isn't right.";
-  } finally { $("signIn").disabled = false; }
+    msg.textContent = signInError(e.code);
+    $("password").select();
+  } finally { $("signIn").disabled = false; $("signIn").textContent = "Sign in"; }
 });
 $("signOut").addEventListener("click", async () => {
   // Remove the saved copy of the journal from this device as well.
@@ -206,6 +208,7 @@ $("signOut").addEventListener("click", async () => {
 });
 
 initTheme();
+initPassFields();
 initInstall();
 initWidget();
 if ("serviceWorker" in navigator && !LOCAL) navigator.serviceWorker.register("/sw.js");

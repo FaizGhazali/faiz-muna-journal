@@ -30,3 +30,9 @@ export function checkNewPassword(pw, again, old) {
   if (pw !== again) return "The two passwords don't match.";
   return "";
 }
+
+// What to tell someone whose sign-in didn't work (a Firebase error code).
+export const signInError = (code) => code === "auth/too-many-requests" ? "Too many tries. Wait a few minutes, then try again."
+  : code === "auth/network-request-failed" ? "No connection. Check your internet and try again."
+  : isWrongPassword(code) ? "That password isn't right. Try again."
+  : "That didn't work. Try again.";

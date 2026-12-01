@@ -61,20 +61,35 @@ try {
 <button type="button" class="theme corner"></button>
 <div class="gate" id="loading"><p class="note">Opening your journal…</p></div>
 
-<div class="gate" id="login" hidden>
-  <a href="/loreng.html">Loreng Soldier guest sign-in</a>
-  <form class="panel" id="loginForm">
-    <h1>Our Journal</h1>
-    <p class="tagline">Weight, BMI, runs and habits for two.</p>
-    <p class="cr-for" id="loginFor" hidden></p>
-    <p class="note">Enter your password.</p>
-    <label for="password">Password<input type="password" id="password" autocomplete="current-password" required></label>
-    <button type="submit" class="primary" id="signIn">Sign in</button>
-    <p id="loginMsg" role="status"></p>
-    <div class="or" aria-hidden="true"><span>or</span></div>
-    <button type="button" class="demo-go" data-demo>Try the demo</button>
-    <p class="note center">Explore it with sample data. Nothing you do is saved.</p>
-  </form>
+<!-- Sign in: the words and stickers, then the password, then the two other ways in. Same look on loreng.html. -->
+<div class="gate signin" id="login" hidden>
+  <div class="si">
+    <div class="si-hello">
+      <div class="stickers" aria-hidden="true">
+        <span style="--t:var(--sky);--r:-5deg"><svg class="ico" viewBox="0 0 24 24"><use href="#i-scale"/></svg>weight</span>
+        <span style="--t:var(--butter);--r:3deg"><svg class="ico" viewBox="0 0 24 24"><use href="#i-bowl"/></svg>meals</span>
+        <span style="--t:var(--blush);--r:-2deg"><svg class="ico" viewBox="0 0 24 24"><use href="#i-book"/></svg>diary</span>
+        <span class="round" style="--t:var(--m4);--r:8deg"><svg viewBox="0 0 24 24"><circle cx="8.5" cy="9.5" r="1.4"/><circle cx="15.5" cy="9.5" r="1.4"/><path d="M7 13.4Q12 20.5 17 13.4Z"/></svg></span>
+        <span style="--t:var(--sage);--r:4deg"><svg class="ico" viewBox="0 0 24 24"><use href="#i-cart"/></svg>groceries</span>
+        <span style="--t:var(--peach);--r:-4deg"><svg class="ico" viewBox="0 0 24 24"><use href="#i-wallet"/></svg>money</span>
+      </div>
+      <h1>Our Journal</h1>
+      <p class="tagline">Our whole life in one place.<br>Just the two of us.</p>
+    </div>
+    <div class="si-in">
+      <form id="loginForm">
+        <p class="cr-for" id="loginFor" hidden></p>
+        <label for="password">Password</label>
+        <div class="pwbox"><input type="password" id="password" autocomplete="current-password" autocapitalize="none" spellcheck="false" enterkeyhint="go" aria-describedby="loginMsg" required><button type="button" data-eye="password"></button></div>
+        <p id="loginMsg" class="si-msg" role="status"></p>
+        <button type="submit" class="primary" id="signIn">Sign in</button>
+      </form>
+      <div class="si-ways">
+        <button type="button" class="si-way" style="--t:var(--butter)" data-demo><span class="si-art"><svg class="ico" viewBox="0 0 24 24"><use href="#i-sparkle"/></svg></span><b>Try the demo</b><span>Sample data, nothing saved</span></button>
+        <a class="si-way" style="--t:var(--sage)" href="/loreng.html"><span class="si-art" id="guestArt" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><use href="#i-yarn"/></svg></span><b>Crochet guest</b><span>Loreng Soldier, with a guest password</span></a>
+      </div>
+    </div>
+  </div>
   <div class="herohints">
     <button type="button" class="devgo" id="devGo"><span class="devgo-dots" aria-hidden="true"><i></i><i></i><i></i></span>Explore development progress</button>
     <button type="button" class="scrollhint" id="tourGo">See what it does <span aria-hidden="true">↓</span></button>
@@ -370,6 +385,7 @@ try {
   <section class="info" aria-labelledby="l-new">
     <h2 id="l-new">What's new</h2>
     <ol class="changes">
+      <li><time datetime="2026-12-01">1 Dec 2026</time> A fresh sign-in page: big, playful and quick, with a button to show your password. The crochet guest page matches.</li>
       <li><time datetime="2026-11-30">30 Nov 2026</time> The Loreng Soldier, female: the same uniform with a tudung (headscarf) tucked into her collar and the beret on top, small or medium. Switch between male and female right under the picture. Each keeps its own place, so you can make the pair.</li>
       <li><time datetime="2026-11-30">30 Nov 2026</time> The Loreng Soldier, a new crochet tutorial in two sizes: small for a bag, medium for a desk. And a sneak peek of every crochet design on this page: the finished doll, sizes, yarn and first rounds. The whole tutorial opens when you sign in.</li>
       <li><time datetime="2026-11-30">30 Nov 2026</time> Crochet, a new section in Activities: pick a design and follow its whole tutorial, with yarn amounts, drawings and every round. Tick rounds as you go and it keeps your place on any phone.</li>
