@@ -119,6 +119,17 @@ test("Spider-Gwen's eyes are the same on both sides of the point, and the words 
   assert.deepEqual([...map.matchAll(/>(\d+)<\/text>/g)].map((m) => Number(m[1])), Array.from({ length: r3.st }, (_, i) => i + 1)); // every stitch of R3, once
 });
 
+// Which leg is which decides where the body's round starts: swapped, it starts at the front and the V neck lands on the back.
+test("Spider-Gwen's legs say which one is which, the same as where the body joins them", () => {
+  const d = DESIGNS.find((x) => x.id === "spider-gwen"), part = (id) => d.parts.find((p) => p.id === id);
+  const [first, second] = part("legs").rows.at(-1).text, { lead } = part("body").rows[0];
+  assert.match(first, /doll's <b>left<\/b> leg.*<b>away from you<\/b>.*on its <b>right<\/b> side/);
+  assert.match(second, /doll's <b>right<\/b> leg.*<b>away from you<\/b>.*on its <b>left<\/b> side/);
+  assert.match(lead, /<b>away from you<\/b>.*2nd leg on the <b>right<\/b>/);
+  const map = drawing(d, "join"), x = (label) => Number(new RegExp(`x="(\\d+)"[^>]*>${label}<`).exec(map)[1]);
+  assert.ok(x("1st") < x("2nd"), "the drawing has the 2nd leg on the right too");
+});
+
 test("every short form a design uses is explained in it", () => {
   const FORMS = {
     sc: /\bsc\b/, inc: /\binc\b/, dec: /\bdec\b/, hdc: /\bhdc\b/, dc: /\bdc\b/, bob: /\bbob\b/, "sl st": /\bsl st\b/i, ch: /\bch\b/i,

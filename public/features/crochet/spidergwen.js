@@ -21,7 +21,7 @@ export const spiderGwen = {
 
   yarns: [
     { id: "white", name: "White", hex: "#f6f3ee", need: { head: "20 g (about 55 m)", body: "25 g (about 65 m)" } },
-    { id: "magenta", name: "Magenta", hex: "#b4276d", need: { head: "4 g (about 10 m)", body: "5 g (about 12 m)" } },
+    { id: "magenta", name: "Magenta", hex: "#b4276d", need: { head: "5 g (about 12 m)", body: "6 g (about 14 m)" } },
     { id: "teal", name: "Teal", hex: "#1b98a3", need: { head: "2 g (about 4 m)", body: "3 g (about 7 m)" } },
     { id: "black", name: "Black", hex: "#26242e", need: { body: "4 g (about 9 m)" } },
   ],
@@ -80,7 +80,7 @@ export const spiderGwen = {
         { do: "(inc, sc) x 2, hdc, (dc, ch 2, dc) in next st, hdc, (sc, inc) x 2, sc", st: 17, note: "The ch 2 is the point of the eye. It isn't counted in the 17: 8 stitches come before it and 9 after." },
         { do: "(inc, 3 sc) x 2, (sc, ch 1, sc) in ch-2 space, (3 sc, inc) x 2, sc", st: 23, yarn: "magenta", art: "outline",
           note: "The bold outline. Change to magenta on the last yarn over of R3, and work over the white tail to hide it.<br>You reach the ch-2 space after <b>8 of R3's stitches</b> (you've made 10). In all, 17 + 4 increases + 2 in the space = 23. The ch 1 isn't counted." },
-        { text: "Sl st in the first stitch, fasten off with a <b>25 cm tail</b> for sewing. Press it flat with your fingers. It should be about 2.7 cm long." },
+        { text: "Sl st in the first stitch, fasten off with a <b>40 cm tail</b> for sewing (longer in thick or fluffy yarn). Press it flat with your fingers. It should be about 2.7 cm long." },
       ],
       after: "Want it quicker? Skip these and chain-stitch the same teardrop straight onto the head in magenta, going over it twice so the line is thick.",
     },
@@ -147,14 +147,17 @@ export const spiderGwen = {
         { do: "3 sc, dec x 3, 5 sc", st: 11, note: "The three decreases round off the toe." },
         { do: "3 sc, dec, 6 sc", st: 10, yarn: "black" },
         { do: "sc in each st", st: 10, n: 4, note: "Stuff the shoe firmly after R6 and the leg lightly at the end." },
-        { text: ["Fasten off and weave in the end. Put a marker in the stitch on the <b>inner side</b>, halfway between toe and heel.", "<b>Don't fasten off.</b> Mark the stitch on its inner side too (the side that will face the other leg), then work plain sc until you reach it. These extra stitches aren't counted."] },
+        { text: [
+          "This is the doll's <b>left</b> leg. Fasten off and weave in the end. Stand it up with its toe pointing <b>away from you</b> and put a marker in the stitch on its <b>right</b> side, halfway between toe and heel. That's its inner side, facing the other leg. (Left-handed: it's the doll's right leg, so mark its left side.)",
+          "This is the doll's <b>right</b> leg. <b>Don't fasten off.</b> Stand it up with its toe pointing <b>away from you</b> and mark the stitch on its <b>left</b> side, halfway between toe and heel. That's its inner side. Work plain sc until you reach it; these extra stitches aren't counted. (Left-handed: it's the doll's left leg, so mark its right side.)",
+        ] },
       ],
     },
     {
       id: "body", name: "Body", hook: "2.5 mm", up: true, art: "join", firstRound: 10,
       intro: "Carry on from the 2nd leg, in black. The rounds keep counting from the legs, so this starts at R10.",
       rows: [
-        { do: "10 sc, sc, 10 sc, sc", st: 22, from: 22, yarn: "black", lead: "<b>Ch 1.</b> Put the legs side by side, toes both pointing to the <b>front</b>. Join into the marked stitch of the 1st leg:", note: "That's 10 round the 1st leg, 1 in the ch, 10 round the 2nd leg, 1 in the other side of the ch. Your round now starts at the centre back. Close any gap between the legs later with a stitch." },
+        { do: "10 sc, sc, 10 sc, sc", st: 22, from: 22, yarn: "black", lead: "<b>Ch 1.</b> Put the legs side by side, both toes pointing <b>away from you</b> (that's the front), the 2nd leg on the <b>right</b>. (Left-handed: on the left.) Join into the marked stitch of the 1st leg:", note: "That's 10 round the 1st leg, 1 in the ch, 10 round the 2nd leg, 1 in the other side of the ch. Your round now starts at the centre back. Close any gap between the legs later with a stitch." },
         { do: "sc in each st", st: 22 },
         { do: "(9 sc, dec) x 2", st: 20 },
         { do: "(3 sc, dec) x 4", st: 16, note: "The waist. Stuff the hips firmly now." },
