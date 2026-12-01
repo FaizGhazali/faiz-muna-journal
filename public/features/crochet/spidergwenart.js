@@ -1,5 +1,7 @@
 // Drawings for the Spider-Gwen design, as SVG text. Our own drawings of our own pattern; pure strings, no DOM.
 import { LINE, svg, stitchDefs, uid } from "./artkit.js";
+import { spiderGwen } from "./spidergwen.js";
+import { partRows, places } from "../../logic/crochet.js";
 
 const HOOD = "M300 16C196 16 124 92 104 188 98 222 74 262 76 312 78 354 120 384 182 391 250 398 350 398 418 391 480 384 522 354 524 312 526 262 502 222 496 188 476 92 404 16 300 16Z";
 const OPENING = "M300 112C222 112 162 152 126 214 102 256 94 286 98 318 102 350 142 362 192 368 262 377 338 377 408 368 458 362 498 350 502 318 506 286 498 256 474 214 438 152 378 112 300 112Z";
@@ -43,15 +45,50 @@ function finished({ version = "head" } = {}) {
     `<defs>${stitchDefs(id)}</defs>${body ? bodyFront(id) : `<circle cx="300" cy="4" r="13" fill="none" stroke="var(--cr-line)" stroke-width="5"/>`}${headFront(id)}`, "cr-hero");
 }
 
+// A teardrop on its side, the same above and below, `w` half its length, the point on the right.
+// at(share) = the place that share of the way round it (0 = the back, 0.5 = the point, against the clock), and which way is out.
+function teardrop(x, y, w) {
+  const N = 240, pts = Array.from({ length: N + 1 }, (_, i) => { const t = Math.PI * (1 + (2 * i) / N); return [x + w * Math.cos(t), y - w * Math.sin(t) * Math.abs(Math.sin(t / 2))]; });
+  const run = [0];
+  for (let i = 1; i <= N; i++) run.push(run[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  const at = (share) => {
+    const i = run.findIndex((d) => d >= share * run[N]), a = pts[Math.max(0, i - 1)], b = pts[Math.min(N, i + 1)];
+    return { x: pts[i][0], y: pts[i][1], out: Math.atan2(b[1] - a[1], b[0] - a[0]) + Math.PI / 2 };
+  };
+  return { at, path: `M${pts.filter((_, i) => i % 4 === 0).map((p) => p.map((n) => n.toFixed(1)).join(" ")).join("L")}Z` };
+}
+
 // How an eye piece is built up, round by round.
 function eye() {
-  return svg("0 0 340 190", "One eye: a white teardrop with a magenta outline, the point made by the chain two in round three",
-    `<path d="M286 96C262 144 196 172 140 160 84 148 62 118 64 92 66 62 92 36 140 30 200 24 260 54 286 96Z" fill="var(--y-magenta)" ${LINE}/>
-    <path d="M262 96C240 130 188 152 142 142 100 133 82 114 84 93 86 70 106 52 142 48 190 43 240 64 262 96Z" fill="var(--y-white)" ${LINE}/>
-    <circle cx="146" cy="95" r="33" fill="none" stroke="var(--cr-line)" stroke-width="2" stroke-dasharray="5 5"/><circle cx="146" cy="95" r="15" fill="none" stroke="var(--cr-line)" stroke-width="2" stroke-dasharray="5 5"/>
-    <g class="cr-words onyarn"><text x="146" y="100" text-anchor="middle">R1</text><text x="146" y="123" text-anchor="middle">R2</text><text x="206" y="100" text-anchor="middle">R3</text></g>
-    <g class="cr-words"><text x="30" y="100" text-anchor="middle">R4</text><path d="M46 95H62" class="cr-lead"/>
-    <text x="292" y="42" text-anchor="middle">ch 2 point,</text><text x="292" y="58" text-anchor="middle">to the nose</text><path d="M290 66L284 88" class="cr-lead"/></g>`);
+  const ring = (r) => `<circle cx="138" cy="96" r="${r}" fill="none" stroke="var(--cr-line)" stroke-width="2" stroke-dasharray="5 5"/>`;
+  return svg("0 0 340 192", "One eye: a white teardrop with a magenta outline, the point made by the chain two in round three",
+    `<path d="${teardrop(164, 96, 100).path}" fill="var(--y-magenta)" ${LINE}/><path d="${teardrop(157, 96, 74).path}" fill="var(--y-white)" ${LINE}/>${ring(36)}${ring(18)}
+    <g class="cr-words onyarn"><text x="138" y="101" text-anchor="middle">R1</text><text x="138" y="128" text-anchor="middle">R2</text><text x="193" y="101" text-anchor="middle">R3</text></g>
+    <g class="cr-words"><text x="26" y="101" text-anchor="middle">R4</text><path d="M42 96H62" class="cr-lead"/>
+    <text x="292" y="40" text-anchor="middle">ch 2 point,</text><text x="292" y="58" text-anchor="middle">to the nose</text><path d="M284 66L268 88" class="cr-lead"/></g>`);
+}
+
+// R4 of an eye, stitch by stitch, seen from the right side. Drawn from the round's own words, so the two can't disagree.
+function outline() {
+  const r4 = partRows(spiderGwen.parts.find((p) => p.id === "eyes")).find((r) => r.art === "outline"), list = places(r4.do, r4.have);
+  const X = 142, Y = 124, W = 94, edge = teardrop(X, Y, W), room = r4.have + list.reduce((n, p) => n + (p.space || 0), 0); // a chain takes up a stitch's room
+  const point = { x: X + W, y: Y, out: 0 }, V = 0.3, incs = [];
+  const near = ({ x, y, out }, d, turn = 0) => [(x + Math.cos(out + turn) * d).toFixed(1), (y + Math.sin(out + turn) * d).toFixed(1)];
+  const tick = (at, turn = 0, inc = turn !== 0) => `<path d="M${near(at, 10, turn).join(" ")}L${near(at, inc ? 31 : 25, turn).join(" ")}" stroke="${inc ? "var(--y-magenta)" : "var(--cr-line)"}" stroke-width="${inc ? 7 : 4}" stroke-linecap="round"/>`;
+  let st = 0, past = 0, before = 0;
+  const marks = list.map((p) => {
+    if (p.space) { past = p.space; before = st; return tick(point, -2 * V) + tick(point, 2 * V); }
+    const inc = p.makes.length > 1, at = edge.at((++st + past) / room), [x, y] = near(at, -15);
+    if (inc) incs.push(st);
+    return `${inc ? tick(at, -V) + tick(at, V) : tick(at)}<text x="${x}" y="${(Number(y) + 5).toFixed(1)}" text-anchor="middle"${inc ? ` style="fill:var(--y-magenta);font-weight:800"` : ""}>${st}</text>`;
+  }).join("");
+  return svg("0 0 320 250", `Round 4, seen from the right side. It starts at the outer end, next to the stitch straight opposite the point, and goes against the clock. The increases are in stitches ${incs.slice(0, -1).join(", ")} and ${incs.at(-1)} of round 3. The ch-2 space comes after stitch ${before}`,
+    `<path d="${edge.path}" fill="var(--y-white)" ${LINE}/><g class="cr-words onyarn">${marks}<text x="${X - 22}" y="${Y - 4}" text-anchor="middle">R3's</text><text x="${X - 22}" y="${Y + 14}" text-anchor="middle">stitches</text></g>
+    <ellipse cx="${point.x - 14}" cy="${Y}" rx="7" ry="5" fill="var(--surface)" ${LINE}/><circle cx="${point.x + 27}" cy="${Y}" r="5" fill="none" stroke="var(--y-magenta)" stroke-width="3.5"/>
+    <path d="M18 172A112 112 0 0 0 57 219" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linecap="round"/><path d="M63 224l-15-2 9-12z" fill="var(--accent)"/>
+    <g class="cr-words"><text x="4" y="224">start</text>
+      <text x="318" y="34" text-anchor="end">in the ch-2 space:</text><text x="318" y="52" text-anchor="end">sc, ch 1, sc</text><path d="M282 60L268 98" class="cr-lead"/>
+      <path d="M252 226l-6-20M252 226l6-20" stroke="var(--y-magenta)" stroke-width="6" stroke-linecap="round"/><text x="268" y="222">= inc</text></g>`);
 }
 
 // The hood cut in half, seen from the side: how the rounds run and where the lining folds.
@@ -121,4 +158,4 @@ function whole() {
       <text x="430" y="620">hip patch</text><path d="M424 606L350 524" class="cr-lead"/></g>`);
 }
 
-export const ART = { finished, eye, hood, flare, face, join, whole };
+export const ART = { finished, eye, outline, hood, flare, face, join, whole };

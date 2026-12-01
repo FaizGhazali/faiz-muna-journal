@@ -13,6 +13,9 @@ export const STITCH = {
   hdc: { k: "hdc", name: "Half double crochet", how: "Yarn over, insert, pull up a loop, yarn over, pull through all 3 loops." },
   dc: { k: "dc", name: "Double crochet", how: "Yarn over, insert, pull up a loop, (yarn over, pull through 2) twice." },
   slst: { k: "sl st", name: "Slip stitch", how: "Insert, yarn over, pull straight through everything." },
+  ch: { k: "ch", name: "Chain", how: "Yarn over, pull through the loop on the hook. Chains aren't counted as stitches." },
+  space: { k: "ch-2 space", name: "Chain space", how: "Put the hook in the gap under the 2 chains, not into a stitch. It doesn't use up a stitch of the round before." },
+  into: { k: "( ) in st", name: "All in one stitch", how: "Work everything in the brackets into the same stitch." },
   repeat: { k: "( ) × 6", name: "Repeat", how: "Work what's in the brackets that many times." },
   count: { k: "[48]", name: "Stitch count", how: "How many stitches the round has when you finish it." },
 };

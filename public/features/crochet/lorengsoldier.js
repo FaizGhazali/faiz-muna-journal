@@ -312,7 +312,7 @@ export const lorengSoldier = {
   gauge: "10 sc and 11 rounds = about 4 cm, worked tight. Hold the piece to the light: if you can see the stuffing side through the stitches, go down half a hook size. Want it bigger still? Use thicker yarn and a bigger hook; the counts stay the same.",
 
   stitches: [
-    STITCH.mr, STITCH.sc, STITCH.inc, STITCH.dec, STITCH.blo, STITCH.flo, STITCH.hdc, STITCH.dc, STITCH.slst, STITCH.repeat, STITCH.count,
+    STITCH.mr, STITCH.sc, STITCH.inc, STITCH.dec, STITCH.blo, STITCH.flo, STITCH.hdc, STITCH.dc, STITCH.slst, STITCH.ch, STITCH.repeat, STITCH.count,
   ],
   basics: [
     BASICS.spiral, BASICS.right, BASICS.colour,

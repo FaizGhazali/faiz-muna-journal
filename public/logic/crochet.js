@@ -14,6 +14,7 @@
 // "6 sc in magic ring". "white: 2 sc" = that bit in another yarn.
 
 const STITCHES = "sc|hdc|dc|sl st|bob"; // one stitch used, one made
+const isCh = (s) => s.startsWith("ch "); // chains aren't counted as stitches
 
 // Split on commas that aren't inside brackets.
 function items(text) {
@@ -28,43 +29,65 @@ function items(text) {
   return out;
 }
 const COLOUR = /^([a-z]+):\s*/;
+const times = (n, list) => Array.from({ length: n }, () => list).flat();
 
-// What one item uses up and makes, or null when it can't be read.
+// The places one item goes into (see places()), or null when it can't be read.
 function one(item, have) {
   let m;
   const t = item.replace(COLOUR, "");
-  if (t === "sc in each st") return have == null ? null : { uses: have, makes: have };
-  if ((m = /^(\d+) sc in magic ring$/.exec(t))) return { uses: 0, makes: +m[1] };
-  if ((m = /^\((.+)\) in next st$/.exec(t))) { const i = tally(m[1], have); return i && { uses: 1, makes: i.makes }; }
-  if ((m = /^\((.+)\) in ch-\d+ space$/.exec(t))) { const i = tally(m[1], have); return i && { uses: 0, makes: i.makes }; }
+  const together = (text, place) => { const inner = places(text, have); return inner && [{ ...place, makes: inner.flatMap((p) => p.makes) }]; };
+  if (t === "sc in each st") return have == null ? null : times(have, [{ uses: 1, makes: ["sc"] }]);
+  if ((m = /^(\d+) sc in magic ring$/.exec(t))) return [{ uses: 0, makes: times(+m[1], ["sc"]) }];
+  if ((m = /^\((.+)\) in next st$/.exec(t))) return together(m[1], { uses: 1 });
+  if ((m = /^\((.+)\) in ch-(\d+) space$/.exec(t))) return together(m[1], { uses: 0, space: +m[2] });
   if ((m = /^(.+) x (\d+)$/.exec(t))) {
-    const inner = /^\((.+)\)$/.exec(m[1]), i = inner ? tally(inner[1], have) : one(m[1], have);
-    return i && { uses: i.uses * m[2], makes: i.makes * m[2] };
+    const inner = /^\((.+)\)$/.exec(m[1]), list = inner ? places(inner[1], have) : one(m[1], have);
+    return list && times(+m[2], list);
   }
-  if ((m = new RegExp(`^(\\d+) (?:${STITCHES}) in next st$`).exec(t))) return { uses: 1, makes: +m[1] };
-  if (/^ch \d+$/.test(t)) return { uses: 0, makes: 0 };
-  if (t === "inc") return { uses: 1, makes: 2 };
-  if (t === "dec") return { uses: 2, makes: 1 };
-  if ((m = new RegExp(`^(?:(\\d+) )?(?:${STITCHES})$`).exec(t))) { const n = +(m[1] || 1); return { uses: n, makes: n }; }
+  if ((m = new RegExp(`^(\\d+) (${STITCHES}) in next st$`).exec(t))) return [{ uses: 1, makes: times(+m[1], [m[2]]) }];
+  if (/^ch \d+$/.test(t)) return [{ uses: 0, makes: [t] }];
+  if (t === "inc") return [{ uses: 1, makes: ["sc", "sc"] }];
+  if (t === "dec") return [{ uses: 2, makes: ["sc"] }];
+  if ((m = new RegExp(`^(?:(\\d+) )?(${STITCHES})$`).exec(t))) return times(+(m[1] || 1), [{ uses: 1, makes: [m[2]] }]);
   return null;
 }
 
-/** What a written round uses and makes: { uses, makes }, or null when part of it can't be read. `have` = stitches to work into. */
-export function tally(text, have = null) {
-  const sum = { uses: 0, makes: 0 };
+/** A written round, place by place in order: [{ uses: 1, makes: ["sc", "sc"], space? }], or null when part of it can't be read.
+ *  `uses` = stitches of the round before, `space` = how many chains, when it goes into a ch space. `have` = stitches to work into. */
+export function places(text, have = null) {
+  const out = [];
   for (const item of items(String(text || ""))) {
-    const i = one(item, have);
-    if (!i) return null;
-    sum.uses += i.uses; sum.makes += i.makes;
+    const list = one(item, have);
+    if (!list) return null;
+    out.push(...list);
   }
-  return sum;
+  return out;
+}
+
+/** What a written round uses and makes: { uses, makes }, or null when part of it can't be read. */
+export function tally(text, have = null) {
+  const list = places(text, have), sum = (count) => list.reduce((n, p) => n + count(p), 0);
+  return list && { uses: sum((p) => p.uses), makes: sum((p) => p.makes.filter((s) => !isCh(s)).length) };
+}
+
+// The ch spaces a round leaves (`after` = how many of its stitches come before it) and the ones it goes into (how many stitches
+// of the round before it has used by then): [{ ch: 2, after: 8 }]. What one round goes into, the round before must have left.
+function spaces(list) {
+  const left = [], into = [];
+  let made = 0, used = 0;
+  for (const p of list) {
+    if (p.space) into.push({ ch: p.space, after: used });
+    used += p.uses;
+    for (const s of p.makes) { if (isCh(s)) left.push({ ch: +s.slice(3), after: made }); else made++; }
+  }
+  return { left, into };
 }
 
 /** The yarns across one round, in order: [{ yarn, n }]. `yarn` is the round's own colour. */
 export function colours(row, yarn, have = null) {
   const out = [];
   for (const item of items(row.do || "")) {
-    const c = COLOUR.exec(item)?.[1] || yarn, n = one(item, have)?.makes || 0;
+    const c = COLOUR.exec(item)?.[1] || yarn, n = tally(item, have)?.makes || 0;
     const last = out[out.length - 1];
     if (last?.yarn === c) last.n += n; else out.push({ yarn: c, n });
   }
@@ -99,13 +122,20 @@ export function partRows(part) {
   });
 }
 
-/** Every stitch count that doesn't add up, in words. An empty list = the part is right. */
+/** Every stitch count that doesn't add up, in words, and every ch space that isn't where the round before left it.
+ *  An empty list = the part is right. */
 export function problems(part) {
   const out = [];
+  let left = []; // the ch spaces of the round before
   for (const r of partRows(part)) {
     if (!r.do) continue;
     const t = tally(r.do, r.have), say = (what) => out.push(`${part.name} ${r.label}: ${what}`);
-    if (!t) { say(`can't read "${r.do}"`); continue; }
+    if (!t) { say(`can't read "${r.do}"`); left = []; continue; }
+    const here = spaces(places(r.do, r.have));
+    for (const s of here.into) {
+      if (!left.some((x) => x.ch === s.ch && x.after === s.after)) say(`a ch-${s.ch} space after ${s.after} stitches, the round before has ${left.map((x) => `a ch ${x.ch} after ${x.after}`).join(", ") || "none"}`);
+    }
+    left = here.left;
     if (r.chain && t.uses !== 2 * (r.chain - 1) - 1) say(`uses ${t.uses}, the chain has ${2 * (r.chain - 1) - 1}`);
     if (!r.start && r.have == null) say("nothing to work into");
     if (r.have != null && t.uses !== r.have) say(`uses ${t.uses} of ${r.have} stitches`);

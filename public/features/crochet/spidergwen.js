@@ -41,7 +41,7 @@ export const spiderGwen = {
   stitches: [
     STITCH.mr, STITCH.sc, STITCH.inc, STITCH.dec, STITCH.blo, STITCH.hdc, STITCH.dc,
     { k: "bob", name: "Bobble (the thumb)", how: "Yarn over, insert, pull up a loop, yarn over, pull through 2. Do that 4 times in the same stitch (5 loops on the hook), then yarn over and pull through all 5. Poke it out to the right side.", only: "body" },
-    STITCH.slst, STITCH.repeat, STITCH.count,
+    STITCH.slst, STITCH.ch, STITCH.space, STITCH.into, STITCH.repeat, STITCH.count,
   ],
   basics: [BASICS.spiral, BASICS.right, BASICS.colour, BASICS.close, BASICS.left],
 
@@ -77,8 +77,9 @@ export const spiderGwen = {
       rows: [
         { do: "6 sc in magic ring", st: 6, start: true, yarn: "white" },
         { do: "inc x 6", st: 12 },
-        { do: "(inc, sc) x 2, hdc, (dc, ch 2, dc) in next st, hdc, (sc, inc) x 2, sc", st: 17, note: "The ch 2 is the point of the eye. It isn't counted in the 17." },
-        { do: "(3 sc, inc) x 2, (sc, ch 1, sc) in ch-2 space, sc, (3 sc, inc) x 2", st: 23, yarn: "magenta", note: "This round is the bold outline. Change to magenta on the last yarn over of R3, and work over the white tail to hide it." },
+        { do: "(inc, sc) x 2, hdc, (dc, ch 2, dc) in next st, hdc, (sc, inc) x 2, sc", st: 17, note: "The ch 2 is the point of the eye. It isn't counted in the 17: 8 stitches come before it and 9 after." },
+        { do: "(inc, 3 sc) x 2, (sc, ch 1, sc) in ch-2 space, (3 sc, inc) x 2, sc", st: 23, yarn: "magenta", art: "outline",
+          note: "The bold outline. Change to magenta on the last yarn over of R3, and work over the white tail to hide it.<br>You reach the ch-2 space after <b>8 of R3's stitches</b> (you've made 10). In all, 17 + 4 increases + 2 in the space = 23. The ch 1 isn't counted." },
         { text: "Sl st in the first stitch, fasten off with a <b>25 cm tail</b> for sewing. Press it flat with your fingers. It should be about 2.7 cm long." },
       ],
       after: "Want it quicker? Skip these and chain-stitch the same teardrop straight onto the head in magenta, going over it twice so the line is thick.",
@@ -196,6 +197,7 @@ export const spiderGwen = {
   ],
 
   fixes: [
+    { q: "An eye leans, or I don't meet its point", a: "Count R3: 8 stitches, the ch 2, then 9 stitches, the last one straight opposite the point. R4 starts in the stitch right after that one. Fluffy yarn hides the stitches, so put a marker in the first stitch of R3 and one in the ch-2 space." },
     { q: "The hood is too loose", a: "Add thicker pads of stuffing behind and above the head. If it's really big, your hood is looser than your head: redo R10 to R20 with a half-size smaller hook." },
     { q: "The hood won't go over the head", a: "The head is over-stuffed or your hood stitches are tight. Put it in from the opening before you fold the lining, and squeeze the head sideways." },
     { q: "The lining doesn't reach the head", a: "Push the head forward with more stuffing behind it. A small gap at the top corners is fine: the rolled edge hides it." },

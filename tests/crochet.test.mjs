@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { tally, colours, runs, partRows, problems, total, doneIn, tapRow, stepRow, progress, nextLabel, versionOf, partsOf, pieceKey, peek, PEEK_ROWS } from "../public/logic/crochet.js";
+import { places, tally, colours, runs, partRows, problems, total, doneIn, tapRow, stepRow, progress, nextLabel, versionOf, partsOf, pieceKey, peek, PEEK_ROWS } from "../public/logic/crochet.js";
 import { DESIGNS, drawing, family } from "../public/features/crochet/designs.js";
 import { SIZES } from "../public/features/crochet/lorengsoldier.js";
 import { SIZES as HERS, fitOf } from "../public/features/crochet/lorengtudung.js";
@@ -23,6 +23,15 @@ test("tally says when it can't read something", () => {
   assert.equal(tally("sc in each st"), null); // nothing to work into
 });
 
+test("places writes a round out, stitch by stitch", () => {
+  assert.deepEqual(places("sc, inc, dec"), [{ uses: 1, makes: ["sc"] }, { uses: 1, makes: ["sc", "sc"] }, { uses: 2, makes: ["sc"] }]);
+  assert.deepEqual(places("(inc, 2 sc) x 2").map((p) => p.makes.length), [2, 1, 1, 2, 1, 1]);
+  assert.deepEqual(places("(dc, ch 2, dc) in next st"), [{ uses: 1, makes: ["dc", "ch 2", "dc"] }]);
+  assert.deepEqual(places("(sc, ch 1, sc) in ch-2 space"), [{ uses: 0, space: 2, makes: ["sc", "ch 1", "sc"] }]);
+  assert.deepEqual(places("sc in each st", 2), [{ uses: 1, makes: ["sc"] }, { uses: 1, makes: ["sc"] }]);
+  assert.equal(places("sc, wiggle"), null);
+});
+
 test("problems finds wrong counts", () => {
   const part = (rows) => ({ id: "x", name: "X", rows });
   const ring = { do: "6 sc in magic ring", st: 6, start: true };
@@ -33,6 +42,15 @@ test("problems finds wrong counts", () => {
   assert.match(problems(part([{ do: "sc in each st", st: 6 }]))[0], /can't read/);
   assert.match(problems(part([{ do: "5 sc", st: 5 }]))[0], /nothing to work into/);
   assert.match(problems(part([{ do: "sc, inc", st: 3, start: true, chain: 4 }]))[0], /the chain has 5/);
+});
+
+test("problems finds a ch space that isn't where the round before left it", () => {
+  const eye = (last) => problems({ id: "x", name: "X", rows: [{ do: "6 sc in magic ring", st: 6, start: true }, { do: "inc, (dc, ch 2, dc) in next st, 4 sc", st: 8 }, { do: last, st: 10 }] });
+  assert.deepEqual(eye("3 sc, (sc, ch 1, sc) in ch-2 space, 5 sc"), []);
+  assert.deepEqual(eye("4 sc, (sc, ch 1, sc) in ch-2 space, 4 sc"), ["X R3: a ch-2 space after 4 stitches, the round before has a ch 2 after 3"]);
+  assert.match(eye("3 sc, (sc, ch 1, sc) in ch-3 space, 5 sc")[0], /a ch-3 space after 3 stitches, the round before has a ch 2 after 3/);
+  const plain = { id: "x", name: "X", rows: [{ do: "6 sc in magic ring", st: 6, start: true }, { do: "3 sc, (sc, sc) in ch-2 space, 3 sc", st: 8 }] };
+  assert.match(problems(plain)[0], /the round before has none/);
 });
 
 test("every design's stitch counts add up", () => {
@@ -80,6 +98,37 @@ test("round labels count on, also from the legs into the body", () => {
   assert.equal(labels("legs").at(-1), "R6–R9");
   assert.equal(labels("body")[0], "R10");
   assert.equal(labels("body").at(-1), "R19");
+});
+
+// They're a pair: one is turned round to face the other, and a crochet piece has a right side, so it can't just be flipped over.
+test("Spider-Gwen's eyes are the same on both sides of the point, and the words and the map say so", () => {
+  const d = DESIGNS.find((x) => x.id === "spider-gwen"), [r3, r4] = partRows(d.parts.find((p) => p.id === "eyes")).filter((r) => r.do && r.round > 2);
+  for (const r of [r3, r4]) {
+    const list = places(r.do, r.have).map((p) => p.makes.join()), point = list.findIndex((makes) => makes.includes("ch"));
+    assert.deepEqual(list.slice(point + 1, -1), list.slice(0, point).reverse(), `${r.label}, outward from the point`); // the last stitch is straight opposite it
+  }
+  const before = places(r3.do, r3.have).flatMap((p) => p.makes).indexOf("ch 2"), into = places(r4.do, r4.have);
+  const incs = into.filter((p) => !p.space).flatMap((p, i) => (p.makes.length > 1 ? [i + 1] : [])), inSpace = into.find((p) => p.space).makes.filter((s) => s === "sc").length;
+  assert.ok(r3.note.includes(`${before} stitches come before it and ${r3.st - before} after`), r3.note);
+  const made = into.slice(0, into.findIndex((p) => p.space)).flatMap((p) => p.makes).length;
+  assert.ok(r4.note.includes(`after <b>${before} of R3's stitches</b> (you've made ${made})`), r4.note);
+  assert.ok(r4.note.includes(`${r3.st} + ${incs.length} increases + ${inSpace} in the space = ${r4.st}`), r4.note);
+  assert.ok(d.fixes.some((f) => f.a.includes(`${before} stitches, the ch 2, then ${r3.st - before} stitches`)));
+  const map = drawing(d, r4.art);
+  assert.ok(map.includes(`stitches ${incs.slice(0, -1).join(", ")} and ${incs.at(-1)} of round 3. The ch-2 space comes after stitch ${before}"`));
+  assert.deepEqual([...map.matchAll(/>(\d+)<\/text>/g)].map((m) => Number(m[1])), Array.from({ length: r3.st }, (_, i) => i + 1)); // every stitch of R3, once
+});
+
+test("every short form a design uses is explained in it", () => {
+  const FORMS = {
+    sc: /\bsc\b/, inc: /\binc\b/, dec: /\bdec\b/, hdc: /\bhdc\b/, dc: /\bdc\b/, bob: /\bbob\b/, "sl st": /\bsl st\b/i, ch: /\bch\b/i,
+    MR: /magic ring/, BLO: /\bBLO\b/, FLO: /\bFLO\b/, "ch-2 space": /ch-2 space/, "( ) in st": /\) in next st/,
+  };
+  for (const d of DESIGNS) for (const v of d.versions) {
+    const words = partsOf(d, v.id).flatMap((p) => p.rows.flatMap((r) => [r.do, r.lead, r.text, r.note].flat())).filter(Boolean).join("\n");
+    const explained = d.stitches.filter((s) => !s.only || s.only === v.id).map((s) => s.k);
+    for (const [k, used] of Object.entries(FORMS)) if (used.test(words)) assert.ok(explained.includes(k), `${d.id} (${v.id}) uses "${k}" without explaining it`);
+  }
 });
 
 test("colours across a round", () => {
