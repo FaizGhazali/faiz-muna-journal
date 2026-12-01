@@ -249,8 +249,22 @@ function buyForm(r, p) {
   </form>`;
 }
 
+export async function addGuideGroceries(names, label) {
+  const group = doc(cols.shopList).id, batch = writeBatch(db), created = Date.now();
+  for (const name of new Set(names)) {
+    const p = pantry.find(x => x.name.toLowerCase() === name.toLowerCase());
+    batch.set(doc(cols.shopList), { name, created, from: "pregnancy", group, groupLabel: label, ...(p ? { item: p.id } : {}) });
+  }
+  await commit(() => batch.commit(), "Added grocery group to Stocky.");
+}
+
 function homePage() {
-  const rows = listRows();
+  const all = listRows(), rows = all.filter(r => r.from !== "pregnancy");
+  const carts = new Map();
+  for (const r of all.filter(r => r.from === "pregnancy")) {
+    if (!carts.has(r.group)) carts.set(r.group, []);
+    carts.get(r.group).push(r);
+  }
   let listHtml;
   if (!rows.length) listHtml = `<p class="note">Nothing to buy. Items that run low show up here by themselves.</p>`;
   else if (byShop) {
@@ -264,7 +278,8 @@ function homePage() {
   return `${nav("home")}
   <section class="panel sk-list" aria-labelledby="skListTitle" data-title="Shopping list">
     <div class="mhead"><h2 id="skListTitle">Shopping list</h2>${rows.length ? `<button type="button" class="chip" data-sk="byshop" aria-pressed="${byShop}">By cheapest shop</button>` : ""}</div>
-    ${listHtml}
+    ${rows.length || !carts.size ? listHtml : ""}
+    ${[...carts].reverse().map(([id, members]) => `<section class="plate"><h3>Pregnancy groceries · ${esc(members[0].groupLabel)}</h3><p class="note">${members.length} remaining</p>${members.map(rowHtml).join("")}<button type="button" class="mini" data-sk="remove-guide-group" data-id="${esc(id)}">Remove group</button></section>`).join("")}
     <form class="addrow1 sk-add" data-skform="row" novalidate><input type="text" name="name" maxlength="60" placeholder="Add something, like Susu" aria-label="Add to the list" list="skItems"><input type="number" name="qty" inputmode="decimal" min="0" placeholder="How much" aria-label="How much"><button type="submit">Add</button>
       <datalist id="skItems">${pantry.map((p) => `<option value="${esc(p.name)}">`).join("")}</datalist></form>
     ${say()}
@@ -891,6 +906,15 @@ function wire() {
     if (act === "cancel") { buying = null; pricing = false; editing = false; msg = ""; refreshStocky(true); }
     if (act === "byshop") { byShop = !byShop; store.set("journal-stocky-byshop", byShop ? "1" : ""); refreshStocky(true); }
     if (act === "unlist") await unlist(b.dataset.id);
+    if (act === "remove-guide-group") {
+      const members = list.filter(r => r.from === "pregnancy" && r.group === b.dataset.id);
+      if (members.length && await confirmDelete({ title: "Remove this grocery group?", yes: "Remove group",
+        body: `<p>${esc(members[0].groupLabel)} · Remove the ${members.length} remaining groceries in this group.</p>` })) {
+        const batch = writeBatch(db);
+        for (const row of members) batch.delete(doc(cols.shopList, row.id));
+        await commit(() => batch.commit(), "Removed grocery group.");
+      }
+    }
     if (act === "kind-del") await removeKind(b.dataset.id);
     if (act === "kindmenu") { const f = b.closest("form"), menu = f.querySelector(".sk-menu"); if (menu.hidden || !menu.dataset.all) openMenu(f, true); else closeMenus(); } // suggestions open → show them all
     // "Used in meals" rows are added and removed in place, so what's typed elsewhere in the form stays.

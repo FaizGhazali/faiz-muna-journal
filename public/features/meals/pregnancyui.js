@@ -4,10 +4,12 @@ import { SLOTS } from "../../logic/meals.js";
 import { MONTHS, calendarDay, dailyMenu, guideLogId, guideStats, monthOf } from "../../logic/pregnancy.js";
 import { DISHES } from "./pregnancymenu.js";
 
-export function initPregnancy({ state, choosePerson, chooseDate, saveDue, logDish, openPlate, openSet }) {
+import { initGuideCart } from "./pregnancycart.js";
+export function initPregnancy({ state, choosePerson, chooseDate, saveDue, logDish, openPlate, openSet, addGroceries }) {
   const host = $("pregnancy");
   let week = 1, day = 1, lastContext = "", lastDue = "", pending = new Set();
   const menu = () => dailyMenu(DISHES, week, day);
+  initGuideCart({ state, currentWeek: () => week, addGroceries });
   const put = (id, html) => { const el = $(id); if (el._markup !== html) { el.innerHTML = html; el._markup = html; } };
   const options = (from, to, selected, label) => Array.from({ length: to - from + 1 }, (_, i) => {
     const n = from + i;
@@ -62,6 +64,7 @@ export function initPregnancy({ state, choosePerson, chooseDate, saveDue, logDis
         <p>${esc(dish.why)}</p><details><summary>How to serve it</summary><p>${esc(dish.serve)}</p></details>
         <div class="actions">${logged ? '<a class="btn mini" href="#meals">Logged · View in Meals</a>' : owner ?
           `<button type="button" class="primary" data-pg-log="${dish.id}"${!ready || !inHistory || pending.has(id) ? " disabled" : ""}>${hasFoods(set) ? "Review portions" : "Log as eaten"}</button>` : ""}
+        <button type="button" class="mini" data-cart-dish="${dish.id}">Add to cart</button>
         ${owner && !set ? `<button type="button" class="mini" data-pg-set="${dish.id}">Make a meal set</button>` : ""}</div></article>`;
     }).join(""));
     const stats = guideStats(meals, pid, date);

@@ -46,6 +46,7 @@ export function initMeals(opts) {
   burnsCol = collection(db, "burns");
   prefsCol = collection(db, "prefs");
   drawPregnancy = initPregnancy({
+    addGroceries: stock.addGroceries,
     state: () => ({ pid: who(), people: people(), date, dues, meals, sets,
       hasFoods: (set) => set?.items?.some((it) => foods.some((f) => f.id === it.food)), ready: prefsReady && mealsReady }),
     chooseDate: setDate, choosePerson: chooseMealPerson, openSet: makeGuideSet, openPlate: openGuidePlate,
