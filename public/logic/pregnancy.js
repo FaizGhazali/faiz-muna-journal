@@ -23,17 +23,75 @@ export function calendarDay(due, date) {
   return { week: Math.floor(elapsed / 7) + 1, day: elapsed % 7 + 1 };
 }
 
+// Trimesters as the clinic counts them.
+export const trimester = (week) => (week <= 12 ? 1 : week <= 28 ? 2 : 3);
+export const WEEKS = 40;
+export const daysToGo = (due, date) => dayNum(due) - dayNum(date);
+// "I'm 9 weeks along" typed instead of a due date (weeks finished, counted the way clinics do).
+export const dueFromWeeks = (weeks, date) => addDays(date, (WEEKS - weeks) * 7);
+
+// The week on screen and its seven real days, so one strip of days is all there is to pick from.
+// Following: the pregnancy week around `date`. Otherwise (browsing, before the start or past the due date):
+// the calendar week around `date`, Monday first, with the menu of week `browse`.
+export function guideWeek(due, date, browse = 1) {
+  const at = calendarDay(due, date), gone = at ? WEEKS * 7 - daysToGo(due, date) : -1;
+  const following = gone >= 0 && gone < WEEKS * 7;
+  const week = at ? at.week : Math.max(1, Math.min(WEEKS, browse));
+  const first = addDays(date, following ? 1 - at.day : -((parse(date).getDay() + 6) % 7));
+  return { week, following, days: Array.from({ length: 7 }, (_, i) => ({ date: addDays(first, i), day: i + 1 })) };
+}
+// Where a date's menu comes from: { week, day }.
+export function menuDay(due, date, browse = 1) {
+  const w = guideWeek(due, date, browse);
+  return { week: w.week, day: w.days.find((d) => d.date === date).day };
+}
+
 // Two seven-day main-meal rotations keep fish spaced across the week. Breakfast and
 // snacks shift independently, so revisiting the same main dish gives a different day.
+// Each dish says which part of the day it fills (`key`), so it can be swapped on its own.
 export function dailyMenu(dishes, week, day) {
   const weekIndex = week - 1, dayIndex = day - 1;
   const main = (dayIndex + Math.floor(weekIndex / 2)) % 7 + (weekIndex % 2) * 7;
-  const snackIndex = dayIndex + weekIndex;
-  const snack = (offset, moment) => ({ ...dishes.snack[(snackIndex + offset) % dishes.snack.length], moment });
-  return [dishes.breakfast[(dayIndex + weekIndex * 3) % dishes.breakfast.length],
-    snack(0, "Morning snack"), dishes.lunch[main],
-    ...(week >= 13 ? [snack(2, "Afternoon snack")] : []), dishes.dinner[main],
-    ...(week >= 29 ? [snack(4, "Evening snack")] : [])];
+  const snackIndex = dayIndex + weekIndex, t = trimester(week);
+  const at = (slot, i) => ({ ...dishes[slot][i], key: slot });
+  const snack = (offset, moment, key) => ({ ...dishes.snack[(snackIndex + offset) % dishes.snack.length], moment, key });
+  return [at("breakfast", (dayIndex + weekIndex * 3) % dishes.breakfast.length),
+    snack(0, "Morning snack", "snack1"), at("lunch", main),
+    ...(t >= 2 ? [snack(2, "Afternoon snack", "snack2")] : []), at("dinner", main),
+    ...(t >= 3 ? [snack(4, "Evening snack", "snack3")] : [])];
+}
+
+// The day's menu with the family's own swaps ({ key: dish id }) put in. A swap to a dish that's gone is ignored.
+export function withSwaps(menu, dishes, picks = {}) {
+  return menu.map((d) => {
+    const other = picks[d.key] && picks[d.key] !== d.id && dishes[d.slot].find((x) => x.id === picks[d.key]);
+    return other ? { ...other, key: d.key, ...(d.moment ? { moment: d.moment } : {}), swapped: true } : d;
+  });
+}
+// The next dish for one part of the day: around the list, skipping what's already on the menu that day.
+// Fish is never swapped in (the rotation keeps it to two a week), except back to the day's own dish.
+const FISH = /tilapia|sardin|kembung/i;
+export function nextDish(dishes, menu, picks, key) {
+  const now = withSwaps(menu, dishes, picks), cur = now.find((d) => d.key === key), own = menu.find((d) => d.key === key);
+  if (!cur) return null;
+  const all = dishes[cur.slot], from = all.findIndex((d) => d.id === cur.id);
+  for (let i = 1; i < all.length; i++) {
+    const d = all[(from + i) % all.length];
+    if (now.some((x) => x.key !== key && x.id === d.id)) continue;
+    if (d.id === own.id || !FISH.test(d.name)) return d;
+  }
+  return null;
+}
+
+// What to buy for these dishes: each grocery once, with how many of the dishes use it, most used first in each aisle.
+// `groceries`: dish id → "Eggs|Rice"; `aisles`: [[aisle, "Eggs|…"], …]; anything in no aisle goes last.
+export function groceryList(dishes, groceries, aisles) {
+  const uses = new Map();
+  for (const d of dishes) for (const n of (groceries[d.id] || "").split("|").filter(Boolean)) uses.set(n, (uses.get(n) || 0) + 1);
+  const groups = [...aisles.map(([name, list]) => ({ name, of: new Set(list.split("|")), items: [] })), { name: "Other", items: [] }];
+  for (const [name, n] of uses) groups.find((a) => !a.of || a.of.has(name)).items.push({ name, uses: n });
+  return groups.filter((a) => a.items.length)
+    .map(({ name, items }) => ({ name, items: items.sort((a, b) => b.uses - a.uses || a.name.localeCompare(b.name)) }));
 }
 
 export function guideLogId(person, date, dish) {

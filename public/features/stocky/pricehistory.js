@@ -1,7 +1,7 @@
 import { esc, parse } from "../../core/util.js";
 import { money, unitLabel } from "../../logic/stocky.js";
 
-const colors = ["#2777bc", "#c35b2a", "#23845f", "#a956ab", "#92701b", "#ad4055"];
+const colors = [1, 2, 3, 4, 5, 6].map((n) => `var(--s${n})`); // chart tokens (styles.css), right in both themes
 const dashes = ["", "7 3", "2 3", "8 3 2 3"];
 const dateLabel = (date) => parse(date).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 
@@ -24,8 +24,8 @@ export function historyChart(item, shops, shopName) {
   const series = shops.map(({ shop, points }, i) => {
     const color = colors[i % colors.length], dash = dashes[i % dashes.length];
     const coords = points.map(({ date, value }) => [x(Date.parse(date)), y(value)]);
-    return `<g stroke="${color}" fill="${color}">
-      <polyline points="${coords.map((point) => point.join(",")).join(" ")}" fill="none" stroke-width="2" stroke-dasharray="${dash}"/>
+    return `<g style="stroke:${color};fill:${color}">
+      <polyline points="${coords.map((point) => point.join(",")).join(" ")}" style="fill:none" stroke-width="2" stroke-dasharray="${dash}"/>
       ${coords.map(([cx, cy], j) => `<circle cx="${cx}" cy="${cy}" r="3"><title>${esc(`${shopName(shop)} · ${dateLabel(points[j].date)} · ${money(points[j].value)}`)}</title></circle>`).join("")}</g>`;
   }).join("");
   const dateTicks = (first === last ? [first] : [first, last]).map((time) => {
@@ -40,7 +40,7 @@ export function historyChart(item, shops, shopName) {
     </svg>
     <ul class="sk-history-legend">${shops.map(({ shop }, i) => `<li><span style="--series:${colors[i % colors.length]}" aria-hidden="true"></span>${esc(shopName(shop))}</li>`).join("")}</ul>
   </figure>
-  <details class="sk-part"><summary><b>Recorded observations</b></summary>
+  <details class="sk-part"><summary><b>Every price seen</b></summary>
     <div class="mlist">${shops.flatMap(({ shop, points }) => points.map((point) => ({ shop, point })))
       .sort((a, b) => b.point.date.localeCompare(a.point.date) || (b.point.at || 0) - (a.point.at || 0))
       .map(({ shop, point }) => `<div class="mitem"><div><b>${esc(shopName(shop))}</b><small>${esc(dateLabel(point.date))}${point.sale ? " · Marked on sale" : ""}</small></div><span>${money(point.value)} ${unitLabel(item.unit)}</span></div>`).join("")}</div>

@@ -1280,8 +1280,10 @@ a.btn.mini { font-size: 13px; font-weight: 400; padding: 4px 10px; color: var(--
 
 /* ---------- Stocky (groceries) ---------- */
 .stocky { display: grid; gap: 16px }
-.sk-nav { display: flex; flex-wrap: wrap; gap: 8px }
-.sk-nav a.chip { text-decoration: none; color: var(--ink); border: 1px solid var(--line) }
+.sk-nav { display: flex; flex-wrap: nowrap; gap: 8px; overflow-x: auto; scrollbar-width: none; margin-inline: -16px; padding-inline: 16px }
+.sk-nav::-webkit-scrollbar { display: none }
+#app .view.sk-still .panel { animation: none }
+.sk-nav a.chip { flex: none; text-decoration: none; color: var(--ink); border: 1px solid var(--line) }
 .sk-nav a.chip[aria-pressed="true"] { color: var(--on-accent) }
 .sk-history { margin: 1rem 0 }
 .sk-history figcaption { color: var(--muted); font-size: .9rem }
@@ -1291,10 +1293,12 @@ a.btn.mini { font-size: 13px; font-weight: 400; padding: 4px 10px; color: var(--
 .sk-history-legend { display: flex; flex-wrap: wrap; gap: .35rem 1rem; list-style: none; padding: 0; margin: 0; font-size: .85rem }
 .sk-history-legend li { display: flex; align-items: center; gap: .35rem; overflow-wrap: anywhere }
 .sk-history-legend li span { flex: none; width: .65rem; height: .65rem; border-radius: 50%; background: var(--series) }
-.sk-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 10px; padding: 10px 0; border-bottom: 1px solid var(--line) }
+.sk-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 4px 8px; padding: 6px 0; border-bottom: 1px solid var(--line) }
 .sk-row small, .sk-best { display: block; color: var(--muted); font-size: 13px }
 .sk-row.low > div > b::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: var(--over); vertical-align: middle }
-.sk-row .btns { display: flex; gap: 6px }
+.sk-row .sk-tick { width: 40px; margin-left: -6px }
+.sk-row .btns { display: flex; gap: 4px }
+.sk-row .btns button { min-height: 40px; min-width: 40px; padding: 4px 8px }
 .sk-row .sk-buy { grid-column: 1 / -1 }
 .sk-best b { color: var(--ink) }
 .sk-sale, .sk-tag { font-style: normal; font-weight: 700; font-size: 12px; padding: 1px 7px; border-radius: 99px; background: var(--good-soft); color: var(--good); white-space: nowrap }
@@ -1310,18 +1314,39 @@ a.btn.mini { font-size: 13px; font-weight: 400; padding: 4px 10px; color: var(--
 .sk-shelf + .sk-shelf { margin-top: 6px }
 .sk-find { width: 100%; margin: 4px 0 6px }
 #skPriceResults { display: contents }
-.sk-price-filters { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 8px }
+.sk-prices { display: grid; gap: 12px; align-content: start }
+.sk-prices .mhead a { margin-left: auto }
+.sk-price-filters { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 8px }
 .sk-price-filters > * { min-width: 0; width: 100% }
 .sk-price-filters select { text-overflow: ellipsis }
-.sk-price-row { width: 100%; min-width: 0; text-align: start; background: transparent; border: 0; border-radius: 8px; padding: 8px 4px }
-.sk-price-row > span:first-child { min-width: 0; font-weight: 400; white-space: normal; overflow-wrap: anywhere }
-.sk-price-row > span:last-child { text-align: end }
-.sk-price-row:hover { background: var(--accent-soft) }
-.sk-price-entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 12px }
-.sk-price-entry + .sk-price-entry { margin-top: 6px }
-.sk-price-actions { display: flex; align-items: center; gap: 4px }
-.sk-price-actions button.mini { display: grid; place-items: center; min-width: 38px; min-height: 36px; padding: 6px; border-radius: 99px }
+.sk-prices > .chips .chip { min-height: 40px }
+.sk-price-entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; border-bottom: 1px solid var(--line) }
+.sk-price-entry:last-child { border-bottom: 0 }
+.sk-price-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; width: 100%; min-width: 0; min-height: 56px; padding: 8px 4px; text-align: left; font-weight: 400; background: none; border: 0; color: var(--ink) }
+.sk-price-row b { display: block; overflow-wrap: anywhere }
+.sk-price-row small { display: block; font-size: 13px; color: var(--muted) }
+.sk-price-row > span:last-child { text-align: right; white-space: nowrap }
+button.mini.sk-favorite { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; background: none; font-size: 18px }
+button.mini.sk-favorite[aria-pressed="true"] { background: none; color: var(--over) }
 .sk-favorite[aria-pressed="true"] svg { fill: currentColor }
+.sk-pricelink { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 48px; padding: 8px 12px; text-align: left; font-weight: 400; background: var(--surface-2); border: 0; color: var(--ink) }
+.sk-pricelink > span:last-child { flex: none; font-weight: 700; color: var(--accent) }
+.sk-calc { display: flex; align-items: center; gap: 8px; padding: 10px 12px; background: var(--surface-2); border-radius: var(--r-ctl) }
+.sk-calc label { margin-right: auto; font-weight: 600 }
+.sk-calc input { width: 92px }
+.sk-calc .seg { padding: 3px; background: var(--surface) }
+.sk-calc .seg button { min-height: 38px; padding: 4px 12px; border: 0; border-radius: 9px; background: none; color: var(--ink); font-weight: 500 }
+.sk-calc .seg button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); font-weight: 700 }
+/* A grocery group on the list: ticks in place, nothing moves */
+.sk-group { margin-top: 12px; padding: 4px 12px 12px; background: var(--sage); border-radius: 14px }
+.sk-group summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 10px 0; cursor: pointer }
+.sk-group summary b { font: 650 18px/1.2 var(--display) }
+.sk-group summary small { margin-left: auto; color: var(--muted); font-size: 13px }
+.sk-group > .mini { margin-top: 10px; min-height: 40px }
+.sk-gotile { background: var(--surface); border-color: transparent }
+.sk-gotile[aria-pressed="true"] { background: transparent }
+.sk-gotile[aria-pressed="true"] b { text-decoration: line-through; color: var(--muted) }
+.sk-gotile[aria-pressed="true"] i { background: var(--good); border-color: var(--good); color: var(--surface) }
 .sk-found { margin: 4px 0 0 }
 .sk-none { padding: 8px 0 }
 .sk-none p { margin: 0 0 8px }
@@ -1935,28 +1960,90 @@ button.cr-card { width: 100%; text-align: left; font-weight: 400 }
 .cr-for .ico { color: var(--accent) }
 @media (max-width: 420px) { .cr-shape { width: 64px } .cr-card { grid-template-columns: 84px minmax(0, 1fr); padding: 12px } .cr-thumb svg { width: 84px } }
 @media (prefers-reduced-motion: reduce) { .cr-bar i { transition: none } }
-.pg-entry { display:flex; align-items:center; justify-content:space-between; gap:1rem; padding:1rem 1.2rem; margin:0 0 1rem; background:var(--sage); color:var(--ink); border:1px solid var(--line); border-radius:var(--r); text-decoration:none; }
-.pg-entry strong, .pg-entry small { display:block; }
-.pg-entry strong, .pg-stage h3, .pg-dish h3 { font-family:var(--display); }
-.pg-entry strong { font-size:1.3rem; }
-.pg-entry small { margin-top:.25rem; color:var(--muted); }
-.pg-fields { display:flex; align-items:end; flex-wrap:wrap; gap:.7rem; margin:.8rem 0; padding:0; border:0; }
-.pg-fields label { display:grid; gap:.25rem; font-size:.86rem; color:var(--muted); }
-.pg-fields input, .pg-fields select { min-height:42px; max-width:100%; }
-.pg-stage { padding:1rem 1.2rem; background:var(--sage); border-radius:var(--r-sm); margin:1rem 0; }
-.pg-stage h3, .pg-dish h3 { margin:.3rem 0; font-size:1.3rem; line-height:1.22; }
-.pg-stage p, .pg-dish p, .pg-notes p { line-height:1.55; margin:.45rem 0; }
-.pg-daynav { display:flex; align-items:center; flex-wrap:wrap; gap:.6rem; margin:.7rem 0; }
-.pg-daynav .chips { margin:0; }
-.pg-daynav button { min-width:2.5rem; min-height:2.5rem; }
-.pg-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%, 17rem),1fr)); gap:.8rem; }
-.pg-dish { display:flex; flex-direction:column; align-items:start; padding:1rem; border:1px solid var(--line); border-radius:var(--r-sm); }
-.pg-dish .actions { margin-top:auto; padding-top:.7rem; }
-#pregnancy summary { cursor:pointer; color:var(--accent); font-weight:650; padding:.4rem 0; }
-#pregnancy summary:focus-visible, .pg-entry:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
-.pg-stats .mtot { grid-template-columns:repeat(3,1fr); }
+/* Pregnancy menu: one card on Meals (#pgCard). Ticks sit on the left, clear of the wheel button. */
+.pg-entry { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; padding: 14px 18px; text-align: left; background: var(--sage); color: var(--ink); border: 1px solid var(--line); border-radius: var(--r); font-weight: 400 }
+.pg-entry[hidden] { display: none }
+.pg-entry strong, .pg-entry small { display: block }
+.pg-entry strong { font: 650 20px/1.2 var(--display) }
+.pg-entry small { margin-top: 2px; color: var(--muted); font-size: 14px }
+.pg-entry > span:last-child { font-size: 22px; color: var(--accent) }
+.pgcard { display: grid; gap: 14px; align-content: start }
+.pgcard[hidden] { display: none }
+.pgcard.folded { display: block }
+.pg-top { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 16px; align-items: center }
+.pg-top h2 { font-size: 26px; overflow-wrap: anywhere }
+.pg-top .eyebrow { margin: 0 0 2px; font-size: 12px; letter-spacing: .03em; text-transform: none }
+.pg-ring { width: 84px; height: 84px; border-radius: 50%; padding: 7px; background: conic-gradient(var(--accent) var(--p), var(--surface-2) 0); rotate: -4deg }
+.pg-ring span { display: grid; place-content: center; text-align: center; height: 100%; border-radius: 50%; background: var(--peach) }
+.pg-ring b { font: 700 28px/1 var(--display) }
+.pg-ring small { font-size: 12px; color: var(--muted) }
+.pg-links { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px }
+.pg-links .mini, .pg-week .mini, .pg-more .mini { min-height: 40px }
+.pg-due { padding: 14px; background: var(--surface-2); border-radius: var(--r-sm) }
+.pg-due .two { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) }
+.pg-stop { margin-left: auto }
+.pg-week { display: flex; align-items: center; gap: 4px 8px }
+.pg-week small { color: var(--muted); font-size: 13px; margin-right: auto }
+.pg-week [data-pg="week"] { min-width: 40px; font-size: 18px; padding: 0 }
+.pg-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px }
+.pg-days button { display: grid; justify-items: center; gap: 1px; min-width: 0; min-height: 60px; padding: 7px 0; background: transparent; border: 1px solid transparent; border-radius: var(--r-ctl); color: var(--ink) }
+.pg-days small { font-size: 12px; color: var(--muted); font-weight: 400 }
+.pg-days b { font: 650 18px/1.1 var(--display) }
+.pg-days i { width: 22px; height: 4px; margin-top: 3px; border-radius: 9px; background: linear-gradient(90deg, var(--good) var(--n), var(--line) 0) }
+.pg-days .is-today { border-color: var(--line); background: var(--butter) }
+.pg-days [aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent) }
+.pg-days [aria-pressed="true"] small { color: inherit }
+.pg-dayhead { display: flex; align-items: baseline; justify-content: space-between; gap: 12px }
+.pg-dayhead h3 { font: 650 20px/1.2 var(--display) }
+.pg-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px }
+.pg-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; border: 1px solid var(--line); border-radius: 14px; background: var(--surface) }
+.pg-row.is-now { background: var(--butter); border-color: transparent }
+.pg-row.is-done { background: var(--sage); border-color: transparent }
+.pg-tick, .sk-tick { display: grid; place-items: center; width: 48px; height: 52px; padding: 0; border: 0; background: none; color: transparent }
+.pg-tick .ico, .sk-tick .ico { box-sizing: border-box; width: 28px; height: 28px; padding: 5px; border-radius: 50%; border: 2px solid var(--muted); transition: background-color .2s var(--ease), color .2s var(--ease) }
+.pg-tick[aria-pressed="true"] .ico { background: var(--good); border-color: var(--good); color: var(--surface) }
+.pg-tick:disabled { opacity: .35 }
+.pg-tick[aria-pressed="true"]:disabled { opacity: 1 }
+@media (hover: hover) { .pg-tick:not([aria-pressed="true"]):hover .ico, .sk-tick:hover .ico { color: var(--good); border-color: var(--good) } }
+.pg-name { display: block; min-width: 0; min-height: 56px; padding: 8px 4px 8px 0; border: 0; background: none; color: var(--ink); text-align: left; font-weight: 400 }
+.pg-name small { display: block; color: var(--muted); font-size: 13px }
+.pg-name small i { font-style: normal; font-weight: 700; color: var(--accent); margin-left: 4px }
+.pg-name b { display: block; line-height: 1.3; overflow-wrap: anywhere }
+.is-done .pg-name b { font-weight: 500 }
+.pg-swap { display: grid; place-items: center; width: 44px; height: 52px; padding: 0; border: 0; background: none; color: var(--muted); font-size: 17px }
+.pg-more { grid-column: 1 / -1; padding: 0 14px 14px 48px; font-size: 15px; line-height: 1.5 }
+.pg-more p { margin: 0 0 8px }
+.pg-more .actions { margin-left: -34px }
+.pg-row.is-flash .pg-name { animation: pgswap .42s var(--ease) both }
+@keyframes pgswap { from { opacity: 0; transform: translateX(14px) } to { opacity: 1; transform: none } }
+.pg-shopbtn { width: 100%; min-height: 48px }
+.pg-infos { display: grid }
+.pg-info { border-top: 1px solid var(--line) }
+.pg-info summary { cursor: pointer; padding: 12px 0; font-weight: 600 }
+.pg-info summary .ico { color: var(--accent); margin-right: 4px }
+.pg-info p { margin: 0 0 10px; line-height: 1.55 }
+/* The shopping pop-up: tap tiles, with Add always in reach */
+.pg-shop .mhead button { margin-left: auto }
+.pg-shop h4 { margin: 4px 0 6px; font: 700 14px/1.2 var(--body); color: var(--muted) }
+.pg-groceries, .sk-gots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px }
+.pg-groceries button, .sk-gotile { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px; min-height: 48px; padding: 6px 10px; text-align: left; font-weight: 400; border: 1px solid var(--line); border-radius: var(--r-ctl); background: transparent; color: var(--ink) }
+.pg-groceries b, .sk-gotile b { display: block; font-weight: 600; font-size: 14px; line-height: 1.25; overflow-wrap: anywhere }
+.pg-groceries small, .sk-gotile small { display: block; font-size: 12px; color: var(--muted) }
+.pg-groceries i, .sk-gotile i { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--muted); color: transparent; font-size: 11px }
+.pg-groceries [aria-pressed="true"] { background: var(--accent-soft); border-color: transparent }
+.pg-groceries [aria-pressed="true"] i { background: var(--accent); border-color: var(--accent); color: var(--on-accent) }
+.pg-groceries [aria-pressed="false"] b { color: var(--muted) }
+.pg-shopfoot { position: sticky; bottom: 0; margin: 4px -20px -20px; padding: 12px 20px 20px; background: var(--surface); border-top: 1px solid var(--line) }
+.pg-shopfoot button { width: 100%; min-height: 48px }
+/* Typing grams: the meal card pops out over the page instead of scrolling to it */
+.mcard.pg-pop { position: fixed; z-index: 80; inset: 0; margin: auto; height: fit-content; width: min(560px, calc(100vw - 32px)); max-height: 86vh; overflow: auto; overscroll-behavior: contain; box-shadow: var(--shadow-lg); animation: gup .4s var(--ease) }
+@media (max-width: 600px) { .mcard.pg-pop { top: auto; bottom: max(16px, env(safe-area-inset-bottom, 0px)) } }
+.mcard.pg-pop > :not(#mealPlate, #mealMsg) { display: none }
+.mcard.pg-pop #mealPlate > .mhead { flex-wrap: nowrap; justify-content: space-between }
+.mcard.pg-pop #mealPlate { display: grid; gap: 10px }
 #people[data-journal="meals"] .person[data-pregnancy-meals] .pmeta[data-journal="meals"] { display:none; }
-@media (max-width:540px) {
-  .mlog:has([data-portions]) { grid-template-columns:1fr auto; }
-  .mlog:has([data-portions]) > span { font-size:.78rem; white-space:normal; }
+@media (max-width: 540px) {
+  .mlog:has([data-portions]) { grid-template-columns: 1fr auto }
+  .mlog:has([data-portions]) > span { font-size: 13px; white-space: normal }
 }
+@media (prefers-reduced-motion: reduce) { .mcard.pg-pop, .pg-row.is-flash .pg-name { animation: none } }

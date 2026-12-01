@@ -1,14 +1,15 @@
 // The Meals journal page (#meals view): pick a saved meal set, check the grams, add it to a meal.
 // Also the food library (per 100 g) and the meal sets. Maths lives in meals.js; data model is described there.
-import { collection, doc, setDoc, updateDoc, deleteDoc, onSnapshot, query, where } from "../../core/fs.js";
+import { collection, doc, setDoc, deleteDoc, writeBatch, onSnapshot, query, where } from "../../core/fs.js";
 import { initPregnancy } from "./pregnancyui.js";
-import { guideLogId, guideStats } from "../../logic/pregnancy.js";
+import { guideStats } from "../../logic/pregnancy.js";
 import { SLOTS, LEARN_AFTER, slotAt, portion, total, dayTotal, plateOf, rowFor, logItems, rankSets, readFood, fitsSlot, burnOf, intakeRange, weightOn, verdict, shadeOf, yearStats } from "../../logic/meals.js";
 
 import { money, SERVES_MAX } from "../../logic/stocky.js";
 import { ico } from "../../core/icons.js";
 import { offerWidget } from "../../shell/widget.js";
 import { confirmDelete } from "../../core/confirm.js";
+import { toast } from "../../core/toast.js";
 import { canEdit, viewOnly } from "../../core/owner.js";
 import { $, esc, iso, parse, addDays, dayNum, today, lastUsed } from "../../core/util.js";
 import { currentJournal, setJournal } from "../../core/journal.js";
@@ -17,8 +18,9 @@ const num = (n) => (Math.round(n * 10) / 10).toLocaleString();
 
 let commit, me, people, entries, stock, foodsCol, setsCol, mealsCol, burnsCol, unsubs = [];
 let foods = [], sets = [], meals = [], burns = {};
-let prefsCol, dues = {}, prefsReady = false, mealsReady = false, drawPregnancy, guidePlate = null;
-let guideSetForm = false;
+// The pregnancy menu (pregnancyui.js): due dates and dish swaps from each person's prefs, and the logged guide meal
+// whose grams are being typed (the meal card pops out over the page for it, then goes back).
+let db, prefsCol, dues = {}, swaps = {}, prefsReady = false, mealsReady = false, guide, guidePlate = null;
 // Who the meals are for: picked on the card, starting from the "For" switch at the top.
 let whoId = null;
 const who = () => (people().some((p) => p.id === whoId) ? whoId : me());
@@ -39,41 +41,37 @@ export function initMeals(opts) {
   ({ commit, me, people, entries } = opts);
   // Stocky hooks (stockyui.js, passed in by app.js): { of(foodId), list(foodId), items(), cost(set), changed() }.
   stock = { of: () => null, list: () => {}, items: () => [], cost: () => null, changed: () => {}, ...opts.stock };
-  const db = opts.db;
+  db = opts.db;
   foodsCol = collection(db, "foods");
   setsCol = collection(db, "mealSets");
   mealsCol = collection(db, "meals");
   burnsCol = collection(db, "burns");
   prefsCol = collection(db, "prefs");
-  drawPregnancy = initPregnancy({
-    addGroceries: stock.addGroceries,
-    state: () => ({ pid: who(), people: people(), date, dues, meals, sets,
-      hasFoods: (set) => set?.items?.some((it) => foods.some((f) => f.id === it.food)), ready: prefsReady && mealsReady }),
-    chooseDate: setDate, choosePerson: chooseMealPerson, openSet: makeGuideSet, openPlate: openGuidePlate,
-    saveDue: (pid, due) => canEdit(pid) && commit(() => setDoc(doc(prefsCol, pid), { person: pid, pregnancyDue: due, updated: Date.now() }, { merge: true }), due ? "Pregnancy menu saved." : "Stopped following the pregnancy menu."),
-    logDish: (id, dish, week, day) => {
-      if (ro()) return;
-      const set = sets.find((s) => s.pregnancyDish === dish.id);
-      const meal = { person: who(), date, slot: dish.slot, name: dish.name, pregnancyDish: dish.id, menuWeek: week, menuDay: day, at: Date.now(), ...(set ? { set: set.id } : {}) };
-      return commit(() => setDoc(doc(mealsCol, id), meal, { merge: true }), `Logged ${dish.name}.`);
-    },
+  guide = initPregnancy({
+    state: () => ({ pid: guidePerson(), people: people(), date, dues, swaps, meals, hasFoods: foods.length > 0, ready: prefsReady && mealsReady }),
+    chooseDate: setDate, openPlate: openGuidePlate, unlogDish: deleteMeal,
+    groceryState: stock.groceryState, addGroceries: stock.addGroceries,
+    saveDue: (pid, due) => commit(() => setDoc(doc(prefsCol, pid), { person: pid, pregnancyDue: due, updated: Date.now() }, { merge: true }), due ? "Due date saved. The menu follows your week." : "Stopped following. Your meals are still here."),
+    saveSwap: (pid, day, picks) => commit(() => setDoc(doc(prefsCol, pid), { person: pid, pregnancySwaps: { ...swaps[pid], [day]: picks }, updated: Date.now() }, { merge: true })),
+    logDish: logGuideDish,
   });
   wire();
 }
 export function startMeals() {
   unsubs.push(onSnapshot(prefsCol, (s) => {
     dues = Object.fromEntries(s.docs.map((d) => [d.id, d.data().pregnancyDue || ""]));
-    prefsReady = true; drawPregnancy(); refreshCalories();
+    swaps = Object.fromEntries(s.docs.map((d) => [d.id, d.data().pregnancySwaps || {}]));
+    prefsReady = true; guide.draw(); refreshCalories();
   }));
   unsubs.push(onSnapshot(foodsCol, (s) => { foods = s.docs.map((d) => ({ id: d.id, ...d.data() })).sort(byName); refreshMeals(); stock.changed(); }));
   unsubs.push(onSnapshot(setsCol, (s) => { sets = s.docs.map((d) => ({ id: d.id, ...d.data() })).sort(byName); refreshMeals(); stock.changed(); }));
   // A year and a bit: enough for the year strip and to learn usual portions.
-  unsubs.push(onSnapshot(query(mealsCol, where("date", ">=", addDays(today(), -380))), (s) => { meals = s.docs.map((d) => ({ id: d.id, ...d.data() })); mealsReady = true; renderPicker(); renderDay(); drawPregnancy(); refreshCalories(); stock.changed(); }));
+  unsubs.push(onSnapshot(query(mealsCol, where("date", ">=", addDays(today(), -380))), (s) => { meals = s.docs.map((d) => ({ id: d.id, ...d.data() })); mealsReady = true; renderPicker(); renderDay(); guide.draw(); refreshCalories(); stock.changed(); }));
   unsubs.push(onSnapshot(query(burnsCol, where("date", ">=", addDays(today(), -380))), (s) => { burns = Object.fromEntries(s.docs.map((d) => [d.id, d.data()])); refreshCalories(); }));
 }
 // Foods, sets and meals for Stocky (it reads them, never writes meals).
 export const mealData = () => ({ foods, sets, meals });
-export function stopMeals() { unsubs.forEach((u) => u()); unsubs = []; prefsReady = mealsReady = false; dues = {}; guidePlate = null; }
+export function stopMeals() { unsubs.forEach((u) => u()); unsubs = []; prefsReady = mealsReady = false; dues = {}; swaps = {}; closePlate(); }
 const byName = (a, b) => String(a.name).localeCompare(String(b.name));
 
 export function refreshMeals() {
@@ -83,30 +81,62 @@ export function refreshMeals() {
   renderCard();
   renderDay();
   renderLib();
-  drawPregnancy();
+  guide.draw();
   refreshCalories();
 }
 
 function chooseMealPerson(id) {
-  whoId = id; picked = null; rows = []; naming = false; cardMsg = ""; burnEdit = null; guidePlate = null;
-  renderCard(); renderDay(); refreshCalories(); drawPregnancy();
+  closePlate();
+  whoId = id; picked = null; rows = []; naming = false; cardMsg = ""; burnEdit = null;
+  renderCard(); renderDay(); refreshCalories(); guide.draw();
 }
 
-function makeGuideSet(dish) {
-  guideSetForm = true;
-  editing = { kind: "set", id: null, pregnancyDish: dish.id };
-  setRows = [{ food: "", g: 100 }]; setSlots = [dish.slot]; setTitle = dish.name;
-  setMade = ""; setIngr = []; setServes = ""; setPrice = ""; libMsg = "";
-  renderLib(); location.hash = "#mealsets";
+// ---------- the pregnancy menu ----------
+// Whose menu shows: the person picked, else whoever is following a pregnancy, so it's there for both of you.
+const guidePerson = () => (dues[who()] ? who() : people().find((p) => dues[p.id])?.id ?? who());
+// One tap. A dish whose grams were remembered (its guide set) is logged with them; otherwise grams can come later.
+async function logGuideDish({ id, pid, dish, date: day, week, day: menuDay }) {
+  const set = sets.find((s) => s.pregnancyDish === dish.id);
+  const items = set ? logItems(plateOf(set, foods, meals, pid)) : [];
+  await commit(() => setDoc(doc(mealsCol, id), { person: pid, date: day, slot: dish.slot, name: dish.name, pregnancyDish: dish.id, menuWeek: week, menuDay, at: Date.now(),
+    ...(items.length ? { items, set: set.id } : {}) }));
+  toast(`Eaten: ${dish.name}.${items.length ? ` ${total(items).kcal} kcal.` : ""}`, { action: { label: "Undo", run: () => commit(() => deleteDoc(doc(mealsCol, id)), "Not eaten after all.") } });
 }
-
-function openGuidePlate(dish, week, day, set, existingId = null) {
-  slot = dish.slot;
+// Type the grams of a logged guide dish. The meal card itself pops out over the page, so nothing scrolls away.
+function openGuidePlate(m) {
+  if (whoId !== m.person && who() !== m.person) chooseMealPerson(m.person);
+  slot = m.slot;
+  const set = sets.find((s) => s.pregnancyDish === m.pregnancyDish);
   pick(set?.id || "");
-  guidePlate = { id: existingId || guideLogId(who(), date, dish), name: dish.name, dish: dish.id, week, day, existingId };
-  renderCard(); location.hash = "#meals";
-  setMsg(`Review the foods and grams for ${dish.name}.`);
-  $("mealCard").scrollIntoView({ block: "start" });
+  if (m.items?.length) rows = m.items.map((x) => ({ ...x, per100: foods.find((f) => f.id === x.food) })).filter((r) => r.per100);
+  guidePlate = { id: m.id, name: m.name, dish: m.pregnancyDish, remember: true };
+  renderPlate();
+  let scrim = $("pgScrim");
+  if (!scrim) {
+    scrim = Object.assign(document.createElement("div"), { id: "pgScrim", className: "bd-scrim" });
+    scrim.addEventListener("click", () => { if (!guidePlate?.touched) pick(null); });
+    document.body.append(scrim);
+  }
+  scrim.hidden = false;
+  $("mealCard").classList.add("pg-pop");
+  document.documentElement.classList.add("bd-locked");
+  $("mealCard").querySelector("[data-act=clear]")?.focus({ preventScroll: true });
+}
+function closePlate() {
+  if (!guidePlate) return;
+  guidePlate = null;
+  $("mealCard").classList.remove("pg-pop");
+  document.documentElement.classList.remove("bd-locked");
+  if ($("pgScrim")) $("pgScrim").hidden = true;
+}
+async function saveGuidePlate(items) {
+  const draft = guidePlate, batch = writeBatch(db), now = Date.now(), old = sets.find((s) => s.pregnancyDish === draft.dish);
+  const setRef = doc(setsCol, old?.id || "guide_" + draft.dish);
+  batch.update(doc(mealsCol, draft.id), { items, set: draft.remember ? setRef.id : old?.id || null });
+  if (draft.remember) batch.set(setRef, { name: old?.name || draft.name, items: items.map((x) => ({ food: x.food, g: x.g })), slots: old?.slots || [slot],
+    pregnancyDish: draft.dish, created: old?.created || now, updated: now }, { merge: true });
+  await commit(() => batch.commit(), `${draft.name}: ${total(items).kcal} kcal.${draft.remember ? " Remembered for next time." : ""}`);
+  if (guidePlate === draft) pick(null);
 }
 
 // ---------- the card ----------
@@ -148,7 +178,8 @@ function renderPlate() {
   if (picked === null) { host.innerHTML = ""; return; }
   const left = foods.filter((f) => !rows.some((r) => r.food === f.id));
   const t = total(rows.map((r) => portion(r.per100, r.g || 0)));
-  host.innerHTML = `<div class="plate">
+  host.innerHTML = `${guidePlate ? `<div class="mhead"><h2>${esc(guidePlate.name)}</h2><button type="button" class="mini" data-act="clear" aria-label="Close">✕</button></div>
+      <p class="note">Put what was on the plate. Skip anything you don't weigh.</p>` : ""}<div class="plate">
     ${rows.map((r, i) => `<div class="prow">
       <div class="pname">${esc(r.name)}<small>${r.learned ? `your usual ${r.g} g` : r.n ? `weighed ${r.n} of ${LEARN_AFTER} times` : "weigh it the first time"}</small></div>
       <div class="grams"><button type="button" class="mini" data-step="-10" data-i="${i}" aria-label="10 g less">−</button><input type="number" inputmode="numeric" min="0" max="3000" value="${r.g}" data-i="${i}" aria-label="${esc(r.name)}, grams"><span>g</span><button type="button" class="mini" data-step="10" data-i="${i}" aria-label="10 g more">+</button></div>
@@ -160,9 +191,10 @@ function renderPlate() {
     <div class="mtot" id="mealTot">${totHtml(t)}</div>
     <p class="note mcost" id="mealCost">${plateCost()}</p>
     ${naming ? `<div class="addrow1"><input type="text" id="setName" maxlength="60" placeholder="Name, like Nasi + patin + sayur" aria-label="Set name"><button type="button" data-act="save-set" class="primary">Save set</button><button type="button" data-act="name-no">Cancel</button></div>` : ""}
+    ${guidePlate ? `<label class="sk-check"><input type="checkbox" id="guideKeep"${guidePlate.remember ? " checked" : ""}> Remember these grams, so next time is one tap</label>` : ""}
     <div class="actions">
-      <button type="button" class="primary" data-act="log"${rows.length ? "" : " disabled"}>${guidePlate?.existingId ? "Save portions" : "Add to " + SLOTS[slot].toLowerCase()}</button>
-      ${rows.length && changed() && !naming ? `<button type="button" data-act="name">Save as a set</button>` : ""}
+      <button type="button" class="primary" data-act="log"${rows.length ? "" : " disabled"}>${guidePlate ? "Save grams" : "Add to " + SLOTS[slot].toLowerCase()}</button>
+      ${rows.length && changed() && !naming && !guidePlate ? `<button type="button" data-act="name">Save as a set</button>` : ""}
       <button type="button" data-act="clear">Cancel</button>
     </div></div>`;
 }
@@ -208,7 +240,7 @@ function updateTotals() {
 }
 
 function pick(id) {
-  guidePlate = null;
+  closePlate();
   picked = id; naming = false; cardMsg = "";
   const s = sets.find((x) => x.id === id);
   rows = s ? plateOf(s, foods, meals, who()) : [];
@@ -221,18 +253,11 @@ async function logMeal() {
   const items = logItems(rows);
   if (!items.length) { setMsg("Put the grams in for at least one food."); return; }
   if (rows.some((r) => !(r.g >= 0 && r.g <= 3000))) { setMsg("Grams go from 0 to 3000."); return; }
+  if (guidePlate) { await saveGuidePlate(items); return; }
   const s = sets.find((x) => x.id === picked) && !changed() ? sets.find((x) => x.id === picked) : null;
   const name = (s ? s.name : items.map((x) => x.name).join(" + ")).slice(0, 80);
   const body = { person: who(), date, slot, name, items, at: Date.now() };
   if (s) body.set = s.id;
-  if (guidePlate) {
-    const draft = guidePlate;
-    const patch = { items, set: s?.id || null };
-    if (draft.existingId) await commit(() => updateDoc(doc(mealsCol, draft.id), patch), "Portions saved.");
-    else await commit(() => setDoc(doc(mealsCol, draft.id), { ...body, name: draft.name, pregnancyDish: draft.dish, menuWeek: draft.week, menuDay: draft.day }), "Meal and portions logged.");
-    if (guidePlate === draft) { pick(null); setMsg("Saved to your meal log."); }
-    return;
-  }
   const kcal = total(items).kcal, where = SLOTS[slot].toLowerCase(), day = date === today() ? "" : ` on ${parse(date).toLocaleDateString(undefined, { day: "numeric", month: "short" })}`;
   picked = null; rows = []; naming = false;
   renderPicker(); renderPlate();
@@ -259,18 +284,25 @@ function renderDay() {
   const t = dayTotal(mine), label = date === today() ? "Today" : parse(date).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "short" });
   const unweighed = mine.some((m) => m.pregnancyDish && !m.items?.length);
   host.innerHTML = `<h2>${esc(label)}</h2>
-    ${unweighed ? '<p class="note">Portions are missing for some guide meals. Totals include only foods with recorded portions.</p>' : ""}
+    ${unweighed ? '<p class="note">Totals leave out meals without grams.</p>' : ""}
     ${!unweighed || mine.some((m) => m.items?.length) ? `<div class="mtot">${totHtml(t)}</div>` : ""}
     ${mine.length ? Object.keys(SLOTS).map((k) => {
       const ms = mine.filter((m) => m.slot === k);
       if (!ms.length) return "";
       return `<div class="mslot"><h3>${SLOTS[k]}</h3>${ms.map((m) => `<div class="mlog">
         <div><b>${esc(m.name)}</b><small>${esc((m.items || []).map((x) => `${x.name} ${x.g} g`).join(" · "))}</small></div>
-        <span>${m.pregnancyDish && !m.items?.length ? "Portions not recorded" : total(m.items || []).kcal + " kcal"}</span>
-        ${m.pregnancyDish && !m.items?.length && foods.length && canEdit(m.person) ? `<button type="button" class="mini" data-portions="${esc(m.id)}">Add portions</button>` : ""}
+        <span>${m.pregnancyDish && !m.items?.length ? "No grams" : total(m.items || []).kcal + " kcal"}</span>
+        ${m.pregnancyDish && !m.items?.length && foods.length && canEdit(m.person) ? `<button type="button" class="mini" data-portions="${esc(m.id)}">Add grams</button>` : ""}
         ${canEdit(m.person) ? `<button type="button" class="mini" data-ask-meal="${esc(m.id)}">Delete</button>` : ""}
       </div>`).join("")}</div>`;
     }).join("") : `<p class="note">Nothing logged for this day yet.</p>`}`;
+}
+
+async function deleteMeal(m) {
+  const day = esc(parse(m.date).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "short" }));
+  const ok = await confirmDelete({ title: `Delete ${m.name} from ${SLOTS[m.slot]?.toLowerCase() || "this meal"}?`, yes: "Delete meal",
+    body: m.pregnancyDish && !m.items?.length ? `<p>It's marked as not eaten on ${day}.</p>` : `<p>${total(m.items || []).kcal} kcal${(m.items || []).length ? ` (${esc(m.items.map((x) => x.name).join(", "))})` : ""} comes off ${day}.</p>` });
+  if (ok) await commit(() => deleteDoc(doc(mealsCol, m.id)));
 }
 
 // ---------- the library ----------
@@ -307,7 +339,7 @@ function setForm(s) {
     <label>Set name<input type="text" name="name" maxlength="60" value="${esc(setTitle)}" placeholder="Nasi + patin + sayur"></label>
     <fieldset class="slotpick"><legend>Eaten at</legend><div class="chips">${Object.entries(SLOTS).map(([k, v]) => `<label class="chip"><input type="checkbox" name="slots" value="${k}"${setSlots.includes(k) ? " checked" : ""}> ${v}</label>`).join("")}</div>
       <small class="note">It's offered only at these meals. Leave all empty for any meal.</small></fieldset>
-    ${editing?.pregnancyDish ? '<p class="note">Save this dish now. Add foods, portions or shopping ingredients when you have them.</p>' : ""}
+    ${editing?.pregnancyDish ? '<p class="note">From the pregnancy menu. Its grams fill in when you mark the dish eaten.</p>' : ""}
     ${setRows.map((r, i) => `<div class="srow">
       <select data-srow="${i}" aria-label="Food ${i + 1}"><option value="">Pick a food</option>${foods.map((f) => `<option value="${esc(f.id)}"${f.id === r.food ? " selected" : ""}>${esc(f.name)}</option>`).join("")}</select>
       <label class="inline"><input type="number" data-sg="${i}" min="1" max="3000" inputmode="numeric" value="${r.g}" aria-label="Grams"> g</label>
@@ -317,7 +349,7 @@ function setForm(s) {
       <div class="seg">${[["cooked", `${ico("cook")} Cooked`], ["bought", `${ico("bag")} Bought`]].map(([k, v]) => `<input type="radio" name="made" id="made-${k}" value="${k}"${setMade === k ? " checked" : ""}><label for="made-${k}">${v}</label>`).join("")}</div>
       ${setMade === "cooked" ? cookedHtml() : setMade === "bought" ? boughtHtml() : `<small class="note">Cooked at home or bought outside? Pick one to see what a plate costs.</small>`}
     </fieldset>
-    <div class="actions"><button type="submit" class="primary">${guideSetForm ? "Save and return to guide" : s ? "Save changes" : "Save set"}</button><button type="button" data-act="cancel">Cancel</button></div>
+    <div class="actions"><button type="submit" class="primary">${s ? "Save changes" : "Save set"}</button><button type="button" data-act="cancel">Cancel</button></div>
   </form>`;
 }
 // Cooked: what goes in the whole pot, picked from the Price book, and how many plates it makes.
@@ -363,9 +395,8 @@ async function submitSet(form) {
   if (error) { libSay(error); return; }
   editing = null; setRows = []; setSlots = []; setMade = ""; setIngr = []; setTitle = ""; libMsg = `Saved "${name}".`;
   const now = Date.now(), times = { created: sets.find((s) => s.id === id)?.created || now, updated: now };
-  const ref = id ? doc(setsCol, id) : pregnancyDish ? doc(setsCol, "guide_" + pregnancyDish) : doc(setsCol);
+  const ref = id ? doc(setsCol, id) : doc(setsCol);
   await commit(() => setDoc(ref, { name, items, ...(slots.length ? { slots } : {}), ...(pregnancyDish ? { pregnancyDish } : {}), ...made, ...times }), libMsg);
-  if (guideSetForm) location.hash = "#meals/pregnancy";
   renderLib();
 }
 
@@ -390,11 +421,10 @@ function wire() {
   card.addEventListener("click", (ev) => {
     if (ev.target.closest("[data-act=go-lib]")) { editing = { kind: "food", id: null }; renderLib(); return; }
     const b = ev.target.closest("button"); if (!b) return;
-    if (b.dataset.slot) { if (guidePlate && slot !== b.dataset.slot) pick(null); slot = b.dataset.slot; moreSets = false; card.querySelectorAll("[data-slot]").forEach((x) => x.setAttribute("aria-pressed", x === b)); renderPicker(); renderPlate(); return; }
+    if (b.dataset.slot) { slot = b.dataset.slot; moreSets = false; card.querySelectorAll("[data-slot]").forEach((x) => x.setAttribute("aria-pressed", x === b)); renderPicker(); renderPlate(); return; }
     if (b.dataset.act === "more-sets") { moreSets = true; renderPicker(); return; }
     if (b.dataset.set !== undefined) {
-      const draft = guidePlate; pick(b.dataset.set);
-      if (draft) { guidePlate = draft; renderPlate(); setMsg(`Review the foods and grams for ${draft.name}.`); }
+      pick(b.dataset.set);
       return;
     }
     if (b.dataset.step) {
@@ -412,31 +442,28 @@ function wire() {
     if (act === "stock-list") { b.replaceWith(Object.assign(document.createElement("span"), { className: "note", textContent: "On the list" })); stock.list(b.dataset.food); }
   });
   card.addEventListener("input", (ev) => {
+    if (guidePlate) guidePlate.touched = true; // tapping outside keeps it open
     const i = ev.target.dataset.i;
     if (i !== undefined && ev.target.type === "number") { rows[+i].g = Number(ev.target.value) || 0; updateTotals(); }
   });
   card.addEventListener("change", (ev) => {
+    if (ev.target.id === "guideKeep" && guidePlate) guidePlate.remember = ev.target.checked;
     if (ev.target.id === "mealDate") { setDate(ev.target.value); ev.target.value = date; }
     if (ev.target.name === "mealWho") chooseMealPerson(ev.target.value);
     if (ev.target.id === "mealAddFood") { const f = foods.find((x) => x.id === ev.target.value); if (f) { rows.push(rowFor(f, meals, who())); renderPlate(); } }
   });
   card.addEventListener("keydown", (ev) => { if (ev.key === "Enter" && ev.target.id === "setName") { ev.preventDefault(); saveSetFromPlate(); } });
+  addEventListener("keydown", (ev) => { if (ev.key === "Escape" && guidePlate) pick(null); });
+  addEventListener("hashchange", () => { if (guidePlate) pick(null); });
 
   $("mealDay").addEventListener("click", async (ev) => {
     const b = ev.target.closest("button"); if (!b) return;
     if (b.dataset.portions) {
       const m = meals.find((x) => x.id === b.dataset.portions);
-      if (!m?.pregnancyDish || !canEdit(m.person) || m.person !== who() || m.date !== date) return;
-      const set = sets.find((s) => s.pregnancyDish === m.pregnancyDish);
-      openGuidePlate({ id: m.pregnancyDish, name: m.name, slot: m.slot }, m.menuWeek, m.menuDay, set, m.id);
+      if (m?.pregnancyDish && canEdit(m.person)) openGuidePlate(m);
       return;
     }
-    if (b.dataset.askMeal) {
-      const id = b.dataset.askMeal, m = meals.find((x) => x.id === id); if (!m || !canEdit(m.person)) return;
-      const ok = await confirmDelete({ title: `Delete ${m.name} from ${SLOTS[m.slot]?.toLowerCase() || "this meal"}?`, yes: "Delete meal",
-        body: m.pregnancyDish && !m.items?.length ? "<p>This removes the dish from this day and your guide meal history.</p>" : `<p>${total(m.items || []).kcal} kcal${(m.items || []).length ? ` (${esc(m.items.map((x) => x.name).join(", "))})` : ""} comes off ${esc(parse(m.date).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "short" }))}.</p>` });
-      if (ok) await commit(() => deleteDoc(doc(mealsCol, id)));
-    }
+    if (b.dataset.askMeal) { const m = meals.find((x) => x.id === b.dataset.askMeal); if (m && canEdit(m.person)) await deleteMeal(m); }
   });
 
   const lib = $("mealLib");
@@ -450,7 +477,7 @@ function wire() {
         setIngr = (s?.ingredients || []).map((x) => ({ ...x })); if (!s && setMade === "cooked") setIngr.push({ item: "", qty: "" }); setServes = s?.serves ?? ""; setPrice = s?.price ?? ""; }
       renderLib(); lib.querySelector(".mform input")?.focus();
     }
-    if (act === "cancel") { editing = null; setRows = []; setSlots = []; setMade = ""; setIngr = []; setTitle = ""; libMsg = ""; renderLib(); if (guideSetForm) location.hash = "#meals/pregnancy"; }
+    if (act === "cancel") { editing = null; setRows = []; setSlots = []; setMade = ""; setIngr = []; setTitle = ""; libMsg = ""; renderLib(); }
     if (act === "irow-add") { readSetRows(); setIngr.push({ item: "", qty: "" }); renderLib(); }
     if (act === "irow-drop") { readSetRows(); setIngr.splice(+b.dataset.i, 1); renderLib(); }
     if (act === "srow-add") { readSetRows(); setRows.push({ food: "", g: 100 }); renderLib(); }
@@ -486,10 +513,7 @@ function wire() {
 
   // A new person picked with "For": start a fresh plate for them.
   $("me").addEventListener("change", () => chooseMealPerson(null));
-  $("setsBack").addEventListener("click", () => { location.hash = guideSetForm ? "#meals/pregnancy" : "#meals"; });
-  addEventListener("hashchange", () => {
-    if (guideSetForm && location.hash !== "#mealsets") { guideSetForm = false; editing = null; renderLib(); }
-  });
+  $("setsBack").addEventListener("click", () => { location.hash = "#meals"; });
   wireCalories();
 }
 function setDate(d) {
@@ -497,7 +521,7 @@ function setDate(d) {
   date = d && d <= today() ? d : today();
   burnEdit = null;
   const inp = $("mealDate"); if (inp) inp.value = date;
-  renderDay(); refreshCalories();
+  renderDay(); refreshCalories(); guide.follow(date);
 }
 
 // ---------- calories vs your range ----------
@@ -556,7 +580,7 @@ function calHtml(p, pregnancy) {
   if (!prefsReady || !mealsReady) return '<p class="note">Loading meal history…</p>';
   if (pregnancy) {
     const stats = guideStats(meals, p.id, date);
-    return `<h3 class="ptitle">Pregnancy meals</h3><p>${stats.meals} guide meals across ${stats.days} of the last 7 days.</p><p class="note">Your antenatal clinic can advise on individual energy needs.</p><a href="#meals/pregnancy" data-guide-person="${esc(p.id)}">Open pregnancy meals</a>`;
+    return `<h3 class="ptitle">Pregnancy menu</h3><p>${stats.meals ? `<b>${stats.meals}</b> menu meals on <b>${stats.days}</b> of the last 7 days.` : "No menu meals in the last 7 days."}</p><p class="note">Calorie targets are paused. Your clinic can advise on how much you need.</p><button type="button" class="mini" data-guide-person="${esc(p.id)}">Open the menu ↑</button>`;
   }
   const now = dayInfo(p, date);
   const head = `<div class="calhead"><h3 class="ptitle">Calories</h3><div class="chips" role="group" aria-label="Show">${[["14", "14 days"], ["year", "Year"]].map(([k, v]) => `<button type="button" class="chip" data-calview="${k}" aria-pressed="${calView === k}">${v}</button>`).join("")}</div></div>`;
@@ -611,7 +635,7 @@ function wireCalories() {
   addEventListener("journalchange", () => refreshCalories()); // drawn at the right width once shown
   host.addEventListener("click", async (ev) => {
     const card = ev.target.closest('.pextra[data-journal="meals"]'); if (!card) return;
-    if (ev.target.closest("[data-guide-person]")) { chooseMealPerson(card.dataset.pid); return; }
+    if (ev.target.closest("[data-guide-person]")) { if (card.dataset.pid !== who()) chooseMealPerson(card.dataset.pid); guide.open(); return; }
     const pid = card.dataset.pid, day = ev.target.closest("[data-day]");
     if (day) { // open that person's day in the meal card
       if (pid !== who()) chooseMealPerson(pid);

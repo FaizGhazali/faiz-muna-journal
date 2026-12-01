@@ -1,14 +1,16 @@
 // Stocky, the groceries journal (#stocky view). One shared house stock and shopping list for both people.
-// Pages by hash: #stocky (list + at home), #stocky/item/<id>, #stocky/add, #stocky/prices ("Price book"), #stocky/plan,
+// Pages by hash: #stocky (list + at home), #stocky/item/<id>, #stocky/add (also a pop-up), #stocky/prices ("Price book": prices, Wishlist
+// and sales in one list; an item opens its price sheet), #stocky/plan,
 // and receipt scanning (receipt.js): #stocky/receipts, #stocky/receipt/<id>, #stocky/scan.
 // Maths and the data model live in stocky.js. Meals are read, never written: what meals use is worked out.
 import { collection, doc, setDoc, updateDoc, deleteDoc, onSnapshot, writeBatch } from "../../core/fs.js";
 import { confirmDelete } from "../../core/confirm.js";
+import { toast } from "../../core/toast.js";
 import { UNITS, LEVELS, allKinds, kindOf, shelves, matchKind, kindsLike, FALLBACK_KIND, amount, money, estimate, lowItems, priceBoard, priceAtQuantity, PRICE_UNITS, vsUsual, shopNames, shopTotals, perUnit, unitLabel, shown, planNeeds, shortfall, readItem, readPrice, setCost, linksTo, linkRows, LINKS_MAX } from "../../logic/stocky.js";
 import { readFood } from "../../logic/meals.js";
 import { findByName, SEARCH_MIN } from "../../logic/search.js";
 import { shopChoices, stockyAt, renames, firstUsed, ledgerShopOf, shopLabel, shopId } from "../../logic/shops.js";
-import { $, esc, iso, parse, today, lastUsed } from "../../core/util.js";
+import { $, esc, parse, today, lastUsed, tagKey } from "../../core/util.js";
 import { ico } from "../../core/icons.js";
 import { priceHistory } from "../../logic/stocky.js";
 import { historyChart, shopComparison } from "./pricehistory.js";
@@ -24,7 +26,11 @@ let buying = null, pricing = false, editing = false, byShop = false, peek = null
 let shut = new Set(), opened = new Set(), unfolded = new Set(); // folded shelves (kept per device), shelves showing every tile, open parts of the item page
 let ledgerReceipt = null;
 let homeQ = "", newName = ""; // the At home search (kept in memory), and the name "+ Add" carries to the add page
-let priceQ = "", priceShop = null, priceCalc = null;
+// The quick sheet shows an item's everyday view, its prices, or the form for a new item (peek = NEW).
+const NEW = "new";
+let peekView = "home", addFrom = "", calc = null, historyOpen = false; // calc: the amount typed in the price sheet { qty, unit }
+let priceQ = "", priceShop = null, priceFilter = ""; // the Price book's search, shop and chip ("" | wish | sale)
+let shutGroups = new Set(); // folded grocery groups on the list
 const store = {
   get(k, d) { try { return localStorage.getItem(k) ?? d; } catch (_) { return d; } },
   set(k, v) { try { localStorage.setItem(k, v); } catch (_) {} },
@@ -40,6 +46,7 @@ export function initStocky(opts) {
   initReceipts({ db: opts.db, commit, me, demo: opts.demo, token: opts.token, pantry: () => pantry, buys: () => buys, kinds: () => kinds, list: () => list,
     ledgerShops: () => ledgerShops, lastKind: () => lastKind(), shopsHtml: () => datalist(), refresh: (force) => refreshStocky(force) });
   byShop = store.get("journal-stocky-byshop", "") === "1";
+  try { shutGroups = new Set(JSON.parse(store.get("journal-stocky-shutgroups", "[]"))); } catch (_) { shutGroups = new Set(); }
   try { shut = new Set(JSON.parse(store.get("journal-stocky-shut", "[]"))); } catch (_) { shut = new Set(); }
   addEventListener("hashchange", () => {
     const { page, action } = route();
@@ -47,9 +54,19 @@ export function initStocky(opts) {
     if (!receiptForAdd()) ledgerReceipt = null;
     closePeek(); pricing = page === "item" && action === "price"; editing = false; unfolded.clear(); refreshStocky(true);
     if (pricing) $("stocky").querySelector('[data-skform="price"] input[name=price]')?.focus();
+    oldPages();
   });
   wire();
   wireReceipts($("stocky"));
+}
+// Wishlist and Analytics used to be pages of their own: older links open the Price book, on the item's price sheet.
+function oldPages() {
+  const { page, id } = route();
+  if (page !== "wishlist" && page !== "analytics") return;
+  priceFilter = page === "wishlist" ? "wish" : "";
+  history.replaceState(history.state, "", "#stocky/prices");
+  refreshStocky(true);
+  if (id && pantry.some((p) => p.id === id)) openPeek(id, "prices");
 }
 export function openStockyAddFromLedger(receipt) {
   ledgerReceipt = receipt;
@@ -115,7 +132,9 @@ export async function renameStockyShop(from, to) {
   if (rows.length) await Promise.all(rows.map(([c, r]) => updateDoc(doc(c, r.id), { shop: r.shop })));
   return rows.length;
 }
-const onList = (itemId) => list.some((r) => r.item === itemId);
+// Rows ticked off in a grocery group stay on it, struck through, until the group is cleared; they aren't to buy any more.
+const toBuy = () => list.filter((r) => !r.got);
+const onList = (itemId) => toBuy().some((r) => r.item === itemId);
 const addRow = (row) => commit(() => setDoc(doc(cols.shopList), { ...row, created: Date.now() }), `${row.name} is on the list.`);
 
 // ---------- drawing ----------
@@ -134,15 +153,19 @@ export function refreshStocky(force) {
   pending = false;
   if (host.hidden && !force) return;
   const r = route();
-  const PAGES = { item: () => itemPage(r.id), add: addPage, prices: pricesPage, wishlist: wishlistPage, analytics: analyticsPage,
+  const PAGES = { item: () => itemPage(r.id), add: addPage, prices: pricesPage, wishlist: pricesPage, analytics: pricesPage,
     plan: planPage, receipts: receiptsPage, receipt: () => receiptPage(r.id), scan: scanPage };
+  // Redrawing the page that's already showing (a tick, the other phone) must not fade it all in again.
+  const page = `${r.page}/${r.id || ""}`;
+  host.classList.toggle("sk-still", host.dataset.page === page && !!host.firstElementChild);
+  host.dataset.page = page;
   host.innerHTML = (PAGES[r.page] || homePage)();
   if (sheet.open && peek) sheet.innerHTML = sheetHtml(peek);
   syncForms();
 }
 
 const nav = (on) => `<nav class="chips sk-nav" aria-label="Stocky pages">${[["", `${ico("cart")} List`], ["prices", `${ico("tag")} Price book`],
-  ["wishlist", `${ico("star")} Wishlist`], ["analytics", `${ico("chart")} Analytics`], ["plan", `${ico("plate")} Plan meals`], ...(canScan() ? [["receipts", `${ico("receipt")} Scan receipt`]] : [])]
+  ["plan", `${ico("plate")} Plan meals`], ...(canScan() ? [["receipts", `${ico("receipt")} Scan receipt`]] : [])]
   .map(([k, v]) => `<a class="chip" href="#stocky${k ? "/" + k : ""}" aria-pressed="${on === (k || "home")}">${v}</a>`).join("")}</nav>`;
 const say = () => `<p class="note sk-msg" role="status">${esc(msg)}</p>`;
 const PILL = { out: ["--obese", "Out"], low: ["--over", "Low"], soon: ["--under", "Buy soon"], ok: ["--good", "Fine"], unknown: ["--line", "Not sure"], noRestock: ["--line", "No auto-restock"] };
@@ -162,7 +185,7 @@ function bestText(itemId, unit) {
 
 // The list: rows typed or planned, then everything running low that isn't on it yet.
 function listRows() {
-  const rows = list.map((r) => ({ key: r.id, doc: r.id, ...r, item: r.item && pantry.some((p) => p.id === r.item) ? r.item : undefined }));
+  const rows = toBuy().map((r) => ({ key: r.id, doc: r.id, ...r, item: r.item && pantry.some((p) => p.id === r.item) ? r.item : undefined }));
   for (const p of lowItems(pantry, ests)) if (!rows.some((r) => r.item === p.id)) rows.push({ key: "low-" + p.id, name: p.name, item: p.id, qty: p.pack, unit: p.unit, from: "low" });
   return rows;
 }
@@ -171,8 +194,9 @@ function rowHtml(r) {
   const why = r.from === "low" ? (e.status === "out" ? "Probably out" : leftText(p, e)) : r.from === "plan" ? "For your meal plan" : "";
   const qty = r.qty ? amount(r.qty, r.unit || p?.unit || "pcs") : "";
   return `<div class="sk-row${r.from === "low" ? " low" : ""}">
+    <button type="button" class="sk-tick" data-sk="got" data-key="${esc(r.key)}" aria-label="Got ${esc(r.name)}" title="Got it">${ico("check")}</button>
     <div><b>${esc(r.name)}</b><small>${esc([qty, why].filter(Boolean).join(" · "))}</small>${p ? bestText(p.id, p.unit) : ""}</div>
-    <span class="btns">${buying === r.key ? "" : `<button type="button" class="mini primary" data-sk="buy" data-key="${esc(r.key)}">Bought</button>`}${r.doc ? `<button type="button" class="mini" data-sk="unlist" data-id="${esc(r.doc)}" aria-label="Take ${esc(r.name)} off the list">✕</button>` : ""}</span>
+    <span class="btns">${buying === r.key ? "" : `<button type="button" class="mini" data-sk="buy" data-key="${esc(r.key)}" aria-label="Got ${esc(r.name)}, with its price">+ Price</button>`}${r.doc ? `<button type="button" class="mini" data-sk="unlist" data-id="${esc(r.doc)}" aria-label="Take ${esc(r.name)} off the list">✕</button>` : ""}</span>
     ${buying === r.key ? buyForm(r, p) : ""}
   </div>`;
 }
@@ -249,22 +273,38 @@ function buyForm(r, p) {
   </form>`;
 }
 
-export async function addGuideGroceries(names, label) {
+// For the pregnancy menu (through app.js): is a grocery at home or on the list already, under any of its names?
+export function groceryState(name, others = []) {
+  const keys = new Set([name, ...others].filter(Boolean).map(tagKey)), p = pantry.find((x) => keys.has(tagKey(x.name)));
+  const e = p && estimate(p, buys, mealData().meals, today(), mealData().sets);
+  return { item: p?.id, home: !!e && ["ok", "soon"].includes(e.status), listed: toBuy().some((r) => (p && r.item === p.id) || keys.has(tagKey(r.name))) };
+}
+// Its groceries go on the list as one group that's ticked off in place. Stays on the page they came from.
+export async function addGuideGroceries(rows, label) {
   const group = doc(cols.shopList).id, batch = writeBatch(db), created = Date.now();
-  for (const name of new Set(names)) {
-    const p = pantry.find(x => x.name.toLowerCase() === name.toLowerCase());
-    batch.set(doc(cols.shopList), { name, created, from: "pregnancy", group, groupLabel: label, ...(p ? { item: p.id } : {}) });
+  for (const { name, item, uses } of rows) {
+    const p = pantry.find((x) => x.id === item);
+    batch.set(doc(cols.shopList), { name: p?.name ?? name, created, from: "pregnancy", group, groupLabel: label, uses: uses || 1, ...(p ? { item: p.id } : {}) });
   }
-  await commit(() => batch.commit(), "Added grocery group to Stocky.");
+  await commit(() => batch.commit());
+  toast(`${rows.length} thing${rows.length === 1 ? "" : "s"} on the shopping list.`, { action: { label: "See list", run: () => { location.hash = "#stocky"; } } });
+}
+// A grocery group: small tiles that tick in place (nothing moves under the thumb), newest group first.
+function groupsHtml() {
+  const groups = new Map();
+  for (const r of list) if (r.from === "pregnancy") groups.set(r.group, [...(groups.get(r.group) || []), r]);
+  return [...groups].reverse().map(([id, rs]) => {
+    const left = rs.filter((r) => !r.got).length;
+    return `<details class="sk-group" data-group="${esc(id)}"${shutGroups.has(id) ? "" : " open"}>
+      <summary><b>Pregnancy menu</b><small>${esc(rs[0].groupLabel)} · ${left ? `${left} to get` : "all got"}</small></summary>
+      <div class="sk-gots">${rs.map((r) => `<button type="button" class="sk-gotile" data-sk="gottile" data-id="${esc(r.id)}" aria-pressed="${!!r.got}"><i aria-hidden="true">${ico("check")}</i><span><b>${esc(r.name)}</b>${r.uses > 1 ? `<small>${r.uses} meals</small>` : ""}</span></button>`).join("")}</div>
+      <button type="button" class="mini" data-sk="remove-group" data-id="${esc(id)}">${left ? "Remove this list" : "Done, clear it"}</button>
+    </details>`;
+  }).join("");
 }
 
 function homePage() {
-  const all = listRows(), rows = all.filter(r => r.from !== "pregnancy");
-  const carts = new Map();
-  for (const r of all.filter(r => r.from === "pregnancy")) {
-    if (!carts.has(r.group)) carts.set(r.group, []);
-    carts.get(r.group).push(r);
-  }
+  const all = listRows(), rows = all.filter((r) => r.from !== "pregnancy"), groups = groupsHtml();
   let listHtml;
   if (!rows.length) listHtml = `<p class="note">Nothing to buy. Items that run low show up here by themselves.</p>`;
   else if (byShop) {
@@ -278,14 +318,14 @@ function homePage() {
   return `${nav("home")}
   <section class="panel sk-list" aria-labelledby="skListTitle" data-title="Shopping list">
     <div class="mhead"><h2 id="skListTitle">Shopping list</h2>${rows.length ? `<button type="button" class="chip" data-sk="byshop" aria-pressed="${byShop}">By cheapest shop</button>` : ""}</div>
-    ${rows.length || !carts.size ? listHtml : ""}
-    ${[...carts].reverse().map(([id, members]) => `<section class="plate"><h3>Pregnancy groceries · ${esc(members[0].groupLabel)}</h3><p class="note">${members.length} remaining</p>${members.map(rowHtml).join("")}<button type="button" class="mini" data-sk="remove-guide-group" data-id="${esc(id)}">Remove group</button></section>`).join("")}
+    ${rows.length || !groups ? listHtml : ""}
+    ${groups}
     <form class="addrow1 sk-add" data-skform="row" novalidate><input type="text" name="name" maxlength="60" placeholder="Add something, like Susu" aria-label="Add to the list" list="skItems"><input type="number" name="qty" inputmode="decimal" min="0" placeholder="How much" aria-label="How much"><button type="submit">Add</button>
       <datalist id="skItems">${pantry.map((p) => `<option value="${esc(p.name)}">`).join("")}</datalist></form>
     ${say()}
   </section>
   <section class="panel sk-home" aria-labelledby="skHomeTitle" data-title="At home">
-    <div class="mhead"><h2 id="skHomeTitle">At home</h2><a class="btn mini" href="#stocky/add">+ Add item</a></div>
+    <div class="mhead"><h2 id="skHomeTitle">At home</h2><a class="btn mini" href="#stocky/add" data-sk="add">+ Add item</a></div>
     ${pantry.length >= SEARCH_MIN || homeQ ? `<input type="search" id="skFind" class="gsearch sk-find" placeholder="Search ${pantry.length} items" aria-label="Search what's at home" aria-controls="skShelves" autocomplete="off" enterkeyhint="search" value="${esc(homeQ)}">` : ""}
     <div id="skShelves">${shelvesHtml()}</div>
   </section>
@@ -309,14 +349,14 @@ function tileLeft(e) {
 // every match (no "+ more"); nothing found offers "Did you mean" and adding it. Redrawn alone while typing,
 // so the search box keeps its focus and keyboard.
 function shelvesHtml() {
-  if (!pantry.length) return `<div class="mempty"><p><b>Add the things you buy often.</b></p><p class="note">Rice, eggs, milk, soap, tissue. Each time you buy one, Stocky learns how fast it goes and tells you before it runs out. Link food to your Meals foods and the meals you log count too.</p><a class="btn primary" href="#stocky/add">Add your first item</a></div>`;
+  if (!pantry.length) return `<div class="mempty"><p><b>Add the things you buy often.</b></p><p class="note">Rice, eggs, milk, soap, tissue. Each time you buy one, Stocky learns how fast it goes and tells you before it runs out. Link food to your Meals foods and the meals you log count too.</p><a class="btn primary" href="#stocky/add" data-sk="add">Add your first item</a></div>`;
   const q = homeQ.trim();
   if (!q) return shelves(pantry, ests, kinds).map((s) => shelfHtml(s)).join("");
   const { hits, close } = findByName(pantry, q);
   const clear = `<button type="button" class="linkbtn" data-sk="findclear">Clear search</button>`;
   if (!hits.length) return `<div class="sk-none" role="status"><p>Nothing called "<b>${esc(q)}</b>" at home.</p>
     ${close.length ? `<p class="note">Did you mean:</p><div class="chips">${close.map((p) => `<button type="button" class="chip" data-sk="peek" data-id="${esc(p.id)}">${esc(p.name)}</button>`).join("")}</div>` : ""}
-    <div class="actions"><a class="btn primary" href="#stocky/add" data-sk="addnamed" data-name="${esc(q)}">+ Add "${esc(q)}"</a>${clear}</div></div>`;
+    <div class="actions"><a class="btn primary" href="#stocky/add" data-sk="add" data-name="${esc(q)}">+ Add "${esc(q)}"</a>${clear}</div></div>`;
   return `<p class="note sk-found" role="status">${hits.length} of ${pantry.length} item${pantry.length === 1 ? "" : "s"} · ${clear}</p>
     ${shelves(hits, ests, kinds).map((s) => shelfHtml(s, true)).join("")}`;
 }
@@ -334,6 +374,7 @@ function shelfHtml({ kind, items, need }, searching = false) {
 // The quick sheet: what a tile tap opens. The everyday jobs (how much is left, bought, add to list);
 // "See everything" opens the full item page.
 function sheetHtml(id) {
+  if (id === NEW) return `<div class="gsin sk-peek"><div class="mhead"><h3 id="skSheetTitle">Add an item</h3><button type="button" class="mini" data-sk="unpeek" aria-label="Close">✕</button></div>${itemForm(null)}</div>`;
   const p = pantry.find((x) => x.id === id);
   if (!p) return `<div class="gsin"><p>This item isn't here any more.</p><div class="actions"><button type="button" data-sk="unpeek">Close</button></div></div>`;
   const e = ests[p.id], key = "item-" + p.id;
@@ -343,6 +384,7 @@ function sheetHtml(id) {
     ${itemForm(p)}
     <div class="actions"><button type="button" class="danger mini" data-sk="del" data-id="${esc(p.id)}">Delete ${esc(p.name)}</button></div>
   </div>`;
+  if (peekView === "prices") return priceSheet(p);
   return `<div class="gsin sk-peek">
     <div class="mhead"><h3 id="skSheetTitle">${esc(p.name)}</h3>${pill(e.status)}<button type="button" class="mini" data-sk="edit" aria-label="Edit ${esc(p.name)}">✎ Edit</button><button type="button" class="mini" data-sk="unpeek" aria-label="Close">✕</button></div>
     ${p.noRestock ? "" : `${bar(e)}
@@ -350,49 +392,60 @@ function sheetHtml(id) {
     ${levelChips(p)}`}
     <div class="actions">${buying === key ? "" : `<button type="button" class="primary" data-sk="buy" data-key="${key}">Bought some</button>`}${onList(p.id) ? `<span class="note">On the list</span>` : `<button type="button" data-sk="list" data-id="${esc(p.id)}">Add to list</button>`}</div>
     ${buying === key ? buyForm({ key, item: p.id, qty: p.pack }, p) : restockCheckbox(p, ' data-sk-restock')}
-    ${bestText(p.id, p.unit)}
+    <button type="button" class="sk-pricelink" data-sk="prices" data-id="${esc(p.id)}">${bestText(p.id, p.unit) || "No price yet"}<span aria-hidden="true">Prices →</span></button>
     ${say()}
     <a class="sk-all" href="#stocky/item/${esc(p.id)}">See everything →</a>
   </div>`;
 }
 const levelChips = (p) => `<p class="mwhat">How much is left?</p>
   <div class="chips sk-levels" role="group" aria-label="How much is left">${LEVELS.map(([l, t]) => `<button type="button" class="chip" data-sk="level" data-id="${esc(p.id)}" data-level="${l}" aria-pressed="${p.check?.date === today() && p.check.level === l}">${t}</button>`).join("")}</div>`;
-function openPeek(id) {
-  peek = id; buying = null; editing = false; msg = "";
+function openPeek(id, view = "home") {
+  peek = id; peekView = view; buying = null; editing = false; pricing = false; calc = null; historyOpen = false; msg = "";
   const s = $("skSheet"); s.innerHTML = sheetHtml(id);
+  syncForms(); s.scrollTop = 0;
   if (!s.open) s.showModal();
 }
 function closePeek() {
-  if (peek) editing = false;
-  peek = null; priceCalc = null; buying = null; msg = "";
+  if (peek) editing = pricing = false;
+  peek = null; peekView = "home"; addFrom = newName = ""; buying = null; msg = "";
   const s = $("skSheet"); if (s?.open) s.close();
 }
 
-function openPriceCalculator({ id, shop, pack, price }) {
-  const p = pantry.find((x) => x.id === id);
-  if (!p || !PRICE_UNITS[p.unit]) return;
-  const record = { qty: Number(pack), price: Number(price) };
-  priceCalc = { record, unit: p.unit };
-  const { qty, unit } = displayPack(record.qty, p.unit), sheet = $("skSheet");
-  const options = Object.keys(PRICE_UNITS[p.unit]).map((u) =>
-    `<option value="${u}"${u === unit ? " selected" : ""}>${u === "pcs" ? "pieces" : u}</option>`).join("");
-  sheet.innerHTML = `<div class="gsin sk-peek">
-    <div class="mhead"><h3 id="skSheetTitle">Price calculator · ${esc(p.name)}</h3><button type="button" class="mini" data-sk="unpeek" aria-label="Close">×</button></div>
-    <p class="note">${shopHtml(shop)} · Saved price ${money(record.price)} for ${packNumber.format(qty)} ${unit}</p>
-    <div class="mform">
-      <div class="two"><label>Quantity<input id="skCalcQty" type="number" inputmode="decimal" min="0" step="any" value="${qty}"></label>
-      <label>Unit<select id="skCalcUnit">${options}</select></label></div>
-      <p>Estimated price <strong><output id="skCalcTotal" for="skCalcQty skCalcUnit" aria-live="polite"></output></strong></p>
-    </div>
-  </div>`;
-  updatePriceCalculator();
-  sheet.showModal();
+// The "+ Add item" pop-up, over whichever page asked. `from` is where it goes after: "" | prices | wishlist.
+function openAdd(from = "", name = "") {
+  addFrom = from; newName = name;
+  openPeek(NEW);
+  $("skSheet").querySelector("input[name=name]").focus();
 }
 
-function updatePriceCalculator() {
-  const { record, unit } = priceCalc;
-  const result = priceAtQuantity(record, unit, $("skCalcQty").valueAsNumber, $("skCalcUnit").value);
-  $("skCalcTotal").value = result == null ? "—" : money(result);
+// Everything about what an item costs, in one sheet: each shop for the amount typed, a price just seen, the history.
+function priceSheet(p) {
+  const board = boards[p.id] || [], shops = historyFor(p);
+  if (!calc) { const d = displayPack(Number(board[0]?.record.qty || p.pack), p.unit); calc = { qty: d.qty, unit: d.unit }; }
+  const units = Object.keys(PRICE_UNITS[p.unit] || {});
+  return `<div class="gsin sk-peek">
+    <div class="mhead"><h3 id="skSheetTitle">${esc(p.name)}</h3>${wishlistButton(p, true)}<button type="button" class="mini" data-sk="unpeek" aria-label="Close">✕</button></div>
+    ${board.length ? `<div class="sk-calc"><label for="skCalcQty">Price for</label><input id="skCalcQty" type="number" inputmode="decimal" min="0" step="any" value="${esc(calc.qty)}">
+      ${units.length > 1 ? `<div class="seg" role="group" aria-label="Unit">${units.map((u) => `<button type="button" data-sk="calcunit" data-unit="${u}" aria-pressed="${u === calc.unit}">${u}</button>`).join("")}</div>` : `<span class="note">pieces</span>`}</div>
+    <div class="sk-board">${board.map((s, i) => `<div class="sk-shoprow${i === 0 ? " best" : ""}">
+      <b>${shopHtml(s.shop)}${i === 0 && board.length > 1 ? ` <i class="sk-tag">Cheapest</i>` : ""}${s.onSale ? ` <i class="sk-sale">Sale</i>` : ""}</b>
+      <span data-calc="${i}">${calcText(p, s)}</span>
+      <small>${money(shown(s.now, p.unit))} ${unitLabel(p.unit)}${s.onSale ? `${s.normal == null ? "" : `, normally ${money(shown(s.normal, p.unit))}`}${s.until ? ` · till ${esc(day(s.until))}` : ""}` : ""} · seen ${esc(day(s.date))}</small></div>`).join("")}</div>`
+      : `<p class="note">No price yet. Add one you see in a shop and Stocky compares shops for you.</p>`}
+    ${pricing ? priceForm(p) : `<div class="actions"><button type="button" class="primary" data-sk="price">+ Price I saw</button>${onList(p.id) ? `<span class="note">On the list</span>` : `<button type="button" data-sk="list" data-id="${esc(p.id)}">Add to list</button>`}</div>`}
+    ${say()}
+    ${shops.length ? `<details class="sk-part" data-history${historyOpen ? " open" : ""}><summary><b>Price history</b><small>${shops.reduce((n, x) => n + x.points.length, 0)} seen</small></summary>${historyChart(p, shops, priceShopName)}${shopComparison(p, shops, priceShopName)}</details>` : ""}
+    <a class="sk-all" href="#stocky/item/${esc(p.id)}">See everything →</a>
+  </div>`;
+}
+function calcText(p, s) {
+  const t = priceAtQuantity(s.record, p.unit, Number(calc.qty), calc.unit);
+  return t == null || calc.qty === "" ? "–" : money(t);
+}
+// Only the totals change while an amount is typed, so the keyboard stays.
+function updateCalc() {
+  const p = pantry.find((x) => x.id === peek); if (!p) return;
+  $("skSheet").querySelectorAll("[data-calc]").forEach((el) => { el.textContent = calcText(p, boards[p.id][Number(el.dataset.calc)]); });
 }
 
 function itemPage(id) {
@@ -412,7 +465,7 @@ function itemPage(id) {
     ${levelChips(p)}`}
     <div class="actions">${buying === key ? "" : `<button type="button" class="primary" data-sk="buy" data-key="${key}">Bought some</button>`}${onList(p.id) ? `<span class="note">On the list</span>` : `<button type="button" data-sk="list" data-id="${esc(p.id)}">Add to list</button>`}</div>
     ${buying === key ? buyForm({ key, item: p.id, qty: p.pack }, p) : ""}
-    <div class="actions">${wishlistButton(p)}${p.wishlist ? `<a class="btn mini" href="#stocky/wishlist/${esc(p.id)}">View on Wishlist</a>` : ""}</div>
+    <div class="actions">${wishlistButton(p)}<button type="button" class="mini" data-sk="prices" data-id="${esc(p.id)}">${ico("tag")} Compare prices</button></div>
     ${say()}
   </section>
   <section class="panel sk-more" aria-label="More about ${esc(p.name)}" data-title="Prices, buys and edit">
@@ -482,12 +535,12 @@ function itemForm(p) {
       ${receipt ? `<p class="note">Bought on ${esc(day(receipt.date))}</p>` : ""}
       <label class="sk-check"><input type="checkbox" name="sale"> It was on sale</label></div>${datalist()}`}`}
     <p class="note sk-msg" role="status">${esc(msg)}</p>
-    <div class="actions"><button type="submit" class="primary">${p ? "Save changes" : "Add item"}</button>${p ? `<button type="button" data-sk="cancel">Cancel</button>` : `<a class="btn" href="${receipt ? "#ledger" : addBack(source)}"${receipt ? ' data-sk="ledger-back"' : ""}>Cancel</a>`}</div>
+    <div class="actions"><button type="submit" class="primary">${p ? "Save changes" : "Add item"}</button>${p ? `<button type="button" data-sk="cancel">Cancel</button>` : peek === NEW ? `<button type="button" data-sk="unpeek">Cancel</button>` : `<a class="btn" href="${receipt ? "#ledger" : addBack(source)}"${receipt ? ' data-sk="ledger-back"' : ""}>Cancel</a>`}</div>
   </form>`;
 }
-const addSource = () => ["prices", "wishlist"].includes(route().id) ? route().id : "";
-const addBack = (source) => source ? `#stocky/${source}` : "#stocky";
-const receiptForAdd = () => location.hash === "#stocky/add/ledger" ? ledgerReceipt : null;
+const addSource = () => (peek === NEW ? addFrom : route().page === "add" && ["prices", "wishlist"].includes(route().id) ? route().id : "");
+const addBack = (source) => (source ? "#stocky/prices" : "#stocky");
+const receiptForAdd = () => peek !== NEW && location.hash === "#stocky/add/ledger" ? ledgerReceipt : null;
 const addPage = () => `<div class="fdtop">${receiptForAdd()
   ? '<a class="btn" href="#ledger" data-sk="ledger-back">← Back to spending</a>'
   : `<a class="btn" href="${addBack(addSource())}">← Back</a>`}</div>
@@ -499,66 +552,7 @@ function wishlistButton(p, iconOnly = false) {
 }
 const historyFor = (p) => priceHistory(p, buys, prices, today(), priceShopKey);
 
-function wishlistPage() {
-  const items = pantry.filter((p) => p.wishlist);
-  const p = items.find((item) => item.id === route().id);
-  if (p) return `${nav("wishlist")}
-    <div class="fdtop"><a class="btn" href="#stocky/wishlist">← Wishlist</a></div>
-    <section class="panel"><h2>${esc(p.name)}</h2>
-      <div class="actions">
-        ${pricing ? "" : '<button type="button" class="primary" data-sk="price">+ Record price</button>'}
-        <a class="btn" href="#stocky/analytics/${esc(p.id)}">Compare shops</a>
-        ${wishlistButton(p)}
-      </div>
-      ${pricing ? priceForm(p) : ""}
-      ${historyChart(p, historyFor(p), priceShopName)}
-    </section>`;
-  const available = pantry.filter((item) => !item.wishlist);
-  return `${nav("wishlist")}
-    <section class="panel" aria-labelledby="skWishTitle"><div class="mhead">
-      <h2 id="skWishTitle">Wishlist</h2><a class="btn primary" href="#stocky/add/wishlist">+ New item</a>
-    </div>
-    ${available.length ? `<form class="mform" data-skform="wishlist">
-      <label>Add an existing item<select name="item" required><option value="">Choose an item</option>
-        ${available.map((item) => `<option value="${esc(item.id)}">${esc(item.name)}</option>`).join("")}</select></label>
-      <div class="actions"><button type="submit" class="mini">Add to Wishlist</button></div>
-    </form>` : ""}
-    ${items.length ? `<div class="mlist">${items.map((item) =>
-    `<a class="mitem sk-link" href="#stocky/wishlist/${esc(item.id)}"><b>${esc(item.name)}</b><span>Price history →</span></a>`).join("")}</div>`
-    : '<p class="note">Add a planned purchase to start tracking the prices you see.</p>'}
-    </section>`;
-}
-
-function analyticsPage() {
-  const pricedIds = new Set([...buys, ...prices].filter((r) => r.shop && perUnit(r) > 0).map((r) => r.item));
-  const selectedId = route().id;
-  const options = pantry.filter((p) => p.id === selectedId || p.wishlist || pricedIds.has(p.id));
-  const p = options.find((item) => item.id === selectedId) || options[0];
-  const shops = p ? historyFor(p) : [];
-  return `${nav("analytics")}
-    <section class="panel"><h2>Price analytics</h2>
-    ${p ? `<label for="skAnalyticsItem">Item</label>
-      <select id="skAnalyticsItem">${options.map((item) => `<option value="${esc(item.id)}"${item.id === p.id ? " selected" : ""}>${esc(item.name)}</option>`).join("")}</select>
-      <div id="skAnalyticsResults">${analyticsResults(p, shops)}</div>`
-    : '<p class="note">Record a shop price to start comparing prices and checking sale claims.</p>'}
-    </section>`;
-}
-
-function analyticsResults(p, shops) {
-  return historyChart(p, shops, priceShopName) + shopComparison(p, shops, priceShopName);
-}
-
-function openPriceAnalytics(id) {
-  const p = pantry.find((item) => item.id === id);
-  if (!p) return;
-  const sheet = $("skSheet");
-  sheet.innerHTML = `<div class="gsin sk-peek">
-    <div class="mhead"><h3 id="skSheetTitle">Price history · ${esc(p.name)}</h3><button type="button" class="mini" data-sk="unpeek" aria-label="Close" autofocus>×</button></div>
-    ${analyticsResults(p, historyFor(p))}
-  </div>`;
-  sheet.showModal();
-}
-
+const PRICE_CHIPS = [["", "All"], ["wish", `${ico("star")} Wishlist`], ["sale", "On sale"]];
 function pricesPage() {
   const shops = new Map();
   for (const board of Object.values(boards)) {
@@ -568,68 +562,56 @@ function pricesPage() {
   if (priceShop && !shops.has(priceShop.key)) shops.set(priceShop.key, priceShop.name);
   const options = [...shops].sort((a, b) => a[1].localeCompare(b[1]));
   return `${nav("prices")}
-    <div class="actions"><a class="btn primary" href="#stocky/add/prices">+ Add item</a></div>
+    <section class="panel sk-prices" aria-labelledby="skPricesTitle" data-title="Price book">
+    <div class="mhead"><h2 id="skPricesTitle">Price book</h2><a class="btn mini" href="#stocky/add/prices" data-sk="add" data-from="prices">+ Add item</a></div>
     <div class="sk-price-filters">
-      <input type="search" id="skPriceFind" class="gsearch" placeholder="Search items" aria-label="Search the Price book" aria-controls="skPriceResults" autocomplete="off" enterkeyhint="search" value="${esc(priceQ)}">
+      <input type="search" id="skPriceFind" class="gsearch" placeholder="Search ${pantry.length} items" aria-label="Search the Price book" aria-controls="skPriceResults" autocomplete="off" enterkeyhint="search" value="${esc(priceQ)}">
       <select id="skPriceShop" aria-label="Filter prices by shop" aria-controls="skPriceResults"><option value="">All shops</option>${options.map(([key, name]) => `<option value="${esc(key)}"${key === priceShop?.key ? " selected" : ""}>${esc(name)}</option>`).join("")}</select>
     </div>
-    <div id="skPriceResults">${priceResults()}</div>`;
+    <div class="chips" role="group" aria-label="Show">${PRICE_CHIPS.map(([k, v]) => `<button type="button" class="chip" data-sk="pricefilter" data-f="${k}" aria-pressed="${k === priceFilter}">${v}</button>`).join("")}</div>
+    <div id="skPriceResults">${priceResults()}</div></section>`;
 }
 
 const packNumber = new Intl.NumberFormat(undefined, { maximumFractionDigits: 5 });
 const displayPack = (qty, unit) => qty >= 1000 && unit !== "pcs"
   ? { qty: qty / 1000, unit: unit === "g" ? "kg" : "L" } : { qty, unit };
-const priceActions = (p) => `<div class="sk-price-actions">${wishlistButton(p, true)}
-  <button type="button" class="mini sk-price-chart" data-sk="price-analytics" data-id="${esc(p.id)}" aria-label="Price history: ${esc(p.name)}" title="Price history" aria-haspopup="dialog">${ico("chart")}</button>
-</div>`;
 
-function priceRow(p, s, detail) {
-  const { record } = s, { qty, unit } = displayPack(Number(record.qty), p.unit);
-  const standardQty = p.unit === "pcs" ? 1 : 1000;
-  const standardPack = Number(record.qty) === standardQty;
-  const comparison = standardPack ? "" : `<small>${money(shown(s.now, p.unit))} ${unitLabel(p.unit)}</small>`;
-  return `<div class="sk-price-entry"><button type="button" class="mitem sk-link sk-price-row" data-sk="calculate-price" data-id="${esc(p.id)}" data-shop="${esc(s.shop)}" data-pack="${esc(record.qty)}" data-price="${esc(record.price)}" aria-haspopup="dialog">
-    <span><b>${esc(p.name)}</b><small>${shopHtml(s.shop)}${detail}</small></span>
-    <span><b>${money(record.price)}</b><small>${standardPack ? "per" : "for"} ${packNumber.format(qty)} ${unit === "pcs" && qty === 1 ? "piece" : unit}</small>${comparison}</span>
-  </button>${priceActions(p)}</div>`;
+// One list: what each item costs now at its cheapest shop (or the shop picked). A row opens the price sheet; ★ keeps it on the Wishlist.
+function priceRow(p, s) {
+  let cost = `<span class="note">Add a price</span>`, where = "";
+  if (s) {
+    const { qty, unit } = displayPack(Number(s.record.qty), p.unit), each = Number(s.record.qty) === (p.unit === "pcs" ? 1 : 1000);
+    cost = `<span><b>${money(s.record.price)}</b><small>${each ? "per" : "for"} ${each && p.unit !== "pcs" ? "" : `${packNumber.format(qty)} `}${unit === "pcs" ? (qty === 1 ? "piece" : "pieces") : unit}</small></span>`;
+    where = `<small>${shopHtml(s.shop)}${s.onSale ? ` <i class="sk-sale">Sale${s.until ? ` till ${esc(day(s.until))}` : ""}</i>` : ""}${!priceShop && p.offers.length > 1 ? ` · best of ${p.offers.length}` : ""}</small>`;
+  }
+  return `<div class="sk-price-entry"><button type="button" class="sk-price-row" data-sk="prices" data-id="${esc(p.id)}" aria-haspopup="dialog">
+    <span><b>${esc(p.name)}</b>${where}</span>${cost}</button>${wishlistButton(p, true)}</div>`;
 }
 
 function priceResults() {
-  const shopsFor = (p) => priceShop ? boards[p.id].filter((s) => priceShopKey(s.shop) === priceShop.key) : boards[p.id];
-  const priced = pantry.map((p) => ({ ...p, offers: shopsFor(p) })).filter((p) => p.offers.length);
-  const q = priceQ.trim();
-  const withP = q ? findByName(priced, q).hits : priced;
-  const withoutPrices = priceShop ? [] : pantry.filter((p) => !boards[p.id].length);
-  const unpriced = q ? findByName(withoutPrices, q).hits : withoutPrices;
-  if ((q || priceShop) && !withP.length && !unpriced.length) return `<p class="note" role="status">No items${q ? ` match “${esc(q)}”` : ""}${priceShop ? ` at ${esc(priceShop.name)}` : ""}.</p>`;
-  const sales = withP.flatMap((p) => p.offers.filter((s) => s.onSale).map((s) =>
-    priceRow(p, s, ` · <i class="sk-sale">Sale</i>${s.until ? ` till ${esc(day(s.until))}` : ""}${s.normal ? ` · normal ${money(shown(s.normal, p.unit))} ${unitLabel(p.unit)}` : ""}`)));
-  const title = priceShop ? "Prices at " + priceShop.name : "Cheapest shop for each";
-  return `<section class="panel" aria-labelledby="skSaleTitle" data-title="On sale now">
-    <h2 id="skSaleTitle">On sale now</h2>
-    ${sales.length ? `<div class="mlist">${sales.join("")}</div>`
-      : `<p class="note">${q || priceShop ? "No matching items on sale." : 'No sales noted. Tick "On sale" when you add a price and it shows here.'}</p>`}
-  </section>
-  <section class="panel" aria-labelledby="skCheapTitle">
-    <h2 id="skCheapTitle">${esc(title)}</h2>
-    ${withP.length ? '<p class="note">Tap an item to calculate the price for another quantity.</p>' : ""}
-    ${withP.length ? `<div class="mlist">${withP.map((p) => {
-      const [s] = p.offers;
-      const sale = s.onSale ? ` · <i class="sk-sale">Sale</i>` : "";
-      const compared = priceShop ? "" : p.offers.length > 1 ? ` · ${p.offers.length} shops compared` : " · only one shop so far";
-      return priceRow(p, s, sale + compared);
-    }).join("")}</div>`
-      : `<p class="note">Add prices when you buy, or tap an item and add a price you saw. Stocky compares the price per kg, per litre or per piece, so different pack sizes are fair.</p>`}
-  </section>
-  ${unpriced.length ? `<section class="panel"><h2>No recent shop price</h2><div class="mlist">
-    ${unpriced.map((p) => `<div class="sk-price-entry"><a class="mitem sk-link sk-price-row" href="#stocky/item/${esc(p.id)}/price"><span><b>${esc(p.name)}</b></span><span>Record a price →</span></a>${priceActions(p)}</div>`).join("")}
-  </div></section>` : ""}`;
+  const offersOf = (p) => (boards[p.id] || []).filter((s) => !priceShop || priceShopKey(s.shop) === priceShop.key);
+  let items = pantry.map((p) => ({ ...p, offers: offersOf(p) }));
+  if (priceShop) items = items.filter((p) => p.offers.length);
+  if (priceFilter === "wish") items = items.filter((p) => p.wishlist);
+  if (priceFilter === "sale") items = items.filter((p) => p.offers.some((s) => s.onSale));
+  const q = priceQ.trim(), found = q ? findByName(items, q) : { hits: items, close: [] };
+  const clear = q ? `<button type="button" class="linkbtn" data-sk="priceclear">Clear search</button>` : "";
+  if (!found.hits.length) {
+    if (q) return `<div class="sk-none" role="status"><p>Nothing called "<b>${esc(q)}</b>"${priceShop ? ` at ${esc(priceShop.name)}` : priceFilter === "wish" ? " on the Wishlist" : priceFilter ? " on sale" : ""}.</p>
+      ${found.close.length ? `<p class="note">Did you mean:</p><div class="chips">${found.close.map((p) => `<button type="button" class="chip" data-sk="prices" data-id="${esc(p.id)}">${esc(p.name)}</button>`).join("")}</div>` : ""}
+      <div class="actions"><button type="button" class="primary" data-sk="add" data-from="prices" data-name="${esc(q)}">+ Add "${esc(q)}"</button>${clear}</div></div>`;
+    return `<p class="note" role="status">${priceFilter === "wish" ? "Tap ★ on anything you're waiting to buy, and it stays here with every price you've seen." : priceFilter === "sale" ? 'No sales noted. Tick "On sale" when you add a price and it shows here.' : "Add a price when you buy, or one you spot in a shop. Stocky compares per kg, litre or piece, so different packs are fair."}</p>`;
+  }
+  // Sale prices lead their row; items with no price yet go last, by name within each.
+  const best = (p) => (priceFilter === "sale" ? p.offers.find((s) => s.onSale) : p.offers[0]);
+  const rows = found.hits.map((p) => ({ p, s: best(p) })).sort((a, b) => !a.s - !b.s);
+  return `${q ? `<p class="note sk-found" role="status">${rows.length} of ${items.length} · ${clear}</p>` : ""}${rows.map(({ p, s }) => priceRow(p, s)).join("")}`;
 }
 
 function planPage() {
   const { foods, sets, meals } = mealData();
   const need = planNeeds(sets, plan, foods, meals, people());
-  const short = shortfall(need, pantry, ests, foods).filter((r) => !list.some((x) => (r.item && x.item === r.item) || (!r.item && x.food === r.food)));
+  const short = shortfall(need, pantry, ests, foods).filter((r) => !toBuy().some((x) => (r.item && x.item === r.item) || (!r.item && x.food === r.food)));
   return `${nav("plan")}
   <section class="panel" aria-labelledby="skPlanTitle" data-title="Plan meals">
     <h2 id="skPlanTitle">What will you cook this week?</h2>
@@ -754,8 +736,8 @@ async function savePrice(f) {
 }
 async function saveItem(f) {
   if (f.dataset.saving) return;
-  const el = f.elements, id = $("skSheet").contains(f) ? peek : route().page === "item" ? route().id : null, { foods } = mealData();
-  const source = route().page === "add" ? addSource() : "", receipt = id ? null : receiptForAdd();
+  const el = f.elements, id = $("skSheet").contains(f) ? (peek === NEW ? null : peek) : route().page === "item" ? route().id : null, { foods } = mealData();
+  const source = id ? "" : addSource(), receipt = id ? null : receiptForAdd();
   const k = kindFrom(f);
   if (k.error) { setMsg(f, k.error); return; }
   if (!el.unit.value) { setMsg(f, "Pick what it's counted in: grams, ml or pieces."); return; }
@@ -795,9 +777,17 @@ async function saveItem(f) {
     await commit(() => batch.commit(), message);
     if (!f.isConnected) return;
     if (receipt && receiptForAdd() === receipt) receipt.onReturn();
-    else if (source === "prices") location.hash = `#stocky/item/${ref.id}/price`;
-    else if (source === "wishlist") location.hash = `#stocky/wishlist/${ref.id}`;
-    else if (!id) location.hash = "#stocky";
+    // Added from the Price book: straight on to its price. Otherwise the pop-up just closes where it was opened.
+    else if (!id && peek === NEW) {
+      closePeek();
+      if (source) {
+        if (!pantry.some((x) => x.id === ref.id)) pantry.push({ id: ref.id, ...item }); // the live copy may not be back yet
+        openPeek(ref.id, "prices"); pricing = true;
+      }
+      refreshStocky(true);
+      $("skSheet").querySelector("input[name=price]")?.focus();
+    }
+    else if (!id) location.hash = addBack(source);
     else { editing = false; msg = message; refreshStocky(true); }
   } catch (_) {
     if (f.isConnected) setMsg(f, "Could not save the item. Try again.");
@@ -807,18 +797,54 @@ async function saveItem(f) {
   }
 }
 
-async function setWishlist(id, wishlist, button, target) {
-  if (!pantry.some((p) => p.id === id) || button.disabled) return;
-  const hash = location.hash;
-  button.disabled = true;
+async function setWishlist(id, wishlist, button) {
+  const p = pantry.find((x) => x.id === id);
+  if (!p || button?.disabled) return;
+  if (button) button.disabled = true;
   try {
-    await commit(() => updateDoc(doc(cols.pantry, id), { wishlist }), wishlist ? "Added to Wishlist." : "Removed from Wishlist.");
-    if (target && location.hash === hash) location.hash = target;
-  } catch (_) {
-    // The shared save helper reports write failures.
-  } finally {
-    button.disabled = false;
-  }
+    await commit(() => updateDoc(doc(cols.pantry, id), { wishlist }));
+    toast(wishlist ? `${p.name} is on your Wishlist.` : `${p.name} is off your Wishlist.`, { action: { label: "Undo", run: () => setWishlist(id, !wishlist) } });
+  } catch (_) { /* the save helper already said so */ } finally { if (button) button.disabled = false; }
+}
+// ✓ on a list row: bought, the usual amount, in one tap. Undo puts it back as it was.
+const ticking = new Set(); // a double tap must not buy twice
+async function gotIt(key) {
+  const r = rowByKey(key); if (!r || ticking.has(key)) return;
+  const p = pantry.find((x) => x.id === r.item), row = r.doc && list.find((x) => x.id === r.doc), batch = writeBatch(db);
+  const buy = usualBuy(p, r.qty);
+  ticking.add(key);
+  try {
+    if (buy) batch.set(buy.ref, buy.body);
+    if (row) batch.delete(doc(cols.shopList, row.id));
+    await commit(() => batch.commit());
+  } catch (_) { return; } finally { ticking.delete(key); }
+  refreshStocky(true);
+  toast(`Got ${r.name}${buy ? `, ${amount(buy.body.qty, p.unit)}` : ""}.`, { action: { label: "Undo", run: () => {
+    const back = writeBatch(db);
+    if (buy) back.delete(buy.ref);
+    if (row) { const { id, ...body } = row; back.set(doc(cols.shopList, id), body); }
+    commit(() => back.commit(), `${r.name} is back on the list.`);
+  } } });
+}
+const usualBuy = (p, qty) => (p ? { ref: doc(cols.buys), body: { item: p.id, date: today(), qty: Number(qty) || Number(p.pack) || 1, by: me(), at: Date.now() } } : null);
+// A tile in a grocery group: ticks and un-ticks in place. Something Stocky keeps at home also counts as bought.
+async function gotTile(id) {
+  const r = list.find((x) => x.id === id); if (!r || ticking.has(id)) return;
+  const p = pantry.find((x) => x.id === r.item), batch = writeBatch(db), buy = r.got ? null : usualBuy(p, r.qty);
+  if (r.got && r.gotBuy) batch.delete(doc(cols.buys, r.gotBuy));
+  if (buy) batch.set(buy.ref, buy.body);
+  batch.update(doc(cols.shopList, id), r.got ? { got: 0, gotBuy: "" } : { got: Date.now(), gotBuy: buy?.ref.id || "" });
+  ticking.add(id);
+  try { await commit(() => batch.commit()); } catch (_) { /* the save helper already said so */ } finally { ticking.delete(id); }
+}
+async function removeGroup(id) {
+  const rows = list.filter((r) => r.from === "pregnancy" && r.group === id), left = rows.filter((r) => !r.got).length;
+  if (!rows.length) return;
+  if (left && !(await confirmDelete({ title: "Remove this grocery list?", yes: "Remove list",
+    body: `<p><b>${esc(rows[0].groupLabel)}</b>: ${left} thing${left === 1 ? "" : "s"} still to get will come off the shopping list. What you got stays bought.</p>` }))) return;
+  const batch = writeBatch(db);
+  for (const r of rows) batch.delete(doc(cols.shopList, r.id));
+  await commit(() => batch.commit(), left ? "Grocery list removed." : "All got. List cleared.");
 }
 async function addTyped(f) {
   const name = f.elements.name.value.trim(), qty = Number(f.elements.qty.value) || 0;
@@ -878,7 +904,6 @@ function wire() {
   sheet.addEventListener("click", (ev) => { if (ev.target === sheet && !sheet.querySelector("form[data-dirty]")) sheet.close(); }); // tap outside closes, unless it would lose typing
   sheet.addEventListener("close", () => {
     if (sheet.open) return;
-    if (priceCalc) priceCalc = null;
     if (peek || pending) { closePeek(); refreshStocky(); }
   });
   both("click", async (ev) => {
@@ -894,27 +919,28 @@ function wire() {
     if (act === "unpeek") { closePeek(); if (pending) refreshStocky(); }
     if (act === "wishlist-toggle") {
       const p = pantry.find((item) => item.id === id);
-      if (p) await setWishlist(id, !p.wishlist, b, route().page === "wishlist" ? "#stocky/wishlist" : "");
+      if (p) await setWishlist(id, !p.wishlist, b);
     }
-    if (act === "calculate-price") openPriceCalculator(b.dataset);
-    if (act === "price-analytics") openPriceAnalytics(id);
+    if (act === "prices") openPeek(id, "prices");
+    if (act === "add") { ev.preventDefault(); openAdd(b.dataset.from === "prices" && priceFilter === "wish" ? "wishlist" : b.dataset.from || "", b.dataset.name || ""); }
+    if (act === "pricefilter") { priceFilter = b.dataset.f; host.querySelectorAll("[data-sk=pricefilter]").forEach((x) => x.setAttribute("aria-pressed", x === b)); $("skPriceResults").innerHTML = priceResults(); }
+    if (act === "priceclear") { priceQ = ""; $("skPriceFind").value = ""; $("skPriceResults").innerHTML = priceResults(); $("skPriceFind").focus(); }
+    if (act === "calcunit") {
+      // The same amount in the other unit: 1.5 kg stays 1500 g.
+      const p = pantry.find((x) => x.id === peek), scale = p && PRICE_UNITS[p.unit];
+      if (scale) { if (calc.qty !== "") calc.qty = +((Number(calc.qty) * scale[calc.unit]) / scale[b.dataset.unit]).toFixed(5); calc.unit = b.dataset.unit; $("skCalcQty").value = calc.qty;
+        here.querySelectorAll("[data-sk=calcunit]").forEach((x) => x.setAttribute("aria-pressed", x === b)); updateCalc(); }
+    }
     if (act === "shelf") { const k = b.dataset.kind; shut.has(k) ? shut.delete(k) : shut.add(k); store.set("journal-stocky-shut", JSON.stringify([...shut])); refreshStocky(true); }
     if (act === "more") { opened.add(b.dataset.kind); refreshStocky(true); }
     if (act === "findclear") { homeQ = ""; refreshStocky(true); $("skFind")?.focus(); }
-    if (act === "addnamed") newName = b.dataset.name; // the link then opens the add page with the name typed in
     if (act === "buy") { buying = b.dataset.key; pricing = false; msg = ""; refreshStocky(true); here.querySelector(".sk-buy input[name=qty]")?.focus(); }
     if (act === "cancel") { buying = null; pricing = false; editing = false; msg = ""; refreshStocky(true); }
     if (act === "byshop") { byShop = !byShop; store.set("journal-stocky-byshop", byShop ? "1" : ""); refreshStocky(true); }
     if (act === "unlist") await unlist(b.dataset.id);
-    if (act === "remove-guide-group") {
-      const members = list.filter(r => r.from === "pregnancy" && r.group === b.dataset.id);
-      if (members.length && await confirmDelete({ title: "Remove this grocery group?", yes: "Remove group",
-        body: `<p>${esc(members[0].groupLabel)} · Remove the ${members.length} remaining groceries in this group.</p>` })) {
-        const batch = writeBatch(db);
-        for (const row of members) batch.delete(doc(cols.shopList, row.id));
-        await commit(() => batch.commit(), "Removed grocery group.");
-      }
-    }
+    if (act === "got") await gotIt(b.dataset.key);
+    if (act === "gottile") await gotTile(b.dataset.id);
+    if (act === "remove-group") await removeGroup(b.dataset.id);
     if (act === "kind-del") await removeKind(b.dataset.id);
     if (act === "kindmenu") { const f = b.closest("form"), menu = f.querySelector(".sk-menu"); if (menu.hidden || !menu.dataset.all) openMenu(f, true); else closeMenus(); } // suggestions open → show them all
     // "Used in meals" rows are added and removed in place, so what's typed elsewhere in the form stays.
@@ -927,14 +953,14 @@ function wire() {
       const p = pantry.find((x) => x.id === id); if (p) { p.check = check; msg = "Thanks, the guess is updated."; refreshStocky(true); }
       await commit(() => updateDoc(doc(cols.pantry, id), { check }));
     }
-    if (act === "price") { pricing = true; buying = null; refreshStocky(true); host.querySelector('[data-skform="price"] input[name=price]')?.focus(); }
+    if (act === "price") { pricing = true; buying = null; refreshStocky(true); here.querySelector('[data-skform="price"] input[name=price]')?.focus(); }
     if (act === "unbuy") await unbuy(b.dataset.id);
     if (act === "edit") { editing = true; buying = null; msg = ""; refreshStocky(true); here.querySelector('[data-skform="item"] input[name=name]')?.focus(); }
     if (act === "del") await removeItem(b.dataset.id || route().id);
     if (act === "plan") { plan[b.dataset.id] = Math.max(0, Math.min(21, (plan[b.dataset.id] || 0) + Number(b.dataset.step))); refreshStocky(true); }
     if (act === "plan-add") {
       const { foods, sets, meals } = mealData();
-      const short = shortfall(planNeeds(sets, plan, foods, meals, people()), pantry, ests, foods).filter((r) => !list.some((x) => (r.item && x.item === r.item) || (!r.item && x.food === r.food)));
+      const short = shortfall(planNeeds(sets, plan, foods, meals, people()), pantry, ests, foods).filter((r) => !toBuy().some((x) => (r.item && x.item === r.item) || (!r.item && x.food === r.food)));
       plan = {}; msg = `Added ${short.length} to the list.`;
       await commit(() => Promise.all(short.map((r) => setDoc(doc(cols.shopList), { ...r, from: "plan", created: Date.now() }))), msg);
       location.hash = "#stocky";
@@ -947,22 +973,10 @@ function wire() {
     if (k === "price") savePrice(f);
     if (k === "item") saveItem(f);
     if (k === "row") addTyped(f);
-    if (k === "wishlist") {
-      const id = f.elements.namedItem("item").value;
-      setWishlist(id, true, f.querySelector('[type="submit"]'), `#stocky/wishlist/${id}`);
-    }
   });
   both("change", (ev) => {
     if (ev.target.matches("[data-sk-restock]")) { savePreviewRestock(ev.target); return; }
-    if (ev.target.id === "skCalcUnit") { updatePriceCalculator(); return; }
-    if (ev.target.id === "skAnalyticsItem") {
-      const p = pantry.find((item) => item.id === ev.target.value);
-      if (p) {
-        history.replaceState(history.state, "", `#stocky/analytics/${p.id}`);
-        $("skAnalyticsResults").innerHTML = analyticsResults(p, historyFor(p));
-      }
-      return;
-    }
+    if (ev.target.id === "skCalcQty") return;
     if (ev.target.id === "skPriceShop") {
       const select = ev.target;
       priceShop = select.value ? { key: select.value, name: select.selectedOptions[0].textContent } : null;
@@ -972,9 +986,11 @@ function wire() {
     const f = ev.target.closest("form.mform"); if (f) f.dataset.dirty = "1"; syncForms();
   });
   // An item page part opened or shut stays that way through live redraws ("toggle" doesn't bubble).
+  host.addEventListener("toggle", (ev) => { const g = ev.target.dataset?.group; if (g) { ev.target.open ? shutGroups.delete(g) : shutGroups.add(g); store.set("journal-stocky-shutgroups", JSON.stringify([...shutGroups])); } }, true);
+  sheet.addEventListener("toggle", (ev) => { if (ev.target.matches?.("[data-history]")) historyOpen = ev.target.open; }, true);
   host.addEventListener("toggle", (ev) => { const k = ev.target.dataset?.part; if (k) ev.target.open ? unfolded.add(k) : unfolded.delete(k); }, true);
   both("input", (ev) => {
-    if (ev.target.id === "skCalcQty") { updatePriceCalculator(); return; }
+    if (ev.target.id === "skCalcQty") { calc.qty = ev.target.value; updateCalc(); return; }
     if (ev.target.id === "skFind") { homeQ = ev.target.value; $("skShelves").innerHTML = shelvesHtml(); return; } // only the results redraw
     if (ev.target.id === "skPriceFind") { priceQ = ev.target.value; $("skPriceResults").innerHTML = priceResults(); return; }
     const f = ev.target.closest("form"); if (!f) return;
