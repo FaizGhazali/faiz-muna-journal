@@ -20,6 +20,7 @@
   "description":"A private weight, BMI and running journal for two people, with run reading from a COROS watch picture, a fitness score, activity suggestions and a daily habit checklist.",
   "featureList":["Weight and BMI tracking with WHO ranges","Groceries journal: days left from your buying pattern and logged meals, a shared shopping list, cheapest shop and sale prices, and a list from your meal plan","Run logging from a COROS watch picture, read on the device","Fitness score from pace and heart rate","Weight vs pace and distance graphs","Activity suggestions that learn your routine","Daily habit checklist","Crochet tutorials with round-by-round progress, in small and medium sizes","Works offline and installs as an app","Backup to a file","Try-it demo with sample data","Daily mood rating with a quote, year in pixels and what goes with good days","Visitor count by country, guessed from time zone","Meals journal with your own food list, one-tap meal sets and learned portions","Daily calories against a range from BMI and calorie burn","Journal switcher wheel","Show me how: searchable how-tos with step-by-step walkthroughs that light up what to tap","Dearly diary: turn a few words in English, Malay or Manglish into a diary entry with a free, private AI writer","Diary moods set the day's mood, averaged across entries","Tap a day to see what happened that day","Daily reflection cards that look back over your moods and diary","Ledger: shared spending log with categories picked from the shop name","Credit card rebate tier tracker with a warning before an early payment drops a tier","Card statement PDF import, read on the device and matched against your log","Spending trends by month, category, person and card","Editable credit card rebate rules","Monthly money plan: income split into buckets, bills ticked off, instalments counted down, and what's left to spend per day","Tap a money plan bucket to see what it went on: by month or all months, by shop and category, with search and each shop's whole history","Arrange Ledger cards like widgets: move them and pick small, medium or large, each size showing what fits"]},
  {"@type":"FAQPage","mainEntity":[
+  {"@type":"Question","name":"Where can I find pregnancy meals?","acceptedAnswer":{"@type":"Answer","text":"Open Meals and choose Pregnancy meals for a Malaysian breakfast, lunch, dinner and snack for each day of a 40-week rotation. Each dish explains why it was chosen and how to serve it. Log a dish directly or save it as a meal set with your own portions."}},
   {"@type":"Question","name":"What is Our Journal?","acceptedAnswer":{"@type":"Answer","text":"A private web app for two people to track weight, BMI, running and daily habits together. It runs in the browser and can be installed on a phone like an app."}},
   {"@type":"Question","name":"How does it read my run from a picture?","acceptedAnswer":{"@type":"Answer","text":"You choose the screenshot of your COROS run. Text recognition runs on your own phone to pick out distance, time, pace and heart rate. The picture is never uploaded or saved, and you check the numbers before saving."}},
   {"@type":"Question","name":"Which BMI ranges does it use?","acceptedAnswer":{"@type":"Answer","text":"The WHO adult ranges: under 18.5 is underweight, 18.5 to 24.9 is normal, 25 to 29.9 is overweight and 30 or more is obese. It also shows the lower Asian adult cut-off, where above 22.9 counts as overweight."}},
@@ -385,6 +386,7 @@ try {
   <section class="info" aria-labelledby="l-new">
     <h2 id="l-new">What's new</h2>
     <ol class="changes">
+      <li><time datetime="2026-12-01">1 Dec 2026</time> Meals now has a 40-week Malaysian pregnancy menu, with everyday dishes you can log straight into your journal.</li>
       <li><time datetime="2026-12-01">1 Dec 2026</time> Spider-Gwen's eyes, put right: in round 4 both sides of the point now match, so the two eyes make a pair. With a map of the round, and chains explained in every tutorial.</li>
       <li><time datetime="2026-12-01">1 Dec 2026</time> A fresh sign-in page: big, playful and quick, with a button to show your password. The crochet guest page matches.</li>
       <li><time datetime="2026-11-30">30 Nov 2026</time> The Loreng Soldier, female: the same uniform with a tudung (headscarf) tucked into her collar and the beret on top, small or medium. Switch between male and female right under the picture. Each keeps its own place, so you can make the pair.</li>
@@ -462,6 +464,7 @@ try {
     <details><summary>Which BMI ranges does it use?</summary><p>The WHO adult ranges: under 18.5 is underweight, 18.5 to 24.9 is normal, 25 to 29.9 is overweight and 30 or more is obese. It also shows the lower Asian adult cut-off, where above 22.9 counts as overweight.</p></details>
     <details><summary>Does it work without internet?</summary><p>Yes. Once opened, it keeps working offline, and new entries sync when the connection comes back.</p></details>
     <details><summary>How does the mood card work?</summary><p>Each person taps one of five faces to rate how yesterday felt, from hard to great, and gets a short quote to match. The app never guesses your mood. A mood picked on a diary entry counts too, and several in a day are averaged. The Mood history page shows a year in pixels where tapping a day shows what happened that day and how many hard to great days that month (or week) had, reflection cards that look back over your days, and what tends to go with your good days, like exercise or habits.</p></details>
+    <details><summary>Where can I find pregnancy meals?</summary><p>Open Meals and choose Pregnancy meals for a Malaysian breakfast, lunch, dinner and snack for each day of a 40-week rotation. Each dish explains why it was chosen and how to serve it. Log a dish directly or save it as a meal set with your own portions.</p></details>
     <details><summary>How does the meals journal work?</summary><p>You add the foods you usually eat once, with calories, carbs, protein and fat per 100 g, from the pack or a nutrition website. Then you save plates you eat often as meal sets. To log a meal, pick the set, check the grams and add it. After you weigh a food three times, the journal fills in your usual portion. Mark a set Cooked, list what goes in the pot from Stocky's Price book, and it shows about what a plate costs; mark it Bought and keep what a plate costs outside. A chart compares each day's calories with a range from your BMI and an estimate of what you burn, or the burn from your watch if you type it in. Days you don't log are left out, not counted as zero. A Year view colours one square per day, from far under to far over, with days logged, percent in range, average and best streak. The round button at the bottom switches between journals.</p></details>
     <details><summary>How do the crochet tutorials work?</summary><p>Open Activities, then Crochet, and pick a design. You choose a size or version, see the yarn, hooks and stitches you need, and work down the rounds, each with its stitch count. Tick a round when it's done, or count the repeats one by one; Continue takes you back to where you stopped, on any phone. Tapped the wrong round? Undo puts it back. Each of you has your own ticks.</p></details>
     <details><summary>Can I see the crochet tutorials without signing in?</summary><p>You get a sneak peek of each one: the finished doll, its sizes, level and time, the yarn, and the first three rounds. The whole tutorial, with every round, the drawings and how to sew it together, opens after signing in. The demo shows the same sneak peek.</p></details>
@@ -551,10 +554,11 @@ try {
     <div class="jslot" data-slot="weight"><section class="people" id="people" aria-label="Progress"></section></div>
   </div>
   <div class="view" id="meals" hidden>
+    <a class="pg-entry" href="#meals/pregnancy"><span><strong>Pregnancy meals</strong><small>Malaysian menus from month 1 to month 9</small></span><span aria-hidden="true">→</span></a>
     <section class="panel mcard" id="mealCard" aria-labelledby="mealTitle"></section>
     <section class="panel mealday" id="mealDay" aria-label="Meals logged"></section>
-    <div class="jslot" data-slot="meals"><p class="eyebrow jhead">Calories, each of you</p></div>
-    <p class="note">Calories, carbs, protein and fat come from the numbers you type for each food, so they're as good as those numbers. The range comes from your BMI and an estimate of what you burn. Use them as a guide, not an exact count.</p>
+    <div class="jslot" data-slot="meals"><p class="eyebrow jhead">Meal history, each of you</p></div>
+    <p class="note">Calories, carbs, protein and fat come from the numbers you type for each food, so they're as good as those numbers. The range comes from your BMI and an estimate of what you burn. BMI calorie targets are for adults outside pregnancy. Follow your pregnancy in the meal guide to show your meal history instead.</p>
   </div>
   <div class="view lboard" id="ledger" hidden>
     <div class="bd-bar" id="ledgerBar"></div>
@@ -577,6 +581,34 @@ try {
   <dialog class="gsheet" id="lsSheet" aria-labelledby="lsSheetTitle"></dialog>
   <dialog class="gsheet" id="lgSheet" aria-labelledby="lgSheetTitle"></dialog>
   <dialog class="gsheet" id="ldSheet" aria-labelledby="ldSheetTitle"></dialog>
+  <div class="view" id="pregnancy" hidden>
+    <div class="fdtop"><a class="btn" href="#meals">← Back to Meals</a></div>
+    <section class="panel pg-guide" aria-labelledby="pgTitle">
+      <h2 id="pgTitle">Pregnancy meals</h2>
+      <div class="pg-fields"><label>Meal log for<select id="pgPerson"></select></label><label>Log date<input id="pgDate" type="date"></label></div>
+      <details id="pgFollow"><summary id="pgFollowing">Follow my pregnancy</summary>
+        <form id="pgFollowForm"><fieldset class="pg-fields"><legend class="note">Your clinic’s due date opens the matching menu and replaces BMI calorie targets in Meals. Both journal members can see it.</legend>
+          <label>Estimated due date<input id="pgDue" type="date" required></label><button type="submit">Save due date</button>
+          <button type="button" id="pgEnd" hidden>Stop following</button></fieldset></form>
+      </details>
+      <div class="pg-stage"><p class="eyebrow" id="pgStage"></p><h3 id="pgFocus"></h3><p id="pgWhy"></p><p id="pgTip"></p></div>
+      <div class="pg-fields"><label>Pregnancy month<select id="pgMonth"></select></label><label>Menu week<select id="pgWeek"></select></label></div>
+      <div class="pg-daynav"><span>Menu day</span><div id="pgDays" class="chips" role="group" aria-label="Menu day"></div></div>
+      <button type="button" class="mini" id="pgCurrent" hidden>Back to my week and day</button>
+    </section>
+    <section class="panel pg-menu" aria-labelledby="pgDayTitle"><h2 id="pgDayTitle">Daily menu</h2><p class="note" id="pgLogFor"></p><div id="pgReadOnly"></div><div class="pg-grid" id="pgDishes"></div></section>
+    <section class="panel pg-stats" aria-labelledby="pgStatsTitle"><h2 id="pgStatsTitle">Last 7 days</h2><p class="note" id="pgStatsDates"></p><div class="mtot" id="pgStats"></div></section>
+    <section class="panel pg-notes" aria-label="Using the pregnancy menu"><h2>Using the menu</h2>
+      <p>These are rotating meal ideas. Swap days or repeat a favourite. For main meals, aim for a quarter plate of rice or other grains, a quarter of protein and half vegetables and fruit. The menu offers more snack choices in later trimesters. Drink water and adjust portions to your appetite and clinic advice.</p>
+      <p>Take folic acid and other supplements as your antenatal clinic advises. If you have gestational diabetes, anaemia or a prescribed diet, ask your clinic how to adapt the portions.</p>
+      <details><summary>Food safety and nausea</summary><p>Cook eggs until firm and meat and fish all the way through. Choose pasteurised dairy, wash fresh produce and skip high-mercury fish such as shark and swordfish. Avoid alcohol. If you keep vomiting and cannot keep fluids down, contact your clinic or hospital promptly.</p></details>
+      <details><summary>Nutrition sources</summary><ul>
+        <li><a href="https://hq.moh.gov.my/nutrition/wp-content/uploads/2024/08/01.Buku-MDGM-web_02.08.2024.pdf" target="_blank" rel="noopener">Ministry of Health Malaysia · Maternal Dietary Guidelines for Malaysia</a></li>
+        <li><a href="https://www.nhs.uk/pregnancy/keeping-well/foods-to-avoid/" target="_blank" rel="noopener">NHS · Food safety during pregnancy</a></li>
+        <li><a href="https://www.nhs.uk/pregnancy/common-symptoms/vomiting-and-morning-sickness/" target="_blank" rel="noopener">NHS · Managing pregnancy sickness</a></li>
+        <li><a href="https://www.nhs.uk/pregnancy/common-symptoms/indigestion-and-heartburn/" target="_blank" rel="noopener">NHS · Heartburn during pregnancy</a></li></ul></details>
+    </section>
+  </div>
   <div class="view" id="mealsets" hidden>
     <div class="fdtop"><button type="button" id="setsBack">← Back</button></div>
     <section class="panel mlib" id="mealLib" aria-label="Meal sets and foods"></section>

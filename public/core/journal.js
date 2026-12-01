@@ -25,6 +25,7 @@ export const DASH = {
   crochet: { line: "Patterns to make, one round at a time." },
   mood: { line: "How our days felt, and what goes with the good ones." },
   fitness: { line: "How each run went, and how it's changing." },
+  pregnancy: { line: "Malaysian meal ideas for each week of pregnancy." },
   mealsets: { line: "Our foods and the meals we make often." },
 };
 export const DASH_LINE = "One journal for the two of us.";

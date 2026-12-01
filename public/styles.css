@@ -1935,3 +1935,28 @@ button.cr-card { width: 100%; text-align: left; font-weight: 400 }
 .cr-for .ico { color: var(--accent) }
 @media (max-width: 420px) { .cr-shape { width: 64px } .cr-card { grid-template-columns: 84px minmax(0, 1fr); padding: 12px } .cr-thumb svg { width: 84px } }
 @media (prefers-reduced-motion: reduce) { .cr-bar i { transition: none } }
+.pg-entry { display:flex; align-items:center; justify-content:space-between; gap:1rem; padding:1rem 1.2rem; margin:0 0 1rem; background:var(--sage); color:var(--ink); border:1px solid var(--line); border-radius:var(--r); text-decoration:none; }
+.pg-entry strong, .pg-entry small { display:block; }
+.pg-entry strong, .pg-stage h3, .pg-dish h3 { font-family:var(--display); }
+.pg-entry strong { font-size:1.3rem; }
+.pg-entry small { margin-top:.25rem; color:var(--muted); }
+.pg-fields { display:flex; align-items:end; flex-wrap:wrap; gap:.7rem; margin:.8rem 0; padding:0; border:0; }
+.pg-fields label { display:grid; gap:.25rem; font-size:.86rem; color:var(--muted); }
+.pg-fields input, .pg-fields select { min-height:42px; max-width:100%; }
+.pg-stage { padding:1rem 1.2rem; background:var(--sage); border-radius:var(--r-sm); margin:1rem 0; }
+.pg-stage h3, .pg-dish h3 { margin:.3rem 0; font-size:1.3rem; line-height:1.22; }
+.pg-stage p, .pg-dish p, .pg-notes p { line-height:1.55; margin:.45rem 0; }
+.pg-daynav { display:flex; align-items:center; flex-wrap:wrap; gap:.6rem; margin:.7rem 0; }
+.pg-daynav .chips { margin:0; }
+.pg-daynav button { min-width:2.5rem; min-height:2.5rem; }
+.pg-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%, 17rem),1fr)); gap:.8rem; }
+.pg-dish { display:flex; flex-direction:column; align-items:start; padding:1rem; border:1px solid var(--line); border-radius:var(--r-sm); }
+.pg-dish .actions { margin-top:auto; padding-top:.7rem; }
+#pregnancy summary { cursor:pointer; color:var(--accent); font-weight:650; padding:.4rem 0; }
+#pregnancy summary:focus-visible, .pg-entry:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.pg-stats .mtot { grid-template-columns:repeat(3,1fr); }
+#people[data-journal="meals"] .person[data-pregnancy-meals] .pmeta[data-journal="meals"] { display:none; }
+@media (max-width:540px) {
+  .mlog:has([data-portions]) { grid-template-columns:1fr auto; }
+  .mlog:has([data-portions]) > span { font-size:.78rem; white-space:normal; }
+}
