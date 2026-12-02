@@ -23,15 +23,20 @@ export const STITCH = {
 // The yarn every design is written for, said exactly so nobody buys the wrong kind (decided 2 Dec 2026: Muna made
 // Spider-Gwen in velvet yarn and the folded hood lining got so thick the head looked over-stuffed).
 export const YARN = {
-  buy: "<b>5-ply milk cotton</b> (also called sport weight): the soft cotton blend sold for amigurumi, usually in 50 g balls.",
-  label: "On the label: hook <b>2.5 to 3.5 mm</b>. Use the <b>same brand and name</b> for every colour, so they're all the same thickness.",
-  avoid: [
-    "<b>Velvet, chenille or plush yarn.</b> It's about twice as thick and squishy, so pieces that fold double (a hood lining, a tudung) get too fat and the head looks over-stuffed.",
-    "<b>Fluffy, brushed or furry yarn.</b> It hides the stitches, so you can't count them.",
-    "<b>Mixing thicknesses.</b> The pieces are made to fit each other; one thicker colour throws them off.",
+  name: "5-ply milk cotton",
+  aka: "also called sport weight",
+  tags: ["Hook 2.5–3.5 mm on the label", "50 g balls", "1 brand for all colours"],
+  // look = which little yarn drawing the tile gets (yarncard.js)
+  yes: [
+    { name: "5-ply milk cotton", why: "What every round here is made for.", look: "smooth" },
+    { name: "8-ply DK cotton", why: "OK if <b>every</b> colour is DK. The doll comes out a bit bigger.", look: "dk" },
   ],
-  alt: "Can't find milk cotton? <b>8-ply (DK) cotton</b> works too, as long as <b>every</b> colour is DK. The doll comes out a little bigger and still fits together.",
-  check: "In the shop: twist a strand of each colour side by side. They should look the same thickness.",
+  nope: [
+    { name: "Velvet or plush", why: "Too fat. Folded parts (hood lining, tudung) get stuffed and the head won't sit right.", look: "plush" },
+    { name: "Fluffy or furry", why: "Hides the stitches, so you can't count them.", look: "fluffy" },
+    { name: "Mixed thickness", why: "One fat colour and the pieces stop fitting each other.", look: "mixed" },
+  ],
+  checks: ["Label says hook 2.5–3.5 mm", "Same brand and name for every colour", "Twist the strands together: same thickness", "Smooth, not velvet or fluffy"],
 };
 
 export const BASICS = {

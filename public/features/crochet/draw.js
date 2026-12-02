@@ -11,7 +11,8 @@ export const yarnOf = (d, id) => d.yarns.find((y) => y.id === id);
 // Every yarn's colour as --y-<id> for the drawings; a mixed yarn's colours also as --y-<id>-1, -2, …
 export const yarnVars = (d) => d.yarns.flatMap((y) => [`--y-${y.id}:${y.hex}`, ...(y.mix || []).map((hex, i) => `--y-${y.id}-${i + 1}:${hex}`)]).join(";");
 const wedges = (mix) => `conic-gradient(${mix.map((hex, i) => `${hex} 0 ${((i + 1) / mix.length) * 100}%`).join(", ")})`;
-export const swatch = (y) => `<i class="cr-dot" style="--c:${y.mix ? wedges(y.mix) : y.hex}" aria-hidden="true"></i>`;
+export const yarnFill = (y) => (y.mix ? wedges(y.mix) : y.hex);
+export const swatch = (y) => `<i class="cr-dot" style="--c:${yarnFill(y)}" aria-hidden="true"></i>`;
 
 // A written round for people: × for x, a dot before each yarn name, and "2 sc" or a short "(3 sc, inc)" never split over two lines.
 export function roundHtml(d, text) {

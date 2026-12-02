@@ -5,7 +5,8 @@
 // Only signed-in people get the whole tutorial: the demo shows a sneak peek (the first rounds), and nothing is drawn
 // at all while nobody is signed in (the landing page has its own sneak peek, peek.js).
 import { DESIGNS, drawing, family } from "./designs.js";
-import { yarnVars, swatch, stepHtml, shapeHtml, lockHtml } from "./draw.js";
+import { yarnVars, stepHtml, shapeHtml, lockHtml } from "./draw.js";
+import { yarnCardHtml, shopCheckHtml } from "./yarncard.js";
 import { partRows, copies, pieceKey, total, doneIn, tapRow, stepRow, versionOf, partsOf, progress, nextLabel, PEEK_ROWS } from "../../logic/crochet.js";
 import { findByName, SEARCH_MIN } from "../../logic/search.js";
 import { ownPrefs } from "../../shell/prefs.js";
@@ -148,19 +149,13 @@ const topHtml = (d, v) => `<section class="panel cr-top" id="cr-top" aria-labell
       <div data-hero></div>
     </div>
   </section>`;
-// Which yarn to buy, said exactly (YARN in stitches.js): what it is, the label, what not to use, a check in the shop.
-const yarnGuideHtml = (g) => (!g ? "" : `<div class="cr-yarnguide">
-    <h3>Which yarn</h3>
-    <p>${g.buy}</p><p class="note">${g.label}</p>
-    <p class="cr-avoidh">Don't use</p>
-    <ul class="cr-tools cr-avoid">${g.avoid.map((a) => `<li>${a}</li>`).join("")}</ul>
-    <p class="note">${g.alt}</p><p class="note">${g.check}</p>
-  </div>`);
+// The shop checklist's ticks, per device and per design (journal-cr-yarncheck → { <design id>: [check indices] }).
+const SHOP_KEY = "journal-cr-yarncheck";
+const shopAll = () => { try { return JSON.parse(localStorage.getItem(SHOP_KEY)) || {}; } catch { return {}; } };
+const shopTicks = (d) => shopAll()[d.id] || [];
 const needHtml = (d, v) => `<section class="panel cr-need" id="cr-need" aria-labelledby="crNeed">
     <h2 id="crNeed">What you need</h2>
-    <ul class="cr-yarns">${d.yarns.filter((y) => y.need[v.id]).map((y) => `<li>${swatch(y)}<b>${esc(y.name)}</b><span>${esc(y.need[v.id])}</span></li>`).join("")}</ul>
-    ${yarnGuideHtml(d.yarnGuide)}
-    <p class="note">${esc(d.yarnNote)}</p>
+    ${yarnCardHtml(d, v, shopTicks(d))}
     <ul class="cr-tools">${only(d.tools, v).map((t) => `<li>${t.text}</li>`).join("")}</ul>
     <h3>Gauge</h3><p class="note">${d.gauge}</p>
   </section>`;
@@ -263,6 +258,13 @@ function goNext(d) {
 }
 
 const ACTIONS = {
+  yarncheck(d, b) {
+    const i = Number(b.dataset.i), was = shopTicks(d), now = was.includes(i) ? was.filter((x) => x !== i) : [...was, i];
+    localStorage.setItem(SHOP_KEY, JSON.stringify({ ...shopAll(), [d.id]: now }));
+    $("crochet").querySelector("[data-yarncheck]").innerHTML = shopCheckHtml(d.yarnGuide, now);
+    $("crochet").querySelector(`[data-cr="yarncheck"][data-i="${i}"]`)?.focus({ preventScroll: true });
+    if (now.length === d.yarnGuide.checks.length && now.length > was.length) toast("All checked. Happy shopping!");
+  },
   signin(d) { signIn(d.id); },
   version(d, b) { if (b.dataset.v !== versionId(d)) { save(d, { version: b.dataset.v }); refreshCrochet(); $("crochet").querySelector(`[data-v="${b.dataset.v}"]`)?.focus({ preventScroll: true }); } },
   look(d, b) { if (b.dataset.look !== d.id) location.replace(`#crochet/${b.dataset.look}`); }, // replace: Back still goes to the list
@@ -277,7 +279,7 @@ const ACTIONS = {
     paintAll(d);
   },
 };
-const NEEDS_NOTHING = ["go", "look", "signin"]; // these save nothing, so they work before the saved progress has loaded
+const NEEDS_NOTHING = ["go", "look", "signin", "yarncheck"]; // these save nothing, so they work before the saved progress has loaded
 function rowAction(d, b) {
   const part = d.parts.find((p) => p.id === b.dataset.part), copy = Number(b.dataset.copy), r = partRows(part)[Number(b.dataset.i)], now = doneIn(part, copy, mine(d).done);
   const act = b.dataset.cr, to = act === "tick" ? tapRow(r, now) : stepRow(r, now, act === "more" ? 1 : -1);

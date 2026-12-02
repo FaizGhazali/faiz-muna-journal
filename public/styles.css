@@ -1872,14 +1872,52 @@ button.cr-card { width: 100%; text-align: left; font-weight: 400 }
 .cr-dot { display: inline-block; width: 14px; height: 14px; border-radius: 50%; background: var(--c); border: 1px solid var(--cr-line); vertical-align: -2px; flex: none }
 .cr-need, .cr-how, .cr-fix { display: grid; gap: 12px }
 .cr-need h3 { margin-bottom: -8px }
-.cr-yarnguide { display: grid; gap: 8px; padding: 14px; border-radius: var(--r-ctl); background: var(--sky) }
-.cr-yarnguide h3, .cr-yarnguide p { margin: 0 }
-.cr-avoidh { font-weight: 700; margin-top: 4px }
-.cr-need .cr-avoid li::before { content: "✕"; width: auto; height: auto; background: none; color: var(--ink); top: 0; font-size: 12px; font-weight: 700 }
-.cr-yarns, .cr-tools, .cr-basics { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px }
-.cr-yarns li { display: grid; grid-template-columns: auto 92px minmax(0, 1fr); gap: 10px; align-items: center }
-.cr-yarns .cr-dot { width: 22px; height: 22px }
-.cr-yarns span { color: var(--muted); font-size: 14px }
+/* What you need, Gen Z (2 Dec 2026): the yarn to buy as a tilted sticker, a ball per colour, Yes / Nope tiles with a
+   drawn strand of each kind of yarn, and a shop checklist that fills a bar. Tints and tilts like the sign-in stickers. */
+.cr-get { display: grid; gap: 4px; padding: 16px 18px 18px; border: 3px solid var(--surface); border-radius: 22px; background: var(--butter);
+  box-shadow: 0 0 0 1px var(--line), var(--shadow); rotate: -1.2deg; animation: stick .5s var(--ease) backwards }
+.cr-get .eyebrow { margin: 0 }
+.cr-getname { margin: 0; font: 700 clamp(30px, 9vw, 40px)/1 var(--display); letter-spacing: -.03em; font-variation-settings: "SOFT" 0, "WONK" 0 }
+.cr-getaka { margin: 0 0 8px; color: var(--muted); font-weight: 600 }
+.cr-tags { display: flex; flex-wrap: wrap; gap: 6px 4px }
+.cr-tags span { padding: 5px 11px; border: 2px solid var(--surface); border-radius: 99px; background: var(--t); font-size: 13px; font-weight: 700;
+  box-shadow: 0 0 0 1px var(--line); rotate: var(--r); transition: rotate .3s var(--ease) }
+.cr-tags span:hover { rotate: 0deg }
+.cr-balls { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px }
+.cr-balls li { display: grid; justify-items: center; gap: 2px; padding: 12px 6px 10px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface-2); text-align: center }
+.cr-balls b { font-size: 14px; line-height: 1.2 }
+.cr-balls span { color: var(--muted); font-size: 12px; line-height: 1.3 }
+.cr-ball { display: grid; width: 46px; height: 46px; margin-bottom: 4px; border-radius: 50%; background: var(--c);
+  box-shadow: inset -5px -6px 0 rgb(0 0 0 / .1), 0 0 0 1px var(--cr-line, var(--line)) }
+.cr-ball svg { width: 100%; height: 100% }
+.cr-yn { display: grid; gap: 8px }
+.cr-yn h3 { margin: 6px 0 0 }
+.cr-kinds { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px }
+.cr-kind { position: relative; display: grid; align-content: start; gap: 3px; padding: 10px 12px 12px; border-radius: var(--r); font-size: 13px; line-height: 1.35 }
+.cr-kind.is-yes { background: var(--sage) }
+.cr-kind.is-no { background: var(--blush) }
+.cr-kind b { font-size: 15px }
+.cr-kind > span:last-child { color: color-mix(in oklab, var(--ink) 78%, transparent) }
+.cr-tex { width: 100%; height: 40px; margin-bottom: 2px }
+.cr-kind.is-no .cr-tex { opacity: .85 }
+.cr-badge { position: absolute; top: 8px; right: 8px; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; color: #fff; font-size: 13px; font-weight: 800; border: 2px solid var(--surface) }
+.is-yes .cr-badge { background: var(--good) }
+.is-no .cr-badge { background: var(--obese) }
+.cr-shop { display: grid; gap: 8px; padding: 14px; border: 1px solid var(--line); border-radius: var(--r) }
+.cr-shophead { display: flex; align-items: baseline; justify-content: space-between; gap: 10px }
+.cr-shophead h3 { margin: 0 }
+.cr-count { font-weight: 700; font-size: 14px; color: var(--muted) }
+.cr-shopbar { display: block; height: 8px; border-radius: 99px; background: var(--surface-2); overflow: hidden }
+.cr-shopbar i { display: block; height: 100%; border-radius: 99px; background: var(--good); transition: width .46s var(--ease) }
+.cr-checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px }
+.cr-check { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 8px 12px; text-align: left; border: 1px solid var(--line); border-radius: var(--r-ctl);
+  background: var(--surface); color: var(--ink); font: 600 15px/1.3 var(--body); transition: background .2s, border-color .2s }
+.cr-check[aria-pressed="true"] { background: var(--good-soft); border-color: transparent }
+.cr-box { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border: 2px solid var(--line); border-radius: 8px; background: var(--surface); color: #fff; transition: background .2s, border-color .2s }
+.cr-check[aria-pressed="true"] .cr-box { background: var(--good); border-color: var(--good) }
+.cr-box .ico { width: 16px; height: 16px }
+@media (prefers-reduced-motion: reduce) { .cr-get { animation: none } .cr-tags span, .cr-shopbar i, .cr-check, .cr-box { transition: none } }
+.cr-tools, .cr-basics { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px }
 .cr-tools li, .cr-basics li { padding-left: 18px; position: relative; font-size: 15px }
 .cr-tools li::before, .cr-basics li::before { content: ""; position: absolute; left: 2px; top: .62em; width: 6px; height: 6px; border-radius: 50%; background: var(--muted) }
 .cr-how details, .cr-fix details { padding: 4px 0 }
