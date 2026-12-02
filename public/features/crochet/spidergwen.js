@@ -4,6 +4,10 @@
 
 import { STITCH, BASICS, TERMS } from "./stitches.js";
 
+// The web on the hood's lining has a spoke every SPOKE_EVERY stitches of its last round, where they come out even
+// (48 / 3 = 16). Counted at the ridge (66 stitches) they didn't, so "about every 4" left the maker guessing.
+export const SPOKE_EVERY = 3;
+
 export const spiderGwen = {
   id: "spider-gwen",
   name: "Spider-Gwen",
@@ -102,14 +106,30 @@ export const spiderGwen = {
           note: "<b>Where this round starts is the bottom centre, under the chin.</b> Put a spare marker there and leave it in. The first and last pairs of increases make the two bottom corners, the middle pair makes the top of the hood.", art: "flare" },
         { do: "8 sc, inc, 2 sc, inc, 13 sc, inc, 8 sc, inc, 13 sc, inc, 2 sc, inc, 8 sc", st: 66 },
         { do: "sc in each st", st: 66, note: "The edge should flare out like a trumpet. Don't work it too tight." },
-        { do: "sc in each st", st: 66, yarn: "magenta", lead: "In <b>BLO</b>:", note: "Change to magenta on the last stitch of R20. This ridge is where the hood folds." },
+        { do: "sc in each st", st: 66, yarn: "magenta", lead: "In <b>BLO</b>:", note: "Change to magenta on the last stitch of R20. Going into the back loops leaves R20's front loops standing up as a line of white loops: the <b>ridge</b>. The hood folds there later." },
         { do: "(9 sc, dec) x 6", st: 60 },
         { do: "(8 sc, dec) x 6", st: 54 },
         { do: "(7 sc, dec) x 6", st: 48 },
-        { text: "Sl st in the first stitch and fasten off with a <b>60 cm tail</b> for sewing the lining to the head." },
-        { text: "<b>Web, part 1.</b> Do this before you fold. Thread teal (split it to half the strands if it looks heavy). Make 16 straight spokes across the lining, from the ridge to the last round, one about every 4 stitches." },
-        { text: "<b>Web, part 2.</b> Back-stitch one ring in teal along the middle of the lining, between R22 and R23. Dip it a little toward the ridge between spokes, so it looks like a web. Tie off on the wrong side." },
-        { text: "Fold the lining <b>inside</b> along the ridge. The magenta side with the web should now show inside the opening." },
+        { text: "Sl st in the next stitch and fasten off with a <b>60 cm tail</b>. Leave it long: at the end it sews the lining to the head." },
+        { text: "<b>Web, part 1: 16 spokes.</b> Leave the magenta sticking out; don't fold it yet. The <b>ridge</b> is the line of white loops where the magenta starts. The <b>last round</b> is its other edge, the one you'll sew round the face.",
+          steps: [
+            "Thread a yarn needle with <b>80 cm of teal</b> and knot the end.",
+            "From inside the hood, bring the needle out at the <b>last round</b>, in line with the chin marker.",
+            "Go straight across the magenta and push the needle back in at the <b>ridge</b>. That's one spoke, like on a bicycle wheel.",
+            "Come out at the last round again, <b>3 stitches</b> along, and make the next spoke. Go all the way round, then knot it inside.",
+          ],
+          note: "At the ridge the spokes spread out to about 4 stitches apart. Thick or fluffy teal? Untwist it and use half its strands.", art: "spokes" },
+        { text: "<b>Web, part 2: the ring.</b> A small <b>V</b> in every gap between the spokes, halfway across the magenta, where its 2nd and 3rd rounds meet (R22 and R23).",
+          steps: [
+            "Thread another <b>80 cm of teal</b> and knot it.",
+            "Come out right beside a spoke, where R22 and R23 meet.",
+            "Push the needle in halfway to the next spoke and half a round closer to the last round. That's the point of the V.",
+            "Come out beside the next spoke, on the same line, and push the needle in at that same point again. One V done.",
+            "Do the same in every gap, then knot it inside.",
+          ],
+          note: "The Vs point toward the last round, the face side, so the ring sags a little between the spokes, like a real web.", art: "ring" },
+        { text: "Fold the magenta <b>into</b> the hood, bending it along the ridge. The ridge is now the front edge of the hood. Look into the opening: you should see magenta with the teal web all round.",
+          note: "Like folding the cuff of a sock, but to the inside. The knots end up hidden against the hood.", art: "fold" },
       ],
     },
     {
@@ -121,7 +141,8 @@ export const spiderGwen = {
         { text: "Pin the lining's last round to the head: top, bottom, left, right, then between. The opening should be wider at the bottom." },
         { text: "Pin the eyes. Points toward the nose, <b>3 stitches apart</b>, centred on the middle of the head (between R12 and R13). Turn each one so its top edge slants up and outward. The outer ends can slip under the lining, like the hood is covering them." },
         { text: "Take a photo from the front to check they're level and the same size. Photos show a wonky eye faster than looking does." },
-        { text: "Mark where the eyes go with a few pins in the head itself, then take the head out of the hood. Whip-stitch each eye on with its magenta tail, through the outer loops of the outline so the stitches vanish. Hide the tails inside the head." },
+        { text: "Mark where the eyes go with a few pins in the head itself, then take the head out of the hood. Whip-stitch each eye on with its magenta tail, through the outer loops of the outline so the stitches vanish. Hide the tails inside the head.",
+          note: "<b>Whip-stitch</b>: the yarn goes over the edge again and again. Bring the needle up through the head right beside the edge, catch the edge, go back into the head, and come up a stitch further along." },
         { text: "Put the head back in and pin the lining again. With the needle, push a <b>thin roll of stuffing</b> between the hood and the lining all the way round, a bit more in the two bottom corners. That gives the fat, rolled edge." },
         { text: "Whip-stitch the lining's last round to the head with small stitches, all the way round, using the 60 cm tail. Go round the eyes' outer ends, not through them. Hide the tail." },
         { text: "Shape it with your fingers: pinch the two bottom corners out, flatten the bottom edge, round off the top. Light steam from a kettle helps it remember (not if your yarn is mostly acrylic)." },

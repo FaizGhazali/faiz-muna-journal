@@ -1926,6 +1926,9 @@ button.cr-card { width: 100%; text-align: left; font-weight: 400 }
 .cr-st { color: var(--muted); font-weight: 400; white-space: nowrap }
 .cr-yarn { font-weight: 400; white-space: nowrap }
 .cr-job { line-height: 1.5 }
+.cr-sub { margin: 2px 0 4px; padding-left: 1.5em; display: grid; gap: 7px; line-height: 1.45 } /* a sewing job's small steps, one per line */
+.cr-sub li { padding-left: 3px }
+.cr-sub li::marker { color: var(--accent); font-weight: 700 }
 .cr-count { display: flex; align-items: center; gap: 10px; margin-top: 6px; font-variant-numeric: tabular-nums }
 .cr-count button { min-height: 44px; min-width: 44px; padding: 8px 14px }
 .cr-count b { min-width: 62px; text-align: center }

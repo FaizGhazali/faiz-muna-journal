@@ -8,7 +8,8 @@
 //   a round: { do: "(3 sc, inc) x 6", st: 30, n?: rounds worked the same, yarn?, lead?, note? }
 //            start: true = a first round; chain: 4 = it goes round both sides of a chain that long;
 //            from: 22 = how many stitches it's worked into, when that isn't just the round before.
-//   a job:   { text: "…" } (an array = one text per copy of the part)
+//   a job:   { text: "…", steps?: ["…"], note?, art? } (text as an array = one per copy of the part; steps = its
+//            small steps, one numbered line each, still one tick)
 // How a round is written: items split by commas. "2 sc", "inc", "dec", "bob", "dec x 3", "(sc, inc) x 6",
 // "3 sc in next st", "(dc, ch 2, dc) in next st", "(sc, ch 1, sc) in ch-2 space", "sc in each st",
 // "6 sc in magic ring". "white: 2 sc" = that bit in another yarn.

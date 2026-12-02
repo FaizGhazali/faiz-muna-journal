@@ -21,13 +21,13 @@ export function roundHtml(d, text) {
   });
 }
 
-/** What one row says (its label, yarn, words and note), without its tick. */
+/** What one row says (its label, yarn, words, a job's small steps and its note), without its tick. */
 export function stepHtml(d, r, { copy = 1, version } = {}) {
   const text = Array.isArray(r.text) ? r.text[copy - 1] : r.text;
   return `${r.do
     ? `<p class="cr-head"><b class="cr-r">${r.label}</b>${r.changed && yarnOf(d, r.yarn) ? `<span class="cr-use">${swatch(yarnOf(d, r.yarn))} ${esc(yarnOf(d, r.yarn).name)}</span>` : ""}</p>
        ${r.lead ? `<p class="cr-lead-in">${r.lead}</p>` : ""}<p class="cr-do">${roundHtml(d, r.do)} <span class="cr-st">[${r.st}]</span></p>`
-    : `<p class="cr-job">${text}</p>`}
+    : `<p class="cr-job">${text}</p>${r.steps ? `<ol class="cr-sub">${r.steps.map((s) => `<li>${s}</li>`).join("")}</ol>` : ""}`}
     ${r.note ? `<p class="cr-note">${r.note}</p>` : ""}${r.art ? `<figure class="cr-fig">${drawing(d, r.art, { version })}</figure>` : ""}`;
 }
 

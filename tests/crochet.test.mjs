@@ -4,6 +4,7 @@ import { places, tally, colours, runs, partRows, problems, total, doneIn, tapRow
 import { DESIGNS, drawing, family } from "../public/features/crochet/designs.js";
 import { SIZES } from "../public/features/crochet/lorengsoldier.js";
 import { SIZES as HERS, fitOf } from "../public/features/crochet/lorengtudung.js";
+import { SPOKE_EVERY } from "../public/features/crochet/spidergwen.js";
 
 test("tally reads the written rounds", () => {
   assert.deepEqual(tally("6 sc in magic ring"), { uses: 0, makes: 6 });
@@ -130,13 +131,34 @@ test("Spider-Gwen's legs say which one is which, the same as where the body join
   assert.ok(x("1st") < x("2nd"), "the drawing has the 2nd leg on the right too");
 });
 
+// Muna couldn't follow the web steps (2 Dec 2026). The spokes are now counted along the last round, where they come out
+// even ("about every 4" at the ridge didn't), and the words, the numbers and every drawing of the web must agree.
+test("Spider-Gwen's web: the spokes come out even, and the words and drawings agree", () => {
+  const d = DESIGNS.find((x) => x.id === "spider-gwen"), rows = partRows(d.parts.find((p) => p.id === "hood"));
+  const rounds = rows.filter((r) => r.do), lining = rounds.slice(rounds.findIndex((r) => r.lead?.includes("BLO"))), last = lining.at(-1);
+  const step = (art) => rows.find((r) => r.art === art), words = (art) => [step(art).text, ...(step(art).steps || []), step(art).note].join(" ");
+  const n = last.st / SPOKE_EVERY, spokesIn = (svg, re) => re.exec(svg)[1].split("M").length - 1;
+  assert.ok(Number.isInteger(n), `${last.st} stitches in the last round, a spoke every ${SPOKE_EVERY}`);
+  assert.match(words("spokes"), new RegExp(`\\b${n} spokes`));
+  assert.match(words("spokes"), new RegExp(`<b>${SPOKE_EVERY} stitches</b> along`));
+  assert.ok(drawing(d, "spokes").includes(`${n} spokes, one every ${SPOKE_EVERY} stitches of R${last.round}`));
+  assert.equal(spokesIn(drawing(d, "spokes"), /d="([^"]+)" stroke="var\(--y-teal\)" stroke-width="5"/), n, "the drawing has that many");
+  assert.equal(spokesIn(drawing(d, "finished"), /stroke="var\(--y-teal\)" stroke-width="4"><path d="([^"]+)"/), n, "and so has the finished doll");
+  // The ring goes halfway across the lining's 4 rounds, where the 2nd and 3rd meet.
+  assert.equal(lining.length, 4);
+  assert.match(words("ring"), new RegExp(`2nd and 3rd rounds meet \\(R${lining[1].round} and R${lining[2].round}\\)`));
+  assert.ok(drawing(d, "ring").includes(`where R${lining[1].round} and R${lining[2].round} meet`));
+  const at = (art) => rows.indexOf(step(art));
+  assert.ok(at("spokes") < at("ring") && at("ring") < at("fold"), "spokes, then the ring, then fold it in");
+});
+
 test("every short form a design uses is explained in it", () => {
   const FORMS = {
     sc: /\bsc\b/, inc: /\binc\b/, dec: /\bdec\b/, hdc: /\bhdc\b/, dc: /\bdc\b/, bob: /\bbob\b/, "sl st": /\bsl st\b/i, ch: /\bch\b/i,
     MR: /magic ring/, BLO: /\bBLO\b/, FLO: /\bFLO\b/, "ch-2 space": /ch-2 space/, "( ) in st": /\) in next st/,
   };
   for (const d of DESIGNS) for (const v of d.versions) {
-    const words = partsOf(d, v.id).flatMap((p) => p.rows.flatMap((r) => [r.do, r.lead, r.text, r.note].flat())).filter(Boolean).join("\n");
+    const words = partsOf(d, v.id).flatMap((p) => p.rows.flatMap((r) => [r.do, r.lead, r.text, r.steps, r.note].flat())).filter(Boolean).join("\n");
     const explained = d.stitches.filter((s) => !s.only || s.only === v.id).map((s) => s.k);
     for (const [k, used] of Object.entries(FORMS)) if (used.test(words)) assert.ok(explained.includes(k), `${d.id} (${v.id}) uses "${k}" without explaining it`);
   }

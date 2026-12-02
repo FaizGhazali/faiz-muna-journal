@@ -1,7 +1,15 @@
 // Drawings for the Spider-Gwen design, as SVG text. Our own drawings of our own pattern; pure strings, no DOM.
 import { LINE, svg, stitchDefs, uid } from "./artkit.js";
-import { spiderGwen } from "./spidergwen.js";
+import { spiderGwen, SPOKE_EVERY } from "./spidergwen.js";
 import { partRows, places } from "../../logic/crochet.js";
+
+// The hood's lining: from the round into the back loops (it leaves the ridge) to the last round. Its web has a spoke
+// every SPOKE_EVERY stitches of the last round, and the drawings count them from the same numbers as the words.
+function lining() {
+  const rounds = partRows(spiderGwen.parts.find((p) => p.id === "hood")).filter((r) => r.do);
+  return rounds.slice(rounds.findIndex((r) => r.lead?.includes("BLO")));
+}
+const LINING = lining(), SPOKES = LINING.at(-1).st / SPOKE_EVERY;
 
 const HOOD = "M300 16C196 16 124 92 104 188 98 222 74 262 76 312 78 354 120 384 182 391 250 398 350 398 418 391 480 384 522 354 524 312 526 262 502 222 496 188 476 92 404 16 300 16Z";
 const OPENING = "M300 112C222 112 162 152 126 214 102 256 94 286 98 318 102 350 142 362 192 368 262 377 338 377 408 368 458 362 498 350 502 318 506 286 498 256 474 214 438 152 378 112 300 112Z";
@@ -10,7 +18,7 @@ const EYE = "M272 252C258 284 206 310 164 300 134 292 122 262 132 232 140 204 16
 
 // The head in its hood, as seen from the front.
 function headFront(id) {
-  const spokes = Array.from({ length: 28 }, (_, i) => { const a = (i / 28) * Math.PI * 2; return `M300 245L${(300 + Math.cos(a) * 300).toFixed(1)} ${(245 + Math.sin(a) * 220).toFixed(1)}`; }).join("");
+  const spokes = Array.from({ length: SPOKES }, (_, i) => { const a = (i / SPOKES) * Math.PI * 2; return `M300 245L${(300 + Math.cos(a) * 300).toFixed(1)} ${(245 + Math.sin(a) * 220).toFixed(1)}`; }).join("");
   const eye = `<path d="${EYE}" fill="var(--y-white)" stroke="var(--y-magenta)" stroke-width="19" stroke-linejoin="round"/>`;
   return `<clipPath id="${id}-o"><path d="${OPENING}"/></clipPath>
     <path d="${HOOD}" fill="var(--y-white)" ${LINE}/><path d="${HOOD}" fill="url(#${id}-v)"/>
@@ -109,6 +117,75 @@ function hood() {
       <text x="242" y="284">chin marker</text></g>`);
 }
 
+// The lining from the front before it's folded: where the spokes go. They're counted along the last round, where they come
+// out even; the ridge has more stitches, so they spread out toward it.
+function spokes() {
+  const id = uid(), last = LINING.at(-1), k = last.st / LINING[0].st, X = 240, Y = 178, RX = 136, RY = 120;
+  const f = (n) => n.toFixed(1);
+  const at = (i, s) => { const a = Math.PI / 2 + (i / SPOKES) * Math.PI * 2; return `${f(X + Math.cos(a) * RX * s)} ${f(Y + Math.sin(a) * RY * s)}`; };
+  const oval = (s) => `M${f(X - RX * s)} ${Y}a${f(RX * s)} ${f(RY * s)} 0 1 0 ${f(2 * RX * s)} 0a${f(RX * s)} ${f(RY * s)} 0 1 0 ${f(-2 * RX * s)} 0Z`;
+  const band = oval(1) + oval(k), bottom = f(Y + RY * k), arc = 0.86 * k;
+  return svg("0 0 480 392", `The lining from the front, before it's folded: ${SPOKES} spokes, one every ${SPOKE_EVERY} stitches of R${last.round}, starting in line with the chin marker. Each goes straight across the magenta to the ridge, where they spread out`,
+    `<defs>${stitchDefs(id)}</defs>
+    <path d="${oval(1.2)}" fill="var(--y-white)" ${LINE}/><path d="${oval(1.2)}" fill="url(#${id}-v)"/>
+    <path d="${band}" fill="var(--y-magenta)" fill-rule="evenodd"/><path d="${band}" fill="url(#${id}-w)" fill-rule="evenodd"/>
+    <path d="${oval(k)}" fill="var(--y-white)" ${LINE}/><path d="${oval(k)}" fill="#000" fill-opacity=".2"/>
+    <g fill="none" stroke-linecap="round"><path d="${oval(1)}" stroke="var(--cr-line)" stroke-width="12"/><path d="${oval(1)}" stroke="var(--y-white)" stroke-width="8"/>
+      <path d="${oval(1)}" stroke="#000" stroke-opacity=".2" stroke-width="8" stroke-dasharray="2 7"/>
+      <path d="${Array.from({ length: SPOKES }, (_, i) => `M${at(i, k + 0.015)}L${at(i, 0.955)}`).join("")}" stroke="var(--y-teal)" stroke-width="5"/>
+      <path d="M${at(0, arc)}A${f(RX * arc)} ${f(RY * arc)} 0 0 1 ${at(1, arc)}" stroke="var(--accent)" stroke-width="3.5"/>
+      <circle cx="${X}" cy="${bottom}" r="9" stroke="var(--accent)" stroke-width="3.5"/></g>
+    <circle cx="${X}" cy="${f(Y + RY * 1.1)}" r="7" fill="var(--accent)" stroke="var(--y-white)" stroke-width="2"/>
+    <g class="cr-words big onyarn"><text x="${X}" y="${Y + 6}" text-anchor="middle">${SPOKES} spokes</text>
+      <text x="${X - 10}" y="${Y + 62}" text-anchor="end">${SPOKE_EVERY} sts</text><text x="${X + 12}" y="${Y + 62}">start</text><path d="M${X + 22} ${Y + 68}L${X + 9} ${f(Y + RY * k - 9)}" class="cr-lead"/></g>
+    <g class="cr-words big"><text x="8" y="30">ridge</text><path d="M64 36L138 88" class="cr-lead"/>
+      <text x="472" y="30" text-anchor="end">last round</text><path d="M404 38L314 112" class="cr-lead"/>
+      <text x="${X}" y="384" text-anchor="middle">chin marker</text><path d="M${X} 362V${f(Y + RY * 1.1 + 10)}" class="cr-lead"/></g>`);
+}
+
+// A close-up of the lining between four spokes, the ridge at the top: a V in each gap where R22 and R23 meet, its point
+// half a round toward the last round. It narrows toward the last round, as the lining does.
+function ring() {
+  const id = uid(), k = LINING.at(-1).st / LINING[0].st, top = 74, H = 44, bottom = top + LINING.length * H, X = 268, GAP = 92;
+  const p = (o, y) => `${(X + o * GAP * (1 - ((1 - k) * (y - top)) / (bottom - top))).toFixed(1)} ${y}`; // o gaps from the middle
+  const yR = top + 2 * H, yV = yR + H / 2; // the ring, where the 2nd and 3rd rounds meet, and the points of the Vs
+  const strip = (o, y1, y2) => `M${p(-o, y1)}L${p(o, y1)}L${p(o, y2)}L${p(-o, y2)}Z`;
+  const loops = (y, fill) => { const [a] = p(-2, y).split(" "), [b] = p(2, y).split(" "), n = Math.round((b - a) / 15);
+    return Array.from({ length: n + 1 }, (_, i) => `<circle cx="${(+a + ((b - a) * i) / n).toFixed(1)}" cy="${y}" r="7" fill="${fill}" stroke="var(--cr-line)" stroke-width="2"/>`).join(""); };
+  const vs = [-1.5, -1, -0.5, 0, 0.5, 1, 1.5].map((o, i) => `${i ? "L" : "M"}${p(o, i % 2 ? yV : yR)}`).join("");
+  return svg("0 0 480 336", `A close-up of the lining between four spokes, the ridge at the top. The ring is a V in each gap, starting where R${LINING[1].round} and R${LINING[2].round} meet, its point half a round toward the last round. For each V the needle comes out beside a spoke and goes in at the point, twice`,
+    `<defs>${stitchDefs(id)}</defs>
+    <path d="${strip(2.12, top - 30, top)}" fill="var(--y-white)" ${LINE}/><path d="${strip(2.12, top - 30, top)}" fill="url(#${id}-v)"/>
+    <path d="${strip(2, top, bottom)}" fill="var(--y-magenta)" ${LINE}/><path d="${strip(2, top, bottom)}" fill="url(#${id}-w)"/>
+    <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <path d="${[1, 2, 3].map((r) => `M${p(-2, top + r * H)}L${p(2, top + r * H)}`).join("")}" stroke="#fff" stroke-opacity=".3" stroke-width="2"/>
+      <path d="${[-1.5, -0.5, 0.5, 1.5].map((o) => `M${p(o, bottom - 4)}L${p(o, top + 4)}`).join("")}" stroke="var(--y-teal)" stroke-width="5"/>
+      <path d="${vs}" stroke="var(--y-teal)" stroke-width="5"/>
+      <circle cx="${p(-0.5, yR).split(" ")[0]}" cy="${yR}" r="9" stroke="var(--accent)" stroke-width="3.5"/><circle cx="${p(0.5, yR).split(" ")[0]}" cy="${yR}" r="9" stroke="var(--accent)" stroke-width="3.5"/></g>
+    <circle cx="${p(0, yV).split(" ")[0]}" cy="${yV}" r="7" fill="var(--accent)"/>
+    ${loops(top, "var(--y-white)")}${loops(bottom, "var(--y-magenta)")}
+    <g class="cr-words big">${LINING.map((r, i) => `<text x="8" y="${top + i * H + H / 2 + 8}">R${r.round}</text>`).join("")}
+      <text x="8" y="${top - 12}">ridge</text>
+      <text x="${X}" y="${bottom + 38}" text-anchor="middle">last round: the face side</text>
+      <circle cx="134" cy="${bottom + 70}" r="9" fill="none" stroke="var(--accent)" stroke-width="3.5"/><text x="150" y="${bottom + 77}">needle out</text>
+      <circle cx="294" cy="${bottom + 70}" r="7" fill="var(--accent)"/><text x="308" y="${bottom + 77}">needle in</text></g>`);
+}
+
+// Folding the lining in, the hood cut in half and seen from the side. Now the magenta sticks out of the front; folded,
+// it bends back at the ridge and lines the opening, its web facing in.
+function fold() {
+  const wall = "M34 140C34 78 66 42 112 42H160C170 42 178 38 186 28M34 140C34 202 66 238 112 238H160C170 238 178 242 186 252";
+  const hood = `<path d="${wall}" stroke="var(--cr-line)" stroke-width="17"/><path d="${wall}" stroke="var(--y-white)" stroke-width="12"/>`;
+  const lin = (d) => `<path d="${d}" stroke="var(--cr-line)" stroke-width="15"/><path d="${d}" stroke="var(--y-magenta)" stroke-width="10"/><path d="${d}" stroke="var(--y-teal)" stroke-width="3" stroke-dasharray="4 6"/>`;
+  return svg("0 0 480 300", "Folding the lining in, the hood cut in half and seen from the side. Now the magenta sticks out of the front. Folded, it bends back at the ridge and lines the opening, the web facing in",
+    `<g fill="none" stroke-linecap="round" stroke-linejoin="round">${hood}${lin("M188 30C206 34 220 48 226 68M188 250C206 246 220 232 226 212")}
+      <path d="M230 86C226 110 196 118 180 105" stroke="var(--accent)" stroke-width="3.5"/><path d="M232 150H254" stroke="var(--accent)" stroke-width="3.5"/>
+      <g transform="translate(250 0)">${hood}${lin("M186 34C186 54 174 70 154 78M186 246C186 226 174 210 154 202")}</g></g>
+    <path d="M173 100L185 102L178 112Z M264 150L253 143V157Z" fill="var(--accent)"/>
+    <g class="cr-words big"><text x="174" y="24" text-anchor="end">ridge</text><text x="424" y="24" text-anchor="end">ridge</text>
+      <text x="112" y="290" text-anchor="middle">now: sticks out</text><text x="362" y="290" text-anchor="middle">folded in</text></g>`);
+}
+
 // R18 laid out like a clock: where the increases go.
 function flare() {
   const at = (st, r) => { const a = Math.PI / 2 + (st / 54) * Math.PI * 2; return [150 + Math.cos(a) * r, 150 + Math.sin(a) * r]; };
@@ -158,4 +235,4 @@ function whole() {
       <text x="430" y="620">hip patch</text><path d="M424 606L350 524" class="cr-lead"/></g>`);
 }
 
-export const ART = { finished, eye, outline, hood, flare, face, join, whole };
+export const ART = { finished, eye, outline, hood, flare, spokes, ring, fold, face, join, whole };
