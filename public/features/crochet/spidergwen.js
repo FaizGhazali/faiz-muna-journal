@@ -2,7 +2,7 @@
 // Pure data: the shape is described in logic/crochet.js, and tests/crochet.test.mjs adds up every round.
 // Text may use <b> and <i>; nothing here is typed by a user. `art` names a drawing in spidergwenart.js.
 
-import { STITCH, BASICS, TERMS } from "./stitches.js";
+import { STITCH, BASICS, TERMS, YARN } from "./stitches.js";
 
 // The web on the hood's lining has a spoke every SPOKE_EVERY stitches of its last round, where they come out even
 // (48 / 3 = 16). Counted at the ridge (66 stitches) they didn't, so "about every 4" left the maker guessing.
@@ -29,7 +29,8 @@ export const spiderGwen = {
     { id: "teal", name: "Teal", hex: "#1b98a3", need: { head: "2 g (about 4 m)", body: "3 g (about 7 m)" } },
     { id: "black", name: "Black", hex: "#26242e", need: { body: "4 g (about 9 m)" } },
   ],
-  yarnNote: "DK (8-ply) cotton blend or 5-ply milk cotton. Amounts are a little generous so you don't run out.",
+  yarnGuide: YARN,
+  yarnNote: "Amounts are a little generous so you don't run out.",
   tools: [
     { text: "<b>2.5 mm hook</b> for everything except the eyes" },
     { text: "<b>2.0 mm hook</b> for the eyes, so they come out crisp" },
@@ -222,6 +223,7 @@ export const spiderGwen = {
 
   fixes: [
     { q: "An eye leans, or I don't meet its point", a: "Count R3: 8 stitches, the ch 2, then 9 stitches, the last one straight opposite the point. R4 starts in the stitch right after that one. Fluffy yarn hides the stitches, so put a marker in the first stitch of R3 and one in the ch-2 space." },
+    { q: "The head and hood look over-stuffed", a: "Usually the yarn: velvet, chenille or plush yarn makes the folded lining too thick for the head. Remake it in 5-ply milk cotton, or keep the plush and skip the fold: work one magenta round on the front edge instead and sew the web straight onto the head round the face. Also leave out the stuffing pads behind the head unless the hood is loose." },
     { q: "The hood is too loose", a: "Add thicker pads of stuffing behind and above the head. If it's really big, your hood is looser than your head: redo R10 to R20 with a half-size smaller hook." },
     { q: "The hood won't go over the head", a: "The head is over-stuffed or your hood stitches are tight. Put it in from the opening before you fold the lining, and squeeze the head sideways." },
     { q: "The lining doesn't reach the head", a: "Push the head forward with more stuffing behind it. A small gap at the top corners is fine: the rolled edge hides it." },

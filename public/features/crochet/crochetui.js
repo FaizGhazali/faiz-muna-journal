@@ -148,9 +148,18 @@ const topHtml = (d, v) => `<section class="panel cr-top" id="cr-top" aria-labell
       <div data-hero></div>
     </div>
   </section>`;
+// Which yarn to buy, said exactly (YARN in stitches.js): what it is, the label, what not to use, a check in the shop.
+const yarnGuideHtml = (g) => (!g ? "" : `<div class="cr-yarnguide">
+    <h3>Which yarn</h3>
+    <p>${g.buy}</p><p class="note">${g.label}</p>
+    <p class="cr-avoidh">Don't use</p>
+    <ul class="cr-tools cr-avoid">${g.avoid.map((a) => `<li>${a}</li>`).join("")}</ul>
+    <p class="note">${g.alt}</p><p class="note">${g.check}</p>
+  </div>`);
 const needHtml = (d, v) => `<section class="panel cr-need" id="cr-need" aria-labelledby="crNeed">
     <h2 id="crNeed">What you need</h2>
     <ul class="cr-yarns">${d.yarns.filter((y) => y.need[v.id]).map((y) => `<li>${swatch(y)}<b>${esc(y.name)}</b><span>${esc(y.need[v.id])}</span></li>`).join("")}</ul>
+    ${yarnGuideHtml(d.yarnGuide)}
     <p class="note">${esc(d.yarnNote)}</p>
     <ul class="cr-tools">${only(d.tools, v).map((t) => `<li>${t.text}</li>`).join("")}</ul>
     <h3>Gauge</h3><p class="note">${d.gauge}</p>

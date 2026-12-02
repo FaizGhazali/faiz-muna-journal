@@ -148,7 +148,7 @@ export const lorengTudung = {
     lorengSoldier.yarns.find((y) => y.id === "yellow"),
     { id: "pink", name: "Pink", hex: "#e29a94", need: { small: "a scrap, for the cheeks", medium: "a scrap, for the cheeks" } },
   ],
-  yarnNote: "5-ply milk cotton, or a DK (8-ply) cotton blend. Loreng is a multicolour camouflage yarn; pick one with short colour changes. The tudung can be any plain colour; a shade lighter than the beret shows up best. Amounts are a little generous so you don't run out.",
+  yarnNote: "Loreng is a multicolour camouflage yarn; pick one with short colour changes. The tudung can be any plain colour; a shade lighter than the beret shows up best. Amounts are a little generous so you don't run out.",
 
   parts: [...small, ...medium],
 

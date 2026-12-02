@@ -20,6 +20,20 @@ export const STITCH = {
   count: { k: "[48]", name: "Stitch count", how: "How many stitches the round has when you finish it." },
 };
 
+// The yarn every design is written for, said exactly so nobody buys the wrong kind (decided 2 Dec 2026: Muna made
+// Spider-Gwen in velvet yarn and the folded hood lining got so thick the head looked over-stuffed).
+export const YARN = {
+  buy: "<b>5-ply milk cotton</b> (also called sport weight): the soft cotton blend sold for amigurumi, usually in 50 g balls.",
+  label: "On the label: hook <b>2.5 to 3.5 mm</b>. Use the <b>same brand and name</b> for every colour, so they're all the same thickness.",
+  avoid: [
+    "<b>Velvet, chenille or plush yarn.</b> It's about twice as thick and squishy, so pieces that fold double (a hood lining, a tudung) get too fat and the head looks over-stuffed.",
+    "<b>Fluffy, brushed or furry yarn.</b> It hides the stitches, so you can't count them.",
+    "<b>Mixing thicknesses.</b> The pieces are made to fit each other; one thicker colour throws them off.",
+  ],
+  alt: "Can't find milk cotton? <b>8-ply (DK) cotton</b> works too, as long as <b>every</b> colour is DK. The doll comes out a little bigger and still fits together.",
+  check: "In the shop: twist a strand of each colour side by side. They should look the same thickness.",
+};
+
 export const BASICS = {
   spiral: "Work in a <b>continuous spiral</b>: don't join and don't turn. Move the marker to the first stitch of every round.",
   right: "The right side faces out the whole time.",

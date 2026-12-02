@@ -2,7 +2,7 @@
 // Pure data: the shape is described in logic/crochet.js, and tests/crochet.test.mjs adds up every round.
 // Both sizes use the same yarn and hook; the small one just has fewer stitches. SMALL and MEDIUM hold each size's
 // rounds and measurements, partsFor() the words they share. The round numbers named in the words are tested too.
-import { STITCH, BASICS, TERMS } from "./stitches.js";
+import { STITCH, BASICS, TERMS, YARN } from "./stitches.js";
 
 export const ALL = "sc in each st";
 const SOLE = "This ridge is the edge of the sole.";
@@ -296,7 +296,8 @@ export const lorengSoldier = {
     { id: "black", name: "Black", hex: "#26242e", need: { small: "2 g (about 4 m)", medium: "3 g (about 8 m)" } },
     { id: "yellow", name: "Yellow", hex: "#e5b420", need: { small: "under 1 g (about 1 m)", medium: "1 g (about 2 m)" } },
   ],
-  yarnNote: "5-ply milk cotton, or a DK (8-ply) cotton blend. Loreng is a multicolour camouflage yarn; pick one with short colour changes. Amounts are a little generous so you don't run out.",
+  yarnGuide: YARN,
+  yarnNote: "Loreng is a multicolour camouflage yarn; pick one with short colour changes. Amounts are a little generous so you don't run out.",
   tools: [
     { text: "<b>2.5 mm hook</b> for everything, in both sizes" },
     { text: "<b>6 mm safety eyes</b>, one pair", only: "small" },
