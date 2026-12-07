@@ -2149,26 +2149,34 @@ button.cr-card { width: 100%; text-align: left; font-weight: 400 }
 .tr-wprow.is-done { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 14px }
 .tr-wprow.is-done .ico { color: var(--good) }
 .tr-wweight { margin: 0 0 10px }
-.tr-cal { display: grid; gap: 8px; margin: 0 0 12px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface) }
-.tr-calhead { display: flex; align-items: center; justify-content: space-between; gap: 8px }
+.tr-week { position: relative }
+.tr-cal { position: absolute; z-index: 30; top: 64px; right: 16px; width: min(320px, calc(100% - 32px)); display: grid; gap: 2px; padding: 14px 12px 12px 18px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow-lg, 0 12px 32px rgb(0 0 0 / .18)); animation: calin .22s var(--ease) both; transform-origin: calc(100% - 40px) 0 }
+@keyframes calin { from { opacity: 0; transform: translateY(-6px) scale(.98) } }
+@media (prefers-reduced-motion: reduce) { .tr-cal { animation: none } }
+.tr-calhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 2px 6px 6px }
 .tr-calhead b { font: 650 17px/1.2 var(--display) }
-.tr-calgrid { display: grid; grid-template-columns: 26px repeat(7, minmax(0, 1fr)); gap: 3px; align-items: center }
-.tr-calgrid > small { text-align: center; font-size: 11px; color: var(--muted) }
-.tr-calwk { display: contents }
-.tr-calwk > button { display: grid; justify-items: center; gap: 2px; min-width: 0; min-height: 40px; padding: 4px 0; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--ink); font: 600 14px/1 var(--body) }
-.tr-calwk > button.is-out { color: var(--muted); opacity: .55 }
-.tr-calwk > button.is-today { text-decoration: underline; text-underline-offset: 3px }
-.tr-calwk.is-shown > button { background: var(--accent-soft) }
-.tr-calwk > button.is-race { background: var(--gold); color: var(--on-gold) }
-.tr-calwk > button .tr-dot { margin-top: 0 }
-.tr-calmark { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; font-size: 12px; border: 1.5px solid transparent }
-.tr-calmark.is-done { background: var(--good); color: #fff }
-.tr-calmark.is-set { border-color: var(--accent); background: var(--accent-soft) }
-.tr-calmark.is-todo { border: 1.5px dashed var(--over); background: var(--butter) }
-.tr-calkey { display: flex; flex-wrap: wrap; gap: 6px 12px; margin: 0; font-size: 12px; color: var(--muted) }
+.tr-calnav { width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--ink); font-size: 20px; line-height: 1 }
+.tr-calnav:hover { background: var(--accent-soft) }
+.tr-calwds, .tr-calwk { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); justify-items: center; align-items: center }
+.tr-calwds small { font-size: 11px; color: var(--muted); padding: 2px 0 4px }
+.tr-calwk { position: relative; padding: 2px 0; border-radius: 999px }
+.tr-calwk.is-shown { background: var(--accent-soft) }
+.tr-calwk.is-todo::before { content: ""; position: absolute; left: -11px; top: 50%; width: 6px; height: 6px; margin-top: -3px; border-radius: 50%; background: var(--over) }
+.tr-calday { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 1.5px solid transparent; border-radius: 50%; background: transparent; color: var(--ink); font: 500 14px/1 var(--body) }
+button.tr-calday:hover { background: var(--line) }
+.tr-calday.is-blank { visibility: hidden }
+.tr-calday.is-done { background: var(--good); color: #fff }
+.tr-calday.is-open { border-color: var(--accent) }
+.tr-calday.is-missed { background: var(--blush); color: var(--obese); border-color: var(--obese) }
+.tr-calday.is-rest { border: 1.5px dashed var(--line) }
+.tr-calday.is-race { background: var(--gold); color: var(--on-gold); font-weight: 700 }
+.tr-calday.is-today { font-weight: 800; box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent) }
+.tr-calkey { display: flex; flex-wrap: wrap; gap: 6px 12px; margin: 8px 0 0; padding-top: 10px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted) }
 .tr-calkey span { display: inline-flex; align-items: center; gap: 5px }
-.tr-calkey .tr-calmark { width: 14px; height: 14px }
-.tr-calkey .tr-racekey { display: inline-block; width: 14px; height: 14px; border-radius: 4px; background: var(--gold) }
+.tr-calkey .tr-calday { width: 12px; height: 12px }
+.tr-calflag { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--over) }
+@media (max-width: 520px) { .tr-cal { left: 12px; right: 12px; width: auto } }
 .tr-daysum { margin: 6px 0 0; font-size: 13px; color: var(--muted) }
 .tr-donebox { padding: 10px 14px; border-radius: var(--r-sm); background: var(--sage); margin: 0 }
 .tr-advice.is-grow { background: var(--sage) }

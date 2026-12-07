@@ -183,7 +183,9 @@ export function weekStatus(from, { rows, sessions, done, today, custom = [] }) {
   const counted = ss.filter((s) => !s.optional && !s.skipped && !isRest(s, custom));
   return to < today && counted.length && counted.every((s) => done[s.id]) ? "done" : "set";
 }
-const MARK = { done: "Week done", set: "Week planned", todo: "Week not set up yet", none: "Outside your plan" };
+const MARK = { done: "week done", set: "week planned", todo: "week not set up yet", none: "" };
+// A pop-up date picker under the Calendar button: round days filled by how they went, the shown week as a band,
+// a small amber flag at the start of a week that isn't set up, the race day in gold. Days of other months are blank.
 export function calendarHtml({ month, shown, sessions, workouts, custom, today, rows, race }) {
   const [y, m] = month.split("-").map(Number), next = `${m === 12 ? y + 1 : y}-${String(m === 12 ? 1 : m + 1).padStart(2, "0")}-01`;
   const done = doneMap(workouts), weeks = [];
@@ -191,17 +193,21 @@ export function calendarHtml({ month, shown, sessions, workouts, custom, today, 
   const week = (from) => {
     const st = weekStatus(from, { rows, sessions, done, today, custom });
     const days = DAYS_LONG.map((name, i) => {
-      const d = addDays(from, i), ds = dayState(d, sessions, workouts, done, today, custom), isRace = d === race;
-      return `<button type="button" data-tr="cal-pick" data-date="${d}" class="${d.slice(0, 7) !== month.slice(0, 7) ? "is-out" : ""}${d === today ? " is-today" : ""}${isRace ? " is-race" : ""}"
-        aria-label="${name} ${esc(fmt(d, { day: "numeric", month: "long" }))}${isRace ? ", race day" : ""}, ${STATE_WORD[ds]}">${Number(d.slice(8))}<i class="tr-dot is-${ds}" aria-hidden="true"></i></button>`;
+      const d = addDays(from, i);
+      if (d.slice(0, 7) !== month.slice(0, 7)) return `<span class="tr-calday is-blank"></span>`;
+      const ds = d === race ? "race" : dayState(d, sessions, workouts, done, today, custom);
+      return `<button type="button" class="tr-calday is-${ds}${d === today ? " is-today" : ""}" data-tr="cal-pick" data-date="${d}"
+        aria-label="${name} ${esc(fmt(d, { day: "numeric", month: "long" }))}, ${ds === "race" ? "race day" : STATE_WORD[ds]}${i === 0 && MARK[st] ? `, ${MARK[st]}` : ""}">${Number(d.slice(8))}</button>`;
     }).join("");
-    return `<div class="tr-calwk${from === shown ? " is-shown" : ""}"><span class="tr-calmark is-${st}" role="img" aria-label="${MARK[st]}" title="${MARK[st]}">${st === "done" ? ico("check") : st === "todo" ? "!" : ""}</span>${days}</div>`;
+    return `<div class="tr-calwk is-${st}${from === shown ? " is-shown" : ""}">${days}</div>`;
   };
-  return `<div class="tr-cal" id="trCal">
-    <div class="tr-calhead"><button type="button" class="mini" data-tr="cal-month" data-step="-1" aria-label="Month before">‹</button><b>${esc(fmt(month, { month: "long", year: "numeric" }))}</b><button type="button" class="mini" data-tr="cal-month" data-step="1" aria-label="Month after">›</button></div>
-    <div class="tr-calgrid"><span></span>${DAYS.map((d) => `<small>${d.slice(0, 1)}</small>`).join("")}${weeks.map(week).join("")}</div>
-    <p class="tr-calkey"><span><i class="tr-calmark is-todo">!</i>Not set up</span><span><i class="tr-calmark is-set"></i>Planned</span><span><i class="tr-calmark is-done">${ico("check")}</i>Week done</span><span><i class="tr-racekey"></i>Race day</span></p>
-    <p class="tr-calkey"><span><i class="tr-dot is-done"></i>Done</span><span><i class="tr-dot is-open"></i>Planned</span><span><i class="tr-dot is-missed"></i>Missed</span><span><i class="tr-dot is-rest"></i>Rest</span></p>
+  const key = [["done", "Done"], ["open", "Planned"], ["missed", "Missed"], ["race", "Race"]].map(([k, l]) => `<span><i class="tr-calday is-${k}" aria-hidden="true"></i>${l}</span>`).join("");
+  return `<div class="tr-cal" id="trCal" role="dialog" aria-label="Calendar">
+    <div class="tr-calhead"><b>${esc(fmt(month, { month: "long", year: "numeric" }))}</b>
+      <span><button type="button" class="tr-calnav" data-tr="cal-month" data-step="-1" aria-label="Month before">‹</button><button type="button" class="tr-calnav" data-tr="cal-month" data-step="1" aria-label="Month after">›</button></span></div>
+    <div class="tr-calwds" aria-hidden="true">${DAYS.map((d) => `<small>${d.slice(0, 2)}</small>`).join("")}</div>
+    ${weeks.map(week).join("")}
+    <p class="tr-calkey">${key}<span><i class="tr-calflag" aria-hidden="true"></i>Week not set up</span></p>
   </div>`;
 }
 

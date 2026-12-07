@@ -69,7 +69,7 @@ export function initTraining(o) {
   Object.assign(file, { type: "file", accept: "image/*", multiple: true, hidden: true, id: "trFile" });
   file.addEventListener("change", () => { const fs = [...file.files]; file.value = ""; if (fs.length) readPictures(fs); });
   document.body.append(file);
-  addEventListener("hashchange", () => { stashAdding(); if (route()?.[1] !== "weekplan") { wp = null; wpDrafts = {}; } if (route()) { moving = false; if (!route()[1]?.match(/^(log|import)$/)) draft = null; scrollTo(0, 0); refreshTraining(true); } });
+  addEventListener("hashchange", () => { stashAdding(); calOpen = false; if (route()?.[1] !== "weekplan") { wp = null; wpDrafts = {}; } if (route()) { moving = false; if (!route()[1]?.match(/^(log|import)$/)) draft = null; scrollTo(0, 0); refreshTraining(true); } });
   wire();
 }
 export function startTraining() {
@@ -576,8 +576,16 @@ const SUBMIT = {
   },
 };
 
+// The calendar pop-up closes on a tap outside it or Escape, without redrawing the page (so typing stays).
+function closeCal() {
+  if (!calOpen) return;
+  calOpen = false; $("trCal")?.remove();
+  $("train").querySelector("[data-tr=cal]")?.setAttribute("aria-expanded", "false");
+}
 function wire() {
   const el = $("train");
+  document.addEventListener("click", (ev) => { if (calOpen && !ev.target.closest("#trCal, [data-tr=cal]")) closeCal(); });
+  document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && calOpen) { closeCal(); el.querySelector("[data-tr=cal]")?.focus(); } });
   el.addEventListener("click", (ev) => {
     const b = ev.target.closest("[data-tr]");
     if (!b || !T || !me()) return;
