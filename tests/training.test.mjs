@@ -286,3 +286,19 @@ test("filling is stable: the same day, the same data, nothing moves", () => {
     assert.deepEqual([twice.changed, twice.moved], [[], []], today);
   }
 });
+
+test("a plan from the old fixed template: typing a long run replaces its untouched days", () => {
+  const WEEK = ["runwalk", "walk", "runwalk", "strength", "runwalk", "rest", "long"];
+  const old = [0, 1].flatMap((w) => WEEK.map((type, d) => { const date = `2026-12-${String(7 + w * 7 + d).padStart(2, "0")}`; return { id: `p_${date}_${type}`, plan: "p", type, date, week: w + 1, ...(type === "long" ? { km: 3 } : {}), created: 1, updated: 1 }; }));
+  const mine = { ...old[2], km: 4, updated: 9 };            // Wed of week 1, changed by hand
+  const done = W({ date: "2026-12-07", kind: "runwalk", km: 2, secs: 1500, session: old[0].id });
+  const plan = { id: "p", setup: { days: 4, longDay: 6 }, goal: { km: 21.1 }, weeks: [{ from: "2026-12-07", km: 3.5, pace: 690 }] };
+  const r = refillPlan({ plan, sessions: old.map((s) => (s.id === mine.id ? mine : s)), workouts: [done], today: "2026-12-07", now: 2 }).sessions;
+  const wk1 = r.filter((s) => s.date <= "2026-12-13"), wk2 = r.filter((s) => s.date > "2026-12-13");
+  assert.equal(wk1.filter((s) => s.type === "long").length, 1); // one long run, the typed one
+  assert.equal(wk1.find((s) => s.type === "long").km, 3.5);
+  assert.ok(wk1.some((s) => s.id === old[0].id) && wk1.some((s) => s === mine)); // done and changed ones stay
+  assert.ok(wk1.some((s) => s.auto === "day"));            // the rest is suggested again
+  assert.equal(wk1.filter((s) => s.type !== "rest").length, 4);
+  assert.deepEqual(wk2, old.slice(7));                     // no long run typed for week 2: left as it was
+});

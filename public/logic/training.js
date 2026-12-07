@@ -232,7 +232,10 @@ export function refillPlan({ plan, sessions, workouts, today, now = 0, custom = 
   // Sessions outside the weeks being planned stay exactly as they are.
   for (const s of sessions) if (weekStart(s.date) < first || !byWeek.has(weekStart(s.date))) out.push(s);
   for (const row of rows.filter((r) => r.from >= first)) {
-    const inWeek = sessions.filter((s) => weekStart(s.date) === row.from);
+    // Once a long run is typed for a week, the old fixed plan's untouched days there (from today on) are the app's
+    // to replace, like suggested ones; days the person changed, did or skipped stay theirs.
+    const typed = row.km || row.race;
+    const inWeek = sessions.filter((s) => weekStart(s.date) === row.from).map((s) => (typed && oldTemplate(s, today) ? { ...s, auto: s.type === "long" ? "long" : "day" } : s));
     const own = inWeek.filter((s) => fixed(s) || (s.auto === "day" && s.date < today));
     const kept = row.mode === "detail" ? inWeek.filter((s) => s.auto !== "long" && s.auto !== "race" || fixed(s)).map((s) => (s.auto === "day" && !fixed(s) ? strip(s, now) : s)) : own;
     const long = kept.some((s) => (s.auto === "long" || s.auto === "race") && fixed(s)) ? null : longOf(plan, row, now);
@@ -248,6 +251,8 @@ export function refillPlan({ plan, sessions, workouts, today, now = 0, custom = 
   const moved = [...new Set(sessions.filter((s) => after.get(s.id) !== s).map((s) => s.date))].sort();
   return { sessions: final, changed, moved, fit, why: whyChanged(plan.fit, fit) };
 }
+// A session from the fixed plan used before 7 Dec 2026 (numbered weeks), never changed by hand.
+export const oldTemplate = (s, today) => !!s.week && !s.auto && s.created === s.updated && !s.skipped && s.date >= today;
 const strip = (s, now) => { const { auto, ...rest } = s; return { ...rest, updated: now }; };
 // Why the smart days moved, in a few words, from the fitness the last refill used.
 export function whyChanged(was, fit) {
