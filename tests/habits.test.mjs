@@ -139,17 +139,16 @@ test("usualHour is the median tick hour", () => {
   assert.equal(usualHour([m(21), m(22), m(9), m(23), m(5, "x"), { item: "w", act: "later", hour: 1 }], "w"), 21);
 });
 
-test("nextTick cycles and canTick keeps to the habit's own days", async () => {
+test("nextTick: done, and a second tap clears it; canTick: today only", async () => {
   const { nextTick, canTick } = await import("../public/logic/habits.js");
-  assert.equal(nextTick("missed"), "done");
   assert.equal(nextTick("open"), "done");
   assert.equal(nextTick("off"), "done");
-  assert.equal(nextTick("done"), "skipped");
-  assert.equal(nextTick("skip"), null);
+  assert.equal(nextTick("done"), null);
   const h = H("w", { created: "2026-11-05" });
-  assert.equal(canTick(h, "2026-11-04", TODAY), false);
-  assert.equal(canTick(h, "2026-11-05", TODAY), true);
+  assert.equal(canTick(h, TODAY, TODAY), true);
+  assert.equal(canTick(h, "2026-11-20", TODAY), false); // the past can't be changed
   assert.equal(canTick(h, "2026-11-22", TODAY), false);
-  assert.equal(canTick(H("x", { status: "done", doneOn: "2026-11-10" }), "2026-11-11", TODAY), false);
-  assert.equal(canTick(H("x", { status: "paused" }), "2026-11-11", TODAY), false);
+  assert.equal(canTick(H("x", { created: "2026-11-22" }), TODAY, TODAY), false);
+  assert.equal(canTick(H("x", { status: "done", doneOn: "2026-11-10" }), TODAY, TODAY), false);
+  assert.equal(canTick(H("x", { status: "paused" }), TODAY, TODAY), false);
 });

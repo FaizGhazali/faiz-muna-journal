@@ -154,11 +154,11 @@ export function usualHour(moves, id) {
   return hs.length < HOUR_MIN ? null : hs[Math.floor((hs.length - 1) / 2)];
 }
 
-// A tap on a square of the wheel: empty → done → skipped → empty.
-export const nextTick = (state) => (state === "done" ? "skipped" : state === "skip" ? null : "done");
-// Squares that can be tapped: up to today, from the day it started, up to the day it became part of you.
-// A habit's off days can still be ticked (done anyway counts); paused or unstarted ones can't.
+// A tap on today's square: done, and a second tap clears it (taken as a slip of the finger). Missed is never
+// tapped in: the app works it out from what wasn't done.
+export const nextTick = (state) => (state === "done" ? null : "done");
+// Only today's square can be tapped (decided 7 Dec 2026: the past can't be changed), and only for a habit that's going.
 export function canTick(h, date, today) {
-  const start = habitStart(h), end = habitEnd(h);
-  return date <= today && (!start || date >= start) && (!end || date <= end) && h.status !== "inbox" && h.status !== "paused";
+  const start = habitStart(h);
+  return date === today && (!start || date >= start) && h.status === "active";
 }

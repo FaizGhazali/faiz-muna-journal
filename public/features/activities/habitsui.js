@@ -92,7 +92,7 @@ function wheelCard(d, shown, extra, colors, now) {
       <button type="button" class="nav" data-hb="next" aria-label="Month after"${month >= now ? " disabled" : ""}>›</button>
     </div>
     ${shown.length ? wheelSvg(d, shown, colors) : `<p class="note hb-empty">${d.readOnly ? "No habits this month." : month < now ? "No habits this month." : "No habits yet. Add one below and it shows up here as a ring."}</p>`}
-    ${shown.length ? `<p class="note">${d.readOnly ? "" : "Tap a square: done, again: skipped, again: clear. "}Grey = not that habit's day. Missed days stay plain.${extra ? ` ${extra} more ${extra === 1 ? "habit was" : "habits were"} ticked this month (see My list).` : ""}</p>` : ""}
+    ${extra ? `<p class="note">${extra} more ${extra === 1 ? "habit was" : "habits were"} ticked this month (see My list).</p>` : ""}
     <p class="hb-count">${going} of ${HABITS_MAX} habits going</p>
   </section>`;
 }
