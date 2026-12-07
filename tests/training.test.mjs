@@ -316,3 +316,14 @@ test("the old plan's race day isn't doubled, and re-filling settles at once", ()
     assert.deepEqual(refillPlan({ plan, sessions: once, workouts: [], today: "2026-12-07", now: 3 }).changed, [], JSON.stringify(weeks));
   }
 });
+
+test("a run from the weight form ticks off the one session it fits that day, and only once", () => {
+  const sessions = [{ id: "s1", plan: "p", type: "runwalk", date: "2026-12-07" }, { id: "s2", plan: "p", type: "walk", date: "2026-12-08" }];
+  const entries = [{ id: "e1", person: "p1", date: "2026-12-07", run: { source: "coros", km: 2.42, secs: 1689, pace: 698 } },
+    { id: "e2", person: "p1", date: "2026-12-07", run: { source: "coros", km: 1.5, secs: 900, pace: 600 } }];
+  const out = withEntryRuns([], entries, "p1", { sessions });
+  assert.deepEqual(out.map((w) => w.session), ["s1", undefined]); // the second run that day finds s1 taken
+  assert.equal(withEntryRuns([], entries, "p1")[0].session, undefined); // no sessions given: nothing ticked
+  const two = [...sessions, { id: "s3", plan: "p", type: "easy", date: "2026-12-07" }];
+  assert.equal(withEntryRuns([], entries.slice(0, 1), "p1", { sessions: two })[0].session, undefined); // two fit: ask
+});

@@ -2134,6 +2134,21 @@ button.cr-card { width: 100%; text-align: left; font-weight: 400 }
 .tr-ask { margin: 6px 0 0; padding: 8px 10px; border-radius: var(--r-sm); background: var(--butter); font-size: 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px }
 .tr-addbox { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--accent); border-radius: var(--r-sm); background: var(--surface) }
 .tr-addbox h4 { margin: 0; font: 650 17px/1.2 var(--display) }
+.tr-wpgo { margin: 0 0 12px }
+.tr-wpdays { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px }
+.tr-wpday { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface) }
+.tr-wpday.is-today { border-color: var(--accent) }
+.tr-wpday > .mini { justify-self: start }
+.tr-wpday .note { margin: 0 }
+.tr-wplong { font-weight: 700; color: var(--ink) !important }
+.tr-wprows { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px }
+.tr-wprow { display: grid; gap: 6px; padding-top: 8px; border-top: 1px dashed var(--line) }
+.tr-wprow:first-child { border-top: 0; padding-top: 0 }
+.tr-wprow > .mini { justify-self: start }
+.tr-wprow.is-removed select, .tr-wprow.is-removed .tr-three { opacity: .4; text-decoration: line-through }
+.tr-wprow.is-done { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 14px }
+.tr-wprow.is-done .ico { color: var(--good) }
+.tr-wweight { margin: 0 0 10px }
 .tr-daysum { margin: 6px 0 0; font-size: 13px; color: var(--muted) }
 .tr-donebox { padding: 10px 14px; border-radius: var(--r-sm); background: var(--sage); margin: 0 }
 .tr-advice.is-grow { background: var(--sage) }

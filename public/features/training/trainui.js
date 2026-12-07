@@ -11,10 +11,11 @@
 import { collection, doc, setDoc, deleteDoc, onSnapshot } from "../../core/fs.js";
 import {
   typeOf, checkType, checkSession, repeatDates, weekStart, weekday, findDuplicate, refillPlan, weekRows, checkWeeks, handEdited, doneMap, HALF_KM, mergeReads, checkRead, fromRead,
-  matchSession, advise, applyChanges, withEntryRuns, workoutKey, KINDS,
+  matchSession, advise, applyChanges, withEntryRuns, workoutKey, setupOf, KINDS,
 } from "../../logic/training.js";
 import { parseCoros } from "../../logic/coros.js";
 import { toSecs } from "../../logic/fitness.js";
+import { weightNear } from "../../logic/runweight.js";
 import { runPlan, runRecord } from "../../logic/docs.js";
 import { readCoros } from "../weight/coros.js"; // the same on-device reader as the weight entry form
 import { available, connected, upload } from "../../shell/onedrive.js";
@@ -22,7 +23,7 @@ import { ownPrefs } from "../../shell/prefs.js";
 import { confirmDelete } from "../../core/confirm.js";
 import { selfId } from "../../core/owner.js";
 import { toast } from "../../core/toast.js";
-import { $, today, addDays, lastUsed } from "../../core/util.js";
+import { $, today, addDays, lastUsed, esc } from "../../core/util.js";
 import * as H from "./trainhtml.js";
 import { statsHtml } from "./trainstats.js";
 
@@ -36,12 +37,14 @@ let reading = null;       // { i, n, p } while pictures are being read
 let pendingSession = null;
 let sel = null;            // the day picked on the week strip
 let adding = null;         // the "Plan a session" form open under that day: what's typed so far
+let wp = null, wpDrafts = {}; // the "Plan the week" page: what's typed, and other weeks' typing while switching weeks
 let loaded = false, logged = false; // workouts arrived once; a workout was just saved or deleted here
 
 const route = () => /^#train(?:\/(\w+)(?:\/([\w.-]+))?)?$/.exec(location.hash);
 const me = () => selfId();
 const now = () => Date.now();
-const mineAll = () => withEntryRuns(all, entries(), me());           // workouts plus runs from the weight form
+// Workouts plus runs from the weight form; such a run ticks off the one session that day it fits (worked out, not saved).
+const mineAll = () => withEntryRuns(all, entries(), me(), { sessions: sessions(), custom: custom() });
 const mine = () => all.filter((w) => w.person === me());               // workouts saved here only
 const plan = () => T?.plans?.find((p) => p.id === T.current) || null;
 const sessions = () => (T?.sessions || []).filter((s) => s.plan === T.current);
@@ -65,7 +68,7 @@ export function initTraining(o) {
   Object.assign(file, { type: "file", accept: "image/*", multiple: true, hidden: true, id: "trFile" });
   file.addEventListener("change", () => { const fs = [...file.files]; file.value = ""; if (fs.length) readPictures(fs); });
   document.body.append(file);
-  addEventListener("hashchange", () => { stashAdding(); if (route()) { moving = false; if (!route()[1]?.match(/^(log|import)$/)) draft = null; scrollTo(0, 0); refreshTraining(true); } });
+  addEventListener("hashchange", () => { stashAdding(); if (route()?.[1] !== "weekplan") { wp = null; wpDrafts = {}; } if (route()) { moving = false; if (!route()[1]?.match(/^(log|import)$/)) draft = null; scrollTo(0, 0); refreshTraining(true); } });
   wire();
 }
 export function startTraining() {
@@ -94,7 +97,7 @@ function pageHtml(page, id) {
   if (page === "s") { const s = ss.find((x) => x.id === id) || (T.sessions || []).find((x) => x.id === id); return s ? H.sessionHtml({ s, custom: custom(), workouts: ws, today: t, moving }) : gone(); }
   if (page === "edit") { const s = (T.sessions || []).find((x) => x.id === id); return s ? H.editorHtml(s, custom(), false) : gone(); }
   if (page === "new") return H.editorHtml({ type: "runwalk", date: t, intensity: "easy" }, custom(), true);
-  if (page === "w") { const w = mine().find((x) => x.id === id); return w ? H.workoutHtml(w, (T.sessions || []).find((s) => s.id === w.session), custom()) : gone(); }
+  if (page === "w") { const w = mine().find((x) => x.id === id); return w ? H.workoutHtml(w, (T.sessions || []).find((s) => s.id === w.session), custom(), weightNear(entries(), me(), w.date)) : gone(); }
   if (page === "history") return H.historyHtml(ws);
   if (page === "stats") return statsHtml({ workouts: ws, sessions: ss, custom: custom(), plan: plan(), today: t });
   if (page === "types") return H.typesHtml(custom(), typeDraft);
@@ -102,6 +105,10 @@ function pageHtml(page, id) {
   if (page === "weeks") return plan() ? H.weeksHtml({ plan: plan(), rows: weekRows(plan(), t), today: t, legacy: legacy().length, done: longsDone(ws) }) : H.startHtml(T, t);
   if (!plan() || starting) return H.startHtml(T, t);
   weekFrom ||= weekStart(t);
+  if (page === "weekplan") {
+    if (!wp?.touched || wp.from !== weekFrom) wp = wpDrafts[weekFrom] || buildWp(weekFrom);
+    return H.weekPlanHtml({ wp, custom: custom(), today: t, thisWeek: weekFrom === weekStart(t) });
+  }
   if (!sel || sel < weekFrom || sel > addDays(weekFrom, 6)) sel = weekFrom === weekStart(t) ? t : weekFrom;
   const row = weekRows(plan(), t).find((x) => x.from === weekFrom);
   const advice = advise({ sessions: adviceable(ss), workouts: ws, today: t, custom: custom(), dismissed: T.dismissed || [] });
@@ -116,7 +123,7 @@ const longsDone = (ws) => { const d = doneMap(ws); return Object.fromEntries(ses
 // An extra workout on the picked day that could tick off one of that day's open sessions: { [workout id]: [{ id, name }] }.
 function linkOptions(ws, d) {
   const out = {};
-  for (const w of ws.filter((x) => x.date === d && !x.session && x.source !== "entry")) {
+  for (const w of ws.filter((x) => x.date === d && !x.session)) {
     const opts = matchSession(w, sessions(), mine(), custom()).options.filter((s) => s.date === d);
     if (opts.length) out[w.id] = opts.map((s) => ({ id: s.id, name: typeOf(s.type, custom()).name }));
   }
@@ -164,7 +171,9 @@ function refill(toastIt = false) {
 async function saveWorkout(w, { id, ok, pics = [] } = {}) {
   const key = workoutKey(w), wid = id || (key ? `${me()}_${key}` : newId(me()));
   const was = all.find((x) => x.id === wid);
-  const body = clean({ ...w, id: undefined, person: me(), key, created: was?.created || w.created || now(), updated: now() });
+  // `entry` names that day's weight-log doc (entries/{person}_{date}), so the two can be joined later even
+  // outside the app; the weight itself is never copied, so one logged later still counts (weightNear()).
+  const body = clean({ ...w, id: undefined, person: me(), key, entry: `${me()}_${w.date}`, created: was?.created || w.created || now(), updated: now() });
   await commit(() => setDoc(doc(db, "workouts", wid), body), ok);
   if (pics.length && available() && connected()) keepPictures(wid, body, pics);
   return wid;
@@ -295,11 +304,16 @@ const ACTIONS = {
   "add-cancel"() { adding = null; refreshTraining(true); },
   // "Was this your Easy run-walk?": the extra workout ticks off that session, with Undo.
   async link(b) {
-    const w = mine().find((x) => x.id === b.dataset.w), s = sessions().find((x) => x.id === b.dataset.s);
+    const w = mineAll().find((x) => x.id === b.dataset.w), s = sessions().find((x) => x.id === b.dataset.s);
     if (!w || !s) return;
     if (all.some((x) => x.session === s.id)) { toast("That session is already ticked off by another workout.", { kind: "error" }); return; }
     const name = typeOf(s.type, custom()).name;
     logged = true;
+    if (w.source === "entry") { // a run from the weight form: saved as a workout (same numbers, picture link kept), naming the session
+      const { id, person, ...run } = w, wid = await saveWorkout({ ...run, source: run.source === "entry" ? "coros" : run.source, session: s.id }).catch(() => null);
+      if (wid) toast(`${name} is ticked off.`, { action: { label: "Undo", run: () => { logged = true; commit(() => deleteDoc(doc(db, "workouts", wid)), "Back to extra."); } } });
+      return;
+    }
     await commit(() => setDoc(doc(db, "workouts", w.id), { session: s.id, updated: now() }, { merge: true }));
     toast(`${name} is ticked off.`, { action: { label: "Undo", run: () => { const { id, session, ...rest } = w; logged = true; commit(() => setDoc(doc(db, "workouts", w.id), clean({ ...rest, updated: now() })), "Back to extra."); } } });
   },
@@ -367,6 +381,96 @@ const ACTIONS = {
   },
 };
 
+// ---------- plan the whole week on one page ----------
+// The week as a draft: long run from the long-run table, then every session but the long run / race as a row.
+function buildWp(from) {
+  const p = plan(), r = weekRows(p, today()).find((x) => x.from === from) || { from, mode: "smart", longDay: setupOf(p).longDay };
+  const done = doneMap(mineAll()), to = addDays(from, 6);
+  const rows = sessions().filter((s) => s.date >= from && s.date <= to && s.auto !== "long" && s.auto !== "race" && !s.cleared)
+    .sort((a, b) => a.date.localeCompare(b.date) || (a.created || 0) - (b.created || 0))
+    .map((s) => ({ key: s.id, id: s.id, date: s.date, type: s.type, km: s.km, mins: s.mins, pace: s.pace, intervals: s.intervals, done: !!done[s.id] }));
+  return { from, mode: r.mode, km: r.km, pace: r.pace, longDay: r.longDay, race: r.race, rows };
+}
+// What the page shows as typed (pace -1 = not readable).
+function readWp() {
+  const el = $("trWeekPlan"); if (!el || !wp) return wp;
+  const pace = (t) => (t ? toSecs(t) || -1 : undefined), num = (x) => (x === "" ? undefined : x);
+  const rows = wp.rows.map((r) => {
+    const li = el.querySelector(`[data-key="${CSS.escape(r.key)}"]`), f = (k) => li?.querySelector(`[data-f=${k}]`)?.value.trim() ?? "";
+    return li ? { ...r, type: f("type"), km: num(f("km")), mins: num(f("mins")), pace: pace(f("pace")) } : r;
+  });
+  const v = (id) => $(id)?.value.trim() ?? "";
+  wp = { ...wp, rows, touched: true, mode: el.querySelector("[data-tr=wp-mode][aria-pressed=true]")?.dataset.v || wp.mode,
+    ...(wp.race ? {} : { km: num(v("wp-km")), pace: pace(v("wp-pace")), longDay: Number(v("wp-day")) }) };
+  return wp;
+}
+const dayName = (d) => H.day(d).split(",")[0];
+const WEEKPLAN = {
+  "wp-add"(b) {
+    readWp();
+    const key = newId("n");
+    wp.rows.push({ key, date: b.dataset.date, type: lastUsed(sessions().filter((s) => !s.auto), "type") || "" });
+    refreshTraining(true);
+    $("trWeekPlan").querySelector(`[data-key="${key}"] select`)?.focus();
+  },
+  "wp-remove"(b) {
+    readWp();
+    const r = wp.rows.find((x) => x.key === b.dataset.key);
+    wp.rows = r.id ? wp.rows.map((x) => (x === r ? { ...x, remove: !x.remove } : x)) : wp.rows.filter((x) => x !== r); // a new row just goes
+    refreshTraining(true);
+  },
+  "wp-mode"(b) { readWp(); wp.mode = b.dataset.v; refreshTraining(true); },
+  "wp-week"(b) { readWp(); wpDrafts[wp.from] = wp; weekFrom = addDays(wp.from, 7 * Number(b.dataset.step)); wp = null; refreshTraining(true); },
+  "wp-copy"() {
+    readWp();
+    const prev = addDays(wp.from, -7), had = (d, t) => wp.rows.some((r) => r.date === d && r.type === t && !r.remove);
+    const src = sessions().filter((s) => s.date >= prev && s.date < wp.from && s.auto !== "long" && s.auto !== "race" && !s.cleared && !had(addDays(s.date, 7), s.type));
+    if (!src.length) { toast("Nothing to copy from last week."); return; }
+    wp.rows.push(...src.map((s) => ({ key: newId("n"), date: addDays(s.date, 7), type: s.type, km: s.km, mins: s.mins, pace: s.pace, intervals: s.intervals })));
+    refreshTraining(true);
+    toast(`Copied ${src.length} session${src.length > 1 ? "s" : ""} from last week. Check them, then save.`);
+  },
+};
+async function saveWeekPlan() {
+  const w = readWp(), msg = $("trWpMsg"), p0 = plan(), t = now();
+  let p = p0;
+  if (!w.race) {
+    if (w.pace === -1) { msg.textContent = "Long run: write the pace like 11:30."; return; }
+    const { weeks, error } = checkWeeks([{ from: w.from, mode: w.mode, km: w.km, pace: w.pace, longDay: w.longDay }]);
+    if (error) { msg.textContent = error.replace(/^Week of [\d-]+: /, "Long run: "); return; }
+    const r = weeks[0];
+    p = withRow(p0, w.from, { mode: r.mode, km: r.km, pace: r.pace, longDay: r.longDay === setupOf(p0).longDay ? undefined : r.longDay });
+  } else p = withRow(p0, w.from, { mode: w.mode });
+  let list = sessions();
+  const gone = [];
+  for (const r of w.rows) {
+    if (r.done) continue;
+    if (r.remove) { gone.push(r); continue; }
+    if (!r.type) { if (r.km || r.mins || r.pace) { msg.textContent = `${dayName(r.date)}: pick the kind of training.`; return; } continue; }
+    if (r.pace === -1) { msg.textContent = `${dayName(r.date)}: write the pace like 11:30.`; return; }
+    const was = r.id ? list.find((x) => x.id === r.id) : null;
+    const raw = { ...(was || { id: newId("s"), plan: T.current, date: r.date, intensity: typeOf(r.type, custom()).intensity || "easy", intervals: r.intervals, created: t }), type: r.type, km: r.km, mins: r.mins, pace: r.pace, updated: t };
+    const { session, error } = checkSession(raw);
+    if (error) { msg.textContent = `${dayName(r.date)}: ${error}`; return; }
+    const same = was && was.type === session.type && was.km === session.km && was.mins === session.mins && was.pace === session.pace;
+    if (same) continue;
+    const s = was ? handEdited(clean(session), t) : clean(session);
+    list = was ? list.map((x) => (x.id === was.id ? s : x)) : [...list, s];
+  }
+  if (gone.length) {
+    const names = gone.map((r) => `${dayName(r.date)}: ${typeOf(r.type, custom()).name}`);
+    if (!(await confirmDelete({ title: `Remove ${gone.length} session${gone.length > 1 ? "s" : ""} from the plan?`, body: `<ul>${names.map((n) => `<li>${esc(n)}</li>`).join("")}</ul><p>Workouts you already saved stay in your history.</p>` }))) return;
+    const ids = new Set(gone.map((r) => r.id));
+    // A suggested day that's removed stays as a rest day, so the app doesn't put a session there again.
+    list = list.flatMap((x) => (!ids.has(x.id) ? [x] : x.auto === "day" ? [{ id: x.id, plan: x.plan, type: "rest", date: x.date, cleared: true, optional: true, created: x.created || t, updated: t }] : []));
+  }
+  delete $("trWeekPlan").dataset.dirty;
+  delete wpDrafts[w.from]; wp = null;
+  weekFrom = w.from;
+  await savePlan(p, list, "Week saved.");
+  location.hash = "#train";
+}
+
 // What the session form holds, as typed (pace -1 = not readable). Also keeps the form when the page redraws.
 function readEditor() {
   const v = (k) => $(`tr-${k}`)?.value.trim() || "", paceText = v("pace"), pace = paceText ? toSecs(paceText) || -1 : null;
@@ -426,6 +530,7 @@ const SUBMIT = {
     setSessions([...sessions(), ...made], made.length > 1 ? `${made.length} sessions added.` : `Added for ${H.day(session.date)}.`).then(() => { location.hash = "#train"; });
   },
   trWorkout() { submitWorkout(); },
+  trWeekPlan() { saveWeekPlan(); },
   trWeeksForm() {
     const el = $("train"), msg = $("trWeeksMsg"), p = plan(), rows = weekRows(p, today());
     const typed = rows.map((r) => {
@@ -467,7 +572,7 @@ function wire() {
     const b = ev.target.closest("[data-tr]");
     if (!b || !T || !me()) return;
     ev.preventDefault();
-    ACTIONS[b.dataset.tr]?.(b);
+    (ACTIONS[b.dataset.tr] || WEEKPLAN[b.dataset.tr])?.(b);
   });
   el.addEventListener("submit", (ev) => { ev.preventDefault(); if (T && me()) SUBMIT[ev.target.id]?.(); });
   el.addEventListener("input", (ev) => { const f = ev.target.closest("form"); if (f) f.dataset.dirty = "1"; });

@@ -1,7 +1,7 @@
 // Run with: npm test
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { pairRunsWithWeight, runsWithWeight, weightBands, bandWidth, linearRegression, median, similarEffort, usualHr, runEntries, ageOn, ageText } from "../public/logic/runweight.js";
+import { pairRunsWithWeight, runsWithWeight, weightBands, bandWidth, linearRegression, median, similarEffort, usualHr, runEntries, ageOn, ageText, weightNear } from "../public/logic/runweight.js";
 
 const run = (person, date, pace, hr, extra = {}) => ({ person, date, run: { source: "coros", km: 5, secs: pace * 5, pace, hr }, ...extra });
 const weigh = (person, date, weight) => ({ person, date, weight });
@@ -157,4 +157,12 @@ test("band width keeps the bars to about ten", () => {
   assert.equal(bandWidth([64, 70]), 1);
   assert.equal(bandWidth([60, 78]), 2);
   assert.equal(bandWidth([]), 1);
+});
+
+test("weightNear: that day's weigh-in, else the nearest within a week (earlier on a tie), else null", () => {
+  const es = [{ person: "p1", date: "2026-12-01", weight: 70 }, { person: "p1", date: "2026-12-09", weight: 71 }, { person: "p1", date: "2026-12-05" }, { person: "p2", date: "2026-12-05", weight: 60 }];
+  assert.deepEqual(weightNear(es, "p1", "2026-12-09"), { kg: 71, date: "2026-12-09", gap: 0 });
+  assert.deepEqual(weightNear(es, "p1", "2026-12-05"), { kg: 70, date: "2026-12-01", gap: 4 }); // 4 days either way: the earlier
+  assert.equal(weightNear(es, "p1", "2026-12-20"), null);
+  assert.equal(weightNear(es, "p1", "2026-12-20", 30).kg, 71);
 });

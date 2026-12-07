@@ -29,28 +29,31 @@ export function runEntries(entries, personId) {
 // → [{ date, paceSec, weightKg, hr, km, note, weightDate, gapDays }] oldest first, for every run.
 // Runs with no weigh-in close enough have weightKg, weightDate and gapDays set to null.
 export function runsWithWeight(entries, personId, maxGapDays = MAX_GAP_DAYS) {
-  const weighIns = list(entries)
-    .filter((e) => e && e.person === personId && ok(e.weight) && /^\d{4}-\d{2}-\d{2}$/.test(e.date || ""))
-    .map((e) => ({ date: e.date, day: dayNum(e.date), kg: e.weight }));
+  const ins = weighIns(entries, personId);
   return runEntries(entries, personId).map((e) => {
-    let weightKg = ok(e.weight) ? e.weight : null, weightDate = e.date, gapDays = 0;
-    if (weightKg == null) {
-      const day = dayNum(e.date);
-      let best = null;
-      for (const w of weighIns) {
-        const gap = Math.abs(w.day - day);
-        if (gap > maxGapDays) continue;
-        if (!best || gap < best.gap || (gap === best.gap && w.date < best.date)) best = { ...w, gap };
-      }
-      if (best) ({ kg: weightKg, date: weightDate, gap: gapDays } = best);
-      else weightDate = gapDays = null;
-    }
+    const w = ok(e.weight) ? { kg: e.weight, date: e.date, gap: 0 } : nearest(ins, e.date, maxGapDays);
     return {
-      date: e.date, paceSec: runPace(e.run), weightKg, hr: e.run.hr ?? null, km: ok(e.run.km) ? e.run.km : null,
-      note: e.note || "", weightDate, gapDays,
+      date: e.date, paceSec: runPace(e.run), weightKg: w?.kg ?? null, hr: e.run.hr ?? null, km: ok(e.run.km) ? e.run.km : null,
+      note: e.note || "", weightDate: w?.date ?? null, gapDays: w?.gap ?? null,
     };
   });
 }
+const weighIns = (entries, personId) => list(entries)
+  .filter((e) => e && e.person === personId && ok(e.weight) && /^\d{4}-\d{2}-\d{2}$/.test(e.date || ""))
+  .map((e) => ({ date: e.date, day: dayNum(e.date), kg: e.weight }));
+function nearest(ins, date, maxGapDays) {
+  const day = dayNum(date);
+  let best = null;
+  for (const w of ins) {
+    const gap = Math.abs(w.day - day);
+    if (gap > maxGapDays) continue;
+    if (!best || gap < best.gap || (gap === best.gap && w.date < best.date)) best = { kg: w.kg, date: w.date, gap };
+  }
+  return best;
+}
+// The weight that goes with one day (a workout, a run): that day's weigh-in, else the nearest within maxGapDays
+// (a tie goes to the earlier date) → { kg, date, gap } or null. Worked out each time, so a weight logged later links up.
+export const weightNear = (entries, personId, date, maxGapDays = MAX_GAP_DAYS) => nearest(weighIns(entries, personId), date, maxGapDays);
 
 // Only the runs that have a weight (see runsWithWeight).
 export const pairRunsWithWeight = (entries, personId, maxGapDays = MAX_GAP_DAYS) =>

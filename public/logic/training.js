@@ -486,11 +486,15 @@ export const applyChanges = (sessions, changes, now) => sessions.map((s) => { co
 
 // ---------- the rest of the app ----------
 // Runs typed through the weight entry form (entries.run) count too, unless a workout is the same run.
-export function withEntryRuns(workouts, entries, pid) {
+// With the plan's `sessions`, such a run ticks off the one open session that day it fits (as a COROS import
+// would pick it); worked out when drawing, never stored. Two or more that fit: the week asks which (trainui).
+export function withEntryRuns(workouts, entries, pid, { sessions = [], custom = [] } = {}) {
   const mine = workouts.filter((w) => w.person === pid);
   const extra = entries.filter((e) => e.person === pid && e.run?.km > 0).map((e) => ({ ...e.run, id: `entry:${e.id}`, person: pid, date: e.date, kind: e.run.kind || guessKind(e.run), source: "entry" }))
     .filter((r) => !findDuplicate(r, mine));
-  return [...mine, ...extra];
+  const out = [...mine];
+  for (const r of extra) { const pick = sessions.length ? matchSession(r, sessions, out, custom).pick : null; out.push(pick ? { ...r, session: pick } : r); }
+  return out;
 }
 // Entries as the read-only pages see them (fitness score, weekly minutes, mood, calories): each day's workouts
 // fold into that day's entry: the longest run becomes its run (if it had none) and the minutes add up.

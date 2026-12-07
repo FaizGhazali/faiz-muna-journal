@@ -138,6 +138,7 @@ export function weekHtml({ from, sel, adding, sessions, workouts, custom, today,
     <div class="cr-phead"><h2 id="trWeek">${thisWeek ? "This week" : `Week of ${esc(day(from))}`}</h2>
       <span class="actions"><button type="button" class="mini" data-tr="week" data-step="-1" aria-label="Week before">‹</button>${thisWeek ? "" : `<button type="button" class="mini" data-tr="week" data-step="0">This week</button>`}<button type="button" class="mini" data-tr="week" data-step="1" aria-label="Week after">›</button></span></div>
     ${weekLine(row, note, from)}
+    <div class="actions tr-wpgo"><a class="btn primary" href="#train/weekplan">${ico("calendar")} Plan the whole week</a></div>
     <div class="pg-days tr-strip" role="group" aria-label="Day">${strip}</div>
     <p class="tr-key" aria-hidden="true"><span><i class="tr-dot is-done"></i>Done</span><span><i class="tr-dot is-open"></i>Planned</span><span><i class="tr-dot is-missed"></i>Missed</span><span><i class="tr-dot is-rest"></i>Rest</span></p>
     ${dayHtml({ d: sel, sessions, workouts, done, custom, today, adding, links })}
@@ -151,7 +152,8 @@ function dayHtml({ d, sessions, workouts, done, custom, today, adding, links }) 
   const counted = ss.filter((s) => !s.optional && !isRest(s, custom) && !s.skipped);
   const head = ticked.length && ticked.length === counted.length ? "All done" : counted.length ? `${ticked.length} of ${counted.length} done` : ws.length ? "Done" : ss.length ? "Rest day" : d < today ? "Nothing that day" : "Nothing planned yet";
   const doneRow = (s) => { const t = typeOf(s.type, custom), w = done[s.id];
-    return `<li><a class="tr-sess is-done" href="#train/w/${esc(w.id)}"><b>${ico("check")} ${esc(t.name)}</b><span>Did ${esc(workoutText(w))}</span>${targetText(s) ? `<span>Planned ${esc(targetText(s))}</span>` : ""}<span class="gtag on">Done</span></a></li>`; };
+    const inner = `<b>${ico("check")} ${esc(t.name)}</b><span>Did ${esc(workoutText(w))}${w.source === "entry" ? " (from your weight entry)" : ""}</span>${targetText(s) ? `<span>Planned ${esc(targetText(s))}</span>` : ""}<span class="gtag on">Done</span>`;
+    return `<li>${w.source === "entry" ? `<a class="tr-sess is-done" href="#train/s/${esc(s.id)}">${inner}</a>` : `<a class="tr-sess is-done" href="#train/w/${esc(w.id)}">${inner}</a>`}</li>`; };
   const openRow = (s) => { const t = typeOf(s.type, custom), state = s.skipped ? "skipped" : d < today ? "missed" : d === today ? "today" : "planned";
     const tag = { skipped: "Skipped", missed: s.optional || isRest(s, custom) ? "" : "Missed", today: "Today", planned: "Planned" }[state];
     return `<li><a class="tr-sess is-${state}" href="#train/s/${esc(s.id)}"><b>${esc(t.name)}</b>${s.optional ? " <small>optional</small>" : ""}${s.auto === "day" ? ` <small class="tr-auto">suggested</small>` : ""}
@@ -169,6 +171,47 @@ function dayHtml({ d, sessions, workouts, done, custom, today, adding, links }) 
     ${adding ? `<div class="tr-addbox" data-form><h4>Plan a session</h4>${editorForm(adding, custom, true, `<button type="button" data-tr="add-cancel">Cancel</button>`)}</div>`
       : `<div class="actions"><button type="button" class="primary" data-tr="add">${ico("plus")} Plan a session on ${esc(short)}</button>${d <= today ? `<button type="button" data-tr="log" data-date="${d}">Log a workout</button>` : ""}</div>`}
   </div>`;
+}
+
+// ---------- plan the whole week on one page ----------
+// `wp` = the page's draft: { from, mode, km, pace, longDay, race?, rows: [{ key, id?, date, type, km, mins, pace, remove?, done? }] }.
+// Every day lists its sessions as rows to change, plus "+ Add" for another; Save writes it all at once.
+export function weekPlanHtml({ wp, custom, today, thisWeek }) {
+  const types = pickable(custom).filter((t) => t.id !== "race");
+  const typeSel = (r) => `<select data-f="type" aria-label="Training"><option value="">Pick…</option>${types.map((t) => `<option value="${esc(t.id)}"${t.id === r.type ? " selected" : ""}>${esc(t.name)}</option>`).join("")}</select>`;
+  const v = (x) => (x == null ? "" : esc(x));
+  const row = (r) => r.done ? `<li class="tr-wprow is-done"><span>${ico("check")} ${esc(typeOf(r.type, custom).name)}${targetText(r) ? ` · ${esc(targetText(r))}` : ""}</span><span class="gtag on">Done</span></li>`
+    : `<li class="tr-wprow${r.remove ? " is-removed" : ""}" data-key="${esc(r.key)}">${typeSel(r)}
+      <div class="tr-three"><label>Km<input type="number" data-f="km" min="0.1" max="100" step="0.1" inputmode="decimal" value="${v(r.km)}"></label>
+        <label>Min<input type="number" data-f="mins" min="1" max="600" inputmode="numeric" value="${v(r.mins)}"></label>
+        <label>Pace<input type="text" data-f="pace" inputmode="numeric" placeholder="11:30" value="${r.pace > 0 ? clock(r.pace) : r.pace === -1 ? "?" : ""}"></label></div>
+      <button type="button" class="mini" data-tr="wp-remove" data-key="${esc(r.key)}" aria-pressed="${!!r.remove}">${r.remove ? "Removed (undo)" : "Remove"}</button></li>`;
+  const days = DAYS_LONG.map((name, i) => {
+    const d = addDays(wp.from, i), rows = wp.rows.filter((r) => r.date === d), long = !wp.race && wp.longDay === i, race = wp.race === d;
+    return `<li class="tr-wpday${d === today ? " is-today" : ""}"><div class="tr-wkh"><b>${name}</b><span>${esc(fmt(d, { day: "numeric", month: "short" }))}</span>${d === today ? `<span class="gtag">Today</span>` : ""}</div>
+      ${race ? `<p class="note">${ico("target")} Race day</p>` : long ? `<p class="note tr-wplong">Long run${wp.km ? ` ${esc(wp.km)} km` : ""} (from the top)</p>` : ""}
+      ${rows.length ? `<ul class="tr-wprows">${rows.map(row).join("")}</ul>` : ""}
+      <button type="button" class="mini" data-tr="wp-add" data-date="${d}">${ico("plus")} Add${rows.length ? " another" : ""}</button></li>`;
+  }).join("");
+  const chips = [["smart", "Intelligent"], ["detail", "Detail"]].map(([k, l]) => `<button type="button" class="chip" data-tr="wp-mode" data-v="${k}" aria-pressed="${wp.mode === k}">${l}</button>`).join("");
+  return `<div class="fdtop"><a class="btn" href="#train">← This week</a></div>
+  <section class="panel tr-wp" aria-labelledby="trWp">
+    <div class="cr-phead"><div><p class="eyebrow">${esc(range(wp.from))}</p><h2 id="trWp">${thisWeek ? "Plan this week" : "Plan the week"}</h2></div>
+      <span class="actions"><button type="button" class="mini" data-tr="wp-week" data-step="-1" aria-label="Week before">‹</button><button type="button" class="mini" data-tr="wp-week" data-step="1" aria-label="Week after">›</button></span></div>
+    <form class="tr-form" id="trWeekPlan" data-form novalidate>
+      <fieldset class="tr-iv"><legend>Long run</legend>
+        ${wp.race ? `<p class="note">Race week: the race on ${esc(day(wp.race))} is this week's long run.</p>`
+          : `<div class="tr-three"><label>Km<input type="number" id="wp-km" min="1" max="50" step="0.1" inputmode="decimal" value="${v(wp.km)}"></label>
+          <label>Pace<input type="text" id="wp-pace" inputmode="numeric" placeholder="11:30" value="${wp.pace > 0 ? clock(wp.pace) : ""}"></label>
+          <label>Day${daysSel("wp-day", wp.longDay, DAYS)}</label></div>`}
+        <div class="chips tr-mode" role="group" aria-label="The other days">${chips}</div>
+        <p class="note">${wp.mode === "detail" ? "Detail: only what you write below." : "Intelligent: once the long run is in, the app fills the empty days for you. Anything you write below stays as you wrote it."}</p>
+      </fieldset>
+      <div class="actions"><button type="button" data-tr="wp-copy">${ico("repeat")} Copy last week</button></div>
+      <ol class="tr-wpdays">${days}</ol>
+      <div class="actions tr-save"><button type="submit" class="primary">Save the week</button><a class="btn" href="#train">Cancel</a></div>
+      <p class="msg" id="trWpMsg" role="status"></p>
+    </form></section>`;
 }
 
 // Under the week's title: how this week is planned, and the last "Updated …" line while it's about this week.
@@ -191,7 +234,7 @@ export function sessionHtml({ s, custom, workouts, today, moving }) {
     ${t.about ? `<p>${esc(t.about)}</p>` : ""}
     ${s.intensity ? `<p class="note">Effort: ${esc(s.intensity)}.</p>` : ""}
     ${s.note ? `<p class="note">${esc(s.note)}</p>` : ""}
-    ${w ? `<p class="tr-donebox">${ico("check")} Done: <a href="#train/w/${esc(w.id)}">${esc(workoutText(w))}</a></p>`
+    ${w ? `<p class="tr-donebox">${ico("check")} Done: ${w.source === "entry" ? `${esc(workoutText(w))} (from your weight entry)` : `<a href="#train/w/${esc(w.id)}">${esc(workoutText(w))}</a>`}</p>`
       : `<div class="actions">${KINDS[t.kind]?.moves ? `<button type="button" class="primary" data-tr="import" data-session="${esc(s.id)}">${ico("camera")} Add the COROS run</button>` : ""}
         <button type="button"${KINDS[t.kind]?.moves ? "" : ` class="primary"`} data-tr="log" data-session="${esc(s.id)}">${KINDS[t.kind]?.moves ? "Log it by hand" : "Done"}</button>
         <button type="button" class="mini" data-tr="skip" data-id="${esc(s.id)}" aria-pressed="${!!s.skipped}">${s.skipped ? "Skipped (undo)" : "Skip it"}</button></div>`}
@@ -278,7 +321,8 @@ export function pickHtml(match, w) {
 }
 
 // ---------- a saved workout ----------
-export function workoutHtml(w, session, custom) {
+// `weight` = weightNear() for that day: shown so the run and the weight log read together.
+export function workoutHtml(w, session, custom, weight) {
   const t = (s) => (s ? clock(s) : null);
   const rows = [["Distance", w.km && kmText(w.km)], ["Time", t(w.secs)], ["Average pace", w.pace && paceText(w.pace)], ["Best km", w.best && paceText(w.best)],
     ["Average heart rate", w.hr && `${w.hr} bpm`], ["Max heart rate", w.hrMax && `${w.hrMax} bpm`], ["HR recovery", w.hrr && `${w.hrr} bpm`], ["Training load", w.load], ["Calories", w.kcal && `${w.kcal} kcal`], ["Power", w.power && `${w.power} W`]].filter((r) => r[1]);
@@ -287,6 +331,7 @@ export function workoutHtml(w, session, custom) {
   <section class="panel tr-one" aria-labelledby="trW"><p class="eyebrow">${esc(day(w.date))}${w.source === "coros" ? " · from COROS" : ""}</p>
     <h2 id="trW">${esc(KINDS[w.kind]?.name || "Workout")}${session ? `: ${esc(typeOf(session.type, custom).name)}` : ""}</h2>
     <dl class="cr-facts tr-facts">${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>
+    <p class="note tr-wweight">${weight ? `Your weight: <b>${esc(weight.kg)} kg</b>${weight.gap ? ` (weighed ${esc(day(weight.date))}, ${weight.gap} day${weight.gap > 1 ? "s" : ""} ${weight.date < w.date ? "before" : "after"})` : " that day"}` : "No weigh-in within a week of this. Log your weight for that day and it links up here."}</p>
     ${w.fatigue ? `<p>Felt: <b>${FEEL[w.fatigue]}</b>${w.pain ? " · something hurt" : ""}</p>` : ""}
     ${w.note ? `<p class="text">${esc(w.note)}</p>` : ""}
     ${pics.length ? `<p class="note">${pics.map((p) => `<a href="${esc(p.url)}" target="_blank" rel="noopener">${ico("image")} ${esc(p.name)}</a>`).join(" · ")}</p>` : ""}
