@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { addDays } from "../public/core/util.js";
 import {
   BUILT_IN, typesOf, typeOf, pickable, checkType, checkSession, repeatDates, weekday, weekStart, moveSession,
   HALF_KM, weekRows, planWeeks, checkWeeks, setupOf, pickDays, refillPlan, FIRST_WEEKS, DEFAULT_DAYS, DEFAULT_LONG_DAY, DAYS_MAX, workoutKey, findDuplicate, guessKind, mergeReads, checkRead, fromRead,
@@ -301,4 +302,17 @@ test("a plan from the old fixed template: typing a long run replaces its untouch
   assert.ok(wk1.some((s) => s.auto === "day"));            // the rest is suggested again
   assert.equal(wk1.filter((s) => s.type !== "rest").length, 4);
   assert.deepEqual(wk2, old.slice(7));                     // no long run typed for week 2: left as it was
+});
+
+test("the old plan's race day isn't doubled, and re-filling settles at once", () => {
+  const WEEK = ["runwalk", "walk", "runwalk", "strength", "runwalk", "rest", "long"];
+  const old = [0, 1, 2].flatMap((w) => WEEK.map((type, d) => { const date = addDays("2026-12-07", w * 7 + d); return { id: `p_${date}_${type}`, plan: "p", type, date, week: w + 1, created: 1, updated: 1 }; }));
+  old.push({ id: "p_2026-12-27_race", plan: "p", type: "race", date: "2026-12-27", km: 21.1, created: 1, updated: 1 });
+  for (const weeks of [[], [{ from: "2026-12-07", km: 3, pace: 690 }], [{ from: "2026-12-14", km: 4, mode: "detail" }]]) {
+    const plan = { id: "p", goal: { km: 21.1, date: "2026-12-27" }, weeks };
+    const once = refillPlan({ plan, sessions: old, workouts: [], today: "2026-12-07", now: 2 }).sessions;
+    assert.equal(once.filter((s) => s.type === "race").length, 1);
+    assert.equal(new Set(once.map((s) => s.id)).size, once.length);
+    assert.deepEqual(refillPlan({ plan, sessions: once, workouts: [], today: "2026-12-07", now: 3 }).changed, [], JSON.stringify(weeks));
+  }
 });

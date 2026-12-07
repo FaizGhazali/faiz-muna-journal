@@ -129,12 +129,18 @@ function savePlan(p, list, ok) {
 }
 // Smart weeks follow the latest runs: re-filled when the workouts or the plan change, saved only when something
 // moved, with a line on the week ("Updated Tue & Thu: your recent pace got faster") and a toast after a log.
+const BURST_MAX = 3, BURST_MS = 60000; let burst = []; // at most 3 automatic re-fills a minute
 const andList = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} & ${xs[xs.length - 1]}` : xs[0] || "");
 function refill(toastIt = false) {
   const p = plan();
   if (!T || !p || !loaded || !me() || $("train")?.querySelector("[data-dirty]")) return;
   const r = refillPlan({ plan: p, sessions: sessions(), workouts: mineAll(), today: today(), now: now(), custom: custom() });
   if (!r.changed.length) return;
+  // Safety stop: refilling what was just saved must change nothing. If it keeps changing (a bug), stop saving
+  // rather than writing again and again and redrawing the page forever.
+  const t = now(); burst = burst.filter((x) => t - x < BURST_MS);
+  if (burst.length >= BURST_MAX) { console.warn("Running: the plan kept changing on its own; stopped re-filling.", r.changed); return; }
+  burst.push(t);
   const soon = r.moved.filter((d) => d < addDays(today(), 14)).map((d) => H.day(d).split(",")[0]);
   const text = r.moved.length ? `Updated ${soon.length ? andList(soon.slice(0, 4)) : "later weeks"}: ${r.why}.` : "";
   const p2 = { ...p, fit: { pace: r.fit.pace, tired: r.fit.tired }, ...(text ? { note: { text, date: today() } } : {}), updated: now() };

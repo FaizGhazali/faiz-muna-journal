@@ -235,7 +235,12 @@ export function refillPlan({ plan, sessions, workouts, today, now = 0, custom = 
     // Once a long run is typed for a week, the old fixed plan's untouched days there (from today on) are the app's
     // to replace, like suggested ones; days the person changed, did or skipped stay theirs.
     const typed = row.km || row.race;
-    const inWeek = sessions.filter((s) => weekStart(s.date) === row.from).map((s) => (typed && oldTemplate(s, today) ? { ...s, auto: s.type === "long" ? "long" : "day" } : s));
+    // A session already carrying the id the app gives this week's long run or race (the old plan's race day) is
+    // that one, not a second one beside it.
+    const mineIds = { [`${plan.id}_${row.from}_long`]: "long", ...(row.race ? { [`${plan.id}_${row.race}_race`]: "race" } : {}) };
+    const inWeek = sessions.filter((s) => weekStart(s.date) === row.from).map((s) => (s.auto ? s
+      : mineIds[s.id] ? { ...s, auto: mineIds[s.id] }
+      : typed && oldTemplate(s, today) ? { ...s, auto: s.type === "long" ? "long" : "day" } : s));
     const own = inWeek.filter((s) => fixed(s) || (s.auto === "day" && s.date < today));
     const kept = row.mode === "detail" ? inWeek.filter((s) => s.auto !== "long" && s.auto !== "race" || fixed(s)).map((s) => (s.auto === "day" && !fixed(s) ? strip(s, now) : s)) : own;
     const long = kept.some((s) => (s.auto === "long" || s.auto === "race") && fixed(s)) ? null : longOf(plan, row, now);
@@ -243,12 +248,14 @@ export function refillPlan({ plan, sessions, workouts, today, now = 0, custom = 
     if (row.mode === "smart" && (row.km || row.race)) week.push(...fillDays({ plan, row, kept: week, fit, today, now, custom }));
     out.push(...week);
   }
-  // Unchanged sessions keep their own objects (and times), so an unchanged plan is never saved again.
-  const final = out.map((s) => { const b = before.get(s.id); return b && sig(b) === sig(s) && !!b.auto === !!s.auto ? b : s; });
+  // One session per id (the last made wins). Unchanged sessions keep their own objects (and times), so an
+  // unchanged plan is never saved again.
+  const byId = new Map(out.map((s) => [s.id, s]));
+  const final = [...byId.values()].map((s) => { const b = before.get(s.id); return b && sig(b) === sig(s) && !!b.auto === !!s.auto ? b : s; });
   const after = new Map(final.map((s) => [s.id, s]));
   const changed = [...new Set([...final.filter((s) => before.get(s.id) !== s), ...sessions.filter((s) => !after.has(s.id))].map((s) => s.date))].sort();
   // `moved`: days that had something before and now have something else (just adding to an empty day isn't news).
-  const moved = [...new Set(sessions.filter((s) => after.get(s.id) !== s).map((s) => s.date))].sort();
+  const moved = [...new Set(sessions.filter((s) => after.get(s.id) !== s && (!after.get(s.id) || sig(after.get(s.id)) !== sig(s))).map((s) => s.date))].sort();
   return { sessions: final, changed, moved, fit, why: whyChanged(plan.fit, fit) };
 }
 // A session from the fixed plan used before 7 Dec 2026 (numbered weeks), never changed by hand.
