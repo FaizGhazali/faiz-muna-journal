@@ -112,28 +112,63 @@ export function adviceHtml(list, sessions, custom) {
   </section>`).join("");
 }
 
-export function weekHtml({ from, sessions, workouts, custom, today, row, note }) {
-  const done = doneMap(workouts);
-  const rows = DAYS.map((name, i) => {
-    const d = addDays(from, i), ss = sessions.filter((s) => s.date === d), ws = workouts.filter((w) => w.date === d), tot = dayTotals(ws, d);
-    const sess = ss.map((s) => {
-      const t = typeOf(s.type, custom), w = done[s.id];
-      const state = w ? "done" : s.skipped ? "skipped" : d < today ? "missed" : d === today ? "today" : "planned";
-      const tag = { done: "Done", skipped: "Skipped", missed: s.optional ? "" : "Missed", today: "Today", planned: "" }[state];
-      return `<li><a class="tr-sess is-${state}" href="#train/s/${esc(s.id)}"><b>${esc(t.name)}</b>${s.optional ? " <small>optional</small>" : ""}${s.auto === "day" ? ` <small class="tr-auto">suggested</small>` : ""}
-        <span>${esc(w ? workoutText(w) : targetText(s) || t.about || "")}</span>${tag ? `<span class="gtag${state === "done" ? " on" : ""}">${tag}</span>` : ""}</a></li>`;
-    }).join("");
-    const extra = ws.filter((w) => !w.session || !ss.some((s) => s.id === w.session)).map((w) => `<li><a class="tr-sess is-extra" href="#train/w/${esc(w.id)}"><b>${esc(KINDS[w.kind]?.name || "Workout")}</b><span>${esc(workoutText(w))}</span><span class="gtag">Extra</span></a></li>`).join("");
-    const sum = tot.count > 1 ? `<p class="tr-daysum">${tot.count} sessions · ${kmText(tot.km)} in all · longest in one go ${kmText(tot.longest)}</p>` : "";
-    return `<li class="tr-day${d === today ? " is-today" : ""}"><div class="tr-dname"><b>${name}</b><span>${esc(fmt(d, { day: "numeric", month: "short" }))}</span></div>
-      <div>${sess || extra ? `<ul class="tr-sessions">${sess}${extra}</ul>` : `<p class="note">Nothing planned.</p>`}${sum}</div></li>`;
+// How a day looks on the week strip: done (green dot), open (ring), missed (red), rest (dashed), none (nothing).
+const isRest = (s, custom) => typeOf(s.type, custom).kind === "rest";
+export function dayState(d, sessions, workouts, done, today, custom = []) {
+  const counted = sessions.filter((s) => s.date === d && !s.skipped && !s.optional && !isRest(s, custom));
+  const any = workouts.some((w) => w.date === d) || counted.some((s) => done[s.id]);
+  if (d < today && counted.some((s) => !done[s.id])) return "missed";
+  if (any) return counted.every((s) => done[s.id]) ? "done" : "open";
+  if (counted.length) return "open";
+  return sessions.some((s) => s.date === d) ? "rest" : "none";
+}
+const STATE_WORD = { done: "done", open: "planned", missed: "missed", rest: "rest day", none: "nothing planned" };
+
+// The week as a strip of seven days (tap one) and the picked day below it, with its plan, what was done and
+// "+ Plan a session" opening the form right there. `links` = { [workout id]: [{ id, name }] }: open sessions that
+// day an extra workout could tick off. `adding` = the form's values while it's open.
+export function weekHtml({ from, sel, adding, sessions, workouts, custom, today, row, note, links = {} }) {
+  const done = doneMap(workouts), thisWeek = from === addDays(today, -weekday(today));
+  const strip = DAYS.map((name, i) => {
+    const d = addDays(from, i), st = dayState(d, sessions, workouts, done, today, custom);
+    return `<button type="button" data-tr="pick" data-date="${d}" class="${d === today ? "is-today" : ""}" aria-pressed="${d === sel}" aria-label="${DAYS_LONG[i]} ${esc(fmt(d, { day: "numeric", month: "long" }))}, ${STATE_WORD[st]}">
+      <small>${name.slice(0, 1)}</small><b>${Number(d.slice(8))}</b><i class="tr-dot is-${st}" aria-hidden="true"></i></button>`;
   }).join("");
   return `<section class="panel tr-week" aria-labelledby="trWeek">
-    <div class="cr-phead"><h2 id="trWeek">${from === addDays(today, -weekday(today)) ? "This week" : `Week of ${esc(day(from))}`}</h2>
-      <span class="actions"><button type="button" class="mini" data-tr="week" data-step="-1" aria-label="Week before">‹</button>${from !== addDays(today, -weekday(today)) ? `<button type="button" class="mini" data-tr="week" data-step="0">This week</button>` : ""}<button type="button" class="mini" data-tr="week" data-step="1" aria-label="Week after">›</button></span></div>
-    ${weekLine(row, note, from)}<ol class="tr-days">${rows}</ol>
-    <div class="actions"><a class="btn" href="#train/new">${ico("plus")} Add a session</a></div>
+    <div class="cr-phead"><h2 id="trWeek">${thisWeek ? "This week" : `Week of ${esc(day(from))}`}</h2>
+      <span class="actions"><button type="button" class="mini" data-tr="week" data-step="-1" aria-label="Week before">‹</button>${thisWeek ? "" : `<button type="button" class="mini" data-tr="week" data-step="0">This week</button>`}<button type="button" class="mini" data-tr="week" data-step="1" aria-label="Week after">›</button></span></div>
+    ${weekLine(row, note, from)}
+    <div class="pg-days tr-strip" role="group" aria-label="Day">${strip}</div>
+    <p class="tr-key" aria-hidden="true"><span><i class="tr-dot is-done"></i>Done</span><span><i class="tr-dot is-open"></i>Planned</span><span><i class="tr-dot is-missed"></i>Missed</span><span><i class="tr-dot is-rest"></i>Rest</span></p>
+    ${dayHtml({ d: sel, sessions, workouts, done, custom, today, adding, links })}
   </section>`;
+}
+
+function dayHtml({ d, sessions, workouts, done, custom, today, adding, links }) {
+  const ss = sessions.filter((s) => s.date === d), ws = workouts.filter((w) => w.date === d), tot = dayTotals(ws, d);
+  const ticked = ss.filter((s) => done[s.id]), open = ss.filter((s) => !done[s.id]);
+  const extra = ws.filter((w) => !w.session || !ss.some((s) => s.id === w.session));
+  const counted = ss.filter((s) => !s.optional && !isRest(s, custom) && !s.skipped);
+  const head = ticked.length && ticked.length === counted.length ? "All done" : counted.length ? `${ticked.length} of ${counted.length} done` : ws.length ? "Done" : ss.length ? "Rest day" : d < today ? "Nothing that day" : "Nothing planned yet";
+  const doneRow = (s) => { const t = typeOf(s.type, custom), w = done[s.id];
+    return `<li><a class="tr-sess is-done" href="#train/w/${esc(w.id)}"><b>${ico("check")} ${esc(t.name)}</b><span>Did ${esc(workoutText(w))}</span>${targetText(s) ? `<span>Planned ${esc(targetText(s))}</span>` : ""}<span class="gtag on">Done</span></a></li>`; };
+  const openRow = (s) => { const t = typeOf(s.type, custom), state = s.skipped ? "skipped" : d < today ? "missed" : d === today ? "today" : "planned";
+    const tag = { skipped: "Skipped", missed: s.optional || isRest(s, custom) ? "" : "Missed", today: "Today", planned: "Planned" }[state];
+    return `<li><a class="tr-sess is-${state}" href="#train/s/${esc(s.id)}"><b>${esc(t.name)}</b>${s.optional ? " <small>optional</small>" : ""}${s.auto === "day" ? ` <small class="tr-auto">suggested</small>` : ""}
+      <span>${esc(targetText(s) || t.about || "")}</span>${tag ? `<span class="gtag">${tag}</span>` : ""}</a></li>`; };
+  const extraRow = (w) => { const opts = links[w.id] || [];
+    const inner = `<b>${ico("check")} ${esc(w.source === "entry" ? "Run (weight entry)" : KINDS[w.kind]?.name || "Workout")}</b><span>${esc(workoutText(w))}</span><span class="gtag">Extra</span>`;
+    return `<li>${w.source === "entry" ? `<span class="tr-sess is-extra">${inner}</span>` : `<a class="tr-sess is-extra" href="#train/w/${esc(w.id)}">${inner}</a>`}
+      ${opts.length ? `<p class="tr-ask"><span>Was this your ${opts.map((o, i) => `${i ? " or " : ""}<b>${esc(o.name)}</b>`).join("")}?</span>${opts.map((o) => `<button type="button" class="mini" data-tr="link" data-w="${esc(w.id)}" data-s="${esc(o.id)}">${opts.length > 1 ? esc(o.name) : "Yes, tick it off"}</button>`).join("")}</p>` : ""}</li>`; };
+  const list = [...ticked.map(doneRow), ...extra.map(extraRow), ...open.map(openRow)].join("");
+  const name = fmt(d, { weekday: "long", day: "numeric", month: "short" }), short = fmt(d, { weekday: "long" });
+  return `<div class="tr-dayview">
+    <div class="pg-dayhead"><h3>${esc(name)}</h3><span class="note">${head}</span></div>
+    ${list ? `<ul class="tr-sessions">${list}</ul>` : ""}
+    ${tot.count > 1 ? `<p class="tr-daysum">${tot.count} sessions · ${kmText(tot.km)} in all · longest in one go ${kmText(tot.longest)}</p>` : ""}
+    ${adding ? `<div class="tr-addbox" data-form><h4>Plan a session</h4>${editorForm(adding, custom, true, `<button type="button" data-tr="add-cancel">Cancel</button>`)}</div>`
+      : `<div class="actions"><button type="button" class="primary" data-tr="add">${ico("plus")} Plan a session on ${esc(short)}</button>${d <= today ? `<button type="button" data-tr="log" data-date="${d}">Log a workout</button>` : ""}</div>`}
+  </div>`;
 }
 
 // Under the week's title: how this week is planned, and the last "Updated …" line while it's about this week.
@@ -171,17 +206,23 @@ export function sessionHtml({ s, custom, workouts, today, moving }) {
 
 // ---------- add or change a session ----------
 export function editorHtml(s, custom, isNew) {
-  const iv = s.intervals || {}, v = (x) => (x == null ? "" : esc(x));
-  return `<div class="fdtop"><a class="btn" href="${isNew ? "#train" : `#train/s/${esc(s.id)}`}">← ${isNew ? "This week" : "Back"}</a></div>
+  const back = isNew ? "#train" : `#train/s/${esc(s.id)}`;
+  return `<div class="fdtop"><a class="btn" href="${back}">← ${isNew ? "This week" : "Back"}</a></div>
   <section class="panel" aria-labelledby="trEd"><h2 id="trEd">${isNew ? "Add a session" : "Change this session"}</h2>
-  <form class="tr-form" id="trEditor" data-form novalidate>
+  ${editorForm(s, custom, isNew, `<a class="btn" href="${back}">Cancel</a>`)}</section>`;
+}
+// The session form, on its own page or opened in place under a day (`cancel` = that place's Cancel button).
+// `s.rep` / `s.until` carry the repeat ticks while the form follows the picked day.
+function editorForm(s, custom, isNew, cancel) {
+  const iv = s.intervals || {}, v = (x) => (x == null ? "" : esc(x)), rep = s.rep || [];
+  return `<form class="tr-form" id="trEditor" data-form novalidate>
     <label>Training <select id="tr-type">${pickable(custom).filter((t) => t.id !== "race" || s.type === "race").map((t) => `<option value="${esc(t.id)}"${t.id === s.type ? " selected" : ""}>${esc(t.name)}</option>`).join("")}</select></label>
     <p class="note"><a href="#train/types">Make your own kind of training</a></p>
     <div class="two"><label>Day <input type="date" id="tr-date" value="${v(s.date)}"></label><label>Time <small>optional</small><input type="time" id="tr-time" value="${v(s.time)}"></label></div>
     <div class="two"><label>Distance, km <small>optional</small><input type="number" id="tr-km" min="0.1" max="100" step="0.1" inputmode="decimal" value="${v(s.km)}"></label>
       <label>Time, min <small>optional</small><input type="number" id="tr-mins" min="1" max="600" inputmode="numeric" value="${v(s.mins)}"></label></div>
     <div class="two"><label>Pace <small>optional, like 11:30</small><input type="text" id="tr-pace" inputmode="numeric" placeholder="11:30" value="${s.pace ? clock(s.pace) : ""}"></label>
-      <label>Heart-rate zone <small>optional</small><select id="tr-zone"><option value="">Any</option>${[1, 2, 3, 4, 5].map((z) => `<option${z === s.zone ? " selected" : ""}>${z}</option>`).join("")}</select></label></div>
+      <label>Heart-rate zone <small>optional</small><select id="tr-zone"><option value="">Any</option>${[1, 2, 3, 4, 5].map((z) => `<option${z === Number(s.zone) ? " selected" : ""}>${z}</option>`).join("")}</select></label></div>
     <fieldset class="tr-iv"><legend>Run-walk intervals <small>optional</small></legend><div class="tr-three">
       <label>Run, min<input type="number" id="tr-ivrun" min="0.25" max="60" step="0.25" inputmode="decimal" value="${v(iv.run)}"></label>
       <label>Walk, min<input type="number" id="tr-ivwalk" min="0" max="60" step="0.25" inputmode="decimal" value="${v(iv.walk)}"></label>
@@ -189,11 +230,11 @@ export function editorHtml(s, custom, isNew) {
     <label>Effort <select id="tr-intensity">${INTENSITY.map((x) => `<option${x === (s.intensity || "easy") ? " selected" : ""}>${x}</option>`).join("")}</select></label>
     <label class="inline"><input type="checkbox" id="tr-optional"${s.optional ? " checked" : ""}><span>Optional (not counted as missed)</span></label>
     <label>Note <small>optional</small><textarea id="tr-note" maxlength="300">${v(s.note)}</textarea></label>
-    ${isNew ? `<fieldset class="tr-iv"><legend>Repeat every week on <small>optional</small></legend><div class="days">${DAYS.map((d, i) => `<label class="inline"><input type="checkbox" data-rep="${i}"><span>${d}</span></label>`).join("")}</div>
-      <label>Until <input type="date" id="tr-until"></label></fieldset>` : ""}
-    <div class="actions"><button type="submit" class="primary">Save</button><a class="btn" href="${isNew ? "#train" : `#train/s/${esc(s.id)}`}">Cancel</a></div>
+    ${isNew ? `<fieldset class="tr-iv"><legend>Repeat every week on <small>optional</small></legend><div class="days">${DAYS.map((d, i) => `<label class="inline"><input type="checkbox" data-rep="${i}"${rep.includes(i) ? " checked" : ""}><span>${d}</span></label>`).join("")}</div>
+      <label>Until <input type="date" id="tr-until" value="${v(s.until)}"></label></fieldset>` : ""}
+    <div class="actions"><button type="submit" class="primary">Save</button>${cancel}</div>
     <p class="msg" id="trEdMsg" role="status"></p>
-  </form></section>`;
+  </form>`;
 }
 
 // ---------- the log / review form: one workout, by hand or from COROS pictures ----------

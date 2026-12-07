@@ -22,7 +22,7 @@ import { ownPrefs } from "../../shell/prefs.js";
 import { confirmDelete } from "../../core/confirm.js";
 import { selfId } from "../../core/owner.js";
 import { toast } from "../../core/toast.js";
-import { $, today, addDays } from "../../core/util.js";
+import { $, today, addDays, lastUsed } from "../../core/util.js";
 import * as H from "./trainhtml.js";
 import { statsHtml } from "./trainstats.js";
 
@@ -34,6 +34,8 @@ let weekFrom = null, moving = false, typeDraft = null, starting = false;
 let draft = null;         // the workout in the log / review form: { w, flags, match, dup, pics, back, title, editId }
 let reading = null;       // { i, n, p } while pictures are being read
 let pendingSession = null;
+let sel = null;            // the day picked on the week strip
+let adding = null;         // the "Plan a session" form open under that day: what's typed so far
 let loaded = false, logged = false; // workouts arrived once; a workout was just saved or deleted here
 
 const route = () => /^#train(?:\/(\w+)(?:\/([\w.-]+))?)?$/.exec(location.hash);
@@ -63,7 +65,7 @@ export function initTraining(o) {
   Object.assign(file, { type: "file", accept: "image/*", multiple: true, hidden: true, id: "trFile" });
   file.addEventListener("change", () => { const fs = [...file.files]; file.value = ""; if (fs.length) readPictures(fs); });
   document.body.append(file);
-  addEventListener("hashchange", () => { if (route()) { moving = false; if (!route()[1]?.match(/^(log|import)$/)) draft = null; scrollTo(0, 0); refreshTraining(true); } });
+  addEventListener("hashchange", () => { stashAdding(); if (route()) { moving = false; if (!route()[1]?.match(/^(log|import)$/)) draft = null; scrollTo(0, 0); refreshTraining(true); } });
   wire();
 }
 export function startTraining() {
@@ -100,9 +102,10 @@ function pageHtml(page, id) {
   if (page === "weeks") return plan() ? H.weeksHtml({ plan: plan(), rows: weekRows(plan(), t), today: t, legacy: legacy().length, done: longsDone(ws) }) : H.startHtml(T, t);
   if (!plan() || starting) return H.startHtml(T, t);
   weekFrom ||= weekStart(t);
+  if (!sel || sel < weekFrom || sel > addDays(weekFrom, 6)) sel = weekFrom === weekStart(t) ? t : weekFrom;
   const row = weekRows(plan(), t).find((x) => x.from === weekFrom);
   const advice = advise({ sessions: adviceable(ss), workouts: ws, today: t, custom: custom(), dismissed: T.dismissed || [] });
-  return H.raceHtml(plan(), ws, t) + H.adviceHtml(advice, ss, custom()) + H.weekHtml({ from: weekFrom, sessions: ss, workouts: ws, custom: custom(), today: t, row, note: plan().note });
+  return H.raceHtml(plan(), ws, t) + H.adviceHtml(advice, ss, custom()) + H.weekHtml({ from: weekFrom, sel, adding, sessions: ss, workouts: ws, custom: custom(), today: t, row, note: plan().note, links: linkOptions(ws, sel) });
 }
 // The suggestions card only looks at long runs and the person's own days: smart days already follow fitness.
 const adviceable = (ss) => ss.filter((s) => s.auto !== "day");
@@ -110,6 +113,17 @@ const adviceable = (ss) => ss.filter((s) => s.auto !== "day");
 const legacy = () => { const d = doneMap(mine()); return sessions().filter((s) => s.week && !s.auto && s.date > today() && !d[s.id]); };
 // Which weeks' long run (or race) is ticked off: { [Monday]: true }.
 const longsDone = (ws) => { const d = doneMap(ws); return Object.fromEntries(sessions().filter((s) => (s.auto === "long" || s.auto === "race") && d[s.id]).map((s) => [weekStart(s.date), true])); };
+// An extra workout on the picked day that could tick off one of that day's open sessions: { [workout id]: [{ id, name }] }.
+function linkOptions(ws, d) {
+  const out = {};
+  for (const w of ws.filter((x) => x.date === d && !x.session && x.source !== "entry")) {
+    const opts = matchSession(w, sessions(), mine(), custom()).options.filter((s) => s.date === d);
+    if (opts.length) out[w.id] = opts.map((s) => ({ id: s.id, name: typeOf(s.type, custom()).name }));
+  }
+  return out;
+}
+// Keeps what's typed in the in-place "Plan a session" form before the page is redrawn.
+function stashAdding() { if (adding && $("trEditor")?.closest(".tr-addbox")) adding = readEditor(); }
 const gone = () => `<section class="panel"><p class="note">That's no longer here.</p><a class="btn" href="#train">← This week</a></section>`;
 
 // ---------- saving ----------
@@ -204,11 +218,11 @@ function repick() {
   draft = { ...draft, w: { ...draft.w, date: w.date, kind: w.kind, session: w.session || undefined }, match };
   $("trPick").outerHTML = H.pickHtml(match, w);
 }
-function startLog(sessionId) {
+function startLog(sessionId, date) {
   pendingSession = sessionId || null;
   const s = sessions().find((x) => x.id === sessionId), t = s && typeOf(s.type, custom());
   const kind = t ? (t.kind === "rest" ? "walk" : t.kind) : "walk";
-  openForm({ w: { date: s?.date && s.date <= today() ? s.date : today(), kind, secs: t && !KINDS[kind].moves && s.mins ? s.mins * 60 : undefined, source: "typed" }, title: "Log it" });
+  openForm({ w: { date: s?.date && s.date <= today() ? s.date : date || today(), kind, secs: t && !KINDS[kind].moves && s.mins ? s.mins * 60 : undefined, source: "typed" }, title: "Log it" });
   location.hash === "#train/log" ? refreshTraining(true) : (location.hash = "#train/log");
 }
 async function readPictures(files) {
@@ -271,9 +285,31 @@ async function submitWorkout() {
 // ---------- taps ----------
 const ACTIONS = {
   import(b) { pendingSession = b.dataset.session || null; $("trFile").click(); },
-  log(b) { startLog(b.dataset.session); },
+  log(b) { stashAdding(); startLog(b.dataset.session, b.dataset.date); },
+  pick(b) { stashAdding(); sel = b.dataset.date; if (adding) adding.date = sel; refreshTraining(true); },
+  add() {
+    const own = sessions().filter((s) => !s.auto);
+    adding = { type: lastUsed(own, "type") || "runwalk", date: sel, intensity: "easy" };
+    refreshTraining(true); $("tr-type")?.focus();
+  },
+  "add-cancel"() { adding = null; refreshTraining(true); },
+  // "Was this your Easy run-walk?": the extra workout ticks off that session, with Undo.
+  async link(b) {
+    const w = mine().find((x) => x.id === b.dataset.w), s = sessions().find((x) => x.id === b.dataset.s);
+    if (!w || !s) return;
+    if (all.some((x) => x.session === s.id)) { toast("That session is already ticked off by another workout.", { kind: "error" }); return; }
+    const name = typeOf(s.type, custom()).name;
+    logged = true;
+    await commit(() => setDoc(doc(db, "workouts", w.id), { session: s.id, updated: now() }, { merge: true }));
+    toast(`${name} is ticked off.`, { action: { label: "Undo", run: () => { const { id, session, ...rest } = w; logged = true; commit(() => setDoc(doc(db, "workouts", w.id), clean({ ...rest, updated: now() })), "Back to extra."); } } });
+  },
   feel(b) { draft.w.fatigue = Number(b.dataset.v); b.parentNode.querySelectorAll("[data-tr=feel]").forEach((x) => x.setAttribute("aria-pressed", x === b)); b.closest("form").dataset.dirty = "1"; },
-  week(b) { const st = Number(b.dataset.step); weekFrom = st ? addDays(weekFrom, 7 * st) : weekStart(today()); refreshTraining(true); },
+  week(b) {
+    stashAdding();
+    const st = Number(b.dataset.step); weekFrom = st ? addDays(weekFrom, 7 * st) : weekStart(today());
+    sel = weekFrom === weekStart(today()) ? today() : weekFrom; if (adding) adding.date = sel;
+    refreshTraining(true);
+  },
   move() { moving = true; refreshTraining(true); $("tr-moveto")?.focus(); },
   "move-cancel"() { moving = false; refreshTraining(true); },
   skip(b) { const s = T.sessions.find((x) => x.id === b.dataset.id); setSessions(sessions().map((x) => (x === s ? clean({ ...x, skipped: !s.skipped || undefined, updated: now() }) : x)), s.skipped ? "Back in the plan." : "Skipped. No need to make it up."); },
@@ -331,6 +367,15 @@ const ACTIONS = {
   },
 };
 
+// What the session form holds, as typed (pace -1 = not readable). Also keeps the form when the page redraws.
+function readEditor() {
+  const v = (k) => $(`tr-${k}`)?.value.trim() || "", paceText = v("pace"), pace = paceText ? toSecs(paceText) || -1 : null;
+  const iv = { run: v("ivrun"), walk: v("ivwalk"), reps: v("ivreps") };
+  return { type: v("type"), date: v("date"), time: v("time"), km: v("km"), mins: v("mins"), pace, zone: v("zone"), intervals: iv.run || iv.walk || iv.reps ? iv : undefined,
+    intensity: v("intensity"), note: v("note"), optional: $("tr-optional")?.checked || undefined,
+    rep: [...$("train").querySelectorAll("[data-rep]:checked")].map((x) => Number(x.dataset.rep)), until: v("until") };
+}
+
 // A new plan: the race and how the weeks are shaped. Its long runs are typed next, on #train/weeks.
 function newPlan({ event, race, km, days, longDay }) {
   const id = newId("pl"), t = now(), name = `${event || "Running"} plan`;
@@ -368,19 +413,16 @@ const SUBMIT = {
     savePlan(p, sessions().map((x) => (x.id === old.id ? s : x)), `Moved to ${H.day(d)}.`);
   },
   trEditor() {
-    const [, page, id] = route(), v = (k) => $(`tr-${k}`).value.trim(), was = page === "edit" ? T.sessions.find((x) => x.id === id) : {};
-    const pace = v("pace") ? toSecs(v("pace")) : null;
-    if (v("pace") && !pace) { $("trEdMsg").textContent = "Write the pace like 11:30."; return; }
-    const raw = { ...was, id: was.id || newId("s"), plan: T.current, type: v("type"), date: v("date"), time: v("time"), km: v("km"), mins: v("mins"), pace, zone: v("zone"),
-      intervals: { run: v("ivrun"), walk: v("ivwalk"), reps: v("ivreps") }, intensity: v("intensity"), note: v("note"), optional: $("tr-optional").checked || undefined, created: was.created || now(), updated: now() };
-    if (!raw.intervals.run && !raw.intervals.walk && !raw.intervals.reps) delete raw.intervals;
+    const [, page, id] = route(), was = page === "edit" ? T.sessions.find((x) => x.id === id) : {};
+    const typed = readEditor(), { rep, until, ...fields } = typed;
+    if (fields.pace === -1) { $("trEdMsg").textContent = "Write the pace like 11:30."; return; }
+    const raw = { ...was, ...fields, id: was.id || newId("s"), plan: T.current, created: was.created || now(), updated: now() };
     const { session, error } = checkSession(raw);
     if (error) { $("trEdMsg").textContent = error; return; }
     if (page === "edit") { const { p, s } = changedByHand(was, clean(session)); savePlan(p, sessions().map((x) => (x.id === id ? s : x)), "Session changed.").then(() => { location.hash = `#train/s/${id}`; }); return; }
-    const days = [...$("train").querySelectorAll("[data-rep]:checked")].map((x) => Number(x.dataset.rep));
-    const dates = days.length ? repeatDates(session.date, days, v("until")) : [session.date];
+    const dates = rep.length ? repeatDates(session.date, rep, until) : [session.date];
     const made = dates.map((d, i) => clean({ ...session, id: `${session.id}${i ? `-${i}` : ""}`, date: d }));
-    weekFrom = weekStart(session.date);
+    weekFrom = weekStart(session.date); sel = session.date; adding = null;
     setSessions([...sessions(), ...made], made.length > 1 ? `${made.length} sessions added.` : `Added for ${H.day(session.date)}.`).then(() => { location.hash = "#train"; });
   },
   trWorkout() { submitWorkout(); },

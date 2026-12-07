@@ -2116,6 +2116,24 @@ button.cr-card { width: 100%; text-align: left; font-weight: 400 }
 .tr-sess.is-today { border-color: var(--accent) }
 .tr-sess.is-missed, .tr-sess.is-skipped { opacity: .7 }
 .tr-sess.is-extra { border-style: dashed }
+.tr-strip { margin: 4px 0 2px }
+.tr-strip button { min-height: 64px }
+.tr-week i.tr-dot { display: block; width: 9px; height: 9px; margin: 4px 0 0; border-radius: 50%; border: 1.5px solid transparent; background: transparent }
+.tr-week .tr-key i.tr-dot { display: inline-block; margin: 0 5px 0 0; vertical-align: -1px }
+.tr-week i.tr-dot.is-done { background: var(--good); border-color: var(--good) }
+.tr-week i.tr-dot.is-open { border-color: var(--muted) }
+.tr-week i.tr-dot.is-missed { background: var(--obese); border-color: var(--obese) }
+.tr-week i.tr-dot.is-rest { border-color: var(--muted); border-style: dashed }
+.tr-strip [aria-pressed="true"] i.tr-dot.is-open, .tr-strip [aria-pressed="true"] i.tr-dot.is-rest { border-color: var(--on-accent) }
+.tr-strip + .tr-key { margin: 6px 0 14px; font-size: 12px }
+.tr-dayview { display: grid; gap: 10px; padding-top: 12px; border-top: 1px solid var(--line) }
+.tr-dayview .pg-dayhead h3 { margin: 0 }
+.tr-sess.is-done b .ico, .tr-sess.is-extra b .ico { color: var(--good) }
+.tr-sess.is-planned, .tr-sess.is-today { border-style: dashed; background: transparent }
+.tr-sess.is-today { border-color: var(--accent); border-style: solid }
+.tr-ask { margin: 6px 0 0; padding: 8px 10px; border-radius: var(--r-sm); background: var(--butter); font-size: 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px }
+.tr-addbox { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--accent); border-radius: var(--r-sm); background: var(--surface) }
+.tr-addbox h4 { margin: 0; font: 650 17px/1.2 var(--display) }
 .tr-daysum { margin: 6px 0 0; font-size: 13px; color: var(--muted) }
 .tr-donebox { padding: 10px 14px; border-radius: var(--r-sm); background: var(--sage); margin: 0 }
 .tr-advice.is-grow { background: var(--sage) }
