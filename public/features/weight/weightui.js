@@ -117,7 +117,7 @@ function entryHtml(e) {
   if (isMood(e.mood)) facts.push(`${facts.length ? "felt" : "Felt"} ${MOODS[e.mood].word.toLowerCase()}`);
   const btns = canEdit(e.person) ? `<button class="mini" data-act="edit" data-id="${esc(e.id)}">Edit</button><button class="mini" data-act="del" data-id="${esc(e.id)}">Delete</button>` : "";
   return `<div class="entry"><div class="name">${esc(p.name)}</div>
-    <div><div class="facts">${esc(facts.join(" · ") || "Note")}</div>${e.note ? `<p class="text">${esc(e.note)}</p>` : ""}</div>
+    <div><div class="facts">${esc(facts.join(" · ") || "Note")}${e.run?.pic?.url ? ` · <a href="${esc(e.run.pic.url)}" target="_blank" rel="noopener">run picture</a>` : ""}</div>${e.note ? `<p class="text">${esc(e.note)}</p>` : ""}</div>
     <div class="btns">${btns}</div></div>`;
 }
 

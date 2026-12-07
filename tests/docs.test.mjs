@@ -56,3 +56,20 @@ test("fitSize keeps the shape and never grows a small photo", () => {
   assert.deepEqual(fitSize(4000, 3000), { w: 2000, h: 1500 });
   assert.deepEqual(fitSize(1200, 1600), { w: 1200, h: 1600 });
 });
+
+test("run pictures: one folder per person and month, the run's numbers in the name, a .json beside it", async () => {
+  const { runPlan, runBase, runRecord } = await import("../public/logic/docs.js");
+  const run = { source: "coros", km: 2.42, secs: 1689, pace: 699, hr: 126, pic: { id: "x" } };
+  assert.equal(runBase({ date: "2026-12-07", run }), "2026-12-07 Run 2.42km 28m09s pace 11m39s HR126");
+  const p = runPlan({ date: "2026-12-07", person: "Faiz", run, file: { name: "Screenshot_2026.png", type: "image/png" } });
+  assert.equal(p.folder, "Runs/Faiz/2026/2026-12");
+  assert.equal(p.path, "Runs/Faiz/2026/2026-12/2026-12-07 Run 2.42km 28m09s pace 11m39s HR126.png");
+  assert.equal(p.record, "Runs/Faiz/2026/2026-12/2026-12-07 Run 2.42km 28m09s pace 11m39s HR126.json");
+  assert.equal(p.type, "image");
+  assert.equal(runBase({ date: "2026-12-08", run: { km: 21.1, secs: 7384 } }), "2026-12-08 Run 21.1km 2h03m");
+  assert.equal(runPlan({ date: "2026-01-02", run: {}, file: { name: "blob" } }).path, "Runs/Unknown/2026/2026-01/2026-01-02 Run.jpg");
+  const rec = runRecord({ date: "2026-12-07", person: "Faiz", personId: "p1", run, picture: "a.png" });
+  assert.equal(rec.run.pic, undefined);
+  assert.equal(rec.run.km, 2.42);
+  assert.equal(rec.kind, "run");
+});

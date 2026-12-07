@@ -22,7 +22,7 @@
  {"@type":"FAQPage","mainEntity":[
   {"@type":"Question","name":"Where can I find pregnancy meals?","acceptedAnswer":{"@type":"Answer","text":"On the Meals page, tap Expecting? and type the due date, or how many weeks along. Today's Malaysian breakfast, lunch, dinner and snacks show first, and the menu follows the week of pregnancy up to week 40. Tap the circle once something is eaten, tap the arrows to swap a dish for something else, and tap its name to see why it's there and how to order or make it. Shop for the week lists every grocery with what's already at home left out, and puts the rest on Stocky's shopping list. Calorie targets pause meanwhile."}},
   {"@type":"Question","name":"What is Our Journal?","acceptedAnswer":{"@type":"Answer","text":"A private web app for two people to track weight, BMI, running and daily habits together. It runs in the browser and can be installed on a phone like an app."}},
-  {"@type":"Question","name":"How does it read my run from a picture?","acceptedAnswer":{"@type":"Answer","text":"You choose the screenshot of your COROS run. Text recognition runs on your own phone to pick out distance, time, pace and heart rate. The picture is never uploaded or saved, and you check the numbers before saving."}},
+  {"@type":"Question","name":"How does it read my run from a picture?","acceptedAnswer":{"@type":"Answer","text":"You choose the screenshot of your COROS run. Text recognition runs on your own phone to pick out distance, time, pace and heart rate. You check the numbers before saving. The picture can be kept in your own OneDrive, sorted by person and month, with the run in its name; it never goes anywhere else."}},
   {"@type":"Question","name":"Which BMI ranges does it use?","acceptedAnswer":{"@type":"Answer","text":"The WHO adult ranges: under 18.5 is underweight, 18.5 to 24.9 is normal, 25 to 29.9 is overweight and 30 or more is obese. It also shows the lower Asian adult cut-off, where above 22.9 counts as overweight."}},
   {"@type":"Question","name":"Does it work without internet?","acceptedAnswer":{"@type":"Answer","text":"Yes. Once opened, it keeps working offline, and new entries sync when the connection comes back."}},
   {"@type":"Question","name":"How does the mood card work?","acceptedAnswer":{"@type":"Answer","text":"Each person taps one of five faces to rate how yesterday felt, from hard to great, and gets a short quote to match. The app never guesses your mood. A mood picked on a diary entry counts too, and several in a day are averaged. The Mood history page shows a year in pixels where tapping a day shows what happened that day and how many hard to great days that month (or week) had, reflection cards that look back over your days, and what tends to go with your good days, like exercise or habits."}},
@@ -157,7 +157,7 @@ try {
     <div class="copy">
       <p class="eyebrow">Run tracker from a picture</p>
       <h2 id="l-run">Add a run from your watch picture, no typing</h2>
-      <p>Pick the screenshot of your COROS run and the journal reads the distance, time, pace and heart rate for you. It reads the picture on your own phone, so the picture is never uploaded or saved. You check the numbers, then save.</p>
+      <p>Pick the screenshot of your COROS run and the journal reads the distance, time, pace and heart rate for you. It reads the picture on your own phone. You check the numbers, then save. Connect OneDrive and each picture is kept there too, one folder per person and month, named with the date, distance, time, pace and heart rate.</p>
       <ul><li>Distance, time, pace, heart rate, training load</li><li>Read on the phone, picture never stored</li><li>Exercise minutes added up each week</li></ul>
     </div>
     <div class="demo runread" aria-hidden="true">
@@ -402,6 +402,7 @@ try {
   <section class="info" aria-labelledby="l-new">
     <h2 id="l-new">What's new</h2>
     <ol class="changes">
+      <li><time datetime="2026-12-07">7 Dec 2026</time> Run pictures from the newer COROS layout read right (effort pace and calories too), and each picture can be kept in your OneDrive, sorted by person and month.</li>
       <li><time datetime="2026-12-01">1 Dec 2026</time> Shopping in Stocky is one tap: ✓ when you've got it, with Undo. Wishlist, price history and the price calculator now live in the Price book, in one pop-up per item.</li>
       <li><time datetime="2026-12-01">1 Dec 2026</time> The pregnancy menu is now one card on Meals: today's dishes first, tick what was eaten, swap what you don't fancy, and shop for the week without leaving the page.</li>
       <li><time datetime="2026-12-01">1 Dec 2026</time> Meals now has a 40-week Malaysian pregnancy menu, with everyday dishes you can log straight into your journal.</li>
@@ -478,7 +479,7 @@ try {
   <section class="info" aria-labelledby="l-faq">
     <h2 id="l-faq">Questions</h2>
     <details><summary>What is Our Journal?</summary><p>A private web app for two people to track weight, BMI, running and daily habits together. It runs in the browser and can be installed on a phone like an app.</p></details>
-    <details><summary>How does it read my run from a picture?</summary><p>You choose the screenshot of your COROS run. Text recognition runs on your own phone to pick out distance, time, pace and heart rate. The picture is never uploaded or saved, and you check the numbers before saving.</p></details>
+    <details><summary>How does it read my run from a picture?</summary><p>You choose the screenshot of your COROS run. Text recognition runs on your own phone to pick out distance, time, pace and heart rate. You check the numbers before saving. The picture can be kept in your own OneDrive, sorted by person and month, with the run in its name; it never goes anywhere else.</p></details>
     <details><summary>Which BMI ranges does it use?</summary><p>The WHO adult ranges: under 18.5 is underweight, 18.5 to 24.9 is normal, 25 to 29.9 is overweight and 30 or more is obese. It also shows the lower Asian adult cut-off, where above 22.9 counts as overweight.</p></details>
     <details><summary>Does it work without internet?</summary><p>Yes. Once opened, it keeps working offline, and new entries sync when the connection comes back.</p></details>
     <details><summary>How does the mood card work?</summary><p>Each person taps one of five faces to rate how yesterday felt, from hard to great, and gets a short quote to match. The app never guesses your mood. A mood picked on a diary entry counts too, and several in a day are averaged. The Mood history page shows a year in pixels where tapping a day shows what happened that day and how many hard to great days that month (or week) had, reflection cards that look back over your days, and what tends to go with your good days, like exercise or habits.</p></details>
@@ -642,6 +643,7 @@ try {
           </div>
           <progress id="runBar" max="1" value="0" hidden></progress>
           <small id="runMsg" role="status"></small>
+          <small id="runCloud" class="note" hidden></small>
         </div>
         <fieldset id="runFields" hidden>
           <legend>Your run</legend>

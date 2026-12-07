@@ -80,6 +80,35 @@ export function docPlan({ income, file: { name = "", type: mime = "" } = {}, dat
   return { folder, name: filename, path: `${folder}/${filename}`, type: fileType(name, mime), ext, shrink };
 }
 
+// ---------- run pictures (Weight) ----------
+// A COROS run picture goes next to the money, one folder per person, so each person's runs move as one folder:
+//   Runs/<person>/<year>/<YYYY-MM>/<YYYY-MM-DD> Run 2.42km 28m09s pace 11m39s HR126.<ext>
+// plus the same name with .json holding the numbers (runRecord), so the run can be brought back from OneDrive
+// alone. Names sort by date; the numbers say which run it was without opening it. Never shrunk: it's a tall
+// screenshot, and shrinking its longest side would make the text unreadable.
+export const RUNS_ROOT = "Runs";
+const mmss = (secs) => { const s = Math.round(secs); return s >= 3600 ? `${Math.floor(s / 3600)}h${pad(Math.floor((s % 3600) / 60))}m` : `${Math.floor(s / 60)}m${pad(s % 60)}s`; };
+
+// "2026-12-07 Run 2.42km 28m09s pace 11m39s HR126"
+export function runBase({ date, run = {} }) {
+  const bits = [date, "Run", run.km ? `${run.km}km` : "", run.secs ? mmss(run.secs) : "", run.pace ? `pace ${mmss(run.pace)}` : "", run.hr ? `HR${run.hr}` : ""];
+  return bits.filter(Boolean).join(" ");
+}
+
+// Everything needed to upload a run picture: { folder, name, path, record (the .json beside it), type, ext }.
+export function runPlan({ date, person = "", run = {}, file: { name = "", type: mime = "" } = {} }) {
+  const ext = extOf(name, mime) || "jpg", [y, m] = String(date).split("-");
+  const folder = [RUNS_ROOT, cleanName(person, 30) || "Unknown", y, `${y}-${pad(Number(m))}`].join("/");
+  const base = runBase({ date, run });
+  return { folder, name: `${base}.${ext}`, path: `${folder}/${base}.${ext}`, record: `${folder}/${base}.json`, type: fileType(name, mime), ext };
+}
+
+// The .json beside the picture: the entry's run numbers, readable without the app.
+export function runRecord({ date, person, personId, run, picture }) {
+  const { pic, ...numbers } = run ?? {};
+  return { app: "our-journal", kind: "run", date, person, personId, picture, run: numbers };
+}
+
 // Icon name (core/icons.js) for a link on an entry.
 export const docIcon = (type) => ({ image: "image", pdf: "file" }[type] ?? "clip");
 

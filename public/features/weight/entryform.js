@@ -1,9 +1,15 @@
 // The "Write today's entry" form: weight, a COROS run picture (read on the device by coros.js), a note.
+// The run picture can be kept in the person's OneDrive (Runs/<person>/<year>/<month>, names from runPlan() in
+// logic/docs.js) with the numbers beside it as .json; the entry keeps a link in run.pic. Never in Firestore.
 // One entry per person per day (entries/{person}_{date}); saving again that day fills in only what was typed.
 // Also the Edit / Delete buttons in the feed (drawn by weightui.js).
-import { doc, setDoc, deleteDoc } from "../../core/fs.js";
+import { doc, setDoc, updateDoc, deleteDoc } from "../../core/fs.js";
 import { clock, toSecs } from "../../logic/fitness.js";
-import { readCoros, parseCoros } from "./coros.js";
+import { readCoros } from "./coros.js";
+import { parseCoros } from "../../logic/coros.js";
+import { runPlan, runRecord, RUNS_ROOT } from "../../logic/docs.js";
+import { available, connected, connect, upload } from "../../shell/onedrive.js";
+import { toast } from "../../core/toast.js";
 import { isMood } from "../../logic/mood.js";
 import { r1 } from "../../logic/bmi.js";
 import { confirmDelete } from "../../core/confirm.js";
@@ -13,12 +19,16 @@ import { $, esc, parse, today, fmt } from "../../core/util.js";
 let entriesCol, people = () => [], entries = () => [], commit;
 let editingId = null; // the entry being edited, or null for a new one
 let runExtra = null; // numbers from the picture that have no box in the form (cadence, power, ...)
+let runPic = null; // the picture just read, kept in memory until Save sends it to OneDrive
+let runLink = null; // run.pic of the entry being edited (its picture already in OneDrive)
 
 export function initEntryForm(opts) {
   ({ entriesCol, people, entries, commit } = opts);
   $("runPick").addEventListener("click", () => $("runFile").click());
   $("runRemove").addEventListener("click", () => { showRun(null); $("runMsg").textContent = ""; });
+  $("runCloud").addEventListener("click", (ev) => { if (ev.target.closest("[data-run=connect]")) connect(location.hash); });
   $("runFile").addEventListener("change", readPicture);
+  $("who").addEventListener("change", cloudLine);
   $("form").addEventListener("submit", save);
   $("cancelEdit").addEventListener("click", () => { resetForm(); $("formMsg").textContent = ""; });
   $("feed").addEventListener("click", feedClick);
@@ -38,12 +48,23 @@ const RUN_NUMS = ["km", "hr", "hrMax", "hrr", "load"], RUN_TIMES = ["secs", "pac
 function showRun(run) {
   $("runFields").hidden = !run;
   $("runPick").textContent = run ? "Use another picture" : "Add run picture";
-  runExtra = null;
+  runExtra = null; runPic = null; runLink = run?.pic ?? null;
+  cloudLine();
   if (!run) return;
   RUN_NUMS.forEach((k) => { $("run-" + k).value = run[k] ?? ""; });
   RUN_TIMES.forEach((k) => { $("run-" + k).value = run[k] ? clock(run[k]) : ""; });
-  const { cadence, stride, power, ground, kcal } = run;
-  runExtra = { cadence, stride, power, ground, kcal };
+  const { cadence, stride, power, ground, kcal, best } = run;
+  runExtra = { cadence, stride, power, ground, kcal, best };
+}
+// The line under the picture button about OneDrive: where pictures go, or Connect.
+function cloudLine() {
+  const el = $("runCloud"); el.hidden = !available(); if (el.hidden) return;
+  const who = people().find((p) => p.id === selectedPerson())?.name ?? "you";
+  const where = `OneDrive › Apps › Our Journal › ${RUNS_ROOT} › ${esc(who)}`;
+  el.innerHTML = runLink?.url ? `This run's picture is in your OneDrive: <a href="${esc(runLink.url)}" target="_blank" rel="noopener">${esc(runLink.name)}</a>${runPic ? ". Saving adds the new one." : ""}`
+    : connected() ? (runPic ? `Saving also keeps the picture in ${where}, by month.` : `Run pictures are kept in ${where}, by month.`)
+    : runPic ? "Save this run first, then connect OneDrive to keep the next picture."
+    : `Keep each run picture in your OneDrive, sorted by month. <button type="button" class="mini" data-run="connect">Connect OneDrive</button>`;
 }
 // Returns { run } from the boxes, or { error } with what to fix.
 function readRun() {
@@ -73,14 +94,16 @@ async function readPicture() {
     const found = parseCoros(await readCoros(file, (v) => { bar.value = v; }));
     if (!found.km && !found.secs && !found.hr) { msg.textContent = "That doesn't look like a COROS run picture. Share the run from the COROS app and try again."; return; }
     const { date, ...run } = found;
+    const link = runLink;
     showRun(run);
+    runPic = file; runLink = link; cloudLine();
     if (date && date <= today() && !editingId) $("date").value = date;
     const missing = !run.km || !run.secs || !run.hr;
-    msg.textContent = `${missing ? "Some numbers couldn't be read. Fill them in below" : "Done. Check the numbers below"}, then save. The picture wasn't kept.`;
+    msg.textContent = `${missing ? "Some numbers couldn't be read. Fill them in below" : "Done. Check the numbers below"}, then save.${available() && connected() ? "" : " The picture isn't kept."}`;
   } catch (e) {
     msg.textContent = e.message === "small" ? "That picture is too small to read. Use the full picture shared from the COROS app."
       : navigator.onLine ? "That picture couldn't be read. Try again." : "The picture reader needs the internet the first time. Try again when you're online.";
-  } finally { $("runFile").value = ""; bar.hidden = true; $("runPick").disabled = false; } // nothing of the picture is kept once it's read
+  } finally { $("runFile").value = ""; bar.hidden = true; $("runPick").disabled = false; } // only runPic (memory) holds it now
 }
 
 // ---------- new / edit ----------
@@ -127,6 +150,8 @@ async function save(ev) {
   // A new entry on a day that already has one fills in only what was typed, so nothing written earlier is lost.
   const keep = !wasEditing && existing ? existing : {};
   const before = wasEditing ? all.find((e) => e.id === wasEditing) || {} : keep;
+  const prevPic = (wasEditing ? before : keep).run?.pic;
+  if (typed.run && prevPic && !runPic) typed.run.pic = prevPic; // the boxes don't hold the link, so carry it over
   const run = typed.run || keep.run;
   // Minutes come from the run. Entries from before run pictures keep the minutes they had.
   const w = weight ?? keep.weight, mn = run ? Math.round(run.secs / 60) : before.run ? null : before.minutes, n = note || keep.note;
@@ -146,9 +171,27 @@ async function save(ev) {
   try { await commit(() => setDoc(doc(entriesCol, id), body), done); } catch (_) { $("save").disabled = false; return; }
   if (wasEditing && wasEditing !== id) await commit(() => deleteDoc(doc(entriesCol, wasEditing)));
   try { localStorage.setItem("journal-person", person); } catch (_) {}
+  const pic = typed.run && runPic;
   resetForm();
+  if (pic && available() && connected()) keepPicture({ id, date, person, who, run: body.run, file: pic });
   msg.textContent = done;
   $("save").disabled = false;
+}
+
+// Sends the run picture and its numbers (.json) to OneDrive after the entry is saved, then links it on the entry.
+// The run is already safe in Firestore, so a failed upload only says so.
+async function keepPicture({ id, date, person, who, run, file }) {
+  const plan = runPlan({ date, person: who, run, file });
+  toast("Saving the run picture to OneDrive…");
+  try {
+    const item = await upload(file, plan.path);
+    const record = `${plan.folder}/${item.name.replace(/\.[^.]+$/, "")}.json`; // same name, even if OneDrive added " 1"
+    await upload(new Blob([JSON.stringify(runRecord({ date, person: who, personId: person, run, picture: item.name }), null, 2)], { type: "application/json" }), record);
+    const pic = { id: item.id, name: item.name, path: item.path, folder: plan.folder, type: plan.type, size: item.size, url: item.url, at: Date.now() };
+    await commit(() => updateDoc(doc(entriesCol, id), { "run.pic": pic, updated: Date.now() }), `Run picture kept in OneDrive: ${item.name}`);
+  } catch (e) {
+    toast(e.connect ? "The run is saved. OneDrive needs you to connect again, so the picture wasn't kept." : `The run is saved, but the picture didn't upload. ${e.message || ""}`, { kind: "error" });
+  }
 }
 
 // ---------- Edit / Delete in the feed ----------
