@@ -182,8 +182,20 @@ function openForm({ w, flags = {}, pics = [], title, editId }) {
   if (dup) for (const k of ["fatigue", "pain", "note", "session", "pic", "pics", "created"]) if (w[k] == null && dup[k] != null) w[k] = dup[k];
   if (dup?.session && !match.options.some((o) => o.id === dup.session)) { const s = (T.sessions || []).find((x) => x.id === dup.session); if (s) match.options.unshift({ id: s.id, date: s.date, name: typeOf(s.type, custom()).name }); }
   w.session = editId || dup?.session ? w.session : pendingSession || match.pick || "";
-  draft = { w, flags, match, dup, pics, editId: editId || dup?.id, title, back: pendingSession ? `#train/s/${pendingSession}` : "#train" };
+  // Sessions always offered, whatever the day or kind becomes: the one it was opened from, and the one it ticked.
+  const keep = [pendingSession, dup?.session, editId ? w.session : null].filter(Boolean);
+  draft = { w, flags, match, dup, pics, keep, chose: false, editId: editId || dup?.id, title, back: pendingSession ? `#train/s/${pendingSession}` : "#train" };
   pendingSession = null;
+}
+// The day or the kind changed: the sessions that fit are worked out again and the picker redrawn in place.
+// A session still offered stays picked; a "None" the person chose stays None; otherwise the one clear match is picked.
+function repick() {
+  const w = readForm(), match = sessionOptions(w);
+  for (const id of draft.keep) if (!match.options.some((o) => o.id === id)) { const s = (T.sessions || []).find((x) => x.id === id); if (s) match.options.unshift({ id: s.id, date: s.date, name: typeOf(s.type, custom()).name }); }
+  const still = w.session && match.options.some((o) => o.id === w.session);
+  w.session = still ? w.session : draft.chose && !w.session ? "" : match.pick || "";
+  draft = { ...draft, w: { ...draft.w, date: w.date, kind: w.kind, session: w.session || undefined }, match };
+  $("trPick").outerHTML = H.pickHtml(match, w);
 }
 function startLog(sessionId) {
   pendingSession = sessionId || null;
@@ -410,4 +422,9 @@ function wire() {
   });
   el.addEventListener("submit", (ev) => { ev.preventDefault(); if (T && me()) SUBMIT[ev.target.id]?.(); });
   el.addEventListener("input", (ev) => { const f = ev.target.closest("form"); if (f) f.dataset.dirty = "1"; });
+  el.addEventListener("change", (ev) => {
+    if (!draft || !$("trPick")) return;
+    if (ev.target.name === "tw-session") draft.chose = true;
+    if (ev.target.id === "tw-kind" || ev.target.id === "tw-date") repick();
+  });
 }

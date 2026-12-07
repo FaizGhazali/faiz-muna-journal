@@ -203,7 +203,6 @@ export function workoutFormHtml({ w, flags = {}, match, dup, reading, title, bac
   if (reading) return `<section class="panel" aria-live="polite"><h2>Reading your COROS ${reading.n > 1 ? `pictures (${reading.i} of ${reading.n})` : "picture"}</h2>
     <progress max="1" value="${reading.p}"></progress><p class="note">On this phone, nothing is sent anywhere. It can take a minute.</p></section>`;
   const fl = (k) => flags[k], t = (s) => (s ? clock(s) : "");
-  const opts = match?.options || [];
   return `<div class="fdtop"><a class="btn" href="${back}">← Back</a></div>
   <section class="panel" aria-labelledby="trWf"><h2 id="trWf">${title}</h2>
   ${flags._missing?.length ? `<p class="viewonly" role="note">${ico("eye")} Not in the picture: ${esc(flags._missing.join(", "))}. Fill them in if you know them, or leave them empty.</p>` : ""}
@@ -219,9 +218,7 @@ export function workoutFormHtml({ w, flags = {}, match, dup, reading, title, bac
       ${F("best", "Best km", t(w.best), { num: "numeric", flag: fl("best") })}${F("effort", "Effort pace", t(w.effort), { num: "numeric" })}
       ${F("load", "Training load", w.load, { num: "numeric" })}${F("kcal", "Calories", w.kcal, { num: "numeric" })}
       ${F("power", "Running power, W", w.power, { num: "numeric" })}${F("cadence", "Cadence", w.cadence, { num: "numeric" })}</div></details>
-    <div class="lbl"><span>Which planned session was it?</span>${match?.why ? `<small>${esc(match.why)}</small>` : ""}
-      <div class="tr-pick">${opts.map((s) => `<label class="inline"><input type="radio" name="tw-session" value="${esc(s.id)}"${w.session === s.id ? " checked" : ""}><span>${esc(day(s.date))}: ${esc(s.name)}</span></label>`).join("")}
-      <label class="inline"><input type="radio" name="tw-session" value=""${!w.session ? " checked" : ""}><span>None, it was extra</span></label></div></div>
+    ${pickHtml(match, w)}
     <div class="lbl"><span>How did it feel?</span><div class="chips" role="group" aria-label="How it felt">${FEEL.slice(1).map((f, i) => `<button type="button" class="chip" data-tr="feel" data-v="${i + 1}" aria-pressed="${w.fatigue === i + 1}">${f}</button>`).join("")}</div></div>
     <label class="inline"><input type="checkbox" id="tw-pain"${w.pain ? " checked" : ""}><span>Something hurt</span></label>
     <label>Notes <small>how it went, what you noticed</small><textarea id="tw-note" maxlength="1000">${esc(w.note || "")}</textarea></label>
@@ -229,6 +226,14 @@ export function workoutFormHtml({ w, flags = {}, match, dup, reading, title, bac
     <div class="actions"><button type="submit" class="primary">${dup ? "Update it" : "Save"}</button><a class="btn" href="${back}">Cancel</a></div>
     <p class="msg" id="trWMsg" role="status"></p>
   </form></section>`;
+}
+
+// "Which planned session was it?": redrawn in place when the day or the kind of workout changes.
+export function pickHtml(match, w) {
+  const opts = match?.options || [];
+  return `<div class="lbl" id="trPick"><span>Which planned session was it?</span>${match?.why ? `<small>${esc(match.why)}</small>` : ""}
+      <div class="tr-pick">${opts.map((s) => `<label class="inline"><input type="radio" name="tw-session" value="${esc(s.id)}"${w.session === s.id ? " checked" : ""}><span>${esc(day(s.date))}: ${esc(s.name)}</span></label>`).join("")}
+      <label class="inline"><input type="radio" name="tw-session" value=""${!w.session ? " checked" : ""}><span>None, it was extra</span></label></div></div>`;
 }
 
 // ---------- a saved workout ----------
