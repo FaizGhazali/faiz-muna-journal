@@ -224,7 +224,16 @@ button.mini.go { color: var(--accent); border-color: var(--accent); font-weight:
 /* A button that's switched on (All bills, Show all…) is coloured while on and back to normal when off,
    so it's clear it did something. Toggles set aria-pressed (on / off) or aria-expanded (open / shut). */
 button.mini[aria-pressed="true"], button.mini[aria-expanded="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 700 }
-@media (max-width: 560px) { .act { grid-template-columns: minmax(0, 1fr) } .act .btns { justify-content: flex-start } }
+/* The ⋯ menu on a list row: everything but the row's main button, opening in place under ⋯. */
+.act-more { position: relative; display: inline-flex }
+.act-more > .mini { min-width: 40px; letter-spacing: 1px }
+.act-menu { position: absolute; top: calc(100% + 6px); right: 0; z-index: 5; min-width: 180px; display: grid; gap: 2px; padding: 6px;
+  border-radius: var(--r-ctl); background: var(--surface); border: 1px solid var(--line); box-shadow: 0 10px 28px rgb(0 0 0 / .14);
+  transform-origin: top right; animation: wdrop .2s var(--ease) }
+.act-menu button.mini { border: 0; background: none; text-align: left; padding: 10px 12px; min-height: 40px; color: var(--ink); border-radius: 8px }
+.act-menu button.mini:hover, .act-menu button.mini:focus-visible { background: var(--accent-soft) }
+@media (max-width: 560px) { .act { grid-template-columns: minmax(0, 1fr) } .act .btns { justify-content: flex-start } .act-menu { right: auto; left: 0; transform-origin: top left } }
+@media (prefers-reduced-motion: reduce) { .act-menu { animation: none } }
 .editor { padding: 14px 0; border-top: 1px solid var(--line); gap: 12px }
 .editor .push { margin-left: auto; color: var(--obese) }
 label.inline { display: inline-flex; align-items: center; gap: 8px; font-weight: 400; font-size: 15px; cursor: pointer }

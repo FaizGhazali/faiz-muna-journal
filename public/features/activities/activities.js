@@ -31,7 +31,7 @@ const TABS = { inbox: "Ideas", active: "Active", paused: "Paused", done: "Done" 
 
 let db, people, commit, exercisedToday, onChange, bills, entries, diary, actsCol, daysCol, movesCol, nextCol;
 let acts = [], dayDocs = [], moves = [], movesReady = false, nextReady = false, unsubs = [];
-let me = null, tab = "inbox", typeFilter = "", editing = null, draft = null;
+let me = null, tab = "inbox", typeFilter = "", editing = null, draft = null, menuFor = null; // menuFor: the row whose ⋯ menu is open
 let moveMsg = "", undoFn = null, undoId = null, addTypeTouched = false, lastDay = today();
 
 export function initActivities(opts) {
@@ -383,26 +383,45 @@ function metaOf(a) {
 
 // Finish it right here on the Active list, without going back to the Next Move card.
 // A habit is ticked for today (or skipped); a skill can be worked on today or finished for good.
+// The first one is the row's main button; the rest go behind ⋯ (moreHtml).
 function doneBtns(a, b) {
   if (a.type === "habit") {
-    if (!isScheduled(a, today())) return b("graduate", "Part of me now");
+    if (!isScheduled(a, today())) return [b("graduate", "Part of me now")];
     const s = habitState(a, logs(), today());
-    return (s === "done" ? b("undone", "Untick today") : s === "skipped" ? b("unskip", "Unskip") : b("done", "Done today", "go") + b("skip", "Skip today")) + b("graduate", "Part of me now");
+    const main = s === "done" ? [b("undone", "Untick today")] : s === "skipped" ? [b("unskip", "Unskip")] : [b("done", "Done today", "go"), b("skip", "Skip today")];
+    return [...main, b("graduate", "Part of me now")];
   }
-  if (a.type === "skill") return b("done", "Worked on it", "go") + b("finish", "Finished");
-  return b("done", DONE_LABEL[a.type], "go");
+  if (a.type === "skill") return [b("done", "Worked on it", "go"), b("finish", "Finished")];
+  return [b("done", DONE_LABEL[a.type], "go")];
+}
+
+// One button on show per row (decided 7 Dec 2026: a row of five pills was too cluttered);
+// with three or more, everything after the first sits in a small ⋯ menu that opens in place.
+function moreHtml(btns, id) {
+  if (btns.length < 3) return btns.join("");
+  const open = menuFor === id;
+  return `${btns[0]}<span class="act-more">
+    <button type="button" class="mini" data-act="more" data-id="${esc(id)}" aria-expanded="${open}" aria-label="More options">⋯</button>
+    ${open ? `<div class="act-menu" role="menu">${btns.slice(1).join("")}</div>` : ""}
+  </span>`;
+}
+
+function closeMenu() {
+  menuFor = null;
+  document.querySelectorAll("#list .act-menu").forEach((m) => m.remove());
+  document.querySelectorAll('#list [data-act="more"]').forEach((x) => x.setAttribute("aria-expanded", "false"));
 }
 
 function rowHtml(a) {
   const t = a.bill ? BILL_TAG : TYPES[a.type], id = esc(a.id), b = (act, label, cls = "") => `<button type="button" class="mini ${cls}" data-act="${act}" data-id="${id}">${label}</button>`;
-  let btns = ""; // the other person's: nothing to press
-  if (!canEdit(a.owner)) btns = "";
-  else if (a.bill) btns = b("bill-paid", "Paid", "go"); // a due bill: only paying it makes sense here
-  else if (a.status === "inbox") btns = b("start", "Start", "go") + b("edit", "Edit") + b("archive", "Archive");
-  else if (a.status === "active") btns = doneBtns(a, b) + b("edit", "Edit") + b("pause", "Pause");
-  else if (a.status === "paused") btns = b("resume", "Resume", "go") + b("edit", "Edit");
-  else btns = b(a.status === "archived" ? "restore-idea" : "resume", a.status === "archived" ? "Back to ideas" : a.type === "habit" ? "Track again" : "Do again") + b("del", "Delete");
-  const url = safeUrl(a.url), meta = metaOf(a);
+  let list = []; // the other person's: nothing to press
+  if (!canEdit(a.owner)) list = [];
+  else if (a.bill) list = [b("bill-paid", "Paid", "go")]; // a due bill: only paying it makes sense here
+  else if (a.status === "inbox") list = [b("start", "Start", "go"), b("edit", "Edit"), b("archive", "Archive")];
+  else if (a.status === "active") list = [...doneBtns(a, b), b("edit", "Edit"), b("pause", "Pause")];
+  else if (a.status === "paused") list = [b("resume", "Resume", "go"), b("edit", "Edit")];
+  else list = [b(a.status === "archived" ? "restore-idea" : "resume", a.status === "archived" ? "Back to ideas" : a.type === "habit" ? "Track again" : "Do again"), b("del", "Delete")];
+  const btns = moreHtml(list, a.id), url = safeUrl(a.url), meta = metaOf(a);
   return `<div class="act">
     <div class="act-main">
       <span class="tag" style="--c:var(${t.color})">${t.label}</span>
@@ -594,8 +613,13 @@ function wire() {
     const b = ev.target.closest("button[data-act]"); if (!b) return;
     if (b.dataset.act === "step-del") { readEditor(); draft.steps.splice(Number(b.dataset.i), 1); renderList(); return; }
     if (b.dataset.act === "bill-paid") { b.disabled = true; payFromList(b.dataset.id).finally(() => { b.disabled = false; }); return; }
+    if (b.dataset.act === "more") { menuFor = menuFor === b.dataset.id ? null : b.dataset.id; renderList(); return; }
+    closeMenu();
     listAction(b.dataset.act, b.dataset.id || editing);
   });
+  // A tap anywhere else, or Escape, shuts the ⋯ menu without redrawing the list.
+  document.addEventListener("click", (ev) => { if (menuFor && !ev.target.closest(".act-more")) closeMenu(); });
+  document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && menuFor) closeMenu(); });
   $("list").addEventListener("change", (ev) => { if (ev.target.id === "ed-type") { readEditor(); renderList(); } });
   $("list").addEventListener("submit", (ev) => { ev.preventDefault(); saveEditor(); });
   $("list").addEventListener("keydown", (ev) => { if (ev.key === "Enter" && ev.target.id === "ed-step") { ev.preventDefault(); listAction("step-add"); } });
