@@ -1,13 +1,14 @@
 // Running plan pages, as HTML: the overview (race, suggestions, the week), a session, the session editor, a
 // workout, the log / review form, history, training types and plans. Draws only; trainui.js owns the data and
 // the taps (data-tr="<action>"). Every user string goes through esc().
-import { KINDS, INTENSITY, typeOf, pickable, weekday, dayTotals, doneMap, raceView, HALF_KM } from "../../logic/training.js";
+import { KINDS, INTENSITY, typeOf, pickable, weekday, dayTotals, doneMap, raceView, HALF_KM, setupOf, DAYS_MIN, DAYS_MAX, DEFAULT_DAYS, DEFAULT_LONG_DAY } from "../../logic/training.js";
 import { clock } from "../../logic/fitness.js";
 import { ico } from "../../core/icons.js";
 import { esc, fmt, addDays } from "../../core/util.js";
 
 export const day = (d) => fmt(d, { weekday: "short", day: "numeric", month: "short" });
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const DAYS_LONG = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 export const paceText = (p) => (p ? `${clock(p)} /km` : "");
 const kmText = (km) => `${Math.round(km * 100) / 100} km`;
 
@@ -15,7 +16,7 @@ export const NAV = (on) => `<nav class="chips sk-nav" aria-label="Activities pag
   <a class="chip" href="#activities" aria-pressed="false">${ico("check")} My list</a>
   <a class="chip" href="#train" aria-pressed="true">${ico("pulse")} Running</a>
   <a class="chip" href="#crochet" aria-pressed="false">${ico("yarn")} Crochet</a></nav>
-  <nav class="chips tr-sub" aria-label="Running pages">${[["", "This week"], ["history", "History"], ["stats", "Progress"], ["types", "Training types"], ["plan", "Plan & race"]]
+  <nav class="chips tr-sub" aria-label="Running pages">${[["", "This week"], ["weeks", "Long runs"], ["history", "History"], ["stats", "Progress"], ["types", "Training types"], ["plan", "Plan & race"]]
     .map(([k, l]) => `<a class="chip" href="#train${k ? "/" + k : ""}" aria-pressed="${on === k}">${l}</a>`).join("")}</nav>`;
 
 // What a session asks for, in a few words: "35 min · run 1 / walk 2 min × 12 · zone 2".
@@ -34,22 +35,54 @@ export function workoutText(w) {
 const FEEL = ["", "Very easy", "Easy", "OK", "Hard", "Very hard"];
 
 // ---------- no plan yet ----------
+const daysSel = (id, v, names = DAYS_LONG) => `<select id="${id}">${names.map((d, i) => `<option value="${i}"${i === v ? " selected" : ""}>${d}</option>`).join("")}</select>`;
+const countSel = (id, v) => `<select id="${id}">${Array.from({ length: DAYS_MAX - DAYS_MIN + 1 }, (_, i) => i + DAYS_MIN).map((n) => `<option${n === v ? " selected" : ""}>${n}</option>`).join("")}</select>`;
 export function startHtml(T, today) {
   return `<section class="panel tr-start" aria-labelledby="trStart">
     <p class="eyebrow">Running plan</p>
-    <h2 id="trStart">Get ready for a half marathon</h2>
-    <p>A gentle plan that starts from where you are now (about 2.4 km of run-walk) and builds slowly: easy run-walks on Monday, Wednesday and Friday, a walk on Tuesday, strength on Thursday, rest on Saturday and a long easy session on Sunday. Every session can be moved, changed or skipped.</p>
+    <h2 id="trStart">Plan your race</h2>
+    <p>Next you type each week's long run (distance and target pace). Then each week is either <b>Intelligent</b> (the app fills the other days from your long run and your recent runs, and keeps adjusting as you log) or <b>Detail</b> (you add every day yourself).</p>
     <form class="tr-form" id="trStartForm" data-form novalidate>
       <label>Race <input type="text" id="tr-event" maxlength="60" value="Twincity Half Marathon 2027"></label>
       <div class="two">
         <label>Race day <small>leave empty until it's confirmed</small><input type="date" id="tr-race" min="${today}"></label>
-        <label>Start the plan <input type="date" id="tr-from" value="${today}"></label>
+        <label>Distance, km <input type="number" id="tr-km" min="1" max="100" step="0.1" inputmode="decimal" value="${HALF_KM}"></label>
       </div>
-      <div class="actions"><button type="submit" class="primary">Start the plan</button><button type="button" data-tr="empty-plan">Start an empty plan</button></div>
+      <div class="two"><label>Training days a week <small>long run included</small>${countSel("tr-days", DEFAULT_DAYS)}</label><label>Long run on ${daysSel("tr-longday", DEFAULT_LONG_DAY)}</label></div>
+      <div class="actions"><button type="submit" class="primary">Next: long runs</button></div>
       <p class="msg" id="trStartMsg" role="status"></p>
     </form>
     ${T.plans?.length ? `<p class="note">Or pick up an older plan in <a href="#train/plan">Plan & race</a>.</p>` : ""}
   </section>`;
+}
+
+// ---------- long runs, week by week ----------
+const range = (from) => `${fmt(from, { day: "numeric", month: "short" })} – ${fmt(addDays(from, 6), { day: "numeric", month: "short" })}`;
+export function weeksHtml({ plan, rows, today, legacy, done }) {
+  const { days, longDay } = setupOf(plan), now = addDays(today, -weekday(today));
+  const modeChips = (r) => `<div class="chips tr-mode" role="group" aria-label="How the other days are planned">${[["smart", "Intelligent"], ["detail", "Detail"]]
+    .map(([v, l]) => `<button type="button" class="chip" data-tr="wk-mode" data-v="${v}" aria-pressed="${r.mode === v}">${l}</button>`).join("")}</div>`;
+  const row = (r, i) => {
+    const past = addDays(r.from, 6) < today, d = done[r.from];
+    const head = `<div class="tr-wkh"><b>Week ${i + 1}</b><span>${esc(range(r.from))}</span>${r.from === now ? `<span class="gtag on">This week</span>` : ""}${r.race ? `<span class="gtag">Race</span>` : ""}${d ? `<span class="gtag on">${ico("check")} Long run done</span>` : ""}</div>`;
+    if (past) return `<li class="tr-wk is-past" data-wk="${r.from}">${head}<p class="note">${r.km ? `Long run ${kmText(r.km)}${r.pace ? ` @ ${paceText(r.pace)}` : ""}` : "No long run typed"} · ${r.mode === "detail" ? "Detail" : "Intelligent"}</p></li>`;
+    const body = r.race ? `<p class="note">Race day, ${esc(day(r.race))}: the race is this week's long run. Keep the other days easy.</p>`
+      : `<div class="tr-three"><label>Km<input type="number" data-f="km" min="1" max="50" step="0.1" inputmode="decimal" value="${r.km ?? ""}" placeholder="${i ? "" : "3"}"></label>
+        <label>Pace<input type="text" data-f="pace" inputmode="numeric" placeholder="11:30" value="${r.pace ? clock(r.pace) : ""}"></label>
+        <label>Day${daysSel(`tr-wd-${r.from}`, r.longDay, DAYS).replace("<select", `<select data-f="day"`)}</label></div>`;
+    return `<li class="tr-wk" data-wk="${r.from}">${head}${body}${modeChips(r)}</li>`;
+  };
+  return `<section class="panel tr-weeks" aria-labelledby="trWeeks">
+    <p class="eyebrow">${esc(plan.goal?.event || plan.name || "Your plan")}</p>
+    <h2 id="trWeeks">Long runs, week by week</h2>
+    <p class="note">Type each week's long run: how far (km), the pace you're aiming for, and the day. <b>Intelligent</b> weeks get their other days filled for you and keep adjusting to your recent runs; days you change yourself stay as you made them. <b>Detail</b> weeks: you add every day in <a href="#train">This week</a>.</p>
+    ${legacy ? `<p class="viewonly" role="note">${ico("alert")} This plan still has ${legacy} upcoming sessions from the old fixed plan. <button type="button" class="mini" data-tr="legacy-clear">Clear them</button></p>` : ""}
+    <form class="tr-form" id="trWeeksForm" data-form novalidate>
+      <div class="two"><label>Training days a week <small>long run included</small>${countSel("tw-days", days)}</label><label>Long run usually on ${daysSel("tw-longday", longDay)}</label></div>
+      <ol class="tr-wks">${rows.map(row).join("")}</ol>
+      <div class="actions tr-save"><button type="submit" class="primary">Save long runs</button></div>
+      <p class="msg" id="trWeeksMsg" role="status"></p>
+    </form></section>`;
 }
 
 // ---------- this week ----------
@@ -79,7 +112,7 @@ export function adviceHtml(list, sessions, custom) {
   </section>`).join("");
 }
 
-export function weekHtml({ from, sessions, workouts, custom, today }) {
+export function weekHtml({ from, sessions, workouts, custom, today, row, note }) {
   const done = doneMap(workouts);
   const rows = DAYS.map((name, i) => {
     const d = addDays(from, i), ss = sessions.filter((s) => s.date === d), ws = workouts.filter((w) => w.date === d), tot = dayTotals(ws, d);
@@ -87,7 +120,7 @@ export function weekHtml({ from, sessions, workouts, custom, today }) {
       const t = typeOf(s.type, custom), w = done[s.id];
       const state = w ? "done" : s.skipped ? "skipped" : d < today ? "missed" : d === today ? "today" : "planned";
       const tag = { done: "Done", skipped: "Skipped", missed: s.optional ? "" : "Missed", today: "Today", planned: "" }[state];
-      return `<li><a class="tr-sess is-${state}" href="#train/s/${esc(s.id)}"><b>${esc(t.name)}</b>${s.optional ? " <small>optional</small>" : ""}
+      return `<li><a class="tr-sess is-${state}" href="#train/s/${esc(s.id)}"><b>${esc(t.name)}</b>${s.optional ? " <small>optional</small>" : ""}${s.auto === "day" ? ` <small class="tr-auto">suggested</small>` : ""}
         <span>${esc(w ? workoutText(w) : targetText(s) || t.about || "")}</span>${tag ? `<span class="gtag${state === "done" ? " on" : ""}">${tag}</span>` : ""}</a></li>`;
     }).join("");
     const extra = ws.filter((w) => !w.session || !ss.some((s) => s.id === w.session)).map((w) => `<li><a class="tr-sess is-extra" href="#train/w/${esc(w.id)}"><b>${esc(KINDS[w.kind]?.name || "Workout")}</b><span>${esc(workoutText(w))}</span><span class="gtag">Extra</span></a></li>`).join("");
@@ -98,9 +131,18 @@ export function weekHtml({ from, sessions, workouts, custom, today }) {
   return `<section class="panel tr-week" aria-labelledby="trWeek">
     <div class="cr-phead"><h2 id="trWeek">${from === addDays(today, -weekday(today)) ? "This week" : `Week of ${esc(day(from))}`}</h2>
       <span class="actions"><button type="button" class="mini" data-tr="week" data-step="-1" aria-label="Week before">‹</button>${from !== addDays(today, -weekday(today)) ? `<button type="button" class="mini" data-tr="week" data-step="0">This week</button>` : ""}<button type="button" class="mini" data-tr="week" data-step="1" aria-label="Week after">›</button></span></div>
-    <ol class="tr-days">${rows}</ol>
+    ${weekLine(row, note, from)}<ol class="tr-days">${rows}</ol>
     <div class="actions"><a class="btn" href="#train/new">${ico("plus")} Add a session</a></div>
   </section>`;
+}
+
+// Under the week's title: how this week is planned, and the last "Updated …" line while it's about this week.
+function weekLine(row, note, from) {
+  if (!row) return `<p class="note tr-wkline">Outside your plan's weeks. <a href="#train/weeks">Long runs</a></p>`;
+  const long = row.race ? "Race week" : row.km ? `Long run ${kmText(row.km)}${row.pace ? ` @ ${paceText(row.pace)}` : ""}` : "No long run typed yet";
+  const how = row.mode === "detail" ? "Detail: you plan each day" : row.km || row.race ? "Intelligent: the other days are suggested" : "Intelligent, once you type the long run";
+  const fresh = note && note.date >= from && note.date <= addDays(from, 6);
+  return `<p class="note tr-wkline">${esc(long)} · ${how} · <a href="#train/weeks">Change</a></p>${fresh ? `<p class="tr-updated" role="status">${ico("sprout")} ${esc(note.text)}</p>` : ""}`;
 }
 
 // ---------- one session ----------
@@ -121,7 +163,8 @@ export function sessionHtml({ s, custom, workouts, today, moving }) {
     ${moving ? `<form class="tr-form" id="trMove" data-form novalidate><label>Move to <input type="date" id="tr-moveto" value="${esc(s.date)}"></label>
       <div class="actions"><button type="submit" class="primary">Move</button><button type="button" data-tr="move-cancel">Cancel</button></div></form>`
       : `<div class="actions"><button type="button" class="mini" data-tr="move" aria-expanded="false">Move to another day</button><a class="mini btn" href="#train/edit/${esc(s.id)}">✎ Change it</a>
-      <button type="button" class="mini" data-tr="del-session" data-id="${esc(s.id)}">Delete</button></div>`}
+      ${s.auto === "race" ? "" : `<button type="button" class="mini" data-tr="del-session" data-id="${esc(s.id)}">Delete</button>`}</div>`}
+    ${s.auto === "day" ? `<p class="note">Suggested from your long run and recent runs. Change, move or delete it and it's yours: the app won't change it again.</p>` : s.auto === "long" ? `<p class="note">From your <a href="#train/weeks">long-run table</a>. Changing it here changes the table too.</p>` : s.auto === "race" ? `<p class="note">Change the race day in <a href="#train/plan">Plan & race</a>.</p>` : ""}
     ${s.date < today && !w && !s.skipped && !s.optional ? `<p class="note">Missed is fine. Don't squeeze it in later: just carry on with the next one.</p>` : ""}
   </section>`;
 }
@@ -247,7 +290,7 @@ export function planHtml(T, plan) {
         <label>Distance, km <input type="number" id="tp-km" min="1" max="100" step="0.1" inputmode="decimal" value="${esc(g.km || HALF_KM)}"></label></div>
       <label>Cut-off time <small>optional, from the race's own page, like 3:30:00</small><input type="text" id="tp-cutoff" inputmode="numeric" value="${esc(g.cutoff || "")}"></label>
       <div class="actions"><button type="submit" class="primary">Save</button></div><p class="msg" id="tpMsg" role="status"></p>
-      <p class="note">Changing the race day doesn't move your sessions. To fit the plan to it, start a new plan from it below.</p></form>` : ""}
+      <p class="note">Changing the race day changes how many weeks are in <a href="#train/weeks">Long runs</a>.</p></form>` : ""}
     <h3>Your plans</h3><ul class="tr-types">${(T.plans || []).map((p) => `<li class="tr-type${p.status === "archived" ? " is-archived" : ""}"><div><b>${esc(p.name)}</b> <small>${p.id === T.current ? "current" : p.status === "archived" ? "archived" : ""}</small></div>
       <div class="actions">${p.id !== T.current ? `<button type="button" class="mini" data-tr="plan-use" data-id="${esc(p.id)}">Use this one</button>` : ""}
       <button type="button" class="mini" data-tr="plan-archive" data-id="${esc(p.id)}" aria-pressed="${p.status === "archived"}">${p.status === "archived" ? "Archived (bring back)" : "Archive"}</button>

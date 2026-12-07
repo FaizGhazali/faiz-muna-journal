@@ -2128,6 +2128,17 @@ button.cr-card { width: 100%; text-align: left; font-weight: 400 }
 .tr-type { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-sm) }
 .tr-type .note { margin: 2px 0 0 }
 .tr-type.is-archived { opacity: .6 }
+.tr-wks { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px }
+.tr-wk { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface) }
+.tr-wk.is-past { opacity: .65 }
+.tr-wk .note { margin: 0 }
+.tr-wkh { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px }
+.tr-wkh span:not(.gtag) { color: var(--muted); font-size: 13px }
+.tr-mode { gap: 6px }
+.tr-save { position: sticky; bottom: 12px; z-index: 2 }
+.tr-auto { color: var(--muted); font-weight: 400 }
+.tr-wkline { margin: 0 0 8px }
+.tr-updated { margin: 0 0 8px; padding: 8px 10px; border-radius: var(--r-sm); background: var(--sage); font-size: 14px }
 .tr-facts { margin: 6px 0 12px }
 .tr-bars { list-style: none; margin: 12px 0 4px; padding: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; align-items: end }
 .tr-bars li { display: grid; gap: 2px; justify-items: center; font-size: 11px }

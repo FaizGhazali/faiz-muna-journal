@@ -6,10 +6,11 @@
 //   adding another. A workout ticks off a session by naming it (`session`), so deleting the workout un-ticks it.
 // - Everything else (week totals, missed sessions, milestones, the fitness score) is worked out when drawing.
 // Pages: #train (this week), #train/s/<id>, #train/new, #train/edit/<id>, #train/w/<id>, #train/log,
-// #train/import, #train/history, #train/stats, #train/types, #train/plan.
+// #train/import, #train/weeks (long runs, week by week), #train/history, #train/stats, #train/types, #train/plan.
+// Smart weeks are re-filled (refillPlan in logic/training.js) whenever the plan or the workouts change.
 import { collection, doc, setDoc, deleteDoc, onSnapshot } from "../../core/fs.js";
 import {
-  typeOf, checkType, checkSession, repeatDates, weekStart, moveSession, halfPlan, findDuplicate, mergeReads, checkRead, fromRead,
+  typeOf, checkType, checkSession, repeatDates, weekStart, weekday, findDuplicate, refillPlan, weekRows, checkWeeks, handEdited, doneMap, HALF_KM, mergeReads, checkRead, fromRead,
   matchSession, advise, applyChanges, withEntryRuns, workoutKey, KINDS,
 } from "../../logic/training.js";
 import { parseCoros } from "../../logic/coros.js";
@@ -33,6 +34,7 @@ let weekFrom = null, moving = false, typeDraft = null, starting = false;
 let draft = null;         // the workout in the log / review form: { w, flags, match, dup, pics, back, title, editId }
 let reading = null;       // { i, n, p } while pictures are being read
 let pendingSession = null;
+let loaded = false, logged = false; // workouts arrived once; a workout was just saved or deleted here
 
 const route = () => /^#train(?:\/(\w+)(?:\/([\w.-]+))?)?$/.exec(location.hash);
 const me = () => selfId();
@@ -55,6 +57,7 @@ export function initTraining(o) {
     if (got === undefined) return;
     T = { plans: [], types: [], sessions: [], dismissed: [], ...(got || {}) };
     refreshTraining();
+    refill();
   });
   const file = document.createElement("input");
   Object.assign(file, { type: "file", accept: "image/*", multiple: true, hidden: true, id: "trFile" });
@@ -66,17 +69,19 @@ export function initTraining(o) {
 export function startTraining() {
   unsub = onSnapshot(collection(db, "workouts"), (snap) => {
     all = snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((w) => /^\d{4}-\d{2}-\d{2}$/.test(w.date || ""));
+    loaded = true;
     refreshTraining(); onChange();
+    refill(logged); logged = false;
   }, () => {});
 }
-export function stopTraining() { unsub?.(); unsub = null; all = []; }
+export function stopTraining() { unsub?.(); unsub = null; all = []; loaded = false; }
 
 // Draws the page that's open. A form someone is typing in isn't redrawn by live updates (`force` = a page change).
 export function refreshTraining(force = false) {
   const r = route(), el = $("train");
   if (!r || !el || !me()) return;
   if (!force && el.querySelector("[data-dirty]")) return;
-  el.innerHTML = H.NAV(["history", "stats", "types", "plan"].includes(r[1]) ? r[1] : r[1] ? null : "") + pageHtml(r[1], r[2]);
+  el.innerHTML = H.NAV(["weeks", "history", "stats", "types", "plan"].includes(r[1]) ? r[1] : r[1] ? null : "") + pageHtml(r[1], r[2]);
 }
 
 function pageHtml(page, id) {
@@ -92,11 +97,19 @@ function pageHtml(page, id) {
   if (page === "stats") return statsHtml({ workouts: ws, sessions: ss, custom: custom(), plan: plan(), today: t });
   if (page === "types") return H.typesHtml(custom(), typeDraft);
   if (page === "plan") return starting ? H.startHtml(T, t) : H.planHtml(T, plan());
+  if (page === "weeks") return plan() ? H.weeksHtml({ plan: plan(), rows: weekRows(plan(), t), today: t, legacy: legacy().length, done: longsDone(ws) }) : H.startHtml(T, t);
   if (!plan() || starting) return H.startHtml(T, t);
   weekFrom ||= weekStart(t);
-  const advice = advise({ sessions: ss, workouts: ws, today: t, custom: custom(), dismissed: T.dismissed || [] });
-  return H.raceHtml(plan(), ws, t) + H.adviceHtml(advice, ss, custom()) + H.weekHtml({ from: weekFrom, sessions: ss, workouts: ws, custom: custom(), today: t });
+  const row = weekRows(plan(), t).find((x) => x.from === weekFrom);
+  const advice = advise({ sessions: adviceable(ss), workouts: ws, today: t, custom: custom(), dismissed: T.dismissed || [] });
+  return H.raceHtml(plan(), ws, t) + H.adviceHtml(advice, ss, custom()) + H.weekHtml({ from: weekFrom, sessions: ss, workouts: ws, custom: custom(), today: t, row, note: plan().note });
 }
+// The suggestions card only looks at long runs and the person's own days: smart days already follow fitness.
+const adviceable = (ss) => ss.filter((s) => s.auto !== "day");
+// Upcoming sessions left by the old fixed plan (made before 7 Dec 2026: numbered weeks, never "auto").
+const legacy = () => { const d = doneMap(mine()); return sessions().filter((s) => s.week && !s.auto && s.date > today() && !d[s.id]); };
+// Which weeks' long run (or race) is ticked off: { [Monday]: true }.
+const longsDone = (ws) => { const d = doneMap(ws); return Object.fromEntries(sessions().filter((s) => (s.auto === "long" || s.auto === "race") && d[s.id]).map((s) => [weekStart(s.date), true])); };
 const gone = () => `<section class="panel"><p class="note">That's no longer here.</p><a class="btn" href="#train">← This week</a></section>`;
 
 // ---------- saving ----------
@@ -107,6 +120,25 @@ function savePrefs(patch, ok) {
   return prefs.save(T, ok);
 }
 const setSessions = (list, ok) => savePrefs({ sessions: [...(T.sessions || []).filter((s) => s.plan !== T.current), ...list] }, ok);
+const others = () => (T.sessions || []).filter((s) => s.plan !== T.current);
+// Saves a changed plan and its sessions re-filled in one go (the long-run table, the race day, days a week).
+function savePlan(p, list, ok) {
+  const r = refillPlan({ plan: p, sessions: list, workouts: mineAll(), today: today(), now: now(), custom: custom() });
+  const fixed = r.changed.length ? { ...p, fit: { pace: r.fit.pace, tired: r.fit.tired } } : p;
+  return savePrefs({ plans: T.plans.map((x) => (x.id === p.id ? fixed : x)), sessions: [...others(), ...r.sessions] }, ok);
+}
+// Smart weeks follow the latest runs: re-filled when the workouts or the plan change, saved only when something
+// moved, with a line on the week ("Updated Tue & Thu: your recent pace got faster") and a toast after a log.
+function refill(toastIt = false) {
+  const p = plan();
+  if (!T || !p || !loaded || !me() || $("train")?.querySelector("[data-dirty]")) return;
+  const r = refillPlan({ plan: p, sessions: sessions(), workouts: mineAll(), today: today(), now: now(), custom: custom() });
+  if (!r.changed.length) return;
+  const soon = r.moved.filter((d) => d < addDays(today(), 14)).map((d) => H.day(d).split(",")[0]);
+  const text = r.moved.length ? `Updated ${soon.length ? soon.slice(0, 4).join(" & ") : "later weeks"}: ${r.why}.` : "";
+  const p2 = { ...p, fit: { pace: r.fit.pace, tired: r.fit.tired }, ...(text ? { note: { text, date: today() } } : {}), updated: now() };
+  savePrefs({ plans: T.plans.map((x) => (x.id === p.id ? p2 : x)), sessions: [...others(), ...r.sessions] }, toastIt && text ? text : undefined);
+}
 
 async function saveWorkout(w, { id, ok, pics = [] } = {}) {
   const key = workoutKey(w), wid = id || (key ? `${me()}_${key}` : newId(me()));
@@ -213,6 +245,7 @@ async function submitWorkout() {
   const { pics, editId } = draft;
   // A typed workout keeps its own id; a COROS one is keyed by its numbers, so it can't be added twice.
   const id = editId || (w.source === "coros" ? undefined : newId(me()));
+  logged = true;
   try { const wid = await saveWorkout(w, { id, ok, pics }); draft = null; location.hash = `#train/w/${wid}`; } catch (_) { /* the form stays as typed */ }
 }
 
@@ -227,24 +260,38 @@ const ACTIONS = {
   skip(b) { const s = T.sessions.find((x) => x.id === b.dataset.id); setSessions(sessions().map((x) => (x === s ? clean({ ...x, skipped: !s.skipped || undefined, updated: now() }) : x)), s.skipped ? "Back in the plan." : "Skipped. No need to make it up."); },
   async "del-session"(b) {
     const s = T.sessions.find((x) => x.id === b.dataset.id);
-    if (!(await confirmDelete({ title: `Delete ${typeOf(s.type, custom()).name} on ${H.day(s.date)}?`, body: "<p>The session leaves the plan. A workout already saved for it stays in your history.</p>" }))) return;
-    await setSessions(sessions().filter((x) => x.id !== s.id), "Session deleted.");
+    const body = s.auto === "day" ? "<p>That day becomes a rest day, and the app won't put a session there again. A workout already saved for it stays in your history.</p>"
+      : s.auto === "long" ? "<p>The long run leaves the plan and its distance is cleared from your long-run table. A workout already saved for it stays in your history.</p>"
+      : "<p>The session leaves the plan. A workout already saved for it stays in your history.</p>";
+    if (!(await confirmDelete({ title: `Delete ${typeOf(s.type, custom()).name} on ${H.day(s.date)}?`, body }))) return;
+    if (s.auto === "day") await setSessions(sessions().map((x) => (x.id === s.id ? { id: s.id, plan: s.plan, type: "rest", date: s.date, cleared: true, optional: true, created: s.created || now(), updated: now() } : x)), "Deleted. That day is a rest day now.");
+    else if (s.auto === "long") await savePlan(withRow(plan(), weekStart(s.date), { km: undefined, pace: undefined }), sessions().filter((x) => x.id !== s.id), "Long run deleted.");
+    else await setSessions(sessions().filter((x) => x.id !== s.id), "Session deleted.");
     location.hash = "#train";
   },
   "edit-workout"() { const w = mine().find((x) => x.id === route()[2]); pendingSession = null; openForm({ w: { ...w }, title: "Change this workout", editId: w.id }); draft.back = `#train/w/${w.id}`; location.hash = "#train/log"; },
   async "del-workout"() {
     const w = mine().find((x) => x.id === route()[2]);
     if (!(await confirmDelete({ title: `Delete this ${KINDS[w.kind]?.name.toLowerCase() || "workout"} on ${H.day(w.date)}?`, body: `<p>It leaves your history and totals${w.session ? ", and its planned session is no longer ticked off" : ""}.${w.pic ? " The pictures stay in OneDrive." : ""}</p>` }))) return;
+    logged = true;
     await commit(() => deleteDoc(doc(db, "workouts", w.id)), "Workout deleted.");
     location.hash = "#train/history";
   },
   "advice-yes"(b) {
     const a = advise({ sessions: sessions(), workouts: mineAll(), today: today(), custom: custom(), dismissed: T.dismissed || [] }).find((x) => x.key === b.dataset.key); if (!a) return;
     const before = sessions();
-    setSessions(applyChanges(before, a.changes, now())).then(() => toast("Plan changed.", { action: { label: "Undo", run: () => setSessions(before, "Back as it was.") } }));
+    const longs = a.changes.map((c) => [before.find((s) => s.id === c.id), c]).filter(([s, c]) => s?.auto === "long" && c.patch.km);
+    const p = longs.reduce((pl, [s, c]) => withRow(pl, weekStart(s.date), { km: c.patch.km }), plan());
+    (longs.length ? savePlan(p, applyChanges(before, a.changes, now())) : setSessions(applyChanges(before, a.changes, now()))).then(() => toast("Plan changed.", { action: { label: "Undo", run: () => setSessions(before, "Back as it was.") } }));
   },
   "advice-no"(b) { savePrefs({ dismissed: [...(T.dismissed || []), b.dataset.key].slice(-100) }, "OK, the plan stays as it is."); },
-  "empty-plan"() { newPlan(false); },
+  "wk-mode"(b) { b.parentNode.querySelectorAll("[data-tr=wk-mode]").forEach((x) => x.setAttribute("aria-pressed", x === b)); b.closest("form").dataset.dirty = "1"; },
+  async "legacy-clear"() {
+    const old = legacy();
+    if (!(await confirmDelete({ title: `Clear ${old.length} upcoming sessions from the old plan?`, body: "<p>They were made by the old fixed half-marathon plan. Sessions you've done, and your workouts, stay. Your long runs take their place.</p>" }))) return;
+    const gone = new Set(old.map((s) => s.id));
+    savePlan(plan(), sessions().filter((s) => !gone.has(s.id)), "Old plan cleared.");
+  },
   "plan-new"() { starting = true; location.hash = "#train"; refreshTraining(true); },
   "plan-use"(b) { savePrefs({ current: b.dataset.id, plans: T.plans.map((p) => (p.id === b.dataset.id ? { ...p, status: "active" } : p)) }, "Switched plans."); },
   "plan-archive"(b) { const p = T.plans.find((x) => x.id === b.dataset.id), on = p.status !== "archived"; savePrefs({ plans: T.plans.map((x) => (x === p ? { ...x, status: on ? "archived" : "active", updated: now() } : x)), current: on && T.current === p.id ? null : T.current }, on ? "Plan archived." : "Plan back."); },
@@ -265,23 +312,42 @@ const ACTIONS = {
   },
 };
 
-function newPlan(template, { event, race, from } = {}) {
-  const id = newId("pl"), t = now(), name = template ? `${event || "Half marathon"} plan` : "My plan";
-  const goal = clean({ event: event || undefined, km: 21.1, date: race || undefined });
-  const ss = template ? halfPlan({ plan: id, start: from || today(), race: race || undefined, now: t }) : [];
+// A new plan: the race and how the weeks are shaped. Its long runs are typed next, on #train/weeks.
+function newPlan({ event, race, km, days, longDay }) {
+  const id = newId("pl"), t = now(), name = `${event || "Running"} plan`;
+  const goal = clean({ event: event || undefined, km: km || HALF_KM, date: race || undefined });
   starting = false; weekFrom = null;
-  savePrefs({ plans: [...(T.plans || []).map((p) => (p.id === T.current ? { ...p, status: "archived" } : p)), { id, name, goal, status: "active", created: t, updated: t }], current: id, sessions: [...(T.sessions || []), ...ss] },
-    template ? `Plan ready: ${ss.length} sessions. Move or change any of them.` : "Empty plan ready. Add your first session.");
-  location.hash = "#train";
+  savePrefs({ plans: [...(T.plans || []).map((p) => (p.id === T.current ? { ...p, status: "archived" } : p)), { id, name, goal, start: today(), setup: { days, longDay }, weeks: [], status: "active", created: t, updated: t }], current: id },
+    "Plan made. Now type your long runs, week by week.");
+  location.hash = "#train/weeks";
+}
+// The plan with one week's row changed (km / pace undefined = cleared).
+function withRow(p, from, patch) {
+  const rows = weekRows(p, today()), r = { ...(rows.find((x) => x.from === from) || { from, mode: "smart" }), ...patch };
+  for (const k of Object.keys(r)) if (r[k] === undefined) delete r[k];
+  delete r.race;
+  return { ...p, weeks: [...(p.weeks || []).filter((w) => w.from !== from), r].sort((x, y) => x.from.localeCompare(y.from)), updated: now() };
+}
+// A session changed by hand: a smart day becomes the person's own; a long run moved within its week moves the
+// table's day, and one moved to another week stops being that week's long run.
+function changedByHand(old, next) {
+  if (old.auto !== "long") return { p: plan(), s: handEdited(next, now()) };
+  if (weekStart(next.date) !== weekStart(old.date)) { const { auto, ...own } = next; return { p: withRow(plan(), weekStart(old.date), { km: undefined, pace: undefined }), s: own }; }
+  return { p: withRow(plan(), weekStart(old.date), { km: next.km, pace: next.pace, longDay: weekday(next.date) }), s: next };
 }
 
 const SUBMIT = {
   trStartForm() {
-    const event = $("tr-event").value.trim(), race = $("tr-race").value, from = $("tr-from").value || today();
-    if (race && race <= from) { $("trStartMsg").textContent = "The race day should be after the start."; return; }
-    newPlan(true, { event, race, from });
+    const event = $("tr-event").value.trim(), race = $("tr-race").value, km = Number($("tr-km").value);
+    if (race && race <= today()) { $("trStartMsg").textContent = "The race day should be after today."; return; }
+    if (!(km >= 1 && km <= 100)) { $("trStartMsg").textContent = "Distance is 1 to 100 km."; return; }
+    newPlan({ event, race, km, days: Number($("tr-days").value), longDay: Number($("tr-longday").value) });
   },
-  trMove() { const d = $("tr-moveto").value; if (!d) return; moving = false; setSessions(moveSession(sessions(), route()[2], d, now()), `Moved to ${H.day(d)}.`); },
+  trMove() {
+    const d = $("tr-moveto").value; if (!d) return; moving = false;
+    const old = sessions().find((x) => x.id === route()[2]), { p, s } = changedByHand(old, { ...old, date: d, updated: now() });
+    savePlan(p, sessions().map((x) => (x.id === old.id ? s : x)), `Moved to ${H.day(d)}.`);
+  },
   trEditor() {
     const [, page, id] = route(), v = (k) => $(`tr-${k}`).value.trim(), was = page === "edit" ? T.sessions.find((x) => x.id === id) : {};
     const pace = v("pace") ? toSecs(v("pace")) : null;
@@ -291,7 +357,7 @@ const SUBMIT = {
     if (!raw.intervals.run && !raw.intervals.walk && !raw.intervals.reps) delete raw.intervals;
     const { session, error } = checkSession(raw);
     if (error) { $("trEdMsg").textContent = error; return; }
-    if (page === "edit") { setSessions(sessions().map((x) => (x.id === id ? clean(session) : x)), "Session changed.").then(() => { location.hash = `#train/s/${id}`; }); return; }
+    if (page === "edit") { const { p, s } = changedByHand(was, clean(session)); savePlan(p, sessions().map((x) => (x.id === id ? s : x)), "Session changed.").then(() => { location.hash = `#train/s/${id}`; }); return; }
     const days = [...$("train").querySelectorAll("[data-rep]:checked")].map((x) => Number(x.dataset.rep));
     const dates = days.length ? repeatDates(session.date, days, v("until")) : [session.date];
     const made = dates.map((d, i) => clean({ ...session, id: `${session.id}${i ? `-${i}` : ""}`, date: d }));
@@ -299,6 +365,25 @@ const SUBMIT = {
     setSessions([...sessions(), ...made], made.length > 1 ? `${made.length} sessions added.` : `Added for ${H.day(session.date)}.`).then(() => { location.hash = "#train"; });
   },
   trWorkout() { submitWorkout(); },
+  trWeeksForm() {
+    const el = $("train"), msg = $("trWeeksMsg"), p = plan(), rows = weekRows(p, today());
+    const typed = rows.map((r) => {
+      const li = el.querySelector(`[data-wk="${r.from}"]`), f = (k) => li?.querySelector(`[data-f=${k}]`);
+      if (!li || li.classList.contains("is-past")) return r;
+      const mode = li.querySelector("[data-tr=wk-mode][aria-pressed=true]")?.dataset.v || r.mode;
+      if (!f("km")) return { ...r, mode };
+      const paceText = f("pace").value.trim(), pace = paceText ? toSecs(paceText) : null;
+      return { from: r.from, mode, km: f("km").value.trim().replace(",", "."), pace: paceText && !pace ? -1 : pace, longDay: Number(f("day").value) };
+    });
+    const bad = typed.find((r) => r.pace === -1);
+    if (bad) { msg.textContent = `Week of ${H.day(bad.from)}: write the pace like 11:30.`; return; }
+    const { weeks, error } = checkWeeks(typed);
+    if (error) { msg.textContent = error; return; }
+    const setup = { days: Number($("tw-days").value), longDay: Number($("tw-longday").value) };
+    const keep = (p.weeks || []).filter((w) => !rows.some((r) => r.from === w.from)); // weeks outside the race window now
+    delete el.querySelector("form").dataset.dirty;
+    savePlan({ ...p, setup, weeks: [...keep, ...weeks.map((w) => (w.longDay === setup.longDay ? (({ longDay, ...x }) => x)(w) : w))], updated: now() }, sessions(), "Long runs saved. Intelligent weeks are filled in.");
+  },
   trType() {
     const { type, error } = checkType({ ...typeDraft, name: $("tt-name").value, kind: $("tt-kind").value, intensity: $("tt-intensity").value, zone: $("tt-zone").value, about: $("tt-about").value }, custom());
     if (error) { $("ttMsg").textContent = error; return; }
@@ -311,7 +396,7 @@ const SUBMIT = {
     if (!(km >= 1 && km <= 100)) { $("tpMsg").textContent = "Distance is 1 to 100 km."; return; }
     if (v("cutoff") && !toSecs(v("cutoff"))) { $("tpMsg").textContent = "Write the cut-off like 3:30:00."; return; }
     const goal = clean({ event: v("event"), date: v("date"), km, cutoff: v("cutoff") });
-    savePrefs({ plans: T.plans.map((x) => (x === p ? { ...x, name: v("name") || x.name, goal, updated: now() } : x)) }, "Plan saved.");
+    savePlan({ ...p, name: v("name") || p.name, goal, updated: now() }, sessions(), "Plan saved.");
   },
 };
 

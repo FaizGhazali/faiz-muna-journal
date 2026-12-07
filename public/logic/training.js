@@ -98,60 +98,167 @@ export const weekStart = (d) => addDays(d, -weekday(d));
 // Moves one session to another day (the rest stay put). Returns a new list.
 export const moveSession = (sessions, id, date, now) => sessions.map((s) => (s.id === id ? { ...s, date, updated: now } : s));
 
-// ---------- the half-marathon starting plan ----------
+// ---------- the plan: long runs typed week by week, the other days by hand (detail) or by the app (smart) ----------
+// Decided 7 Dec 2026: the person types each week's long run (km + target pace). Each week is "detail" (they add
+// every day themselves) or "smart" (the app fills the other days from that long run and their recent runs, and
+// keeps re-filling future days as they log runs). Shapes:
+//   plan.setup  { days (training days a week, long run included), longDay (0 = Monday … 6 = Sunday) }
+//   plan.weeks  [{ from (Monday), km?, pace?, mode: smart|detail, longDay? }]
+//   plan.fit    { pace?, tired? }   the fitness the last refill used, to say why it changed
+//   plan.note   { text, date }      the last "Updated …" line
+//   session.auto  "long" | "race" | "day": made by the app. A smart day the person changes, moves or deletes
+//                 loses `auto` and is theirs from then on; deleting one leaves a rest day with `cleared`.
 export const HALF_KM = 21.1;
-export const PLAN_WEEKS = 24;     // when there's no race date yet
+export const DAYS_MIN = 2, DAYS_MAX = 7, DEFAULT_DAYS = 4, DEFAULT_LONG_DAY = 6;
+export const FIRST_WEEKS = 12;   // weeks shown when there's no race date yet
 export const MAX_WEEKS = 52;
-export const LONG_FROM_KM = 3;    // first long session: a little past the latest 2.42 km
-export const LONG_GROW = 0.1;     // the long session grows about 10% a week...
-export const CUTBACK_EVERY = 4;   // ...but every 4th week is easier (80%), to absorb the work
-export const CUTBACK = 0.8;
-export const LONG_PEAK_KM = 18;   // the longest before race day; the race itself covers the rest
-export const TAPER_WEEKS = 2;
-// Monday to Sunday: run-walk, walk, run-walk, strength, run-walk, rest (optional walk), long run-walk.
-export const WEEK = ["runwalk", "walk", "runwalk", "strength", "runwalk", "rest", "long"];
+export const LONG_KM = [1, 50];
+export const MODES = ["smart", "detail"];
+export const setupOf = (plan) => ({
+  days: Math.min(DAYS_MAX, Math.max(DAYS_MIN, Number(plan?.setup?.days) || DEFAULT_DAYS)),
+  longDay: Number.isInteger(plan?.setup?.longDay) ? plan.setup.longDay : DEFAULT_LONG_DAY,
+});
+const raceIn = (plan, from) => { const r = plan?.goal?.date; return okDate(r) && r >= from && r < addDays(from, 7) ? r : null; };
 
-// Run / walk minutes for week w (0-based): 1 min run / 2 min walk at first, growing slowly.
-export function intervalsFor(w) {
-  const run = Math.min(8, 1 + 0.5 * Math.floor(w / 2)), walk = run >= 5 ? 1 : run >= 2.5 ? 1.5 : 2;
-  const mins = Math.min(45, 25 + w);
-  return { run, walk, reps: Math.max(1, Math.round(mins / (run + walk))) };
+// The Mondays the plan covers: from the week it starts to race week (or FIRST_WEEKS without a race date).
+export function planWeeks(plan, today) {
+  const first = weekStart(plan?.start || today), race = plan?.goal?.date, out = [];
+  const last = okDate(race) && race >= first ? weekStart(race) : addDays(first, 7 * (FIRST_WEEKS - 1));
+  for (let d = first; d <= last && out.length < MAX_WEEKS; d = addDays(d, 7)) out.push(d);
+  return out;
 }
-// The long session's km for each week (0-based) of `weeks`.
-export function longKm(weeks) {
-  const out = [], build = Math.max(1, weeks - TAPER_WEEKS);
-  let km = LONG_FROM_KM;
-  for (let w = 0; w < weeks; w++) {
-    if (w >= build) { out.push(Math.round(out[build - 1] * (w === weeks - 1 ? 0.4 : 0.6) * 10) / 10); continue; }
-    const cut = (w + 1) % CUTBACK_EVERY === 0;
-    out.push(Math.round(Math.min(LONG_PEAK_KM, cut ? km * CUTBACK : km) * 10) / 10);
-    if (!cut) km = Math.min(LONG_PEAK_KM, km * (1 + LONG_GROW));
+// Each plan week with what was typed for it: { from, km?, pace?, mode, longDay, race? }.
+export function weekRows(plan, today) {
+  const typed = Object.fromEntries((plan?.weeks || []).map((w) => [w.from, w])), { longDay } = setupOf(plan);
+  return planWeeks(plan, today).map((from) => {
+    const w = typed[from] || {}, race = raceIn(plan, from);
+    return { from, mode: MODES.includes(w.mode) ? w.mode : "smart", longDay: Number.isInteger(w.longDay) ? w.longDay : longDay, ...(w.km ? { km: w.km } : {}), ...(w.pace ? { pace: w.pace } : {}), ...(race ? { race } : {}) };
+  });
+}
+// The long-run table as typed → { weeks } (empty rows dropped, numbers tidied) or { error }.
+export function checkWeeks(rows) {
+  const out = [];
+  for (const r of rows) {
+    const km = r.km === "" || r.km == null ? null : Number(r.km), pace = r.pace || null;
+    if (km != null && !(km >= LONG_KM[0] && km <= LONG_KM[1])) return { error: `Week of ${r.from}: a long run is ${LONG_KM[0]} to ${LONG_KM[1]} km.` };
+    if (pace != null && !(pace >= LIMITS.pace[0] && pace <= LIMITS.pace[1])) return { error: `Week of ${r.from}: pace is between 2:30 and 25:00 per km.` };
+    if (pace && km == null) return { error: `Week of ${r.from}: add the distance for that pace.` };
+    const w = { from: r.from, mode: MODES.includes(r.mode) ? r.mode : "smart" };
+    if (km != null) w.km = Math.round(km * 10) / 10;
+    if (pace) w.pace = Math.round(pace);
+    if (Number.isInteger(r.longDay)) w.longDay = r.longDay;
+    out.push(w);
+  }
+  return { weeks: out };
+}
+
+// Where the person is now, from their recent runs: { pace?, longest, tired, runwalk, n }.
+export const FIT_DAYS = 28, FIT_RUNS = 5;
+export function fitnessNow(workouts, today) {
+  const since = addDays(today, -FIT_DAYS);
+  const runs = workouts.filter((w) => w.date >= since && w.date <= today && KINDS[w.kind]?.running && w.km > 0 && (w.pace || w.secs))
+    .sort((a, b) => b.date.localeCompare(a.date)).slice(0, FIT_RUNS);
+  const paces = runs.map((w) => w.pace || Math.round(w.secs / w.km)).sort((a, b) => a - b);
+  const pace = paces.length ? paces[Math.floor((paces.length - 1) / 2)] : null;
+  const recent = workouts.filter((w) => w.date >= addDays(today, -10) && w.date <= today);
+  const tired = recent.some((w) => w.pain) || recent.filter((w) => w.fatigue >= FATIGUE_HIGH).length >= 2;
+  return { pace, longest: longestSince(workouts, since), tired, runwalk: runs.length ? runs.filter((w) => w.kind === "runwalk").length * 2 >= runs.length || pace > RUN_PACE : true, n: runs.length };
+}
+
+// Which weekdays to train on: spread out as evenly as the week allows around the days already taken, and the
+// day before the long run only when nothing else fits. Brute force: at most 6 choose 3 = 20 tries.
+export function pickDays(taken, free, k, avoid) {
+  if (k <= 0) return [];
+  if (k >= free.length) return [...free];
+  const combos = (arr, n) => (n === 0 ? [[]] : arr.flatMap((x, i) => combos(arr.slice(i + 1), n - 1).map((c) => [x, ...c])));
+  const score = (c) => {
+    const all = [...new Set([...taken, ...c])].sort((a, b) => a - b);
+    const gaps = all.map((d, i) => (i ? d - all[i - 1] : d + 7 - all[all.length - 1]));
+    return [Math.min(...gaps), -c.filter((d) => d === avoid).length, -gaps.filter((g) => g === 1).length, -c.reduce((a, b) => a + b, 0)];
+  };
+  const better = (a, b) => { for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] > b[i]; return false; };
+  let best = null, bs = null;
+  for (const c of combos(free, k)) { const s = score(c); if (!best || better(s, bs)) { best = c; bs = s; } }
+  return best;
+}
+
+export const EASY_SHARE = 0.5, EVE_SHARE = 0.4, EASY_MIN_KM = 1.5, EASY_FASTEST = 30, STRENGTH_FROM = 3;
+const half = (km) => Math.max(EASY_MIN_KM, Math.round(km * 2) / 2);
+const r5 = (s) => Math.round(s / 5) * 5;
+const sig = (s) => JSON.stringify([s.date, s.type, s.km, s.pace, s.mins, !!s.optional]);
+
+// One smart week, filled: the person's own sessions, done / skipped ones and days before today stay as they are;
+// the free days from today on get easy run-walks (or easy runs, once the recent pace is running pace), a strength
+// day when there are 3+ other days, and rest. Nothing hard, so never a hard day before the long run.
+function fillDays({ plan, row, kept, fit, today, now, custom }) {
+  const { days } = setupOf(plan), race = row.race, longDay = race ? weekday(race) : row.longDay, eve = (longDay + 6) % 7;
+  const dayOf = (s) => weekday(s.date), train = (s) => typeOf(s.type, custom).kind !== "rest";
+  const busy = new Set(kept.map(dayOf)), taken = [...new Set(kept.filter(train).map(dayOf))];
+  const used = taken.length + kept.filter((s) => s.cleared).length;
+  const free = [0, 1, 2, 3, 4, 5, 6].filter((d) => !busy.has(d) && addDays(row.from, d) >= today);
+  const picks = pickDays(taken, free, Math.max(0, days - used), eve);
+  const base = race ? EASY_MIN_KM / EASY_SHARE : row.km || fit.longest || EASY_MIN_KM / EASY_SHARE;
+  const longPace = row.pace || null, ease = fit.tired ? EASE : 1;
+  let pace = fit.pace || longPace;
+  if (pace && longPace) pace = Math.max(pace, longPace - EASY_FASTEST);
+  const runwalk = fit.n ? fit.runwalk : !pace || pace > RUN_PACE;
+  const farthest = picks.length >= STRENGTH_FROM ? [...picks].sort((a, b) => Math.min(Math.abs(b - longDay), 7 - Math.abs(b - longDay)) - Math.min(Math.abs(a - longDay), 7 - Math.abs(a - longDay)) || a - b)[0] : null;
+  const out = [];
+  for (const d of free) {
+    const date = addDays(row.from, d), s = { id: `${plan.id}_${date}_day`, plan: plan.id, date, auto: "day", created: now, updated: now };
+    if (!picks.includes(d)) Object.assign(s, { type: "rest", optional: true, note: "Rest, or an easy walk if you feel like it." });
+    else if (d === farthest) Object.assign(s, { type: "strength", mins: 20, intensity: "easy" });
+    else Object.assign(s, { type: runwalk ? "runwalk" : "easy", km: half(base * (d === eve ? EVE_SHARE : EASY_SHARE) * ease), ...(pace ? { pace: r5(pace) } : {}), zone: 2, intensity: "easy" });
+    out.push(s);
   }
   return out;
 }
-// Every session of a new plan, from the Monday on or after `start`. With a race date, the plan ends on it.
-export function halfPlan({ plan, start, race, now = 0 }) {
-  const from = weekday(start) ? addDays(weekStart(start), 7) : start;
-  const weeks = race && race > from ? Math.max(4, Math.min(MAX_WEEKS, Math.ceil((dayNum(race) - dayNum(from) + 1) / 7))) : PLAN_WEEKS;
-  const longs = longKm(weeks), out = [];
-  for (let w = 0; w < weeks; w++) {
-    const iv = intervalsFor(w);
-    WEEK.forEach((type, d) => {
-      const date = addDays(from, w * 7 + d);
-      if (race && date >= race) return;
-      const s = { id: `${plan}_${date}_${type}`, plan, type, date, week: w + 1, created: now, updated: now };
-      if (type === "runwalk") Object.assign(s, { intervals: iv, mins: Math.round(iv.reps * (iv.run + iv.walk)), zone: 2, intensity: "easy" });
-      if (type === "walk") Object.assign(s, { mins: 30 + Math.min(15, w), zone: 1, intensity: "easy" });
-      if (type === "strength") Object.assign(s, { mins: 20, intensity: "easy" });
-      if (type === "rest") Object.assign(s, { optional: true, note: "Rest, or an easy walk of up to 30 minutes." });
-      if (type === "long") Object.assign(s, { km: longs[w], intervals: { ...iv, reps: null }, zone: 2, intensity: "easy" });
-      if (s.intervals?.reps === null) delete s.intervals.reps;
-      out.push(s);
-    });
-  }
-  if (race) out.push({ id: `${plan}_${race}_race`, plan, type: "race", date: race, km: HALF_KM, created: now, updated: now });
-  return out;
+
+// The long run (or the race) of a week, from the table. Null when nothing was typed.
+function longOf(plan, row, now) {
+  if (row.race) return { id: `${plan.id}_${row.race}_race`, plan: plan.id, type: "race", date: row.race, km: plan.goal?.km || HALF_KM, auto: "race", created: now, updated: now };
+  if (!row.km) return null;
+  return { id: `${plan.id}_${row.from}_long`, plan: plan.id, type: "long", date: addDays(row.from, row.longDay), km: row.km, ...(row.pace ? { pace: row.pace } : {}), zone: 2, intensity: "easy", auto: "long", created: now, updated: now };
 }
+
+// Re-plans every week from this one on: long runs from the table, smart weeks filled again for the free days
+// after today. Detail weeks only get their long run; a smart day left in a week switched to detail becomes the
+// person's own. Returns { sessions (this plan's), changed: [dates], moved: [dates], why, fit }; `changed` empty = nothing to save.
+export function refillPlan({ plan, sessions, workouts, today, now = 0, custom = [] }) {
+  const done = doneMap(workouts), fit = fitnessNow(workouts, today), rows = weekRows(plan, today);
+  const fixed = (s) => !s.auto || done[s.id] || s.skipped;
+  const before = new Map(sessions.map((s) => [s.id, s])), out = [];
+  const first = weekStart(today), byWeek = new Map(rows.map((r) => [r.from, r]));
+  // Sessions outside the weeks being planned stay exactly as they are.
+  for (const s of sessions) if (weekStart(s.date) < first || !byWeek.has(weekStart(s.date))) out.push(s);
+  for (const row of rows.filter((r) => r.from >= first)) {
+    const inWeek = sessions.filter((s) => weekStart(s.date) === row.from);
+    const own = inWeek.filter((s) => fixed(s) || (s.auto === "day" && s.date < today));
+    const kept = row.mode === "detail" ? inWeek.filter((s) => s.auto !== "long" && s.auto !== "race" || fixed(s)).map((s) => (s.auto === "day" && !fixed(s) ? strip(s, now) : s)) : own;
+    const long = kept.some((s) => (s.auto === "long" || s.auto === "race") && fixed(s)) ? null : longOf(plan, row, now);
+    const week = [...kept, ...(long ? [long] : [])];
+    if (row.mode === "smart" && (row.km || row.race)) week.push(...fillDays({ plan, row, kept: week, fit, today, now, custom }));
+    out.push(...week);
+  }
+  // Unchanged sessions keep their own objects (and times), so an unchanged plan is never saved again.
+  const final = out.map((s) => { const b = before.get(s.id); return b && sig(b) === sig(s) && !!b.auto === !!s.auto ? b : s; });
+  const after = new Map(final.map((s) => [s.id, s]));
+  const changed = [...new Set([...final.filter((s) => before.get(s.id) !== s), ...sessions.filter((s) => !after.has(s.id))].map((s) => s.date))].sort();
+  // `moved`: days that had something before and now have something else (just adding to an empty day isn't news).
+  const moved = [...new Set(sessions.filter((s) => after.get(s.id) !== s).map((s) => s.date))].sort();
+  return { sessions: final, changed, moved, fit, why: whyChanged(plan.fit, fit) };
+}
+const strip = (s, now) => { const { auto, ...rest } = s; return { ...rest, updated: now }; };
+// Why the smart days moved, in a few words, from the fitness the last refill used.
+export function whyChanged(was, fit) {
+  if (fit.tired && !was?.tired) return "recent sessions felt hard, so the easy days are shorter";
+  if (!fit.tired && was?.tired) return "you're feeling fresher again";
+  if (was?.pace && fit.pace && fit.pace < was.pace - 5) return "your recent pace got faster";
+  if (was?.pace && fit.pace && fit.pace > was.pace + 5) return "your recent pace got slower";
+  return "to fit your long runs";
+}
+// A smart session the person changed by hand is theirs from then on (a long run stays tied to the table).
+export const handEdited = (s, now) => (s.auto === "day" ? strip(s, now) : s);
 
 // ---------- workouts ----------
 const r2 = (n) => Math.round(n * 100) / 100;
@@ -358,8 +465,8 @@ export function advise({ sessions, workouts, today, custom = [], dismissed = [] 
   const easy = tired.length >= 2 && tired.every((w) => w.fatigue <= 2);
   if (!out.length && rate >= GROW_RATE && easy && nextLong) {
     const km = Math.round(nextLong.km * 1.1 * 10) / 10;
-    if (km <= LONG_PEAK_KM && longest > 0 && km <= longest * HOLD_OVER) out.push({ key: `grow_${nextLong.id}_${nextLong.km}`, kind: "grow", title: `Add a little to ${nextLong.date}'s long session (${km} km)`,
-      why: `You did ${rate}% of the last two weeks and the sessions felt easy. A 10% step is a gentle one. Saying no is fine: the plan already grows on its own.`, changes: [{ id: nextLong.id, patch: { km } }] });
+    if (longest > 0 && km <= longest * HOLD_OVER) out.push({ key: `grow_${nextLong.id}_${nextLong.km}`, kind: "grow", title: `Add a little to ${nextLong.date}'s long session (${km} km)`,
+      why: `You did ${rate}% of the last two weeks and the sessions felt easy. A 10% step is a gentle one. Saying no is fine: your long-run table stays as you typed it.`, changes: [{ id: nextLong.id, patch: { km } }] });
   }
   return out.filter((a) => !dismissed.includes(a.key) && a.changes.length);
 }

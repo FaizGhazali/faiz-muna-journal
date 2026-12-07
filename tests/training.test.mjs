@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   BUILT_IN, typesOf, typeOf, pickable, checkType, checkSession, repeatDates, weekday, weekStart, moveSession,
-  halfPlan, longKm, intervalsFor, LONG_PEAK_KM, HALF_KM, workoutKey, findDuplicate, guessKind, mergeReads, checkRead, fromRead,
+  HALF_KM, weekRows, planWeeks, checkWeeks, setupOf, pickDays, refillPlan, FIRST_WEEKS, DEFAULT_DAYS, DEFAULT_LONG_DAY, DAYS_MAX, workoutKey, findDuplicate, guessKind, mergeReads, checkRead, fromRead,
   matchSession, dayTotals, weekStats, weekSeries, loadJump, finishEstimate, raceView, milestones, advise, applyChanges,
   withEntryRuns, withWorkouts, hrrTrend, zoneMix, paceTrend,
 } from "../public/logic/training.js";
@@ -43,23 +43,97 @@ test("scheduling, repeating and moving sessions", () => {
   assert.deepEqual(moved, [{ id: "a", date: "2026-12-10", updated: 5 }, { id: "b", date: "2026-12-08" }]);
 });
 
-test("the half-marathon plan follows the weekly shape and grows gently", () => {
-  const s = halfPlan({ plan: "p", start: "2026-12-07", now: 1 });
-  assert.deepEqual(s.slice(0, 7).map((x) => x.type), ["runwalk", "walk", "runwalk", "strength", "runwalk", "rest", "long"]);
-  assert.equal(s[0].date, "2026-12-07");
-  assert.ok(s.find((x) => x.type === "rest").optional);
-  const longs = longKm(24);
-  for (let i = 1; i < longs.length; i++) assert.ok(longs[i] <= Math.max(...longs.slice(0, i)) * 1.11 + 0.05, `week ${i + 1} grows too fast`);
-  assert.equal(longs[3], Math.round(longs[2] * 1.1 * 0.8 * 10) / 10); // every 4th week is easier
-  assert.ok(Math.max(...longs) <= LONG_PEAK_KM);
-  assert.ok(longs[23] < longs[21]); // taper
-  assert.deepEqual(intervalsFor(0), { run: 1, walk: 2, reps: 8 });
-  // A race date: the plan starts the next Monday and ends with the race.
-  const r = halfPlan({ plan: "p", start: "2026-12-09", race: "2027-06-06" });
-  assert.equal(r[0].date, "2026-12-14");
-  assert.deepEqual(r[r.length - 1], { id: "p_2027-06-06_race", plan: "p", type: "race", date: "2027-06-06", km: HALF_KM, created: 0, updated: 0 });
-  assert.ok(r.every((x) => x.date <= "2027-06-06"));
-  assert.equal(new Set(r.map((x) => x.id)).size, r.length);
+// A smart plan made from typed long runs (Sundays), as the app would make it on `today`.
+const PLAN = (o = {}) => ({ id: "p", start: "2026-11-30", setup: { days: 4, longDay: 6 }, goal: { km: 21.1 }, weeks: [
+  { from: "2026-11-30", km: 3, pace: 690 }, { from: "2026-12-07", km: 3.5, pace: 690 }, { from: "2026-12-14", km: 4, pace: 680 }, { from: "2026-12-21", km: 4.5, pace: 680 }], ...o });
+const made = (plan, today = "2026-11-29", workouts = []) => refillPlan({ plan, sessions: [], workouts, today, now: 1 }).sessions;
+
+test("the long-run table: one row a week to race week, checked as typed", () => {
+  const plan = { start: "2026-12-09", goal: { date: "2027-01-03" }, setup: { longDay: 5 }, weeks: [{ from: "2026-12-14", km: 5, pace: 680, mode: "detail" }] };
+  const rows = weekRows(plan, "2026-12-09");
+  assert.deepEqual(rows.map((r) => r.from), ["2026-12-07", "2026-12-14", "2026-12-21", "2026-12-28"]);
+  assert.deepEqual(rows[1], { from: "2026-12-14", mode: "detail", longDay: 5, km: 5, pace: 680 });
+  assert.equal(rows[0].mode, "smart"); // nothing typed yet: smart, no long run
+  assert.equal(rows[3].race, "2027-01-03");
+  assert.equal(planWeeks({ start: "2026-12-07" }, "2026-12-07").length, FIRST_WEEKS); // no race date yet
+  assert.deepEqual(checkWeeks([{ from: "a", km: "5.04", pace: 690.4, mode: "smart" }, { from: "b", km: "", mode: "detail" }]).weeks,
+    [{ from: "a", mode: "smart", km: 5, pace: 690 }, { from: "b", mode: "detail" }]);
+  assert.match(checkWeeks([{ from: "a", km: "80" }]).error, /long run/);
+  assert.match(checkWeeks([{ from: "a", pace: 690 }]).error, /distance/);
+  assert.deepEqual(setupOf({}), { days: DEFAULT_DAYS, longDay: DEFAULT_LONG_DAY });
+  assert.equal(setupOf({ setup: { days: 12 } }).days, DAYS_MAX);
+});
+
+test("training days are spread out, the day before the long run only when needed", () => {
+  assert.deepEqual(pickDays([6], [0, 1, 2, 3, 4, 5], 2, 5), [1, 3]); // Sunday long run: Tue and Thu
+  assert.deepEqual(pickDays([6], [0, 1, 2, 3, 4, 5], 3, 5).includes(5), false);
+  assert.equal(pickDays([6], [0, 1, 2, 3, 4, 5], 6, 5).length, 6);
+  assert.deepEqual(pickDays([6], [0, 1, 2], 0, 5), []);
+});
+
+test("a smart week: the long run as typed, easy days from it, strength, rest", () => {
+  const s = made(PLAN());
+  const wk = s.filter((x) => x.date >= "2026-12-07" && x.date <= "2026-12-13");
+  assert.equal(wk.length, 7); // every day has something, rest included
+  const long = wk.find((x) => x.type === "long");
+  assert.deepEqual([long.date, long.km, long.pace, long.auto], ["2026-12-13", 3.5, 690, "long"]);
+  const train = wk.filter((x) => x.type !== "rest");
+  assert.equal(train.length, 4); // 4 days a week, long run included
+  assert.equal(wk.find((x) => x.date === "2026-12-12").type, "rest"); // nothing the day before the long run
+  assert.ok(train.some((x) => x.type === "strength"));
+  const easy = train.filter((x) => x.type === "runwalk");
+  assert.ok(easy.every((x) => x.km === 2 && x.pace === 690 && x.intensity === "easy")); // half the long run, no recent runs: its pace
+  assert.ok(wk.filter((x) => x.type === "rest").every((x) => x.optional));
+  assert.ok(s.every((x) => x.auto));
+  assert.equal(new Set(s.map((x) => x.id)).size, s.length);
+});
+
+test("detail weeks only get their long run; empty weeks get nothing", () => {
+  const plan = PLAN({ weeks: [{ from: "2026-12-07", km: 5, mode: "detail" }] });
+  const s = made(plan);
+  assert.deepEqual(s.map((x) => x.type), ["long"]);
+  // Switching a smart week to detail leaves its future days as the person's own, to change as they like.
+  const smart = made(PLAN());
+  const after = refillPlan({ plan: PLAN({ weeks: [{ from: "2026-11-30", km: 3, pace: 690, mode: "detail" }, ...PLAN().weeks.slice(1)] }), sessions: smart, workouts: [], today: "2026-11-29", now: 2 }).sessions;
+  const wk = after.filter((x) => x.date < "2026-12-07");
+  assert.equal(wk.length, 7);
+  assert.ok(wk.filter((x) => x.type !== "long").every((x) => !x.auto));
+});
+
+test("re-suggesting: future smart days follow recent runs, nothing else moves", () => {
+  const plan = PLAN(), today = "2026-12-09", s0 = made(plan, "2026-12-06");
+  const tue = s0.find((x) => x.date === "2026-12-07" && x.type === "runwalk");
+  const ran = [W({ date: "2026-12-07", kind: "run", km: 2, secs: 1020, pace: 510, session: tue.id }), W({ date: "2026-12-05", kind: "run", km: 3, secs: 1530, pace: 510 })];
+  const mine = { ...s0.find((x) => x.date === "2026-12-17"), auto: undefined, km: 9 }; // changed by hand
+  const sessions = s0.map((x) => (x.id === mine.id ? mine : x));
+  const r = refillPlan({ plan: { ...plan, fit: { pace: 690 } }, sessions, workouts: ran, today, now: 2 });
+  assert.equal(r.why, "your recent pace got faster");
+  assert.ok(r.changed.length && r.changed.every((d) => d >= today)); // today stays open until it's done
+  assert.ok(r.moved.length && r.moved.every((d) => d >= today));
+  assert.deepEqual(refillPlan({ plan, sessions: [], workouts: [], today, now: 1 }).moved, []); // filling empty days is not news
+  assert.equal(r.sessions.find((x) => x.id === tue.id), s0.find((x) => x.id === tue.id)); // done: untouched
+  assert.equal(r.sessions.find((x) => x.id === mine.id), mine); // the person's own: untouched
+  const next = r.sessions.filter((x) => x.date > today && x.auto === "day" && x.km);
+  assert.ok(next.every((x) => x.type === "easy")); // running pace now
+  assert.equal(next.find((x) => x.date === "2026-12-11").pace, 660); // but never 30 s faster than that week's long run (11:30)
+  // Run again with the same data: nothing changes, so nothing is saved.
+  assert.deepEqual(refillPlan({ plan, sessions: r.sessions, workouts: ran, today, now: 3 }).changed, []);
+  // Pain: the easy days get shorter.
+  const sore = refillPlan({ plan, sessions: r.sessions, workouts: [...ran, W({ date: "2026-12-09", kind: "run", km: 1, secs: 600, pain: true })], today, now: 4 });
+  assert.match(sore.why, /felt hard/);
+  assert.equal(sore.sessions.find((x) => x.date === "2026-12-11").km, 1.5); // 2 km before
+  // A deleted smart day left as a rest day counts as one of the week's days: nothing new takes its place.
+  const fri = s0.find((x) => x.date === "2026-12-18" && x.type !== "rest") || s0.find((x) => x.date >= "2026-12-14" && x.type === "runwalk");
+  const cleared = s0.map((x) => (x.id === fri.id ? { id: fri.id, plan: "p", type: "rest", date: fri.date, cleared: true } : x));
+  const r2 = refillPlan({ plan, sessions: cleared, workouts: [], today: "2026-12-06", now: 5 }).sessions;
+  assert.equal(r2.filter((x) => x.date >= "2026-12-14" && x.date <= "2026-12-20" && x.type !== "rest").length, 3);
+});
+
+test("race week: the race is the long run", () => {
+  const plan = PLAN({ goal: { km: 21.1, date: "2026-12-20" } });
+  const race = made(plan).find((x) => x.type === "race");
+  assert.deepEqual([race.date, race.km, race.auto], ["2026-12-20", 21.1, "race"]);
+  assert.ok(!made(plan).some((x) => x.date > "2026-12-20"));
 });
 
 test("COROS pictures: read, merged, checked, nothing invented", () => {
@@ -149,7 +223,7 @@ test("a finish time is only estimated from a long enough session", () => {
 });
 
 test("suggestions explain themselves and never come back after a no", () => {
-  const today = "2026-12-14", plan = halfPlan({ plan: "p", start: "2026-11-30" });
+  const today = "2026-12-14", plan = made(PLAN());
   const tired = [W({ date: "2026-12-12", kind: "runwalk", km: 3, secs: 2000, fatigue: 5 }), W({ date: "2026-12-13", kind: "runwalk", km: 3, secs: 2000, fatigue: 4 })];
   const ease = advise({ sessions: plan, workouts: tired, today }).find((a) => a.kind === "ease");
   assert.ok(ease.changes.length > 0);
@@ -168,7 +242,7 @@ test("suggestions explain themselves and never come back after a no", () => {
 });
 
 test("completing a workout never makes the plan harder on its own", () => {
-  const plan = halfPlan({ plan: "p", start: "2026-11-30" }), today = "2026-12-14";
+  const plan = made(PLAN()), today = "2026-12-14";
   const done = plan.filter((s) => s.date < today && s.type !== "rest").map((s) => W({ date: s.date, kind: "runwalk", km: s.km || 2, secs: 1800, session: s.id }));
   // Done, but no fatigue said: nothing grows (it only grows on a yes, and only when it felt easy).
   assert.ok(!advise({ sessions: plan, workouts: done, today }).some((a) => a.kind === "grow"));
@@ -202,4 +276,13 @@ test("trends only compare what can be compared", () => {
   assert.deepEqual(paceTrend(ws).map((x) => x.date), ["2026-12-01", "2026-12-05", "2026-12-07"]);
   assert.equal(zoneMix(ws), null);
   assert.deepEqual(zoneMix([{ zones: [60, 240, 300, 0, 0] }]), [10, 40, 50, 0, 0]);
+});
+
+test("filling is stable: the same day, the same data, nothing moves", () => {
+  for (const today of ["2026-12-07", "2026-12-09", "2026-12-12"]) {
+    const plan = { id: "p", start: today, setup: { days: 4, longDay: 6 }, goal: { km: 21.1, date: "2027-03-07" }, weeks: [{ from: "2026-12-07", km: 3, pace: 690 }, { from: "2026-12-14", km: 4, pace: 690 }] };
+    const once = refillPlan({ plan, sessions: [], workouts: [], today, now: 1 }).sessions;
+    const twice = refillPlan({ plan, sessions: once, workouts: [], today, now: 2 });
+    assert.deepEqual([twice.changed, twice.moved], [[], []], today);
+  }
 });
