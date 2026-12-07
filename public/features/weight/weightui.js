@@ -7,10 +7,11 @@ import { drawWeight, drawFit } from "./weightcharts.js";
 import { canEdit } from "../../core/owner.js";
 import { $, esc, iso, today, fmt } from "../../core/util.js";
 
-let people = () => [], entries = () => [];
+let people = () => [], entries = () => [], exercise = () => [];
 
 export function initWeight(opts) {
   ({ people, entries } = opts);
+  exercise = opts.exercise || entries; // entries plus Running plan workouts, for minutes and the fitness score
   let lastWidth = "";
   new ResizeObserver(() => { const w = `${$("people").clientWidth}`; if (w !== lastWidth) { lastWidth = w; drawCharts(); } }).observe($("people"));
   // The fitness chart is hidden in other journals; draw it again at its real width when it shows.
@@ -23,11 +24,11 @@ function weighIns(p) {
 function weekMinutes(p) {
   const t = new Date(), mon = new Date(t.getFullYear(), t.getMonth(), t.getDate() - ((t.getDay() + 6) % 7));
   const from = iso(mon);
-  return entries().filter((e) => e.person === p.id && e.date >= from && e.date <= today() && typeof e.minutes === "number").reduce((a, e) => a + e.minutes, 0);
+  return exercise().filter((e) => e.person === p.id && e.date >= from && e.date <= today() && typeof e.minutes === "number").reduce((a, e) => a + e.minutes, 0);
 }
 // One point per run that has enough numbers for a score, oldest first.
 function fitness(p) {
-  return fitnessSeries(entries().filter((e) => e.person === p.id && e.run).map((e) => ({ ...e.run, date: e.date })), p.age);
+  return fitnessSeries(exercise().filter((e) => e.person === p.id && e.run).map((e) => ({ ...e.run, date: e.date })), p.age);
 }
 
 function fitHtml(p) {

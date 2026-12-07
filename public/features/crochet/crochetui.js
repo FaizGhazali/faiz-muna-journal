@@ -78,7 +78,7 @@ export function refreshCrochet() {
 }
 
 // ---------- the designs ----------
-const NAV = `<nav class="chips sk-nav" aria-label="Activities pages"><a class="chip" href="#activities" aria-pressed="false">${ico("check")} My list</a><a class="chip" href="#crochet" aria-pressed="true">${ico("yarn")} Crochet</a></nav>`;
+const NAV = `<nav class="chips sk-nav" aria-label="Activities pages"><a class="chip" href="#activities" aria-pressed="false">${ico("check")} My list</a><a class="chip" href="#train" aria-pressed="false">${ico("pulse")} Running</a><a class="chip" href="#crochet" aria-pressed="true">${ico("yarn")} Crochet</a></nav>`;
 
 function cardHtml(d) {
   const p = progress(d, versionId(d), mine(d).done), v = versionOf(d, versionId(d));

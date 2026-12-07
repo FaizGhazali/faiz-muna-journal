@@ -15,7 +15,7 @@ export const canEdit = (pid) => !self || pid === self;
 // The field that says whose a doc is, per collection. firestore.rules enforces the same list: keep them in step.
 // Docs keyed by person id (diaryStyle, nextMove, accounts, prefs) are theirs by id. Ledger items with no spentBy are anyone's.
 export const OWNED = { ledgerIncome: "person", entries: "person", activities: "owner", habitDays: "owner", moves: "owner", meals: "person", burns: "person",
-  diary: "person", diaryPhotos: "person", ledgerTxns: "spentBy" };
+  diary: "person", diaryPhotos: "person", ledgerTxns: "spentBy", workouts: "person" };
 const BY_ID = ["diaryStyle", "nextMove", "accounts", "prefs"];
 export function mayWrite(col, id, body) {
   if (BY_ID.includes(col)) return canEdit(id);

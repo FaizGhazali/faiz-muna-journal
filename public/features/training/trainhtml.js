@@ -1,0 +1,256 @@
+// Running plan pages, as HTML: the overview (race, suggestions, the week), a session, the session editor, a
+// workout, the log / review form, history, training types and plans. Draws only; trainui.js owns the data and
+// the taps (data-tr="<action>"). Every user string goes through esc().
+import { KINDS, INTENSITY, typeOf, pickable, weekday, dayTotals, doneMap, raceView, HALF_KM } from "../../logic/training.js";
+import { clock } from "../../logic/fitness.js";
+import { ico } from "../../core/icons.js";
+import { esc, fmt, addDays } from "../../core/util.js";
+
+export const day = (d) => fmt(d, { weekday: "short", day: "numeric", month: "short" });
+const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+export const paceText = (p) => (p ? `${clock(p)} /km` : "");
+const kmText = (km) => `${Math.round(km * 100) / 100} km`;
+
+export const NAV = (on) => `<nav class="chips sk-nav" aria-label="Activities pages">
+  <a class="chip" href="#activities" aria-pressed="false">${ico("check")} My list</a>
+  <a class="chip" href="#train" aria-pressed="true">${ico("pulse")} Running</a>
+  <a class="chip" href="#crochet" aria-pressed="false">${ico("yarn")} Crochet</a></nav>
+  <nav class="chips tr-sub" aria-label="Running pages">${[["", "This week"], ["history", "History"], ["stats", "Progress"], ["types", "Training types"], ["plan", "Plan & race"]]
+    .map(([k, l]) => `<a class="chip" href="#train${k ? "/" + k : ""}" aria-pressed="${on === k}">${l}</a>`).join("")}</nav>`;
+
+// What a session asks for, in a few words: "35 min · run 1 / walk 2 min × 12 · zone 2".
+export function targetText(s) {
+  const iv = s.intervals, bits = [];
+  if (s.km) bits.push(kmText(s.km));
+  if (s.mins) bits.push(`${s.mins} min`);
+  if (iv?.run) bits.push(`run ${iv.run} / walk ${iv.walk} min${iv.reps ? ` × ${iv.reps}` : ", repeat"}`);
+  if (s.pace) bits.push(`about ${paceText(s.pace)}`);
+  if (s.zone) bits.push(`zone ${s.zone}`);
+  return bits.join(" · ");
+}
+export function workoutText(w) {
+  return [KINDS[w.kind]?.name, w.km ? kmText(w.km) : "", w.secs ? clock(w.secs) : "", w.pace && KINDS[w.kind]?.moves ? paceText(w.pace) : "", w.hr ? `${w.hr} bpm` : ""].filter(Boolean).join(" · ");
+}
+const FEEL = ["", "Very easy", "Easy", "OK", "Hard", "Very hard"];
+
+// ---------- no plan yet ----------
+export function startHtml(T, today) {
+  return `<section class="panel tr-start" aria-labelledby="trStart">
+    <p class="eyebrow">Running plan</p>
+    <h2 id="trStart">Get ready for a half marathon</h2>
+    <p>A gentle plan that starts from where you are now (about 2.4 km of run-walk) and builds slowly: easy run-walks on Monday, Wednesday and Friday, a walk on Tuesday, strength on Thursday, rest on Saturday and a long easy session on Sunday. Every session can be moved, changed or skipped.</p>
+    <form class="tr-form" id="trStartForm" data-form novalidate>
+      <label>Race <input type="text" id="tr-event" maxlength="60" value="Twincity Half Marathon 2027"></label>
+      <div class="two">
+        <label>Race day <small>leave empty until it's confirmed</small><input type="date" id="tr-race" min="${today}"></label>
+        <label>Start the plan <input type="date" id="tr-from" value="${today}"></label>
+      </div>
+      <div class="actions"><button type="submit" class="primary">Start the plan</button><button type="button" data-tr="empty-plan">Start an empty plan</button></div>
+      <p class="msg" id="trStartMsg" role="status"></p>
+    </form>
+    ${T.plans?.length ? `<p class="note">Or pick up an older plan in <a href="#train/plan">Plan & race</a>.</p>` : ""}
+  </section>`;
+}
+
+// ---------- this week ----------
+export function raceHtml(plan, workouts, today) {
+  const r = raceView(plan.goal, workouts, today);
+  if (!r) return "";
+  const when = r.daysLeft == null ? `<a href="#train/plan">Add the race day</a> once it's confirmed.` : r.daysLeft > 0 ? `<b>${r.daysLeft}</b> days to go · ${day(r.date)}` : r.daysLeft === 0 ? "It's today. Start slow!" : `Was on ${day(r.date)}.`;
+  return `<section class="panel tr-race" aria-labelledby="trRace">
+    <div class="cr-phead"><div><p class="eyebrow">Getting ready for</p><h2 id="trRace">${esc(r.name)}</h2></div><span class="count">${r.km} km</span></div>
+    <p>${when}</p>
+    <p class="note">Longest single session in the last 4 weeks: <b>${r.longest ? kmText(r.longest) : "none yet"}</b>.</p>
+    <div class="actions"><button type="button" class="primary" data-tr="import">${ico("camera")} Add a COROS run</button><button type="button" data-tr="log">Log a walk or workout</button></div>
+  </section>`;
+}
+
+export function adviceHtml(list, sessions, custom) {
+  if (!list.length) return "";
+  const byId = Object.fromEntries(sessions.map((s) => [s.id, s]));
+  const change = (c) => { const s = byId[c.id]; if (!s) return ""; const after = { ...s, ...c.patch };
+    return `<li>${esc(day(s.date))}, ${esc(typeOf(s.type, custom).name)}: ${esc(targetText(s) || "as planned")} → <b>${esc(targetText(after) || "easier")}</b></li>`; };
+  return list.map((a) => `<section class="panel tr-advice is-${a.kind}" aria-label="Suggestion">
+    <p class="eyebrow">${ico(a.kind === "grow" ? "sprout" : "alert")} A suggestion</p>
+    <h2>${esc(a.title)}</h2><p>${esc(a.why)}</p>
+    <details><summary>What would change (${a.changes.length})</summary><ul class="tr-changes">${a.changes.map(change).join("")}</ul></details>
+    <div class="actions"><button type="button" class="primary" data-tr="advice-yes" data-key="${esc(a.key)}">Yes, change it</button><button type="button" data-tr="advice-no" data-key="${esc(a.key)}">No thanks</button></div>
+    <p class="note">Nothing changes unless you say yes. These are rules of thumb, not medical advice.</p>
+  </section>`).join("");
+}
+
+export function weekHtml({ from, sessions, workouts, custom, today }) {
+  const done = doneMap(workouts);
+  const rows = DAYS.map((name, i) => {
+    const d = addDays(from, i), ss = sessions.filter((s) => s.date === d), ws = workouts.filter((w) => w.date === d), tot = dayTotals(ws, d);
+    const sess = ss.map((s) => {
+      const t = typeOf(s.type, custom), w = done[s.id];
+      const state = w ? "done" : s.skipped ? "skipped" : d < today ? "missed" : d === today ? "today" : "planned";
+      const tag = { done: "Done", skipped: "Skipped", missed: s.optional ? "" : "Missed", today: "Today", planned: "" }[state];
+      return `<li><a class="tr-sess is-${state}" href="#train/s/${esc(s.id)}"><b>${esc(t.name)}</b>${s.optional ? " <small>optional</small>" : ""}
+        <span>${esc(w ? workoutText(w) : targetText(s) || t.about || "")}</span>${tag ? `<span class="gtag${state === "done" ? " on" : ""}">${tag}</span>` : ""}</a></li>`;
+    }).join("");
+    const extra = ws.filter((w) => !w.session || !ss.some((s) => s.id === w.session)).map((w) => `<li><a class="tr-sess is-extra" href="#train/w/${esc(w.id)}"><b>${esc(KINDS[w.kind]?.name || "Workout")}</b><span>${esc(workoutText(w))}</span><span class="gtag">Extra</span></a></li>`).join("");
+    const sum = tot.count > 1 ? `<p class="tr-daysum">${tot.count} sessions · ${kmText(tot.km)} in all · longest in one go ${kmText(tot.longest)}</p>` : "";
+    return `<li class="tr-day${d === today ? " is-today" : ""}"><div class="tr-dname"><b>${name}</b><span>${esc(fmt(d, { day: "numeric", month: "short" }))}</span></div>
+      <div>${sess || extra ? `<ul class="tr-sessions">${sess}${extra}</ul>` : `<p class="note">Nothing planned.</p>`}${sum}</div></li>`;
+  }).join("");
+  return `<section class="panel tr-week" aria-labelledby="trWeek">
+    <div class="cr-phead"><h2 id="trWeek">${from === addDays(today, -weekday(today)) ? "This week" : `Week of ${esc(day(from))}`}</h2>
+      <span class="actions"><button type="button" class="mini" data-tr="week" data-step="-1" aria-label="Week before">‹</button>${from !== addDays(today, -weekday(today)) ? `<button type="button" class="mini" data-tr="week" data-step="0">This week</button>` : ""}<button type="button" class="mini" data-tr="week" data-step="1" aria-label="Week after">›</button></span></div>
+    <ol class="tr-days">${rows}</ol>
+    <div class="actions"><a class="btn" href="#train/new">${ico("plus")} Add a session</a></div>
+  </section>`;
+}
+
+// ---------- one session ----------
+export function sessionHtml({ s, custom, workouts, today, moving }) {
+  const t = typeOf(s.type, custom), w = doneMap(workouts)[s.id];
+  return `<div class="fdtop"><a class="btn" href="#train">← This week</a></div>
+  <section class="panel tr-one" aria-labelledby="trOne">
+    <p class="eyebrow">${esc(day(s.date))}${s.time ? ` · ${esc(s.time)}` : ""}${s.week ? ` · week ${s.week}` : ""}</p>
+    <h2 id="trOne">${esc(t.name)}${s.optional ? " <small>optional</small>" : ""}</h2>
+    ${targetText(s) ? `<p class="tr-target">${esc(targetText(s))}</p>` : ""}
+    ${t.about ? `<p>${esc(t.about)}</p>` : ""}
+    ${s.intensity ? `<p class="note">Effort: ${esc(s.intensity)}.</p>` : ""}
+    ${s.note ? `<p class="note">${esc(s.note)}</p>` : ""}
+    ${w ? `<p class="tr-donebox">${ico("check")} Done: <a href="#train/w/${esc(w.id)}">${esc(workoutText(w))}</a></p>`
+      : `<div class="actions">${KINDS[t.kind]?.moves ? `<button type="button" class="primary" data-tr="import" data-session="${esc(s.id)}">${ico("camera")} Add the COROS run</button>` : ""}
+        <button type="button"${KINDS[t.kind]?.moves ? "" : ` class="primary"`} data-tr="log" data-session="${esc(s.id)}">${KINDS[t.kind]?.moves ? "Log it by hand" : "Done"}</button>
+        <button type="button" class="mini" data-tr="skip" data-id="${esc(s.id)}" aria-pressed="${!!s.skipped}">${s.skipped ? "Skipped (undo)" : "Skip it"}</button></div>`}
+    ${moving ? `<form class="tr-form" id="trMove" data-form novalidate><label>Move to <input type="date" id="tr-moveto" value="${esc(s.date)}"></label>
+      <div class="actions"><button type="submit" class="primary">Move</button><button type="button" data-tr="move-cancel">Cancel</button></div></form>`
+      : `<div class="actions"><button type="button" class="mini" data-tr="move" aria-expanded="false">Move to another day</button><a class="mini btn" href="#train/edit/${esc(s.id)}">✎ Change it</a>
+      <button type="button" class="mini" data-tr="del-session" data-id="${esc(s.id)}">Delete</button></div>`}
+    ${s.date < today && !w && !s.skipped && !s.optional ? `<p class="note">Missed is fine. Don't squeeze it in later: just carry on with the next one.</p>` : ""}
+  </section>`;
+}
+
+// ---------- add or change a session ----------
+export function editorHtml(s, custom, isNew) {
+  const iv = s.intervals || {}, v = (x) => (x == null ? "" : esc(x));
+  return `<div class="fdtop"><a class="btn" href="${isNew ? "#train" : `#train/s/${esc(s.id)}`}">← ${isNew ? "This week" : "Back"}</a></div>
+  <section class="panel" aria-labelledby="trEd"><h2 id="trEd">${isNew ? "Add a session" : "Change this session"}</h2>
+  <form class="tr-form" id="trEditor" data-form novalidate>
+    <label>Training <select id="tr-type">${pickable(custom).filter((t) => t.id !== "race" || s.type === "race").map((t) => `<option value="${esc(t.id)}"${t.id === s.type ? " selected" : ""}>${esc(t.name)}</option>`).join("")}</select></label>
+    <p class="note"><a href="#train/types">Make your own kind of training</a></p>
+    <div class="two"><label>Day <input type="date" id="tr-date" value="${v(s.date)}"></label><label>Time <small>optional</small><input type="time" id="tr-time" value="${v(s.time)}"></label></div>
+    <div class="two"><label>Distance, km <small>optional</small><input type="number" id="tr-km" min="0.1" max="100" step="0.1" inputmode="decimal" value="${v(s.km)}"></label>
+      <label>Time, min <small>optional</small><input type="number" id="tr-mins" min="1" max="600" inputmode="numeric" value="${v(s.mins)}"></label></div>
+    <div class="two"><label>Pace <small>optional, like 11:30</small><input type="text" id="tr-pace" inputmode="numeric" placeholder="11:30" value="${s.pace ? clock(s.pace) : ""}"></label>
+      <label>Heart-rate zone <small>optional</small><select id="tr-zone"><option value="">Any</option>${[1, 2, 3, 4, 5].map((z) => `<option${z === s.zone ? " selected" : ""}>${z}</option>`).join("")}</select></label></div>
+    <fieldset class="tr-iv"><legend>Run-walk intervals <small>optional</small></legend><div class="tr-three">
+      <label>Run, min<input type="number" id="tr-ivrun" min="0.25" max="60" step="0.25" inputmode="decimal" value="${v(iv.run)}"></label>
+      <label>Walk, min<input type="number" id="tr-ivwalk" min="0" max="60" step="0.25" inputmode="decimal" value="${v(iv.walk)}"></label>
+      <label>Times<input type="number" id="tr-ivreps" min="1" max="50" inputmode="numeric" value="${v(iv.reps)}"></label></div></fieldset>
+    <label>Effort <select id="tr-intensity">${INTENSITY.map((x) => `<option${x === (s.intensity || "easy") ? " selected" : ""}>${x}</option>`).join("")}</select></label>
+    <label class="inline"><input type="checkbox" id="tr-optional"${s.optional ? " checked" : ""}><span>Optional (not counted as missed)</span></label>
+    <label>Note <small>optional</small><textarea id="tr-note" maxlength="300">${v(s.note)}</textarea></label>
+    ${isNew ? `<fieldset class="tr-iv"><legend>Repeat every week on <small>optional</small></legend><div class="days">${DAYS.map((d, i) => `<label class="inline"><input type="checkbox" data-rep="${i}"><span>${d}</span></label>`).join("")}</div>
+      <label>Until <input type="date" id="tr-until"></label></fieldset>` : ""}
+    <div class="actions"><button type="submit" class="primary">Save</button><a class="btn" href="${isNew ? "#train" : `#train/s/${esc(s.id)}`}">Cancel</a></div>
+    <p class="msg" id="trEdMsg" role="status"></p>
+  </form></section>`;
+}
+
+// ---------- the log / review form: one workout, by hand or from COROS pictures ----------
+const F = (k, label, val, o = {}) => `<label class="${o.flag ? "tr-flag" : ""}">${label}${o.flag ? ` <small class="tr-why">${esc(o.flag)}</small>` : o.hint ? ` <small>${o.hint}</small>` : ""}
+  <input type="${o.type || "text"}" id="tw-${k}" ${o.num ? `inputmode="${o.num}"` : ""} value="${val == null ? "" : esc(val)}"${o.ph ? ` placeholder="${o.ph}"` : ""}></label>`;
+export function workoutFormHtml({ w, flags = {}, match, dup, reading, title, back, pics = [] }) {
+  if (reading) return `<section class="panel" aria-live="polite"><h2>Reading your COROS ${reading.n > 1 ? `pictures (${reading.i} of ${reading.n})` : "picture"}</h2>
+    <progress max="1" value="${reading.p}"></progress><p class="note">On this phone, nothing is sent anywhere. It can take a minute.</p></section>`;
+  const fl = (k) => flags[k], t = (s) => (s ? clock(s) : "");
+  const opts = match?.options || [];
+  return `<div class="fdtop"><a class="btn" href="${back}">← Back</a></div>
+  <section class="panel" aria-labelledby="trWf"><h2 id="trWf">${title}</h2>
+  ${flags._missing?.length ? `<p class="viewonly" role="note">${ico("eye")} Not in the picture: ${esc(flags._missing.join(", "))}. Fill them in if you know them, or leave them empty.</p>` : ""}
+  ${flags._conflicts?.length ? `<p class="viewonly" role="note">${ico("alert")} The pictures disagree on ${esc(flags._conflicts.join(", "))}. The first picture's number is shown: check it.</p>` : ""}
+  ${dup ? `<p class="viewonly" role="alert">${ico("alert")} This looks like a session already saved: <a href="#train/w/${esc(dup.id)}">${esc(day(dup.date))}, ${esc(workoutText(dup))}</a>. Saving again updates it rather than adding another.</p>` : ""}
+  <form class="tr-form" id="trWorkout" data-form novalidate>
+    <div class="two"><label class="${fl("date") ? "tr-flag" : ""}">Day${fl("date") ? ` <small class="tr-why">${esc(fl("date"))}</small>` : ""}<input type="date" id="tw-date" value="${esc(w.date || "")}"></label>
+      <label>What it was <select id="tw-kind">${Object.entries(KINDS).filter(([k]) => k !== "rest").map(([k, v]) => `<option value="${k}"${k === w.kind ? " selected" : ""}>${v.name}</option>`).join("")}</select>${flags._kind ? `<small>${esc(flags._kind)}</small>` : ""}</label></div>
+    <div class="two">${F("km", "Distance, km", w.km, { num: "decimal", flag: fl("km") })}${F("secs", "Time", t(w.secs), { num: "numeric", ph: "28:09", flag: fl("secs") })}</div>
+    <div class="two">${F("pace", "Average pace", t(w.pace), { num: "numeric", ph: "11:39", flag: fl("pace"), hint: flags._worked?.includes("pace") ? "worked out from distance and time" : "" })}${F("hr", "Average heart rate", w.hr, { num: "numeric", flag: fl("hr") })}</div>
+    <details${["hrMax", "hrr", "load", "best", "kcal"].some((k) => w[k] != null) ? " open" : ""}><summary>More numbers</summary><div class="two">
+      ${F("hrMax", "Max heart rate", w.hrMax, { num: "numeric" })}${F("hrr", "HR recovery", w.hrr, { num: "numeric" })}
+      ${F("best", "Best km", t(w.best), { num: "numeric", flag: fl("best") })}${F("effort", "Effort pace", t(w.effort), { num: "numeric" })}
+      ${F("load", "Training load", w.load, { num: "numeric" })}${F("kcal", "Calories", w.kcal, { num: "numeric" })}
+      ${F("power", "Running power, W", w.power, { num: "numeric" })}${F("cadence", "Cadence", w.cadence, { num: "numeric" })}</div></details>
+    <div class="lbl"><span>Which planned session was it?</span>${match?.why ? `<small>${esc(match.why)}</small>` : ""}
+      <div class="tr-pick">${opts.map((s) => `<label class="inline"><input type="radio" name="tw-session" value="${esc(s.id)}"${w.session === s.id ? " checked" : ""}><span>${esc(day(s.date))}: ${esc(s.name)}</span></label>`).join("")}
+      <label class="inline"><input type="radio" name="tw-session" value=""${!w.session ? " checked" : ""}><span>None, it was extra</span></label></div></div>
+    <div class="lbl"><span>How did it feel?</span><div class="chips" role="group" aria-label="How it felt">${FEEL.slice(1).map((f, i) => `<button type="button" class="chip" data-tr="feel" data-v="${i + 1}" aria-pressed="${w.fatigue === i + 1}">${f}</button>`).join("")}</div></div>
+    <label class="inline"><input type="checkbox" id="tw-pain"${w.pain ? " checked" : ""}><span>Something hurt</span></label>
+    <label>Notes <small>how it went, what you noticed</small><textarea id="tw-note" maxlength="1000">${esc(w.note || "")}</textarea></label>
+    ${pics.length ? `<p class="note">${ico("image")} ${pics.length} picture${pics.length > 1 ? "s" : ""} ready to keep in OneDrive when you save.</p>` : ""}
+    <div class="actions"><button type="submit" class="primary">${dup ? "Update it" : "Save"}</button><a class="btn" href="${back}">Cancel</a></div>
+    <p class="msg" id="trWMsg" role="status"></p>
+  </form></section>`;
+}
+
+// ---------- a saved workout ----------
+export function workoutHtml(w, session, custom) {
+  const t = (s) => (s ? clock(s) : null);
+  const rows = [["Distance", w.km && kmText(w.km)], ["Time", t(w.secs)], ["Average pace", w.pace && paceText(w.pace)], ["Best km", w.best && paceText(w.best)],
+    ["Average heart rate", w.hr && `${w.hr} bpm`], ["Max heart rate", w.hrMax && `${w.hrMax} bpm`], ["HR recovery", w.hrr && `${w.hrr} bpm`], ["Training load", w.load], ["Calories", w.kcal && `${w.kcal} kcal`], ["Power", w.power && `${w.power} W`]].filter((r) => r[1]);
+  const pics = [w.pic, ...(w.pics || [])].filter((p) => p?.url);
+  return `<div class="fdtop"><a class="btn" href="#train/history">← History</a></div>
+  <section class="panel tr-one" aria-labelledby="trW"><p class="eyebrow">${esc(day(w.date))}${w.source === "coros" ? " · from COROS" : ""}</p>
+    <h2 id="trW">${esc(KINDS[w.kind]?.name || "Workout")}${session ? `: ${esc(typeOf(session.type, custom).name)}` : ""}</h2>
+    <dl class="cr-facts tr-facts">${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>
+    ${w.fatigue ? `<p>Felt: <b>${FEEL[w.fatigue]}</b>${w.pain ? " · something hurt" : ""}</p>` : ""}
+    ${w.note ? `<p class="text">${esc(w.note)}</p>` : ""}
+    ${pics.length ? `<p class="note">${pics.map((p) => `<a href="${esc(p.url)}" target="_blank" rel="noopener">${ico("image")} ${esc(p.name)}</a>`).join(" · ")}</p>` : ""}
+    <div class="actions"><button type="button" class="primary" data-tr="edit-workout">✎ Change or add notes</button><button type="button" class="mini" data-tr="del-workout">Delete</button></div>
+  </section>`;
+}
+
+export function historyHtml(workouts) {
+  if (!workouts.length) return `<section class="panel"><h2>History</h2><p class="note">Nothing yet. Add a COROS run or log a walk and it shows here.</p></section>`;
+  const dates = [...new Set(workouts.map((w) => w.date))].sort().reverse();
+  return `<section class="panel" aria-labelledby="trHist"><h2 id="trHist">History</h2><ol class="tr-days">${dates.map((d) => {
+    const ws = workouts.filter((w) => w.date === d), tot = dayTotals(ws, d);
+    return `<li class="tr-day"><div class="tr-dname"><b>${esc(fmt(d, { weekday: "short" }))}</b><span>${esc(fmt(d, { day: "numeric", month: "short", year: "2-digit" }))}</span></div><div>
+      <ul class="tr-sessions">${ws.map((w) => w.source === "entry" ? `<li><span class="tr-sess"><b>Run (weight entry)</b><span>${esc(workoutText(w))}</span></span></li>` : `<li><a class="tr-sess" href="#train/w/${esc(w.id)}"><b>${esc(KINDS[w.kind]?.name || "Workout")}</b><span>${esc(workoutText(w))}</span>${w.fatigue ? `<span class="gtag">${FEEL[w.fatigue]}</span>` : ""}</a></li>`).join("")}</ul>
+      ${tot.count > 1 ? `<p class="tr-daysum">${kmText(tot.km)} in all · longest in one go ${kmText(tot.longest)}</p>` : ""}</div></li>`;
+  }).join("")}</ol></section>`;
+}
+
+// ---------- training types ----------
+export function typesHtml(custom, editing) {
+  const row = (t) => `<li class="tr-type${t.archived ? " is-archived" : ""}"><div><b>${esc(t.name)}</b> <small>${esc(KINDS[t.kind]?.name || "")}${t.zone ? ` · zone ${t.zone}` : ""} · ${esc(t.intensity || "easy")}</small>${t.about ? `<p class="note">${esc(t.about)}</p>` : ""}</div>
+    <div class="actions">${t.custom ? `<button type="button" class="mini" data-tr="type-edit" data-id="${esc(t.id)}">Edit</button><button type="button" class="mini" data-tr="type-archive" data-id="${esc(t.id)}" aria-pressed="${!!t.archived}">${t.archived ? "Archived (bring back)" : "Archive"}</button><button type="button" class="mini" data-tr="type-del" data-id="${esc(t.id)}">Delete</button>` : ""}
+    <button type="button" class="mini" data-tr="type-copy" data-id="${esc(t.id)}">Copy</button></div></li>`;
+  const form = editing ? `<form class="tr-form" id="trType" data-form novalidate><h3>${editing.id ? "Change it" : "Your own kind of training"}</h3>
+    <div class="two"><label>Name <input type="text" id="tt-name" maxlength="40" value="${esc(editing.name || "")}"></label>
+      <label>Kind <select id="tt-kind">${Object.entries(KINDS).map(([k, v]) => `<option value="${k}"${k === editing.kind ? " selected" : ""}>${v.name}</option>`).join("")}</select></label></div>
+    <div class="two"><label>Effort <select id="tt-intensity">${INTENSITY.map((x) => `<option${x === (editing.intensity || "easy") ? " selected" : ""}>${x}</option>`).join("")}</select></label>
+      <label>Heart-rate zone <small>optional</small><select id="tt-zone"><option value="">Any</option>${[1, 2, 3, 4, 5].map((z) => `<option${z === editing.zone ? " selected" : ""}>${z}</option>`).join("")}</select></label></div>
+    <label>What it is <small>optional</small><textarea id="tt-about" maxlength="300">${esc(editing.about || "")}</textarea></label>
+    <div class="actions"><button type="submit" class="primary">Save</button><button type="button" data-tr="type-cancel">Cancel</button></div><p class="msg" id="ttMsg" role="status"></p></form>`
+    : `<div class="actions"><button type="button" class="primary" data-tr="type-new">${ico("plus")} Make your own</button></div>`;
+  const mine = custom.map((t) => ({ ...t, custom: true }));
+  return `<section class="panel" aria-labelledby="trTypes"><h2 id="trTypes">Training types</h2>
+    <p class="note">Pick these when you add a session. Copy one to make your own version.</p>${form}
+    ${mine.length ? `<h3>Yours</h3><ul class="tr-types">${mine.map(row).join("")}</ul>` : ""}
+    <h3>Built in</h3><ul class="tr-types">${pickable([]).map(row).join("")}</ul></section>`;
+}
+
+// ---------- plans and the race ----------
+export function planHtml(T, plan) {
+  const g = plan?.goal || {};
+  return `<section class="panel" aria-labelledby="trPlan"><h2 id="trPlan">Plan & race</h2>
+    ${plan ? `<form class="tr-form" id="trPlanForm" data-form novalidate>
+      <label>Plan name <input type="text" id="tp-name" maxlength="60" value="${esc(plan.name || "")}"></label>
+      <label>Race <input type="text" id="tp-event" maxlength="60" value="${esc(g.event || "")}"></label>
+      <div class="two"><label>Race day <small>once it's confirmed</small><input type="date" id="tp-date" value="${esc(g.date || "")}"></label>
+        <label>Distance, km <input type="number" id="tp-km" min="1" max="100" step="0.1" inputmode="decimal" value="${esc(g.km || HALF_KM)}"></label></div>
+      <label>Cut-off time <small>optional, from the race's own page, like 3:30:00</small><input type="text" id="tp-cutoff" inputmode="numeric" value="${esc(g.cutoff || "")}"></label>
+      <div class="actions"><button type="submit" class="primary">Save</button></div><p class="msg" id="tpMsg" role="status"></p>
+      <p class="note">Changing the race day doesn't move your sessions. To fit the plan to it, start a new plan from it below.</p></form>` : ""}
+    <h3>Your plans</h3><ul class="tr-types">${(T.plans || []).map((p) => `<li class="tr-type${p.status === "archived" ? " is-archived" : ""}"><div><b>${esc(p.name)}</b> <small>${p.id === T.current ? "current" : p.status === "archived" ? "archived" : ""}</small></div>
+      <div class="actions">${p.id !== T.current ? `<button type="button" class="mini" data-tr="plan-use" data-id="${esc(p.id)}">Use this one</button>` : ""}
+      <button type="button" class="mini" data-tr="plan-archive" data-id="${esc(p.id)}" aria-pressed="${p.status === "archived"}">${p.status === "archived" ? "Archived (bring back)" : "Archive"}</button>
+      <button type="button" class="mini" data-tr="plan-del" data-id="${esc(p.id)}">Delete</button></div></li>`).join("") || `<li class="note">None yet.</li>`}</ul>
+    <div class="actions"><button type="button" data-tr="plan-new">${ico("plus")} Start a new plan</button></div></section>`;
+}

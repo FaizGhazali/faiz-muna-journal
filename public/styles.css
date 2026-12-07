@@ -2092,3 +2092,54 @@ button.cr-card { width: 100%; text-align: left; font-weight: 400 }
   .mlog:has([data-portions]) > span { font-size: 13px; white-space: normal }
 }
 @media (prefers-reduced-motion: reduce) { .mcard.pg-pop, .pg-row.is-flash .pg-name { animation: none } }
+
+/* ---------- Running plan (#train, features/training/) ---------- */
+.tr-sub { margin-top: -4px }
+.tr-sub .chip { text-decoration: none; color: var(--ink); border: 1px solid var(--line) }
+.tr-sub .chip[aria-pressed="true"] { color: var(--on-accent) }
+.tr-form { display: grid; gap: 12px }
+.tr-form fieldset { border: 1px solid var(--line); border-radius: var(--r-sm); padding: 10px 12px; margin: 0; display: grid; gap: 10px }
+.tr-form legend { font-size: 14px; font-weight: 700; padding: 0 4px }
+.tr-three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px }
+.tr-target { font-weight: 700; font-size: 17px; margin: 0 }
+.tr-days { list-style: none; margin: 0; padding: 0; display: grid }
+.tr-day { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 10px; padding: 10px 0; border-top: 1px solid var(--line) }
+.tr-day:first-child { border-top: 0 }
+.tr-day.is-today .tr-dname b { color: var(--accent) }
+.tr-dname { display: grid; line-height: 1.2 }
+.tr-dname span { font-size: 12px; color: var(--muted) }
+.tr-sessions { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px }
+.tr-sess { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; padding: 10px 12px; border-radius: var(--r-sm); background: var(--surface); border: 1px solid var(--line); color: var(--ink); text-decoration: none }
+.tr-sess > span:not(.gtag) { grid-column: 1; font-size: 13px; color: var(--muted) }
+.tr-sess .gtag { grid-column: 2; grid-row: 1 / span 2; align-self: center }
+.tr-sess.is-done { background: var(--sage) }
+.tr-sess.is-today { border-color: var(--accent) }
+.tr-sess.is-missed, .tr-sess.is-skipped { opacity: .7 }
+.tr-sess.is-extra { border-style: dashed }
+.tr-daysum { margin: 6px 0 0; font-size: 13px; color: var(--muted) }
+.tr-donebox { padding: 10px 14px; border-radius: var(--r-sm); background: var(--sage); margin: 0 }
+.tr-advice.is-grow { background: var(--sage) }
+.tr-advice.is-ease, .tr-advice.is-review, .tr-advice.is-hold { background: var(--butter) }
+.tr-changes { margin: 8px 0 0; padding-left: 18px; font-size: 14px }
+.tr-flag input { border-color: var(--over) }
+.tr-why { color: var(--ink) !important; background: var(--butter); border-radius: 6px; padding: 1px 6px }
+.tr-pick { display: grid; gap: 6px; font-weight: 400 }
+.tr-types { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px }
+.tr-type { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-sm) }
+.tr-type .note { margin: 2px 0 0 }
+.tr-type.is-archived { opacity: .6 }
+.tr-facts { margin: 6px 0 12px }
+.tr-bars { list-style: none; margin: 12px 0 4px; padding: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; align-items: end }
+.tr-bars li { display: grid; gap: 2px; justify-items: center; font-size: 11px }
+.tr-bars b { font-size: 12px; min-height: 1em }
+.tr-bars small { color: var(--muted); white-space: nowrap }
+.tr-bar { display: flex; flex-direction: column-reverse; width: 100%; max-width: 34px; height: 110px; border-radius: 6px; background: var(--surface-2, var(--line)); overflow: hidden }
+.tr-bar i { display: block; width: 100%; transition: height .46s var(--ease) }
+.tr-key { display: flex; flex-wrap: wrap; gap: 12px; font-size: 13px; color: var(--muted) }
+.tr-key i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px }
+.tr-table { width: 100%; border-collapse: collapse; font-size: 14px; margin-top: 10px }
+.tr-table th, .tr-table td { text-align: right; padding: 6px 4px; border-bottom: 1px solid var(--line) }
+.tr-table th:first-child, .tr-table td:first-child { text-align: left }
+.tr-table th { font-size: 12px; color: var(--muted); font-weight: 700 }
+.tr-ms { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px }
+.tr-ms small { color: var(--muted) }

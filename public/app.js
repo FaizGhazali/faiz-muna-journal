@@ -23,6 +23,8 @@ import { initTheme } from "./shell/theme.js";
 import { initInstall } from "./shell/install.js";
 import { initActivities, startActivities, stopActivities, refresh as refreshActivities, refreshMove, currentPerson, habitFacts } from "./features/activities/activities.js";
 import { initCrochet, refreshCrochet } from "./features/crochet/crochetui.js";
+import { initTraining, startTraining, stopTraining, refreshTraining, workoutList } from "./features/training/trainui.js";
+import { withWorkouts } from "./logic/training.js";
 import { initPeek, showPeek } from "./features/crochet/peek.js";
 import { initBackup } from "./shell/backup.js";
 import { initFitDetail, refreshFitDetail } from "./features/weight/fitdetail.js";
@@ -75,6 +77,9 @@ if (DEMO) {
 // The two people (config/people) and every entry (entries/{person}_{date}), kept live while signed in.
 let PEOPLE = [], entries = [], unsubs = [];
 const people = () => PEOPLE, allEntries = () => entries;
+// What the read-only pages see (fitness score, weekly minutes, mood, calories): entries with the day's Running plan
+// workouts folded in (withWorkouts in logic/training.js). Forms and the feed keep the real entries.
+const withTraining = () => withWorkouts(entries, workoutList());
 const nameOf = (pid) => PEOPLE.find((p) => p.id === pid)?.name || "";
 const entriesCol = collection(db, "entries");
 
@@ -92,16 +97,17 @@ async function commit(write, ok) {
 function render() { renderPeople(); renderFeed(); refreshFitDetail(); refreshMood(); refreshCalories(); refreshLedgerParts(); }
 
 // ---------- wire the modules ----------
-const exercisedToday = (pid) => entries.some((e) => e.person === pid && e.date === today() && (e.minutes > 0 || e.run));
-initWeight({ people, entries: allEntries });
+const exercisedToday = (pid) => withTraining().some((e) => e.person === pid && e.date === today() && (e.minutes > 0 || e.run));
+initWeight({ people, entries: allEntries, exercise: withTraining });
 initEntryForm({ entriesCol, people, entries: allEntries, commit });
 initSetup({ db, entriesCol });
 initActivities({ db, people, commit, exercisedToday, onChange: () => refreshMood(), bills: { due: billsDue, pay: payBill, undo: undoPayBill } });
 initBrainDump({ db, commit }); // ✎ above the wheel: a bug or idea straight into your Ideas, from any page
+initTraining({ db, commit, people, entries: allEntries, onChange: () => { render(); refreshMove(); } }); // Running plan, a section of Activities (#train)
 initCrochet({ peek: DEMO, signIn: (id) => exitDemo(`#crochet/${id}`) }); // a section of Activities (#crochet); the demo only gets a sneak peek
 initPeek(); // the same sneak peek on the landing page
 initBackup({ db });
-initMeals({ db, people, me: currentPerson, entries: allEntries, commit, stock: { addGroceries: addGuideGroceries, groceryState, of: stockOf, list: listFood, items: priceItems, cost: costOf, changed: () => refreshStocky() } });
+initMeals({ db, people, me: currentPerson, entries: withTraining, commit, stock: { addGroceries: addGuideGroceries, groceryState, of: stockOf, list: listFood, items: priceItems, cost: costOf, changed: () => refreshStocky() } });
 // Shared journals stamp who did it (a buy, a bill ticked, new spending): the one signed in, not who "For" shows.
 const doer = () => selfId() ?? currentPerson();
 initStocky({ db, people, me: doer, commit, mealData, pricesChanged: refreshMealCost, ledgerShops, demo: DEMO, token: async () => (auth?.currentUser ? auth.currentUser.getIdToken() : null) });
@@ -113,9 +119,9 @@ initZoom();
 initMotion();
 initGuides();
 initDiary({ db, people, me: currentPerson, commit, onChange: () => refreshMood(), demo: DEMO, token: async () => (auth?.currentUser ? auth.currentUser.getIdToken() : null) });
-initMood({ db, people, entries: allEntries, diary: diaryList, me: currentPerson, habitFacts, commit });
+initMood({ db, people, entries: withTraining, diary: diaryList, me: currentPerson, habitFacts, commit });
 initFitDetail({
-  people, entries: allEntries,
+  people, entries: withTraining,
   saveBorn: (pid, born) => commit(() => setDoc(doc(db, "config", "people"), { people: PEOPLE.map((p) => (p.id === pid ? { ...p, born } : p)), updated: Date.now() }, { merge: true })),
 });
 
@@ -140,6 +146,7 @@ function startApp() {
     render();
     refreshActivities();
     refreshCrochet();
+    refreshTraining();
     refreshMeals();
     refreshDiary();
     refreshStocky();
@@ -150,12 +157,13 @@ function startApp() {
     if (PEOPLE.length) { entries = entries.filter((e) => PEOPLE.some((p) => p.id === e.person)); render(); refreshMove(); }
   }, denied));
   startActivities();
+  startTraining();
   startMeals();
   startDiary();
   startStocky();
   startLedger();
 }
-function stop() { unsubs.forEach((u) => u()); unsubs = []; stopPrefs(); stopActivities(); stopMeals(); stopDiary(); stopStocky(); stopLedger(); }
+function stop() { unsubs.forEach((u) => u()); unsubs = []; stopPrefs(); stopActivities(); stopTraining(); stopMeals(); stopDiary(); stopStocky(); stopLedger(); }
 
 initDemo();
 if (DEMO) {
