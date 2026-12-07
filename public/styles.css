@@ -6,7 +6,7 @@
 :root {
   --bg: oklch(97.6% .006 80); --surface: oklch(99.4% .003 80); --surface-2: oklch(95.6% .007 80); --ink: oklch(23% .02 275); --muted: oklch(47% .018 275); --line: oklch(90.5% .009 80);
   --accent: oklch(47% .15 275); --on-accent: #ffffff; --accent-soft: oklch(94.5% .028 275);
-  --under: #4b86c4; --good: #2c9a68; --over: #d99a1c; --obese: #c9483f; --good-soft: #d8f0e4;
+  --under: #4b86c4; --good: #2c9a68; --over: #d99a1c; --obese: #c9483f; --good-soft: #d8f0e4; --gold: oklch(80% .15 85); --on-gold: oklch(28% .06 70);
   --peach: oklch(93.5% .032 50); --sage: oklch(93.5% .03 140); --butter: oklch(95% .045 95); --sky: oklch(93.5% .028 240); --blush: oklch(93.5% .028 0);
   --shadow: 0 1px 2px oklch(30% .03 275 / .05);
   --shadow-lg: 0 2px 4px oklch(25% .03 275 / .06), 0 18px 40px -12px oklch(25% .03 275 / .28);
@@ -19,7 +19,7 @@
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
   --bg: oklch(17.5% .014 275); --surface: oklch(21.5% .016 275); --surface-2: oklch(25.5% .018 275); --ink: oklch(94.5% .008 80); --muted: oklch(75% .014 275); --line: oklch(31% .018 275);
   --accent: oklch(78% .11 275); --on-accent: oklch(20% .04 275); --accent-soft: oklch(32% .06 275);
-  --under: #6ea6de; --good: #4cbb88; --over: #e6b144; --obese: #e4736a; --good-soft: #1c3a2e;
+  --under: #6ea6de; --good: #4cbb88; --over: #e6b144; --obese: #e4736a; --good-soft: #1c3a2e; --gold: oklch(82% .14 85); --on-gold: oklch(24% .05 70);
   --peach: oklch(32% .035 50); --sage: oklch(31% .03 140); --butter: oklch(33% .035 95); --sky: oklch(31% .03 240); --blush: oklch(31% .03 0);
   --shadow: 0 1px 2px oklch(0% 0 0 / .3);
   --shadow-lg: 0 2px 4px oklch(0% 0 0 / .3), 0 18px 40px -12px oklch(0% 0 0 / .7);
@@ -28,7 +28,7 @@
 :root[data-theme="dark"] {
   --bg: oklch(17.5% .014 275); --surface: oklch(21.5% .016 275); --surface-2: oklch(25.5% .018 275); --ink: oklch(94.5% .008 80); --muted: oklch(75% .014 275); --line: oklch(31% .018 275);
   --accent: oklch(78% .11 275); --on-accent: oklch(20% .04 275); --accent-soft: oklch(32% .06 275);
-  --under: #6ea6de; --good: #4cbb88; --over: #e6b144; --obese: #e4736a; --good-soft: #1c3a2e;
+  --under: #6ea6de; --good: #4cbb88; --over: #e6b144; --obese: #e4736a; --good-soft: #1c3a2e; --gold: oklch(82% .14 85); --on-gold: oklch(24% .05 70);
   --peach: oklch(32% .035 50); --sage: oklch(31% .03 140); --butter: oklch(33% .035 95); --sky: oklch(31% .03 240); --blush: oklch(31% .03 0);
   --shadow: 0 1px 2px oklch(0% 0 0 / .3);
   --shadow-lg: 0 2px 4px oklch(0% 0 0 / .3), 0 18px 40px -12px oklch(0% 0 0 / .7);
@@ -2149,6 +2149,26 @@ button.cr-card { width: 100%; text-align: left; font-weight: 400 }
 .tr-wprow.is-done { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 14px }
 .tr-wprow.is-done .ico { color: var(--good) }
 .tr-wweight { margin: 0 0 10px }
+.tr-cal { display: grid; gap: 8px; margin: 0 0 12px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface) }
+.tr-calhead { display: flex; align-items: center; justify-content: space-between; gap: 8px }
+.tr-calhead b { font: 650 17px/1.2 var(--display) }
+.tr-calgrid { display: grid; grid-template-columns: 26px repeat(7, minmax(0, 1fr)); gap: 3px; align-items: center }
+.tr-calgrid > small { text-align: center; font-size: 11px; color: var(--muted) }
+.tr-calwk { display: contents }
+.tr-calwk > button { display: grid; justify-items: center; gap: 2px; min-width: 0; min-height: 40px; padding: 4px 0; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--ink); font: 600 14px/1 var(--body) }
+.tr-calwk > button.is-out { color: var(--muted); opacity: .55 }
+.tr-calwk > button.is-today { text-decoration: underline; text-underline-offset: 3px }
+.tr-calwk.is-shown > button { background: var(--accent-soft) }
+.tr-calwk > button.is-race { background: var(--gold); color: var(--on-gold) }
+.tr-calwk > button .tr-dot { margin-top: 0 }
+.tr-calmark { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; font-size: 12px; border: 1.5px solid transparent }
+.tr-calmark.is-done { background: var(--good); color: #fff }
+.tr-calmark.is-set { border-color: var(--accent); background: var(--accent-soft) }
+.tr-calmark.is-todo { border: 1.5px dashed var(--over); background: var(--butter) }
+.tr-calkey { display: flex; flex-wrap: wrap; gap: 6px 12px; margin: 0; font-size: 12px; color: var(--muted) }
+.tr-calkey span { display: inline-flex; align-items: center; gap: 5px }
+.tr-calkey .tr-calmark { width: 14px; height: 14px }
+.tr-calkey .tr-racekey { display: inline-block; width: 14px; height: 14px; border-radius: 4px; background: var(--gold) }
 .tr-daysum { margin: 6px 0 0; font-size: 13px; color: var(--muted) }
 .tr-donebox { padding: 10px 14px; border-radius: var(--r-sm); background: var(--sage); margin: 0 }
 .tr-advice.is-grow { background: var(--sage) }

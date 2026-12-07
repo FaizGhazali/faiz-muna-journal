@@ -1,7 +1,7 @@
 // Running plan pages, as HTML: the overview (race, suggestions, the week), a session, the session editor, a
 // workout, the log / review form, history, training types and plans. Draws only; trainui.js owns the data and
 // the taps (data-tr="<action>"). Every user string goes through esc().
-import { KINDS, INTENSITY, typeOf, pickable, weekday, dayTotals, doneMap, raceView, HALF_KM, setupOf, DAYS_MIN, DAYS_MAX, DEFAULT_DAYS, DEFAULT_LONG_DAY } from "../../logic/training.js";
+import { KINDS, INTENSITY, typeOf, pickable, weekday, weekStart, dayTotals, doneMap, raceView, HALF_KM, setupOf, DAYS_MIN, DAYS_MAX, DEFAULT_DAYS, DEFAULT_LONG_DAY } from "../../logic/training.js";
 import { clock } from "../../logic/fitness.js";
 import { ico } from "../../core/icons.js";
 import { esc, fmt, addDays } from "../../core/util.js";
@@ -127,7 +127,7 @@ const STATE_WORD = { done: "done", open: "planned", missed: "missed", rest: "res
 // The week as a strip of seven days (tap one) and the picked day below it, with its plan, what was done and
 // "+ Plan a session" opening the form right there. `links` = { [workout id]: [{ id, name }] }: open sessions that
 // day an extra workout could tick off. `adding` = the form's values while it's open.
-export function weekHtml({ from, sel, adding, sessions, workouts, custom, today, row, note, links = {} }) {
+export function weekHtml({ from, sel, adding, sessions, workouts, custom, today, row, note, links = {}, cal = "", calOpen = false }) {
   const done = doneMap(workouts), thisWeek = from === addDays(today, -weekday(today));
   const strip = DAYS.map((name, i) => {
     const d = addDays(from, i), st = dayState(d, sessions, workouts, done, today, custom);
@@ -136,8 +136,8 @@ export function weekHtml({ from, sel, adding, sessions, workouts, custom, today,
   }).join("");
   return `<section class="panel tr-week" aria-labelledby="trWeek">
     <div class="cr-phead"><h2 id="trWeek">${thisWeek ? "This week" : `Week of ${esc(day(from))}`}</h2>
-      <span class="actions"><button type="button" class="mini" data-tr="week" data-step="-1" aria-label="Week before">‹</button>${thisWeek ? "" : `<button type="button" class="mini" data-tr="week" data-step="0">This week</button>`}<button type="button" class="mini" data-tr="week" data-step="1" aria-label="Week after">›</button></span></div>
-    ${weekLine(row, note, from)}
+      <span class="actions"><button type="button" class="mini" data-tr="cal" aria-expanded="${calOpen}">${ico("calendar")} Calendar</button><button type="button" class="mini" data-tr="week" data-step="-1" aria-label="Week before">‹</button>${thisWeek ? "" : `<button type="button" class="mini" data-tr="week" data-step="0">This week</button>`}<button type="button" class="mini" data-tr="week" data-step="1" aria-label="Week after">›</button></span></div>
+    ${cal}${weekLine(row, note, from)}
     <div class="actions tr-wpgo"><a class="btn primary" href="#train/weekplan">${ico("calendar")} Plan the whole week</a></div>
     <div class="pg-days tr-strip" role="group" aria-label="Day">${strip}</div>
     <p class="tr-key" aria-hidden="true"><span><i class="tr-dot is-done"></i>Done</span><span><i class="tr-dot is-open"></i>Planned</span><span><i class="tr-dot is-missed"></i>Missed</span><span><i class="tr-dot is-rest"></i>Rest</span></p>
@@ -170,6 +170,38 @@ function dayHtml({ d, sessions, workouts, done, custom, today, adding, links }) 
     ${tot.count > 1 ? `<p class="tr-daysum">${tot.count} sessions · ${kmText(tot.km)} in all · longest in one go ${kmText(tot.longest)}</p>` : ""}
     ${adding ? `<div class="tr-addbox" data-form><h4>Plan a session</h4>${editorForm(adding, custom, true, `<button type="button" data-tr="add-cancel">Cancel</button>`)}</div>`
       : `<div class="actions"><button type="button" class="primary" data-tr="add">${ico("plus")} Plan a session on ${esc(short)}</button>${d <= today ? `<button type="button" data-tr="log" data-date="${d}">Log a workout</button>` : ""}</div>`}
+  </div>`;
+}
+
+// ---------- the calendar that drops down from the week card ----------
+// A week is "todo" (inside the plan, no long run typed and nothing planned), "set", or "done" (over, and every
+// counted session done). Days carry the strip's dots; the race day is gold. Tapping a day opens its week.
+export function weekStatus(from, { rows, sessions, done, today, custom = [] }) {
+  const row = rows.find((r) => r.from === from); if (!row) return "none";
+  const to = addDays(from, 6), ss = sessions.filter((s) => s.date >= from && s.date <= to && !s.cleared);
+  if (!row.km && !row.race && !ss.length) return "todo";
+  const counted = ss.filter((s) => !s.optional && !s.skipped && !isRest(s, custom));
+  return to < today && counted.length && counted.every((s) => done[s.id]) ? "done" : "set";
+}
+const MARK = { done: "Week done", set: "Week planned", todo: "Week not set up yet", none: "Outside your plan" };
+export function calendarHtml({ month, shown, sessions, workouts, custom, today, rows, race }) {
+  const [y, m] = month.split("-").map(Number), next = `${m === 12 ? y + 1 : y}-${String(m === 12 ? 1 : m + 1).padStart(2, "0")}-01`;
+  const done = doneMap(workouts), weeks = [];
+  for (let w = weekStart(month); w < next; w = addDays(w, 7)) weeks.push(w);
+  const week = (from) => {
+    const st = weekStatus(from, { rows, sessions, done, today, custom });
+    const days = DAYS_LONG.map((name, i) => {
+      const d = addDays(from, i), ds = dayState(d, sessions, workouts, done, today, custom), isRace = d === race;
+      return `<button type="button" data-tr="cal-pick" data-date="${d}" class="${d.slice(0, 7) !== month.slice(0, 7) ? "is-out" : ""}${d === today ? " is-today" : ""}${isRace ? " is-race" : ""}"
+        aria-label="${name} ${esc(fmt(d, { day: "numeric", month: "long" }))}${isRace ? ", race day" : ""}, ${STATE_WORD[ds]}">${Number(d.slice(8))}<i class="tr-dot is-${ds}" aria-hidden="true"></i></button>`;
+    }).join("");
+    return `<div class="tr-calwk${from === shown ? " is-shown" : ""}"><span class="tr-calmark is-${st}" role="img" aria-label="${MARK[st]}" title="${MARK[st]}">${st === "done" ? ico("check") : st === "todo" ? "!" : ""}</span>${days}</div>`;
+  };
+  return `<div class="tr-cal" id="trCal">
+    <div class="tr-calhead"><button type="button" class="mini" data-tr="cal-month" data-step="-1" aria-label="Month before">‹</button><b>${esc(fmt(month, { month: "long", year: "numeric" }))}</b><button type="button" class="mini" data-tr="cal-month" data-step="1" aria-label="Month after">›</button></div>
+    <div class="tr-calgrid"><span></span>${DAYS.map((d) => `<small>${d.slice(0, 1)}</small>`).join("")}${weeks.map(week).join("")}</div>
+    <p class="tr-calkey"><span><i class="tr-calmark is-todo">!</i>Not set up</span><span><i class="tr-calmark is-set"></i>Planned</span><span><i class="tr-calmark is-done">${ico("check")}</i>Week done</span><span><i class="tr-racekey"></i>Race day</span></p>
+    <p class="tr-calkey"><span><i class="tr-dot is-done"></i>Done</span><span><i class="tr-dot is-open"></i>Planned</span><span><i class="tr-dot is-missed"></i>Missed</span><span><i class="tr-dot is-rest"></i>Rest</span></p>
   </div>`;
 }
 

@@ -37,6 +37,7 @@ let reading = null;       // { i, n, p } while pictures are being read
 let pendingSession = null;
 let sel = null;            // the day picked on the week strip
 let adding = null;         // the "Plan a session" form open under that day: what's typed so far
+let calOpen = false, calMonth = null; // the calendar dropped down from the week card, and the month it shows
 let wp = null, wpDrafts = {}; // the "Plan the week" page: what's typed, and other weeks' typing while switching weeks
 let loaded = false, logged = false; // workouts arrived once; a workout was just saved or deleted here
 
@@ -110,9 +111,10 @@ function pageHtml(page, id) {
     return H.weekPlanHtml({ wp, custom: custom(), today: t, thisWeek: weekFrom === weekStart(t) });
   }
   if (!sel || sel < weekFrom || sel > addDays(weekFrom, 6)) sel = weekFrom === weekStart(t) ? t : weekFrom;
-  const row = weekRows(plan(), t).find((x) => x.from === weekFrom);
+  const rows = weekRows(plan(), t), row = rows.find((x) => x.from === weekFrom);
+  const cal = calOpen ? H.calendarHtml({ month: calMonth, shown: weekFrom, sessions: ss, workouts: ws, custom: custom(), today: t, rows, race: plan().goal?.date }) : "";
   const advice = advise({ sessions: adviceable(ss), workouts: ws, today: t, custom: custom(), dismissed: T.dismissed || [] });
-  return H.raceHtml(plan(), ws, t) + H.adviceHtml(advice, ss, custom()) + H.weekHtml({ from: weekFrom, sel, adding, sessions: ss, workouts: ws, custom: custom(), today: t, row, note: plan().note, links: linkOptions(ws, sel) });
+  return H.raceHtml(plan(), ws, t) + H.adviceHtml(advice, ss, custom()) + H.weekHtml({ from: weekFrom, sel, adding, sessions: ss, workouts: ws, custom: custom(), today: t, row, note: plan().note, links: linkOptions(ws, sel), cal, calOpen });
 }
 // The suggestions card only looks at long runs and the person's own days: smart days already follow fitness.
 const adviceable = (ss) => ss.filter((s) => s.auto !== "day");
@@ -318,6 +320,14 @@ const ACTIONS = {
     toast(`${name} is ticked off.`, { action: { label: "Undo", run: () => { const { id, session, ...rest } = w; logged = true; commit(() => setDoc(doc(db, "workouts", w.id), clean({ ...rest, updated: now() })), "Back to extra."); } } });
   },
   feel(b) { draft.w.fatigue = Number(b.dataset.v); b.parentNode.querySelectorAll("[data-tr=feel]").forEach((x) => x.setAttribute("aria-pressed", x === b)); b.closest("form").dataset.dirty = "1"; },
+  cal() { stashAdding(); calOpen = !calOpen; calMonth = `${weekFrom.slice(0, 7)}-01`; refreshTraining(true); },
+  "cal-month"(b) {
+    stashAdding();
+    const [y, m] = calMonth.split("-").map(Number), n = y * 12 + m - 1 + Number(b.dataset.step);
+    calMonth = `${Math.floor(n / 12)}-${String((n % 12) + 1).padStart(2, "0")}-01`;
+    refreshTraining(true);
+  },
+  "cal-pick"(b) { stashAdding(); sel = b.dataset.date; weekFrom = weekStart(sel); calOpen = false; if (adding) adding.date = sel; refreshTraining(true); },
   week(b) {
     stashAdding();
     const st = Number(b.dataset.step); weekFrom = st ? addDays(weekFrom, 7 * st) : weekStart(today());
