@@ -8,7 +8,7 @@ import {
   collection, doc, setDoc, updateDoc, deleteDoc, onSnapshot, arrayUnion, arrayRemove, query, where,
 } from "../../core/fs.js";
 import {
-  TYPES, ALL_DAYS, guessType, isScheduled, habitState, habitWeek, describe, firstOpenStep, scoreOf, pickNext, learn,
+  TYPES, ALL_DAYS, DAY_NAMES, guessType, isScheduled, habitState, habitWeek, describe, firstOpenStep, scoreOf, pickNext, learn,
 } from "../../logic/suggest.js";
 import { journalView, DASH, DASH_LINE } from "../../core/journal.js";
 import { confirmDelete } from "../../core/confirm.js";
@@ -17,6 +17,9 @@ import { $, esc, iso, parse, dayNum, addDays, today, lastUsed } from "../../core
 import { rm } from "../../logic/ledger.js";
 import { DUMP_KINDS, pageName } from "../../logic/braindump.js";
 import { canWidget } from "../../shell/widget.js";
+import { toast } from "../../core/toast.js";
+import { roomForHabit, HABITS_MAX } from "../../logic/habits.js";
+import { initHabits, refreshHabits } from "./habitsui.js";
 
 const fmt = (s) => parse(s).toLocaleDateString(undefined, { day: "numeric", month: "short" });
 const safeUrl = (u) => /^https?:\/\//i.test(u || "") ? u : "";
@@ -24,21 +27,21 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (_) { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} },
 };
-const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const TABS = { inbox: "Ideas", active: "Active", paused: "Paused", done: "Done" };
 
-let db, people, commit, exercisedToday, onChange, bills, actsCol, daysCol, movesCol, nextCol;
+let db, people, commit, exercisedToday, onChange, bills, entries, diary, actsCol, daysCol, movesCol, nextCol;
 let acts = [], dayDocs = [], moves = [], movesReady = false, nextReady = false, unsubs = [];
 let me = null, tab = "inbox", typeFilter = "", editing = null, draft = null;
 let moveMsg = "", undoFn = null, undoId = null, addTypeTouched = false, lastDay = today();
 
 export function initActivities(opts) {
-  ({ db, people, commit, exercisedToday, onChange, bills } = opts);
+  ({ db, people, commit, exercisedToday, onChange, bills, entries, diary } = opts);
   actsCol = collection(db, "activities");
   daysCol = collection(db, "habitDays");
   movesCol = collection(db, "moves");
   nextCol = collection(db, "nextMove");
   wire();
+  initHabits({ data: habitData, tick: tickHabit, add: addHabit, graduate: graduateHabit, again: trackAgain, edit: editHabit, entries, diary });
   // Open where you left off: the last page on this phone (the journal itself is kept by the wheel, "journal-type").
   const last = store.get("journal-page", "");
   if (!location.hash && RESUME.test(last)) history.replaceState(null, "", last);
@@ -53,7 +56,7 @@ export function startActivities() {
   unsubs.push(onSnapshot(actsCol, (snap) => { acts = snap.docs.map((d) => ({ id: d.id, ...d.data() })); refresh(); }));
   unsubs.push(onSnapshot(daysCol, (snap) => { dayDocs = snap.docs.map((d) => d.data()); refresh(); }));
   // Only the last 180 days are used for learning, so older history isn't downloaded.
-  unsubs.push(onSnapshot(query(movesCol, where("date", ">=", addDays(today(), -180))), (snap) => { moves = snap.docs.map((d) => d.data()); movesReady = true; renderMove(); onChange?.(); }));
+  unsubs.push(onSnapshot(query(movesCol, where("date", ">=", addDays(today(), -180))), (snap) => { moves = snap.docs.map((d) => d.data()); movesReady = true; renderMove(); refreshHabits(); onChange?.(); }));
   // What the widget shows (see publishMoves). Read so phones keep the same pick and don't rewrite an unchanged one.
   unsubs.push(onSnapshot(nextCol, (snap) => { published = Object.fromEntries(snap.docs.map((d) => [d.id, d.data()])); nextReady = true; renderMove(); }));
 }
@@ -75,6 +78,7 @@ export function refresh() {
   renderMove();
   renderHabits();
   renderList();
+  refreshHabits();
   onChange?.();
 }
 
@@ -97,14 +101,14 @@ export function habitFacts(pid) {
   return out;
 }
 
-const RESUME = /^#(activities|train(?:\/(?:history|stats|types|plan|s\/[\w.-]+|w\/[\w.-]+))?|crochet(?:\/[\w-]+)?|mood|mealsets|fitness\/[\w-]+|diary(?:\/(?:write|ai|(?:edit|read)\/[\w-]+))?|stocky(?:\/(?:add|prices|plan|receipts|(?:item|receipt)\/[\w-]+))?|ledger(?:\/spend\/[\w-]+|\/analytics)?)$/;
+const RESUME = /^#(activities|habits|train(?:\/(?:history|stats|types|plan|s\/[\w.-]+|w\/[\w.-]+))?|crochet(?:\/[\w-]+)?|mood|mealsets|fitness\/[\w-]+|diary(?:\/(?:write|ai|(?:edit|read)\/[\w-]+))?|stocky(?:\/(?:add|prices|plan|receipts|(?:item|receipt)\/[\w-]+))?|ledger(?:\/spend\/[\w-]+|\/analytics)?)$/;
 function showView() {
   const h = location.hash;
   store.set("journal-page", RESUME.test(h) ? h : "");
   // The Dashboard tab shows the journal picked on the wheel (journalView in journal.js).
-  const view = h === "#activities" ? "activities" : /^#crochet(\/|$)/.test(h) ? "crochet" : /^#train(\/|$)/.test(h) ? "train" : h.startsWith("#fitness") ? "fitness" : h === "#mood" ? "mood" : h === "#soon" ? "soon" : h === "#guide" ? "guide"
+  const view = h === "#activities" ? "activities" : h === "#habits" ? "hbview" : /^#crochet(\/|$)/.test(h) ? "crochet" : /^#train(\/|$)/.test(h) ? "train" : h.startsWith("#fitness") ? "fitness" : h === "#mood" ? "mood" : h === "#soon" ? "soon" : h === "#guide" ? "guide"
     : h.startsWith("#diary") ? "diary" : h.startsWith("#stocky") ? "stocky" : h.startsWith("#ledger") ? "ledger" : h === "#meals" || h === "#meals/pregnancy" ? "meals" : h === "#mealsets" ? "mealsets" : journalView();
-  ["home", "meals", "mealsets", "soon", "guide", "diary", "stocky", "ledger", "activities", "crochet", "train", "fitness", "mood"].forEach((v) => { $(v).hidden = v !== view; });
+  ["home", "meals", "mealsets", "soon", "guide", "diary", "stocky", "ledger", "activities", "hbview", "crochet", "train", "fitness", "mood"].forEach((v) => { $(v).hidden = v !== view; });
   // Each journal has its own dashboard (DASH in journal.js): only Weight shows the shared top. Meals and Ledger
   // get the person cards with just their own part, under their own cards; a Ledger page (#ledger/…) keeps to itself.
   const dash = DASH[view] || {}, subpage = view === "ledger" && h.includes("/");
@@ -114,8 +118,9 @@ function showView() {
   people.hidden = !journal;
   if (people.dataset.journal !== journal) { people.dataset.journal = journal; dispatchEvent(new Event("journalchange")); }
   $("jline").textContent = dash.line || DASH_LINE;
+  if (view === "hbview") refreshHabits();
   $("meBox").hidden = ["fitness", "mealsets", "guide", "stocky", "crochet", "train"].includes(view); // the fitness page has its own person switch; sets and groceries are shared; crochet and the running plan are always your own
-  const tab = ["home", "meals", "mealsets", "soon", "guide", "diary", "stocky", "ledger"].includes(view) ? "home" : ["crochet", "train"].includes(view) ? "activities" : view; // Crochet and Running are sections of Activities
+  const tab = ["home", "meals", "mealsets", "soon", "guide", "diary", "stocky", "ledger"].includes(view) ? "home" : ["hbview", "crochet", "train"].includes(view) ? "activities" : view; // Habits, Crochet and Running are sections of Activities
   document.querySelectorAll("#nav a").forEach((a) => a.toggleAttribute("aria-current", a.dataset.view === tab));
 }
 
@@ -316,6 +321,7 @@ function renderHabits() {
   const live = hs.filter((h) => habitState(h, L, d) !== "skipped");
   const done = live.filter((h) => habitState(h, L, d) === "done").length;
   $("habits").innerHTML = `<div class="hhead"><p class="eyebrow">Daily habits</p>${live.length ? `<span class="count">${done}/${live.length} done</span>` : ""}</div>
+    ${hs.length ? `<p class="meta"><a href="#habits">See the month →</a></p>` : ""}
     ${hs.length ? `<ul class="checks">${hs.map((h) => {
       const s = habitState(h, L, d);
       return `<li${s === "skipped" ? ' class="skipped"' : ""}><label><input type="checkbox" data-habit="${esc(h.id)}"${s === "done" ? " checked" : ""}${s === "skipped" || ro() ? " disabled" : ""}><span>${esc(h.title)}${s === "skipped" ? " <small>skipped today</small>" : ""}</span></label></li>`;
@@ -368,7 +374,8 @@ function metaOf(a) {
   if (a.location) out.push(esc(a.location));
   if (a.minutes && a.type !== "habit" && !a.bill) out.push(`About ${a.minutes} min`);
   if (a.favourite) out.push("★ Favourite");
-  if (a.status === "done" && a.doneOn) out.push(`${{ explore: "Visited", cook: "Tried" }[a.type] || "Done"} ${esc(fmt(a.doneOn))}`);
+  if (a.status === "done" && a.doneOn) out.push(a.type === "habit" ? `Part of you since ${esc(fmt(a.doneOn))}` : `${{ explore: "Visited", cook: "Tried" }[a.type] || "Done"} ${esc(fmt(a.doneOn))}`);
+  if (a.type === "habit" && a.status !== "inbox") out.push(`<a href="#habits">Month view →</a>`);
   if (a.status === "archived") out.push("Archived");
   if (a.snoozed && a.snoozed >= d && a.status === "active") out.push(`Resting until ${esc(fmt(addDays(a.snoozed, 1)))}`);
   return out.join(" · ");
@@ -378,9 +385,9 @@ function metaOf(a) {
 // A habit is ticked for today (or skipped); a skill can be worked on today or finished for good.
 function doneBtns(a, b) {
   if (a.type === "habit") {
-    if (!isScheduled(a, today())) return "";
+    if (!isScheduled(a, today())) return b("graduate", "Part of me now");
     const s = habitState(a, logs(), today());
-    return s === "done" ? b("undone", "Untick today") : s === "skipped" ? b("unskip", "Unskip") : b("done", "Done today", "go") + b("skip", "Skip today");
+    return (s === "done" ? b("undone", "Untick today") : s === "skipped" ? b("unskip", "Unskip") : b("done", "Done today", "go") + b("skip", "Skip today")) + b("graduate", "Part of me now");
   }
   if (a.type === "skill") return b("done", "Worked on it", "go") + b("finish", "Finished");
   return b("done", DONE_LABEL[a.type], "go");
@@ -394,7 +401,7 @@ function rowHtml(a) {
   else if (a.status === "inbox") btns = b("start", "Start", "go") + b("edit", "Edit") + b("archive", "Archive");
   else if (a.status === "active") btns = doneBtns(a, b) + b("edit", "Edit") + b("pause", "Pause");
   else if (a.status === "paused") btns = b("resume", "Resume", "go") + b("edit", "Edit");
-  else btns = b(a.status === "archived" ? "restore-idea" : "resume", a.status === "archived" ? "Back to ideas" : "Do again") + b("del", "Delete");
+  else btns = b(a.status === "archived" ? "restore-idea" : "resume", a.status === "archived" ? "Back to ideas" : a.type === "habit" ? "Track again" : "Do again") + b("del", "Delete");
   const url = safeUrl(a.url), meta = metaOf(a);
   return `<div class="act">
     <div class="act-main">
@@ -461,6 +468,8 @@ async function saveEditor() {
   if (!draft.title) { msg.textContent = "Give it a title."; return; }
   if (draft.url && !safeUrl(draft.url)) { msg.textContent = "The recipe link should start with http:// or https://."; return; }
   if (draft.type === "habit" && draft.days && !draft.days.length) { msg.textContent = "Pick at least one day, or pause the habit instead."; return; }
+  const was = acts.find((x) => x.id === editing);
+  if (draft.type === "habit" && draft.status === "active" && !(was?.type === "habit" && was.status === "active") && !roomForHabit(acts, me)) { msg.textContent = FULL; return; }
   // Keep only fields that mean something for this type, and drop empty ones.
   const keepFor = { task: ["due", "minutes"], skill: ["steps", "minutes", "lastDone"], explore: ["location", "minutes"], cook: ["url", "favourite", "minutes"], habit: ["days"] }[draft.type];
   const base = ["owner", "title", "type", "status", "note", "created", "doneOn", "lastDone", "snoozed", "dump", "from", "started"];
@@ -514,6 +523,8 @@ async function listAction(act, id) {
     await commit(() => deleteDoc(doc(actsCol, id))); return;
   }
   if (!a) return;
+  if (act === "graduate") { await graduateHabit(a); return; }
+  if ((act === "start" || act === "resume") && a.type === "habit" && !roomForHabit(acts, me)) { toast(FULL, { kind: "info" }); return; }
   const started = a.status === "inbox" ? { started: today() } : {};
   if (act === "start" || act === "resume") await update(id, { status: "active", snoozed: null, ...started });
   if (act === "pause") await update(id, { status: "paused" });
@@ -523,6 +534,40 @@ async function listAction(act, id) {
   if (act === "undone") await markHabit(id, null, today(), `"${a.title}" is unticked for today.`);
   if (act === "skip") await markHabit(id, "skipped");
   if (act === "unskip") await markHabit(id, null);
+}
+
+// ---------- Habits page hooks (habitsui.js): the same habits and ticks as the list and the checklist ----------
+// At most HABITS_MAX habits going at once: once one is part of you ("Part of me now"), it no longer needs tracking.
+const FULL = `You have ${HABITS_MAX} habits going, the most at once. When one feels like part of you, tap "Part of me now" on it to make room, or pause one.`;
+const habitData = () => ({ pid: me, name: people().find((p) => p.id === me)?.name, readOnly: ro(), today: today(), acts: mine(), logs: logs(), moves: moves.filter((m) => m.owner === me) });
+async function tickHabit(h, state, date) {
+  if (ro()) return;
+  const when = date === today() ? "today" : fmt(date);
+  await markHabit(h.id, state, date, state === "done" ? `"${h.title}" done ${when}.` : state === "skipped" ? `"${h.title}" skipped ${when}.` : `"${h.title}" cleared for ${when}.`);
+  if (state === "done" && date === today()) logMove(h, "done"); // ticking today teaches when it usually gets done
+}
+async function addHabit(title) {
+  if (ro()) return;
+  if (!roomForHabit(acts, me)) { toast(FULL, { kind: "info" }); return; }
+  // From the Habits page it starts at once (it's on the wheel); from My list's Add box it still goes to Ideas first.
+  await commit(() => setDoc(doc(actsCol), { owner: me, title, type: "habit", status: "active", created: today(), started: today(), updated: Date.now() }), `"${title}" is on the wheel.`);
+}
+async function graduateHabit(h) {
+  if (ro()) return;
+  const before = strip(h);
+  await update(h.id, { status: "done", doneOn: today() });
+  toast(`"${h.title}" is part of you now. Its ticks stay in the history.`, { action: { label: "Undo", run: () => replace(h.id, before) } });
+}
+async function trackAgain(h) {
+  if (ro()) return;
+  if (!roomForHabit(acts, me)) { toast(FULL, { kind: "info" }); return; }
+  await update(h.id, { status: "active", doneOn: null }, `Tracking "${h.title}" again.`);
+}
+function editHabit(h) { // the editor lives in My list: open it there on this habit
+  tab = h.status === "done" ? "done" : h.status; typeFilter = "habit"; editing = h.id; draft = structuredClone(h); draft.steps ||= [];
+  renderList();
+  location.hash = "#activities";
+  setTimeout(() => $("ed-title")?.focus(), 0);
 }
 
 function wire() {

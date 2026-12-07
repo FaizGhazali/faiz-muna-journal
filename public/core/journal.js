@@ -22,6 +22,7 @@ export const DASH = {
   diary: { line: "A few words a day, kept for later." },
   stocky: { line: "What's at home, and what to buy next." },
   activities: { line: "Small things to do next, and our daily habits." },
+  hbview: { line: "A month of habits, one ring each, until they're simply you." },
   train: { line: "One easy session at a time, all the way to race day." },
   crochet: { line: "Patterns to make, one round at a time." },
   mood: { line: "How our days felt, and what goes with the good ones." },

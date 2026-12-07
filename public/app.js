@@ -101,7 +101,7 @@ const exercisedToday = (pid) => withTraining().some((e) => e.person === pid && e
 initWeight({ people, entries: allEntries, exercise: withTraining });
 initEntryForm({ entriesCol, people, entries: allEntries, commit });
 initSetup({ db, entriesCol });
-initActivities({ db, people, commit, exercisedToday, onChange: () => refreshMood(), bills: { due: billsDue, pay: payBill, undo: undoPayBill } });
+initActivities({ db, people, commit, exercisedToday, entries: withTraining, diary: () => diaryList(), onChange: () => refreshMood(), bills: { due: billsDue, pay: payBill, undo: undoPayBill } });
 initBrainDump({ db, commit }); // ✎ above the wheel: a bug or idea straight into your Ideas, from any page
 initTraining({ db, commit, people, entries: allEntries, onChange: () => { render(); refreshMove(); } }); // Running plan, a section of Activities (#train)
 initCrochet({ peek: DEMO, signIn: (id) => exitDemo(`#crochet/${id}`) }); // a section of Activities (#crochet); the demo only gets a sneak peek

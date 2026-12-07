@@ -10,6 +10,7 @@ export const TYPES = {
   habit: { label: "Habit", color: "--good" },
 };
 export const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6];
+export const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 // ---- local calendar dates as "YYYY-MM-DD" ----
 const short = (s) => parse(s).toLocaleDateString(undefined, { day: "numeric", month: "short" });

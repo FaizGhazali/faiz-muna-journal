@@ -2215,3 +2215,70 @@ button.tr-calday:hover { background: var(--line) }
 .tr-table th { font-size: 12px; color: var(--muted); font-weight: 700 }
 .tr-ms { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px }
 .tr-ms small { color: var(--muted) }
+
+/* Habits (#habits, features/activities/habitsui.js): a paper 30-day tracker as a wheel, one ring per habit
+   (colour = chart slot --s*, one per habit, never a spectrum), then the analytics. */
+.hb-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: center }
+.hb-head h2 { margin: 2px 0 0; font-size: 24px }
+.hb-head .nav { width: 40px; height: 40px; padding: 0; font-size: 18px; border-radius: var(--r-ctl) }
+.hb-wheel { display: block; width: 100%; max-width: 440px; margin: 4px auto 0; height: auto; touch-action: manipulation }
+.hb-wheel .hb-line { stroke: var(--line); stroke-width: 1 }
+.hb-wheel .hb-band { opacity: .1 }
+.hb-wheel .hb-name { font: 800 10px var(--body) }
+.hb-cell { fill: var(--surface); stroke: var(--line); stroke-width: .7; transition: fill .3s var(--ease) }
+.hb-cell.is-done { fill: var(--c); stroke: var(--surface); stroke-width: 1 }
+.hb-cell.is-skip { fill: color-mix(in srgb, var(--c) 18%, var(--surface)); stroke-dasharray: 2 2 }
+.hb-cell.is-off { fill: var(--surface-2) }
+.hb-cell.is-future { fill: color-mix(in srgb, var(--c) 7%, var(--surface)) }
+.hb-cell.tap { cursor: pointer }
+@media (hover: hover) { .hb-cell.tap:hover { fill: color-mix(in srgb, var(--c) 45%, var(--surface)) } .hb-cell.is-done.tap:hover { fill: var(--c); opacity: .8 } }
+.hb-today { fill: none; stroke: var(--ink); stroke-width: 2; pointer-events: none }
+.hb-day { font: 600 8.5px var(--body); fill: var(--muted); text-anchor: middle }
+.hb-day.is-today { font-weight: 800; font-size: 10px; fill: var(--accent) }
+.hb-mid { fill: var(--butter); stroke: var(--line) }
+.hb-pct { font: 800 22px var(--display); fill: var(--ink); text-anchor: middle }
+.hb-sub { font: 700 8.5px var(--body); fill: var(--muted); text-anchor: middle }
+.hb-count { margin: 6px 0 0; text-align: center; font-weight: 700; font-size: 13px; color: var(--muted) }
+.hb-empty { text-align: center; padding: 24px 8px }
+.hb-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--c); flex: none; margin-top: 4px }
+.hb-row { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid var(--line); flex-wrap: wrap }
+.hb-row .hb-what { flex: 1 1 140px; min-width: 0 }
+.hb-row b { display: block; color: var(--c) }
+.hb-row small, .hb-kept small { color: var(--muted) }
+.hb-row .btns { display: flex; gap: 6px; flex-wrap: wrap }
+.hb-add { margin-top: 12px }
+.hb-full { margin-top: 12px; padding: 10px 12px; border-radius: var(--r-sm); background: var(--butter) }
+.hb-you { margin: 16px 0 6px; font-size: 15px }
+.hb-kept { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px }
+.hb-kept li { display: flex; gap: 10px; align-items: flex-start }
+.hb-kept li > span:nth-child(2) { flex: 1 }
+.hb-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px }
+.hb-tile { border-radius: var(--r-sm); padding: 10px 8px; text-align: center; background: var(--surface-2) }
+.hb-tile b { display: block; font: 800 22px var(--display); font-variant-numeric: tabular-nums }
+.hb-tile span { font-size: 12px; font-weight: 700; color: var(--muted) }
+.hb-tile.t1 { background: var(--sky) } .hb-tile.t2 { background: var(--peach) } .hb-tile.t3 { background: var(--sage) }
+.hb-bar { display: grid; grid-template-columns: minmax(0, 1fr) 46px; gap: 2px 10px; margin: 10px 0; align-items: center }
+.hb-bar > span { font-weight: 800; color: var(--c); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.hb-bar > b { grid-row: span 2; text-align: right; font-variant-numeric: tabular-nums; color: var(--c) }
+.hb-bar > i { display: block; height: 10px; border-radius: 6px; background: var(--surface-2); overflow: hidden; grid-column: 1 }
+.hb-bar > i em { display: block; height: 100%; border-radius: 6px; background: var(--c); transition: width .5s var(--ease) }
+.hb-bar > small { grid-column: 1; color: var(--muted); font-size: 12px }
+.hb-week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; align-items: center; margin: 8px 0 }
+.hb-wd { text-align: center; font-size: 11px; font-weight: 700; color: var(--muted) }
+.hb-wn { grid-column: 1 / -1; margin-top: 6px; font-size: 12.5px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.hb-sq { height: 22px; border-radius: 6px; background: color-mix(in srgb, var(--c) calc(var(--o) * 100%), var(--surface-2)) }
+.hb-sq.off { background: var(--surface-2); opacity: .5 }
+.hb-tip { display: flex; gap: 8px; align-items: flex-start; margin: 10px 0 0; padding: 10px 12px; border-radius: var(--r-sm); background: var(--accent-soft) }
+.hb-spark { display: grid; grid-template-columns: minmax(0, 1fr) 48px; gap: 0 10px; align-items: center; margin: 6px 0 }
+.hb-spark > span:first-child { grid-column: 1 / -1; font-size: 12.5px; font-weight: 800; color: var(--c, var(--muted)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.hb-spark svg { width: 100%; height: auto; overflow: visible }
+.hb-spark polyline { fill: none; stroke: var(--c); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round }
+.hb-spark circle { fill: var(--c) }
+.hb-spark > b { text-align: right; color: var(--c); font-variant-numeric: tabular-nums }
+.hb-months > span { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--muted); padding: 0 0 0 1px }
+.hb-months i { font-style: normal }
+.hb-spark.hb-months > span:first-child { grid-column: 1; color: var(--muted); font-weight: 600 }
+.hb-goes { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 10px }
+.hb-goes li { display: flex; gap: 10px; align-items: flex-start }
+.hb-hn { color: var(--c) }
+.hb-cell.lp-on.on, #landing:not(.live) .hb-cell.lp-on { fill: var(--c); stroke: var(--surface) }
