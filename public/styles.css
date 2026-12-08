@@ -2262,10 +2262,15 @@ button.tr-calday:hover { background: var(--line) }
 .hb-mid { fill: var(--butter); stroke: var(--line) }
 .hb-pct { font: 800 22px var(--display); fill: var(--ink); text-anchor: middle }
 .hb-sub { font: 700 8.5px var(--body); fill: var(--muted); text-anchor: middle }
-.hb-legend { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px }
-.hb-legend li { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px 4px 8px; border-radius: 999px; font-size: 12.5px; font-weight: 700;
-  color: var(--c); background: color-mix(in srgb, var(--c) 12%, var(--surface)); max-width: 100% }
-.hb-legend .hb-dot { width: 8px; height: 8px; margin: 0 }
+/* The names sit in the wheel's empty top-left quarter (0–50% across, 0–52% down the square SVG), sized with the wheel. */
+.hb-wheelbox { position: relative; width: 100%; max-width: 440px; margin: 4px auto 0; container-type: inline-size }
+.hb-wheelbox .hb-wheel { max-width: none; margin: 0 }
+.hb-legend { position: absolute; left: 0; top: 1%; width: 40%; list-style: none; margin: 0; padding: 0;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 1.2cqw; font-size: clamp(11px, 3.4cqw, 13.5px) }
+.hb-legend li { display: inline-flex; align-items: center; gap: .45em; max-width: 100%; padding: .3em .75em .3em .55em; border-radius: 999px; font-weight: 700; line-height: 1.2;
+  color: var(--c); background: color-mix(in srgb, var(--c) 12%, var(--surface)) }
+.hb-legend li > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.hb-legend .hb-dot { width: .6em; height: .6em; margin: 0 }
 .hb-count { margin: 6px 0 0; text-align: center; font-weight: 700; font-size: 13px; color: var(--muted) }
 .hb-empty { text-align: center; padding: 24px 8px }
 .hb-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--c); flex: none; margin-top: 4px }
@@ -2342,7 +2347,7 @@ button.hb-tick:active { transform: scale(.92) }
   .hb-n3 .hb-ins:last-child { grid-column: span 2 }
   .hb-grid .hb-ins { align-self: stretch }
   .hb-grid .hb-ins h2 { font-size: 17px }
-  .hb-grid > .hb-card .hb-wheel { max-width: 420px }
+  .hb-grid > .hb-card .hb-wheelbox { max-width: 520px }
   .hb-nums .hb-tiles { margin-bottom: 6px }
   .hb-nums .hb-bar { margin: 6px 0 }
 }
