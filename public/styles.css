@@ -169,6 +169,21 @@ body:has(#app:not([hidden])) .theme.corner { display: none }
 .lbl.me { display: flex; align-items: center; gap: 8px; font-weight: 400; color: var(--muted) }
 .lbl.me .seg { min-width: 170px }
 .lbl.me .seg label { padding: 6px 12px; font-size: 14px }
+/* Phone top bar (shell/topbar.js, decided 8 Dec 2026): under 560 px the title, tabs and For fold behind one small
+   "Faiz · Habits ▾" bar; tapping it opens them in place. Wider screens never show the bar. */
+.topbar { display: none }
+@media (max-width: 560px) {
+  .topbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 44px; padding: 8px 14px;
+    border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--surface); color: var(--ink); font: 700 14px var(--body); text-align: left }
+  .topbar > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  .topbar .ico { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; color: var(--muted); transition: transform .25s var(--ease) }
+  .topbar[aria-expanded="true"] { border-color: var(--accent) }
+  .topbar[aria-expanded="true"] .ico { transform: rotate(180deg) }
+  #app:not(.top-open) > header.top, #app:not(.top-open) > .navrow { display: none }
+  #app.top-open > header.top, #app.top-open > .navrow { animation: wdrop .22s var(--ease) }
+  #app.wrap { padding-top: 12px }
+}
+@media (max-width: 560px) and (prefers-reduced-motion: reduce) { #app.top-open > header.top, #app.top-open > .navrow { animation: none } }
 /* The other person's things: shown, but only they can change them (core/owner.js). */
 .rotag { font-size: 13px; font-weight: 700; color: var(--muted); white-space: nowrap }
 .viewonly { margin: 0; padding: 10px 14px; border-radius: var(--r-sm); background: var(--butter); color: var(--ink); font-size: 14px; line-height: 1.4 }

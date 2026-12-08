@@ -20,6 +20,7 @@ import { initEntryForm, setPeople } from "./features/weight/entryform.js";
 import { initSetup, buildSetup } from "./shell/setup.js";
 import { visitors } from "./shell/visitors.js";
 import { initTheme } from "./shell/theme.js";
+import { initTopBar } from "./shell/topbar.js";
 import { initInstall } from "./shell/install.js";
 import { initActivities, startActivities, stopActivities, refresh as refreshActivities, refreshMove, currentPerson, habitFacts } from "./features/activities/activities.js";
 import { initCrochet, refreshCrochet } from "./features/crochet/crochetui.js";
@@ -216,6 +217,7 @@ $("signOut").addEventListener("click", async () => {
 });
 
 initTheme();
+initTopBar();
 initPassFields();
 initInstall();
 initWidget();

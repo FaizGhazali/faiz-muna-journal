@@ -1,0 +1,30 @@
+// Phone top bar (decided 8 Dec 2026, from mock-up B: "Faiz · Habits ▾"). Under 560 px the title, its line, the tabs
+// and the For switch fold away behind one small bar naming whose journal it is and which page; tapping it opens them
+// in place, picking a page or a person shuts it again. Wider screens never see the bar (CSS), so nothing changes there.
+import { $, esc } from "../core/util.js";
+
+const PAGES = { home: "Weight", meals: "Meals", ledger: "Ledger", diary: "Dearly", stocky: "Stocky", mealsets: "Meal sets", soon: "Coming soon",
+  guide: "Show me how", activities: "My list", hbview: "Habits", train: "Running", crochet: "Crochet", fitness: "Fitness", mood: "Mood" };
+
+export function initTopBar() {
+  const app = $("app"), bar = document.createElement("button");
+  bar.type = "button"; bar.id = "topBar"; bar.className = "topbar"; bar.setAttribute("aria-expanded", "false"); bar.setAttribute("aria-controls", "topPanel");
+  app.querySelector("header.top").before(bar);
+  const set = (open) => { app.classList.toggle("top-open", open); bar.setAttribute("aria-expanded", String(open)); };
+  bar.addEventListener("click", () => set(!app.classList.contains("top-open")));
+  const paint = () => {
+    const view = Object.keys(PAGES).find((id) => $(id) && !$(id).hidden);
+    const who = $("meBox") && !$("meBox").hidden ? $("me").querySelector("input:checked + label")?.textContent.trim() : "";
+    const text = [who, PAGES[view] || "Journal"].filter(Boolean).join(" · ");
+    if (bar.dataset.text === text) return; // unchanged: don't touch the DOM (the observer would fire again)
+    bar.dataset.text = text;
+    bar.innerHTML = `<span>${esc(text)}</span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>`;
+  };
+  addEventListener("hashchange", () => { set(false); requestAnimationFrame(paint); });
+  $("me").addEventListener("change", () => { set(false); requestAnimationFrame(paint); });
+  // Views and the For switch are shown / hidden by other modules: repaint whenever that happens.
+  const mo = new MutationObserver(() => requestAnimationFrame(paint));
+  mo.observe(app, { subtree: true, attributes: true, attributeFilter: ["hidden"] });
+  mo.observe($("me"), { childList: true, subtree: true });
+  paint();
+}
