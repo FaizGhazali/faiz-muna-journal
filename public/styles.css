@@ -2247,6 +2247,10 @@ button.tr-calday:hover { background: var(--line) }
 .hb-mid { fill: var(--butter); stroke: var(--line) }
 .hb-pct { font: 800 22px var(--display); fill: var(--ink); text-anchor: middle }
 .hb-sub { font: 700 8.5px var(--body); fill: var(--muted); text-anchor: middle }
+.hb-legend { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px }
+.hb-legend li { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px 4px 8px; border-radius: 999px; font-size: 12.5px; font-weight: 700;
+  color: var(--c); background: color-mix(in srgb, var(--c) 12%, var(--surface)); max-width: 100% }
+.hb-legend .hb-dot { width: 8px; height: 8px; margin: 0 }
 .hb-count { margin: 6px 0 0; text-align: center; font-weight: 700; font-size: 13px; color: var(--muted) }
 .hb-empty { text-align: center; padding: 24px 8px }
 .hb-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--c); flex: none; margin-top: 4px }

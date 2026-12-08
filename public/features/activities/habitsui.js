@@ -68,6 +68,8 @@ function wireSwipe(el) {
 }
 
 // ---------- the wheel ----------
+// Three-quarters of a ring, like a paper tracker. The names are chips under it (decided 8 Dec 2026, option B: names in
+// the top-left corner squeezed the wheel on phones; a full circle was tried and turned down, "ring maintain").
 const R_OUT = 150, R_MIN = 46, RW_MAX = 26, CX = 170, CY = 176, A0 = -90, SPAN = 270;
 const rad = (a) => (a * Math.PI) / 180;
 const pt = (r, a) => [CX + r * Math.cos(rad(a)), CY + r * Math.sin(rad(a))].map((v) => v.toFixed(2));
@@ -81,13 +83,6 @@ function wheelSvg(d, shown, colors) {
   const days = monthDays(month), step = SPAN / days.length, N = shown.length, RW = Math.min(RW_MAX, (R_OUT - R_MIN) / N), R0 = R_OUT - N * RW;
   const ring = (i) => R_OUT - (i + 1) * RW; // the first habit is the outer ring, like the top line on paper
   let out = "";
-  shown.forEach((h, i) => { // names on lines in the empty top-left corner
-    const r = ring(i), y = CY - (r + RW);
-    out += `<line class="hb-line" x1="4" y1="${y}" x2="${CX}" y2="${y}" style="stroke:var(${colors[h.id]})"/>
-      <rect class="hb-band" x="4" y="${y}" width="${CX - 4}" height="${RW}" style="fill:var(${colors[h.id]})"/>
-      <text class="hb-name" x="8" y="${(y + RW / 2 + 3.5).toFixed(1)}" style="fill:var(${colors[h.id]})">${esc(clip(h.title))}</text>`;
-  });
-  if (N) out += `<line class="hb-line" x1="4" y1="${CY - R0}" x2="${CX}" y2="${CY - R0}"/>`;
   days.forEach((date, k) => {
     const a0 = A0 + k * step, a1 = a0 + step;
     shown.forEach((h, i) => {
@@ -124,11 +119,15 @@ function wheelCard(d, shown, extra, colors, now, habits) {
       <button type="button" class="nav" data-hb="next" aria-label="Month after"${month >= now ? " disabled" : ""}>›</button>
     </div>
     ${shown.length ? wheelSvg(d, shown, colors) : `<p class="note hb-empty">${d.readOnly ? "No habits this month." : month < now ? "No habits this month." : "No habits yet. Add one below and it shows up here as a ring."}</p>`}
+    ${shown.length ? legendHtml(shown, colors) : ""}
     ${extra ? `<p class="note">${extra} more ${extra === 1 ? "habit was" : "habits were"} ticked this month (see My list).</p>` : ""}
     ${tilesHtml(d, habits, colors)}
     <p class="hb-count">${going} of ${HABITS_MAX} habits going</p>
   </section>`;
 }
+
+// Which ring is which: one chip per habit, outer ring first.
+const legendHtml = (shown, colors) => `<ol class="hb-legend" aria-label="Rings, outside in">${shown.map((h) => `<li style="--c:var(${colors[h.id]})"><span class="hb-dot" aria-hidden="true"></span>${esc(h.title)}</li>`).join("")}</ol>`;
 
 // Phone: today's habits as big tiles under the wheel; a tap = done, a second tap clears it (same as the wheel).
 function tilesHtml(d, habits, colors) {
