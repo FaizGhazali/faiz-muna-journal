@@ -2250,11 +2250,8 @@ button.tr-calday:hover { background: var(--line) }
 .hb-count { margin: 6px 0 0; text-align: center; font-weight: 700; font-size: 13px; color: var(--muted) }
 .hb-empty { text-align: center; padding: 24px 8px }
 .hb-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--c); flex: none; margin-top: 4px }
-.hb-row { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid var(--line); flex-wrap: wrap }
-.hb-row .hb-what { flex: 1 1 140px; min-width: 0 }
 .hb-row b { display: block; color: var(--c) }
 .hb-row small, .hb-kept small { color: var(--muted) }
-.hb-row .btns { display: flex; gap: 6px; flex-wrap: wrap }
 .hb-add { margin-top: 12px }
 .hb-full { margin-top: 12px; padding: 10px 12px; border-radius: var(--r-sm); background: var(--butter) }
 .hb-you { margin: 16px 0 6px; font-size: 15px }
@@ -2290,4 +2287,78 @@ button.tr-calday:hover { background: var(--line) }
 .hb-goes { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 10px }
 .hb-goes li { display: flex; gap: 10px; align-items: flex-start }
 .hb-hn { color: var(--c) }
+/* Habits layout (decided 8 Dec 2026: nothing to scroll on a computer). One grid: desktop = wheel left, Today and
+   the month's numbers right, insights four a row; tablet = wheel beside Today, the rest two a row; phone = one
+   column, tick tiles under the wheel, numbers + insights swiped sideways, Your habits folded at the bottom. */
+.hb-grid { display: grid; gap: 16px; min-width: 0 }
+.hb-grid > .panel, .hb-swipe > .panel { padding: 18px 18px }
+.hb-grid h2 { font-size: 19px }
+.hb-grid .hb-head h2 { font-size: 24px }
+.hb-dots { display: none }
+.hb-lhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px }
+.hb-narrow, .hb-manage, .hb-today-tiles { display: none }
+.hb-row { display: flex; gap: 10px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--line); flex-wrap: nowrap }
+.hb-row .hb-dot { margin-top: 0 }
+.hb-row .hb-what { flex: 1 1 auto; min-width: 0 }
+.hb-row .hb-what b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.hb-tick { width: 40px; height: 40px; flex: none; display: grid; place-items: center; border-radius: 50%; border: 2px solid var(--c); background: var(--surface);
+  color: var(--surface); padding: 0; font-size: 18px; cursor: pointer; transition: background .25s var(--ease), transform .15s var(--ease) }
+.hb-tick.is-done { background: var(--c) }
+.hb-tick.is-skip { border-style: dashed; background: color-mix(in srgb, var(--c) 18%, var(--surface)) }
+.hb-tick.is-off { border-color: var(--line); color: var(--muted); cursor: default; font-weight: 700 }
+span.hb-tick { cursor: default }
+button.hb-tick:active { transform: scale(.92) }
+@media (hover: hover) { button.hb-tick.is-open:hover { background: color-mix(in srgb, var(--c) 22%, var(--surface)) } }
+.hb-swipe { display: contents }
+@media (min-width: 640px) {
+  .hb-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start }
+  .hb-grid .hb-nums { grid-column: 1 / -1 }
+  .hb-grid .hb-card { align-self: stretch }
+}
+@media (min-width: 960px) {
+  .hb-grid { grid-template-columns: repeat(4, minmax(0, 1fr)) }
+  .hb-grid > .hb-card { grid-column: 1 / 3; grid-row: 1 / 3; display: grid; align-content: center }
+  .hb-grid > .hb-list { grid-column: 3 / 5; grid-row: 1 }
+  .hb-grid .hb-nums { grid-column: 3 / 5; grid-row: 2 }
+  .hb-n3 .hb-ins:last-child { grid-column: span 2 }
+  .hb-grid .hb-ins { align-self: stretch }
+  .hb-grid .hb-ins h2 { font-size: 17px }
+  .hb-grid > .hb-card .hb-wheel { max-width: 420px }
+  .hb-nums .hb-tiles { margin-bottom: 6px }
+  .hb-nums .hb-bar { margin: 6px 0 }
+}
+@media (max-width: 639px) {
+  .hb-grid { gap: 14px }
+  .hb-today-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px }
+  .hb-t { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 10px 12px; border-radius: var(--r-ctl); text-align: left;
+    border: 1.5px solid color-mix(in srgb, var(--c) 45%, var(--line)); background: var(--surface); color: var(--ink); font: 700 14px var(--body);
+    transition: background .25s var(--ease), color .25s var(--ease), transform .15s var(--ease) }
+  button.hb-t { cursor: pointer }
+  button.hb-t:active { transform: scale(.96) }
+  .hb-t.is-done { background: var(--c); border-color: var(--c); color: var(--surface) }
+  .hb-t.is-skip { border-style: dashed; background: color-mix(in srgb, var(--c) 14%, var(--surface)) }
+  .hb-t.is-off { opacity: .6 }
+  .hb-tk { width: 24px; height: 24px; flex: none; display: grid; place-items: center; border-radius: 50%; border: 2px solid var(--c); font-size: 14px }
+  .hb-t.is-done .hb-tk { border-color: var(--surface) }
+  .hb-tt { min-width: 0; overflow: hidden; text-overflow: ellipsis; line-height: 1.2 }
+  .hb-tt small { display: block; font-weight: 600; font-size: 11.5px; color: var(--muted) }
+  .hb-swipe { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none;
+    margin-inline: -16px; padding: 2px 16px 4px; scroll-padding-inline: 16px; overscroll-behavior-x: contain }
+  .hb-swipe::-webkit-scrollbar { display: none }
+  .hb-swipe > .panel { flex: 0 0 86%; scroll-snap-align: start; align-self: start }
+  .hb-dots { display: flex; justify-content: center; gap: 6px; margin: -4px 0 0 }
+  .hb-dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--line); transition: background .25s var(--ease), width .25s var(--ease) }
+  .hb-dots i.on { background: var(--accent); width: 18px; border-radius: 4px }
+  .hb-grid > .hb-list { order: 9 }
+  .hb-wide, .hb-tick { display: none }
+  .hb-narrow, .hb-manage { display: inline-flex }
+  .hb-list:not(.is-open) .hb-lbody { display: none }
+  .hb-list:not(.is-open) .hb-lhead { margin: 0 }
+  .hb-t:last-child:nth-child(odd) { grid-column: 1 / -1 }
+  .hb-swipe .hb-tiles { gap: 6px }
+  .hb-swipe .hb-tile { padding: 8px 4px }
+  .hb-swipe .hb-tile b { font-size: 19px }
+  .hb-swipe .hb-tile span { display: block; font-size: 11px; line-height: 1.3 }
+  .hb-ltitle { margin: 0; font: 650 17px var(--display) }
+}
 .hb-cell.lp-on.on, #landing:not(.live) .hb-cell.lp-on { fill: var(--c); stroke: var(--surface) }
