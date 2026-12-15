@@ -30,6 +30,9 @@ test("isFuel: fuel purchases only, never a Setel Wallet top-up, a refund or anot
   assert.equal(isFuel(fill("2026-12-01", "07:00", HOME, 2, 400)), true);
   assert.equal(isFuel({ ...fill("2026-12-01", "", "", null, 47975), raw: "SETEL TOP-UP", merchant: "Setel top-up" }), false);
   assert.equal(isFuel({ ...fill("2026-12-01", "", "", null, 5000), raw: "ECS* SETEL VENTURES" }), false);
+  // The same statement line once the Setel import matched it to a pump fill is a fill.
+  assert.equal(isFuel({ ...fill("2026-11-23", "07:27", HOME, 2.803, 558), raw: "ECS* SETEL VENTURES" }), true);
+  assert.equal(isFuel({ ...fill("2026-11-23", "07:27", HOME, null, 558), raw: "ECS* SETEL VENTURES" }), true);
   assert.equal(isFuel({ ...fill("2026-12-01", "", "", null, 400), type: "refund" }), false);
   assert.equal(isFuel({ ...fill("2026-12-01", "", "", null, 400), cat: "groceries" }), false);
 });
