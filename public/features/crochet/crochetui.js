@@ -20,7 +20,7 @@ import { $, esc, today } from "../../core/util.js";
 let guestMode = false;
 const guestLooks = ["loreng-soldier", "loreng-soldier-tudung"];
 let prefs = ownPrefs("crochet");
-let peeking = false, signIn = () => {}; // the demo: only a sneak peek, and how to go and sign in
+let peeking = false, signIn = () => {}, onChange = () => {}; // the demo: only a sneak peek, and how to go and sign in
 let work = {};          // every design's progress, as saved
 let shown = "";         // what's drawn now: "list" or "<design>/<version>"
 let query = "";         // the list's search, while the app is open
@@ -41,7 +41,7 @@ const partsShown = (d) => { const parts = partsOf(d, versionId(d)); return peeki
 const rowsShown = (part) => { const rows = partRows(part); return peeking ? rows.slice(0, PEEK_ROWS) : rows; };
 
 export function initCrochet(o = {}) {
-  ({ peek: peeking = false, signIn = () => {} } = o);
+  ({ peek: peeking = false, signIn = () => {}, onChange = () => {} } = o);
   if (o.guestPrefs) {
     guestMode = true;
     prefs = o.guestPrefs;
@@ -53,6 +53,7 @@ export function initCrochet(o = {}) {
     if (got === undefined || JSON.stringify(got || {}) === JSON.stringify(work)) return;
     work = structuredClone(got || {});
     refreshCrochet();
+    onChange(); // Grow's next move and Pursuits follow where you are
   });
   addEventListener("hashchange", (ev) => {
     if (!route()) return;
@@ -77,8 +78,23 @@ export function refreshCrochet() {
   if (d) paintAll(d);
 }
 
+// ---------- for Grow (Today's next move, Pursuits) ----------
+// The signed-in person's designs in progress (started, not finished), the one worked on most recently first:
+// [{ id, name, version, next, pct, updated, art }]. `art` is the design's own finished drawing, for the card.
+// null while the saved progress is still loading.
+export function crochetResume() {
+  if (guestMode || peeking || !selfId()) return [];
+  if (prefs.get() === undefined) return null;
+  return DESIGNS.map((d) => {
+    const v = versionOf(d, versionId(d)), p = progress(d, v.id, mine(d).done);
+    if (!p.started || !p.next) return null;
+    return { id: d.id, name: d.name, version: v.name, next: nextLabel(p.next), pct: p.pct, updated: mine(d).updated || 0,
+      art: `<span class="cr-art" style="${yarnVars(d)}" aria-hidden="true">${drawing(d, "finished", { version: v.id, plain: true })}</span>` };
+  }).filter(Boolean).sort((a, b) => b.updated - a.updated);
+}
+
 // ---------- the designs ----------
-const NAV = `<nav class="chips sk-nav" aria-label="Activities pages"><a class="chip" href="#activities" aria-pressed="false">${ico("check")} My list</a><a class="chip" href="#habits" aria-pressed="false">${ico("repeat")} Habits</a><a class="chip" href="#train" aria-pressed="false">${ico("pulse")} Running</a><a class="chip" href="#crochet" aria-pressed="true">${ico("yarn")} Crochet</a></nav>`;
+const NAV = `<nav class="chips sk-nav" aria-label="Pursuits pages"><a class="chip" href="#activities" aria-pressed="false">${ico("check")} My list</a><a class="chip" href="#crochet" aria-pressed="true">${ico("yarn")} Crochet</a></nav>`; // Pursuits' own pages (the Grow tabs are above)
 
 function cardHtml(d) {
   const p = progress(d, versionId(d), mine(d).done), v = versionOf(d, versionId(d));

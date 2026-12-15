@@ -23,8 +23,10 @@ import { initTheme } from "./shell/theme.js";
 import { initTopBar } from "./shell/topbar.js";
 import { initInstall } from "./shell/install.js";
 import { initActivities, startActivities, stopActivities, refresh as refreshActivities, refreshMove, currentPerson, habitFacts } from "./features/activities/activities.js";
-import { initCrochet, refreshCrochet } from "./features/crochet/crochetui.js";
-import { initTraining, startTraining, stopTraining, refreshTraining, workoutList } from "./features/training/trainui.js";
+import { initCrochet, refreshCrochet, crochetResume } from "./features/crochet/crochetui.js";
+import { initTraining, startTraining, stopTraining, refreshTraining, workoutList, trainToday, trainWeek, quickLog, quickImport } from "./features/training/trainui.js";
+import { initGrow, refreshGrow } from "./features/grow/growui.js";
+import { takeReturn } from "./core/returnto.js";
 import { withWorkouts } from "./logic/training.js";
 import { initPeek, showPeek } from "./features/crochet/peek.js";
 import { initBackup } from "./shell/backup.js";
@@ -96,18 +98,21 @@ async function commit(write, ok) {
   await Promise.race([done, new Promise((res) => setTimeout(res, 2500))]);
   if (ok) toast(navigator.onLine ? ok : `${ok} It'll sync when you're back online.`);
 }
-function render() { renderPeople(); renderFeed(); refreshFitDetail(); refreshMood(); refreshCalories(); refreshLedgerParts(); }
+function render() { renderPeople(); renderFeed(); refreshFitDetail(); refreshMood(); refreshCalories(); refreshLedgerParts(); refreshGrow(); }
 
 // ---------- wire the modules ----------
 const exercisedToday = (pid) => withTraining().some((e) => e.person === pid && e.date === today() && (e.minutes > 0 || e.run));
 initWeight({ people, entries: allEntries, exercise: withTraining });
-initEntryForm({ entriesCol, people, entries: allEntries, commit });
+initEntryForm({ entriesCol, people, entries: allEntries, commit, onSaved: () => { const back = takeReturn(); if (back) location.hash = back; } }); // Grow's Quick log comes back to Today
 initSetup({ db, entriesCol });
-initActivities({ db, people, commit, exercisedToday, entries: withTraining, diary: () => diaryList(), onChange: () => refreshMood(), bills: { due: billsDue, pay: payBill, undo: undoPayBill } });
+// Grow's next move also offers today's planned run and a crochet design in progress (the signed-in person's own only).
+initActivities({ db, people, commit, exercisedToday, entries: withTraining, diary: () => diaryList(), onChange: () => { refreshMood(); refreshGrow(); }, bills: { due: billsDue, pay: payBill, undo: undoPayBill }, plans: { run: trainToday, craft: crochetResume } });
 initBrainDump({ db, commit }); // ✎ above the wheel: a bug or idea straight into your Ideas, from any page
 initTraining({ db, commit, people, entries: allEntries, onChange: () => { render(); refreshMove(); } }); // Running plan, a section of Activities (#train)
-initCrochet({ peek: DEMO, signIn: (id) => exitDemo(`#crochet/${id}`) }); // a section of Activities (#crochet); the demo only gets a sneak peek
+initCrochet({ peek: DEMO, signIn: (id) => exitDemo(`#crochet/${id}`), onChange: () => refreshMove() }); // a section of Activities (#crochet); the demo only gets a sneak peek
 initPeek(); // the same sneak peek on the landing page
+// Grow (the journal that was Weight): Today's intro, Quick log, the focus line and Health's summary cards.
+initGrow({ people, entries: allEntries, exercise: withTraining, me: currentPerson, train: { week: trainWeek, log: quickLog, import: quickImport } });
 initBackup({ db });
 initMeals({ db, people, me: currentPerson, entries: withTraining, commit, stock: { addGroceries: addGuideGroceries, groceryState, of: stockOf, list: listFood, items: priceItems, cost: costOf, changed: () => refreshStocky() } });
 // Shared journals stamp who did it (a buy, a bill ticked, new spending): the one signed in, not who "For" shows.

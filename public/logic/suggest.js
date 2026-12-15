@@ -58,6 +58,8 @@ export function describe(a) {
     explore: [a.location ? `At ${a.location}.` : "", a.note || "Something to enjoy. Go when it suits you."].filter(Boolean).join(" "),
     cook: a.note || "Pick an evening with time to spare and give it a go.",
     habit: a.note || "Still open today. Tick it off when it's done.",
+    run: a.note || "On your running plan for today.",
+    craft: a.note || "Pick up where you left off.",
   }[a.type];
   return { detail, minutes: a.minutes || (a.type === "skill" ? 20 : null) };
 }
@@ -68,7 +70,7 @@ export function describe(a) {
 export function scoreOf(a, ctx) {
   const { today } = ctx;
   if (a.status !== "active") return null; // ideas, paused, done and archived never show
-  if (a.snoozed && a.snoozed >= today) return null; // "Not now" hides it for a few days
+  if (a.snoozed && a.snoozed >= today) return null; // "Not now" hides it through that date (today, since Grow)
   let score, why = "";
   const since = (d) => dayNum(today) - dayNum(d || a.created || today);
 
@@ -76,6 +78,15 @@ export function scoreOf(a, ctx) {
     if (!isScheduled(a, today) || habitState(a, ctx.logs, today)) return null;
     score = ctx.hour >= 17 ? 45 : 15; // habits mostly live in the checklist; nudge only later in the day
     why = ctx.hour >= 17 ? "Still open today" : "On today's list";
+  } else if (a.type === "run") {
+    // A session on today's running plan (Grow, worked out from the plan, never saved as an activity): it was
+    // planned for today, so it leads, but an overdue task still comes first.
+    score = 68; why = "Planned for today";
+  } else if (a.type === "craft") {
+    // A crochet design in progress: like a skill, it rises slowly the longer it rests.
+    const gap = since(a.lastDone);
+    score = 30 + Math.min(20, gap * 2);
+    why = gap >= 7 ? `Resting for ${gap} days` : "Pick up where you left off";
   } else if (a.type === "task") {
     score = 35;
     if (a.due) {
@@ -124,8 +135,8 @@ const HALF_LIFE = 45, MAX_AGE = 180;
 export const partOfDay = (h) => (h < 12 ? 0 : h < 17 ? 1 : 2);
 const PARTS = ["morning", "afternoon", "evening"];
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-const VERB = { skill: "practise", task: "get jobs done", explore: "go out", cook: "cook", habit: "do your habits" };
-const GENERIC = new Set(["On today's list", "Keep it moving", "A small first step", "Just for fun", "Time for something just for fun"]);
+const VERB = { skill: "practise", task: "get jobs done", explore: "go out", cook: "cook", habit: "do your habits", run: "train", craft: "crochet" };
+const GENERIC = new Set(["On today's list", "Keep it moving", "A small first step", "Just for fun", "Time for something just for fun", "Pick up where you left off"]);
 const blank = () => ({ n: 0, passed: 0, part: [0, 0, 0], dow: [0, 0, 0, 0, 0, 0, 0] });
 
 export function learn(events, today) {

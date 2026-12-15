@@ -36,7 +36,9 @@ test("dumpDoc: nothing typed or nobody signed in saves nothing; an unknown kind 
 test("pageName: the journal a hash belongs to", () => {
   assert.equal(pageName("#ledger/spend/fun"), "Ledger");
   assert.equal(pageName("#diary"), "Dearly");
-  assert.equal(pageName("#home"), "Weight");
+  assert.equal(pageName("#home"), "Grow");
+  assert.equal(pageName("#health"), "Grow");
+  assert.equal(pageName("#activities"), "Pursuits");
   assert.equal(pageName(""), "");
   assert.equal(pageName("#whatever"), "");
 });

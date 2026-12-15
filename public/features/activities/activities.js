@@ -12,7 +12,11 @@ import {
 } from "../../logic/suggest.js";
 import { journalView, DASH, DASH_LINE } from "../../core/journal.js";
 import { confirmDelete } from "../../core/confirm.js";
-import { canEdit, viewOnly } from "../../core/owner.js";
+import { canEdit, viewOnly, selfId } from "../../core/owner.js";
+import { viewOf, growTab, GROW_TABS } from "../../logic/grow.js";
+import { setReturn, takeReturn } from "../../core/returnto.js";
+import { ico } from "../../core/icons.js";
+import { trailArt } from "../grow/growart.js";
 import { $, esc, iso, parse, dayNum, addDays, today, lastUsed } from "../../core/util.js";
 import { rm } from "../../logic/ledger.js";
 import { DUMP_KINDS, pageName } from "../../logic/braindump.js";
@@ -29,13 +33,13 @@ const store = {
 };
 const TABS = { inbox: "Ideas", active: "Active", paused: "Paused", done: "Done" };
 
-let db, people, commit, exercisedToday, onChange, bills, entries, diary, actsCol, daysCol, movesCol, nextCol;
+let db, people, commit, exercisedToday, onChange, bills, plans, entries, diary, actsCol, daysCol, movesCol, nextCol;
 let acts = [], dayDocs = [], moves = [], movesReady = false, nextReady = false, unsubs = [];
 let me = null, tab = "inbox", typeFilter = "", editing = null, draft = null, menuFor = null; // menuFor: the row whose ⋯ menu is open
-let moveMsg = "", undoFn = null, undoId = null, addTypeTouched = false, lastDay = today();
+let moveMsg = "", undoFn = null, undoId = null, addTypeTouched = false, lastDay = today(), moveMenu = false; // moveMenu: the next move's ⋯ menu is open
 
 export function initActivities(opts) {
-  ({ db, people, commit, exercisedToday, onChange, bills, entries, diary } = opts);
+  ({ db, people, commit, exercisedToday, onChange, bills, plans, entries, diary } = opts);
   actsCol = collection(db, "activities");
   daysCol = collection(db, "habitDays");
   movesCol = collection(db, "moves");
@@ -61,7 +65,7 @@ export function startActivities() {
   unsubs.push(onSnapshot(nextCol, (snap) => { published = Object.fromEntries(snap.docs.map((d) => [d.id, d.data()])); nextReady = true; renderMove(); }));
 }
 // The journal calls this when entries change, so "already exercised today" stays current.
-export function refreshMove() { if (people().length && me) renderMove(); }
+export function refreshMove() { if (people().length && me) { renderMove(); renderResume(); renderLead(); } }
 export function stopActivities() { unsubs.forEach((u) => u()); unsubs = []; movesReady = nextReady = false; published = {}; sent = {}; }
 
 // Called once the people are known, and again on every data change.
@@ -77,6 +81,8 @@ export function refresh() {
   showView();
   renderMove();
   renderHabits();
+  renderResume();
+  renderLead();
   renderList();
   refreshHabits();
   onChange?.();
@@ -101,26 +107,35 @@ export function habitFacts(pid) {
   return out;
 }
 
-const RESUME = /^#(activities|habits|train(?:\/(?:history|stats|types|plan|s\/[\w.-]+|w\/[\w.-]+))?|crochet(?:\/[\w-]+)?|mood|mealsets|fitness\/[\w-]+|diary(?:\/(?:write|ai|(?:edit|read)\/[\w-]+))?|stocky(?:\/(?:add|prices|plan|receipts|(?:item|receipt)\/[\w-]+))?|ledger(?:\/spend\/[\w-]+|\/analytics)?)$/;
+const RESUME = /^#(grow|health|activities|habits|train(?:\/(?:history|stats|types|plan|s\/[\w.-]+|w\/[\w.-]+))?|crochet(?:\/[\w-]+)?|mood|mealsets|fitness\/[\w-]+|diary(?:\/(?:write|ai|(?:edit|read)\/[\w-]+))?|stocky(?:\/(?:add|prices|plan|receipts|(?:item|receipt)\/[\w-]+))?|ledger(?:\/spend\/[\w-]+|\/analytics)?)$/;
+const VIEWS = ["grow", "home", "meals", "mealsets", "soon", "guide", "diary", "stocky", "ledger", "activities", "hbview", "crochet", "train", "fitness", "mood"];
 function showView() {
   const h = location.hash;
   store.set("journal-page", RESUME.test(h) ? h : "");
-  // The Dashboard tab shows the journal picked on the wheel (journalView in journal.js).
-  const view = h === "#activities" ? "activities" : h === "#habits" ? "hbview" : /^#crochet(\/|$)/.test(h) ? "crochet" : /^#train(\/|$)/.test(h) ? "train" : h.startsWith("#fitness") ? "fitness" : h === "#mood" ? "mood" : h === "#soon" ? "soon" : h === "#guide" ? "guide"
-    : h.startsWith("#diary") ? "diary" : h.startsWith("#stocky") ? "stocky" : h.startsWith("#ledger") ? "ledger" : h === "#meals" || h === "#meals/pregnancy" ? "meals" : h === "#mealsets" ? "mealsets" : journalView();
-  ["home", "meals", "mealsets", "soon", "guide", "diary", "stocky", "ledger", "activities", "hbview", "crochet", "train", "fitness", "mood"].forEach((v) => { $(v).hidden = v !== view; });
-  // Each journal has its own dashboard (DASH in journal.js): only Weight shows the shared top. Meals and Ledger
+  // The Dashboard tab shows the journal picked on the wheel (journalView in journal.js); hashes in viewOf (logic/grow.js).
+  const view = viewOf(h, journalView());
+  VIEWS.forEach((v) => { $(v).hidden = v !== view; });
+  // Each journal has its own dashboard (DASH in journal.js): Grow's Health shows the whole person cards; Meals and Ledger
   // get the person cards with just their own part, under their own cards; a Ledger page (#ledger/…) keeps to itself.
   const dash = DASH[view] || {}, subpage = view === "ledger" && h.includes("/");
-  $("shared").hidden = !dash.shared;
   const journal = (!subpage && dash.people) || "", slot = journal && document.querySelector(`.jslot[data-slot="${journal}"]`), people = $("people");
   if (slot && people.parentNode !== slot) slot.append(people);
   people.hidden = !journal;
   if (people.dataset.journal !== journal) { people.dataset.journal = journal; dispatchEvent(new Event("journalchange")); }
   $("jline").textContent = dash.line || DASH_LINE;
   if (view === "hbview") refreshHabits();
-  $("meBox").hidden = ["fitness", "mealsets", "guide", "stocky", "crochet", "train"].includes(view); // the fitness page has its own person switch; sets and groceries are shared; crochet and the running plan are always your own
-  const tab = ["home", "meals", "mealsets", "soon", "guide", "diary", "stocky", "ledger"].includes(view) ? "home" : ["hbview", "crochet", "train"].includes(view) ? "activities" : view; // Habits, Crochet and Running are sections of Activities
+  // Dearly's check-in (yesterday's mood and a reflection) has its home on Dearly's dashboard only.
+  $("dyCheck").hidden = !(view === "diary" && !h.startsWith("#diary/"));
+  // Grow's pages share one header (sprout, Grow, the For switch) and the Today · Health · Habits · Pursuits row.
+  const gt = growTab(view), box = $("meBox");
+  $("growHead").hidden = !gt;
+  $("app").classList.toggle("in-grow", !!gt);
+  if (!$("growNav").childElementCount) $("growNav").innerHTML = GROW_TABS.map((t) => `<a href="${t.href}" data-tab="${t.id}">${t.label}</a>`).join("");
+  $("growNav").querySelectorAll("a").forEach((a) => (a.dataset.tab === gt ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
+  const boxHome = gt ? $("growWho") : $("nav").parentNode;
+  if (box.parentNode !== boxHome) boxHome.append(box);
+  box.hidden = ["fitness", "mealsets", "guide", "stocky", "crochet", "train"].includes(view); // the fitness page has its own person switch; sets and groceries are shared; crochet and the running plan are always your own
+  const tab = ["grow", "home", "meals", "mealsets", "soon", "guide", "diary", "stocky", "ledger"].includes(view) || gt ? "home" : view;
   document.querySelectorAll("#nav a").forEach((a) => a.toggleAttribute("aria-current", a.dataset.view === tab));
 }
 
@@ -133,8 +148,25 @@ const billItems = (p) => (bills?.due() ?? []).filter((r) => !r.who || r.who === 
   id: `bill:${r.c.id}_${r.month}`, owner: p, type: "task", status: "active", title: `Pay ${r.c.name}`,
   due: r.due, minutes: 5, created: r.due, note: `${rm(r.amountSen)} for ${r.c.name}. Paid ticks it off in Ledger's bills.`, bill: r,
 }));
-const moveList = (p = me) => [...mine(p), ...billItems(p)];
+// Grow (decided 15 Dec 2026): a session on today's running plan and a crochet design in progress join the candidates too,
+// worked out from Running and Crochet (hooks from app.js), never saved as activities. They're private to the signed-in
+// person (their own plan and progress), so they're never offered while "For" shows the other person. Neither has a
+// Done here: a run is done by its saved workout, a crochet step by ticking it in the tutorial.
+// Running and Crochet say null until their data has loaded; until then a pick isn't settled (see currentMove).
+const plansReady = (p) => p !== selfId() || (plans?.run?.() !== null && plans?.craft?.() !== null);
+const planItems = (p) => {
+  if (!p || p !== selfId()) return [];
+  const runs = (plans?.run?.() ?? []).map((r) => ({ id: `run:${r.id}`, owner: p, type: "run", status: "active", title: r.title,
+    note: r.detail ? `${r.detail}.` : "", minutes: r.mins || null, created: today(), session: r.id, plan: true }));
+  const craft = (plans?.craft?.() ?? []).map((c) => ({ id: `craft:${c.id}`, owner: p, type: "craft", status: "active", title: c.name,
+    note: `${c.version} · next: ${c.next}.`, lastDone: c.updated ? iso(new Date(c.updated)) : today(), created: today(), design: c, plan: true }));
+  return [...runs, ...craft];
+};
+const moveList = (p = me) => [...mine(p), ...billItems(p), ...planItems(p)];
 const BILL_TAG = { label: "Bill", color: "--s8" };
+const PLAN_TAGS = { run: { label: "Running", color: "--s1" }, craft: { label: "Crochet", color: "--s3" } };
+const tagOf = (a) => (a.bill ? BILL_TAG : PLAN_TAGS[a.type] || TYPES[a.type]);
+const BIG_ICON = { skill: "bulb", task: "check", explore: "road", cook: "cook", habit: "repeat" };
 const DONE_LABEL = { skill: "Did it", habit: "Done", explore: "Been there", cook: "Cooked it", task: "Done" };
 // "Paid" on a bill row in the list: ticks it in Ledger, and it leaves the list and the card.
 async function payFromList(id) {
@@ -198,20 +230,21 @@ const setSkip = (ids, p = me) => store.set(skipKey(p), { date: today(), ids });
 // pick comes first (they're using it), for the other person the published one does (their phone may have moved on).
 function currentMove(p = me) {
   const ctx = ctxNow(p), all = moveList(p), local = store.get(`journal-current-${p}`, null), shared = published[p];
+  const settled = movesReady && plansReady(p); // a pick is kept only once everything it's chosen from has loaded
   const mineToday = local && local.date === ctx.today; // id null = acted on here today (Done / Not now / Suggest another)
   const keeps = [mineToday && local.id, !(p === me && mineToday) && shared && shared.date === ctx.today && shared.item];
   if (p !== me) keeps.reverse();
   // A bill due soon steps in front of whatever was picked earlier today (until it's paid or put off with Not now).
   const kept = keeps.find((id) => id && all.some((x) => x.id === id && x.bill));
   const bill = !kept && pickNext(billItems(p), { ...ctx, all, skip: new Set(skipList(p)) });
-  if (bill) { if (movesReady) remember(bill.a.id, p); return bill; }
+  if (bill) { if (settled) remember(bill.a.id, p); return bill; }
   for (const id of keeps) {
     const a = id && all.find((x) => x.id === id), s = a && scoreOf(a, { ...ctx, recent: [], all });
     if (s) return { a, ...s };
   }
   let pick = pickNext(all, { ...ctx, skip: new Set(skipList(p)) });
   if (!pick && skipList(p).length) { setSkip([], p); pick = pickNext(all, ctx); } // everything was passed over: new round
-  if (pick && movesReady) remember(pick.a.id, p); // only settle on a pick once the history has loaded
+  if (pick && settled) remember(pick.a.id, p); // only settle on a pick once the history (and the plan) has loaded
   return pick;
 }
 function remember(id, p = me) {
@@ -244,36 +277,62 @@ function publishMoves() {
 // Android only: a quiet way back to the home-screen widget (also after it was removed).
 const widgetLink = () => (!ro() && canWidget() ? `<p class="meta"><button type="button" class="link" data-widget>Put this on your home screen</button></p>` : "");
 
+// One illustrated card (Grow's Today): a run gets the trail, a crochet design its own drawing, the rest a big line icon.
+function heroArt(a) {
+  const art = !a ? `<span class="g-bigicon">${ico("sprout")}</span>`
+    : a.type === "run" ? `<span class="g-art g-trail">${trailArt()}</span>`
+    : a.type === "craft" ? `<span class="g-art g-craft">${a.design.art}</span>`
+    : `<span class="g-bigicon">${ico(a.bill ? "receipt" : BIG_ICON[a.type] || "sparkle")}</span>`;
+  return `<span class="g-artbox" aria-hidden="true">${art}</span>`; // clipped to the card, so the ⋯ menu isn't
+}
+// The card's ⋯ menu: Not now and Suggest another (extras stay out of the way, one main action shows).
+function moveMenuHtml(n) {
+  const item = (mv, icon, label, hint) => `<button type="button" role="menuitem" data-mv="${mv}">${ico(icon)}<span><b>${label}</b><small>${hint}</small></span></button>`;
+  return `<span class="act-more g-more">
+    <button type="button" class="mini g-dots" data-mv="menu" aria-haspopup="menu" aria-expanded="${moveMenu}" aria-label="Next move options">⋯</button>
+    ${moveMenu ? `<div class="act-menu g-menu" role="menu" aria-label="Next move options">${item("later", "clock", "Not now", "Put it aside for today.")}${n > 1 ? item("another", "repeat", "Suggest another", "Show something different.") : ""}</div>` : ""}
+  </span>`;
+}
 function renderMove() {
   publishMoves();
   const m = currentMove(), el = $("next");
   const eyebrow = ro() ? `${esc(people().find((p) => p.id === me)?.name || "Their")}'s next move` : "Your next move";
   const msg = ro() ? viewOnly(me, "next move") : moveMsg ? `<p class="msg" role="status">${esc(moveMsg)}${undoFn ? ` <button type="button" class="link" data-mv="undo">Undo</button>` : ""}</p>` : `<p class="msg" role="status"></p>`;
   if (!m) {
+    el.dataset.kind = "alt"; moveMenu = false;
     const ideas = mine().filter((a) => a.status === "inbox").length;
-    el.innerHTML = `<p class="eyebrow">${eyebrow}</p>
+    el.innerHTML = `${heroArt(null)}<p class="eyebrow g-kicker">${ico("sparkle")} ${eyebrow}</p>
       ${ro() ? `<h2>Nothing picked right now</h2>${ideas ? `<div class="actions"><a class="btn" href="#activities" data-mv="ideas">See ideas</a></div>` : ""}`
         : ideas
         ? `<h2>Look through your ideas</h2><p class="detail">You have ${ideas} idea${ideas > 1 ? "s" : ""} waiting. Start the one that feels right.</p>
            <div class="actions"><a class="btn primary" href="#activities" data-mv="ideas">See ideas</a></div>`
-        : `<h2>Nothing planned. Go somewhere new.</h2><p class="detail">Take a short walk or visit a café you haven't tried. Or add something you'd like to do.</p>
+        : `<h2>You're all caught up</h2><p class="detail">Nothing planned. Take a short walk, or add something you'd like to do.</p>
            <div class="actions"><a class="btn primary" href="#activities" data-mv="add">Add something</a></div>`}
       ${msg}${widgetLink()}`;
     return;
   }
-  const { a, why } = m, t = a.bill ? BILL_TAG : TYPES[a.type], { detail, minutes } = describe(a), url = safeUrl(a.url);
-  const doneLabel = a.bill ? "Paid" : DONE_LABEL[a.type];
-  el.innerHTML = `<p class="eyebrow">${eyebrow}</p>
+  const { a, why } = m, t = tagOf(a), { detail, minutes } = describe(a), url = safeUrl(a.url);
+  el.dataset.kind = a.type === "run" ? "run" : a.type === "craft" ? "craft" : "alt";
+  const others = moveList().filter((x) => x.id !== a.id && scoreOf(x, { ...ctxNow(), all: moveList() })).length + 1;
+  const main = a.type === "run" ? `<a class="btn primary" href="#train/s/${encodeURIComponent(a.session)}" data-mv="go-run">Log workout ${ico("next")}</a>`
+    : a.type === "craft" ? `<a class="btn primary" href="#crochet/${encodeURIComponent(a.design.id)}">Continue ${ico("next")}</a>`
+    : `<button type="button" class="primary" data-mv="done">${a.bill ? "Paid" : DONE_LABEL[a.type]}</button>`;
+  el.innerHTML = `${heroArt(a)}<p class="eyebrow g-kicker">${ico("sparkle")} ${eyebrow}</p>
     <span class="tag" style="--c:var(${t.color})">${t.label}</span>
     <h2>${esc(a.title)}</h2>
     <p class="detail">${esc(detail)}${url ? ` <a href="${esc(url)}" target="_blank" rel="noopener noreferrer">Recipe</a>` : ""}</p>
+    ${a.type === "craft" ? `<div class="g-prog" role="img" aria-label="${a.design.pct}% made"><span style="width:${a.design.pct}%"></span></div>` : ""}
     <p class="meta">${[minutes ? `About ${minutes} min` : "", why].filter(Boolean).map(esc).join(" · ")}</p>
-    ${ro() ? "" : `<div class="actions">
-      <button type="button" class="primary" data-mv="done">${doneLabel}</button>
-      <button type="button" data-mv="later">Not now</button>
-      <button type="button" data-mv="another">Suggest another</button>
-    </div>`}
+    ${ro() ? "" : `<div class="actions">${main}${moveMenuHtml(others)}</div>`}
     ${msg}${widgetLink()}`;
+}
+function closeMoveMenu(focus) {
+  if (!moveMenu) return;
+  moveMenu = false;
+  $("next").querySelector(".g-menu")?.remove();
+  const b = $("next").querySelector('[data-mv="menu"]');
+  b?.setAttribute("aria-expanded", "false");
+  if (focus) b?.focus();
 }
 
 async function moveAction(act) {
@@ -282,6 +341,8 @@ async function moveAction(act) {
   if (act === "undo") { const f = undoFn; undoFn = null; moveMsg = ""; if (f) await f(); if (undoId) remember(undoId); refresh(); return; }
   if (!m) return;
   const { a } = m, before = strip(a);
+  moveMenu = false;
+  if (act === "done" && a.plan) return; // a run or a crochet step is done where it's recorded, never from here
   moveMsg = ""; undoFn = null; undoId = a.id;
   if (act === "done") {
     const r = await markDone(a);
@@ -289,10 +350,11 @@ async function moveAction(act) {
     clearCurrent();
   }
   if (act === "later") {
-    // Hidden today and the next two days. Habits and bills just step aside for today.
-    const todayOnly = a.type === "habit" || !!a.bill;
+    // Put aside for today (Grow, decided 15 Dec 2026; it used to be three days). A saved activity is snoozed through
+    // today, so every phone agrees; habits, bills and plan items just step aside on this phone.
+    const todayOnly = a.type === "habit" || !!a.bill || !!a.plan;
     if (todayOnly) setSkip([...skipList(), a.id]);
-    else await update(a.id, { snoozed: addDays(today(), 2) });
+    else await update(a.id, { snoozed: today() });
     const unlog = logMove(a, "later");
     undoFn = todayOnly ? () => { setSkip(skipList().filter((x) => x !== a.id)); return unlog(); } : async () => { await unlog(); await replace(a.id, before); };
     moveMsg = "Okay, not now.";
@@ -315,18 +377,68 @@ async function moveAction(act) {
 }
 
 // ---------- Daily habits ----------
+// Today's habits on Grow's Today: one tap ticks or unticks, Skip / Unskip beside each, the full tracker one tap away.
 function renderHabits() {
   const d = today(), L = logs();
-  const hs = mine().filter((a) => a.type === "habit" && a.status === "active" && isScheduled(a, d));
+  const all = mine().filter((a) => a.type === "habit" && a.status === "active");
+  const hs = all.filter((a) => isScheduled(a, d));
   const live = hs.filter((h) => habitState(h, L, d) !== "skipped");
   const done = live.filter((h) => habitState(h, L, d) === "done").length;
-  $("habits").innerHTML = `<div class="hhead"><p class="eyebrow">Daily habits</p>${live.length ? `<span class="count">${done}/${live.length} done</span>` : ""}</div>
-    ${hs.length ? `<p class="meta"><a href="#habits">See the month →</a></p>` : ""}
-    ${hs.length ? `<ul class="checks">${hs.map((h) => {
-      const s = habitState(h, L, d);
-      return `<li${s === "skipped" ? ' class="skipped"' : ""}><label><input type="checkbox" data-habit="${esc(h.id)}"${s === "done" ? " checked" : ""}${s === "skipped" || ro() ? " disabled" : ""}><span>${esc(h.title)}${s === "skipped" ? " <small>skipped today</small>" : ""}</span></label></li>`;
-    }).join("")}</ul>${ro() ? viewOnly(me, "habits") : ""}`
-    : ro() ? `<p class="note">No habits yet.</p>` : `<p class="note">No habits yet. <a href="#activities" data-mv="habits">Add one</a>, like "Drink 2.5L water".</p>`}`;
+  const row = (h) => {
+    const s = habitState(h, L, d), skip = s === "skipped";
+    return `<li class="g-hrow${s ? ` is-${s}` : ""}">
+      <label class="g-tick"><input type="checkbox" data-habit="${esc(h.id)}"${s === "done" ? " checked" : ""}${skip || ro() ? " disabled" : ""}>
+        <span class="g-circle" aria-hidden="true">${ico("check")}</span><span class="g-htitle">${esc(h.title)}${skip ? " <small>skipped today</small>" : ""}</span></label>
+      ${ro() || s === "done" ? "" : `<button type="button" class="link g-skip" data-hskip="${esc(h.id)}" aria-label="${skip ? "Unskip" : "Skip"} ${esc(h.title)} today">${skip ? "Unskip" : "Skip"}</button>`}
+    </li>`;
+  };
+  $("habits").innerHTML = `<div class="hhead"><h2 class="g-h">Daily habits</h2>${live.length ? `<span class="count">${done} of ${live.length} done</span>` : ""}</div>
+    ${live.length ? `<div class="g-bar" aria-hidden="true">${live.map((_, i) => `<i${i < done ? ' class="y"' : ""}></i>`).join("")}</div>` : ""}
+    ${hs.length ? `<ul class="g-checks">${hs.map(row).join("")}</ul>${ro() ? viewOnly(me, "habits") : ""}`
+      : all.length ? `<p class="note">Nothing scheduled today.</p>`
+      : ro() ? `<p class="note">No habits yet.</p>` : `<p class="note">No habits yet. Start with one small thing, like "Drink 2.5L water".</p>`}
+    <p class="g-foot"><a href="#habits">${all.length ? "View habit tracker" : ro() ? "See habits" : "Add a habit"} →</a>${live.length && done === live.length ? `<span>All done today</span>` : ""}</p>`;
+}
+
+// ---------- Grow: one pursuit to pick up again, and the Pursuits page's lead ----------
+// A crochet design in progress (the signed-in person's own) or an active skill with a next step. On Today it's a compact
+// row, never the same thing as the next move; on Pursuits it leads as a card. Nothing in progress = nothing shown.
+function pursuit(skipId) {
+  const craft = me === selfId() ? (plans?.craft?.() ?? []).find((c) => `craft:${c.id}` !== skipId) : null;
+  if (craft) return { kind: "craft", c: craft };
+  const skill = mine().filter((a) => a.type === "skill" && a.status === "active" && a.id !== skipId && firstOpenStep(a))
+    .sort((x, y) => (y.lastDone || y.started || "").localeCompare(x.lastDone || x.started || ""))[0];
+  return skill ? { kind: "skill", a: skill } : null;
+}
+function renderResume() {
+  const el = $("growResume"); if (!el) return;
+  const p = pursuit(currentMove()?.a.id);
+  el.hidden = !p;
+  if (!p) { el.innerHTML = ""; return; }
+  const [href, icon, title, sub] = p.kind === "craft"
+    ? [`#crochet/${encodeURIComponent(p.c.id)}`, "yarn", p.c.name, `Crochet · ${p.c.next}`]
+    : ["#activities", "bulb", p.a.title, `Next step: ${firstOpenStep(p.a).text}`];
+  el.innerHTML = `<div class="hhead"><h2 class="g-h">Pick up where you left off</h2><a class="link" href="#activities">Pursuits</a></div>
+    <a class="g-row" href="${href}"><span class="g-chip${p.kind === "craft" ? " sage" : " butter"}" aria-hidden="true">${ico(icon)}</span>
+      <span class="g-grow"><b>${esc(title)}</b><small>${esc(sub)}</small></span>${ico("next")}</a>`;
+}
+function renderLead() {
+  const el = $("pursuitLead"); if (!el) return;
+  const p = pursuit(null);
+  if (!p) { el.innerHTML = ""; return; }
+  if (p.kind === "craft") {
+    const c = p.c;
+    el.innerHTML = `<section class="panel next g-lead" data-kind="craft" aria-label="In progress"><span class="g-artbox" aria-hidden="true"><span class="g-art g-craft">${c.art}</span></span>
+      <p class="eyebrow g-kicker">${ico("yarn")} Crochet in progress</p><h2>${esc(c.name)}</h2><p class="detail">${esc(c.version)} · next: ${esc(c.next)}</p>
+      <div class="g-prog" role="img" aria-label="${c.pct}% made"><span style="width:${c.pct}%"></span></div>
+      <div class="actions"><a class="btn primary" href="#crochet/${encodeURIComponent(c.id)}">Continue ${ico("next")}</a></div></section>`;
+    return;
+  }
+  const a = p.a, n = a.steps.length, k = a.steps.filter((x) => x.done).length;
+  el.innerHTML = `<section class="panel next g-lead" data-kind="alt" aria-label="In progress"><span class="g-artbox" aria-hidden="true"><span class="g-bigicon">${ico("bulb")}</span></span>
+    <p class="eyebrow g-kicker">${ico("star")} Skill in progress</p><h2>${esc(a.title)}</h2><p class="detail">Next step: ${esc(firstOpenStep(a).text)}</p>
+    <div class="g-prog" role="img" aria-label="${k} of ${n} steps"><span style="width:${Math.round((k / n) * 100)}%"></span></div>
+    ${canEdit(a.owner) ? `<div class="actions"><button type="button" class="primary" data-act="done" data-id="${esc(a.id)}">Worked on it · ${k}/${n}</button></div>` : ""}</section>`;
 }
 
 // ---------- Activities page ----------
@@ -413,7 +525,7 @@ function closeMenu() {
 }
 
 function rowHtml(a) {
-  const t = a.bill ? BILL_TAG : TYPES[a.type], id = esc(a.id), b = (act, label, cls = "") => `<button type="button" class="mini ${cls}" data-act="${act}" data-id="${id}">${label}</button>`;
+  const t = tagOf(a), id = esc(a.id), b = (act, label, cls = "") => `<button type="button" class="mini ${cls}" data-act="${act}" data-id="${id}">${label}</button>`;
   let list = []; // the other person's: nothing to press
   if (!canEdit(a.owner)) list = [];
   else if (a.bill) list = [b("bill-paid", "Paid", "go")]; // a due bill: only paying it makes sense here
@@ -523,6 +635,7 @@ async function addActivity(ev) {
   $("addMsg").textContent = `Saved "${title}" to Ideas. Start it when you're ready.`;
   tab = "inbox"; typeFilter = "";
   await commit(() => setDoc(ref, { owner: me, title, type, status: "inbox", created: today(), updated: Date.now() }), `Added "${title}" to Ideas.`);
+  const back = takeReturn(); if (back) location.hash = back; // Grow's Quick log: back to Today
 }
 
 async function listAction(act, id) {
@@ -594,9 +707,17 @@ function wire() {
     const b = ev.target.closest("[data-mv]"); if (!b) return;
     if (b.dataset.mv === "ideas") { tab = "inbox"; typeFilter = ""; return; }
     if (b.dataset.mv === "add") { setTimeout(() => $("addTitle").focus(), 0); return; }
+    if (b.dataset.mv === "go-run") { setReturn("#grow", "^#train"); return; } // saving the workout comes back to Today
+    if (b.dataset.mv === "menu") { moveMenu = !moveMenu; renderMove(); if (moveMenu) $("next").querySelector(".g-menu button")?.focus(); return; }
     moveAction(b.dataset.mv);
   });
-  $("habits").addEventListener("click", (ev) => { if (ev.target.closest("[data-mv=habits]")) { tab = "active"; typeFilter = "habit"; setTimeout(() => $("addTitle").focus(), 0); } });
+  $("habits").addEventListener("click", (ev) => {
+    const b = ev.target.closest("[data-hskip]"); if (!b || ro()) return;
+    const h = acts.find((x) => x.id === b.dataset.hskip); if (!h) return;
+    const skipped = habitState(h, logs(), today()) === "skipped";
+    markHabit(h.id, skipped ? null : "skipped", today(), skipped ? `"${h.title}" is back on today's list.` : `"${h.title}" skipped today.`);
+  });
+  $("pursuitLead").addEventListener("click", (ev) => { const b = ev.target.closest("button[data-act]"); if (b) listAction(b.dataset.act, b.dataset.id); });
   $("habits").addEventListener("change", (ev) => {
     const box = ev.target.closest("[data-habit]"); if (!box) return;
     const h = acts.find((x) => x.id === box.dataset.habit);
@@ -618,8 +739,8 @@ function wire() {
     listAction(b.dataset.act, b.dataset.id || editing);
   });
   // A tap anywhere else, or Escape, shuts the ⋯ menu without redrawing the list.
-  document.addEventListener("click", (ev) => { if (menuFor && !ev.target.closest(".act-more")) closeMenu(); });
-  document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && menuFor) closeMenu(); });
+  document.addEventListener("click", (ev) => { if (menuFor && !ev.target.closest(".act-more")) closeMenu(); if (moveMenu && !ev.target.closest(".g-more")) closeMoveMenu(false); });
+  document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && menuFor) closeMenu(); if (ev.key === "Escape" && moveMenu) closeMoveMenu(true); });
   $("list").addEventListener("change", (ev) => { if (ev.target.id === "ed-type") { readEditor(); renderList(); } });
   $("list").addEventListener("submit", (ev) => { ev.preventDefault(); saveEditor(); });
   $("list").addEventListener("keydown", (ev) => { if (ev.key === "Enter" && ev.target.id === "ed-step") { ev.preventDefault(); listAction("step-add"); } });

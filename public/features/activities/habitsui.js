@@ -20,7 +20,7 @@ const WEEK = [1, 2, 3, 4, 5, 6, 0]; // Monday first
 const FACES = ["", "hard", "low", "okay", "good", "great"];
 const pct = (p) => (p == null ? "–" : `${Math.round(p * 100)}%`);
 const hourText = (h) => `${h % 12 || 12} ${h < 12 ? "am" : "pm"}`;
-const NAV = `<nav class="chips sk-nav" aria-label="Activities pages"><a class="chip" href="#activities" aria-pressed="false">${ico("check")} My list</a><a class="chip" href="#habits" aria-pressed="true">${ico("repeat")} Habits</a><a class="chip" href="#train" aria-pressed="false">${ico("pulse")} Running</a><a class="chip" href="#crochet" aria-pressed="false">${ico("yarn")} Crochet</a></nav>`;
+const NAV = ""; // Habits is one of Grow's tabs now (the tab row above every Grow page)
 
 // hooks: { data() → { pid, name, readOnly, today, acts, logs, moves }, tick(h, state, date), add(title),
 //          graduate(h), again(h), edit(h), entries(), diary() }

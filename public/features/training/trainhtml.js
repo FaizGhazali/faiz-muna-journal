@@ -12,11 +12,7 @@ const DAYS_LONG = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Satu
 export const paceText = (p) => (p ? `${clock(p)} /km` : "");
 const kmText = (km) => `${Math.round(km * 100) / 100} km`;
 
-export const NAV = (on) => `<nav class="chips sk-nav" aria-label="Activities pages">
-  <a class="chip" href="#activities" aria-pressed="false">${ico("check")} My list</a>
-  <a class="chip" href="#habits" aria-pressed="false">${ico("repeat")} Habits</a>
-  <a class="chip" href="#train" aria-pressed="true">${ico("pulse")} Running</a>
-  <a class="chip" href="#crochet" aria-pressed="false">${ico("yarn")} Crochet</a></nav>
+export const NAV = (on) => `<nav class="chips sk-nav" aria-label="Health pages"><a class="chip" href="#health" aria-pressed="false">${ico("scale")} Body</a><a class="chip" href="#train" aria-pressed="true">${ico("pulse")} Running</a></nav>
   <nav class="chips tr-sub" aria-label="Running pages">${[["", "This week"], ["weeks", "Long runs"], ["history", "History"], ["stats", "Progress"], ["types", "Training types"], ["plan", "Plan & race"]]
     .map(([k, l]) => `<a class="chip" href="#train${k ? "/" + k : ""}" aria-pressed="${on === k}">${l}</a>`).join("")}</nav>`;
 

@@ -12,18 +12,19 @@ import { available, connected, connect, upload } from "../../shell/onedrive.js";
 import { toast } from "../../core/toast.js";
 import { isMood } from "../../logic/mood.js";
 import { r1 } from "../../logic/bmi.js";
+import { entryBody } from "../../logic/grow.js";
 import { confirmDelete } from "../../core/confirm.js";
 import { canEdit } from "../../core/owner.js";
 import { $, esc, parse, today, fmt } from "../../core/util.js";
 
-let entriesCol, people = () => [], entries = () => [], commit;
+let entriesCol, people = () => [], entries = () => [], commit, onSaved = () => {};
 let editingId = null; // the entry being edited, or null for a new one
 let runExtra = null; // numbers from the picture that have no box in the form (cadence, power, ...)
 let runPic = null; // the picture just read, kept in memory until Save sends it to OneDrive
 let runLink = null; // run.pic of the entry being edited (its picture already in OneDrive)
 
 export function initEntryForm(opts) {
-  ({ entriesCol, people, entries, commit } = opts);
+  ({ entriesCol, people, entries, commit, onSaved = () => {} } = opts);
   $("runPick").addEventListener("click", () => $("runFile").click());
   $("runRemove").addEventListener("click", () => { showRun(null); $("runMsg").textContent = ""; });
   $("runCloud").addEventListener("click", (ev) => { if (ev.target.closest("[data-run=connect]")) connect(location.hash); });
@@ -146,25 +147,13 @@ async function save(ev) {
   if (weight !== null && !(weight >= 30 && weight <= 250)) { msg.textContent = "Enter a weight between 30 and 250 kg."; return; }
   if (typed.error) { msg.textContent = typed.error; return; }
   const id = `${person}_${date}`, existing = all.find((e) => e.id === id), wasEditing = editingId;
-  const body = { person, date };
-  // A new entry on a day that already has one fills in only what was typed, so nothing written earlier is lost.
-  const keep = !wasEditing && existing ? existing : {};
-  const before = wasEditing ? all.find((e) => e.id === wasEditing) || {} : keep;
-  const prevPic = (wasEditing ? before : keep).run?.pic;
-  if (typed.run && prevPic && !runPic) typed.run.pic = prevPic; // the boxes don't hold the link, so carry it over
-  const run = typed.run || keep.run;
-  // Minutes come from the run. Entries from before run pictures keep the minutes they had.
-  const w = weight ?? keep.weight, mn = run ? Math.round(run.secs / 60) : before.run ? null : before.minutes, n = note || keep.note;
-  if (typeof w === "number") body.weight = w;
-  if (typeof mn === "number") body.minutes = mn;
-  if (run) body.run = run;
-  if (Object.keys(body).length === 2 && !n) { msg.textContent = "Add a weight, a run picture or a note first."; return; }
-  if (n) body.note = n;
-  const md = (wasEditing ? before : keep).mood; // the mood is rated on its own card, so keep it
-  if (isMood(md)) body.mood = md;
-  const was = wasEditing ? before : keep, now = Date.now(); // when it was written, for looking back later
-  body.created = was.created || now; body.updated = now;
-  if (was.moodAt) body.moodAt = was.moodAt;
+  // A new entry on a day that already has one fills in only what was typed, so nothing written earlier is lost;
+  // the mood (rated on its own card) and anything else on the day always stay (entryBody in logic/grow.js).
+  const was = wasEditing ? all.find((e) => e.id === wasEditing) || {} : existing || {};
+  if (typed.run && was.run?.pic && !runPic) typed.run.pic = was.run.pic; // the boxes don't hold the link, so carry it over
+  const body = entryBody({ person, date, was, typed: { weight: weight ?? undefined, run: typed.run, note }, editing: !!wasEditing, now: Date.now() });
+  if (!body) { msg.textContent = "Add a weight, a run picture or a note first."; return; }
+  if (body.mood != null && !isMood(body.mood)) delete body.mood;
   $("save").disabled = true;
   const who = people().find((p) => p.id === person).name;
   const done = `${existing || wasEditing ? "Updated" : "Saved"} ${who}'s entry for ${fmt(date, { day: "numeric", month: "short" })}.`;
@@ -176,6 +165,7 @@ async function save(ev) {
   if (pic && available() && connected()) keepPicture({ id, date, person, who, run: body.run, file: pic });
   msg.textContent = done;
   $("save").disabled = false;
+  onSaved(); // Grow's Quick log: back to where it was opened from
 }
 
 // Sends the run picture and its numbers (.json) to OneDrive after the entry is saved, then links it on the entry.

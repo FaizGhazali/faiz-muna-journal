@@ -1,0 +1,195 @@
+// Grow (the journal that was "Weight", decided 15 Dec 2026): "What small step can I take today?". Its pages are the
+// views the app already had, under one header (index.html #growHead, switched by showView in activities.js):
+//   Today    #grow        the date and a greeting, Quick log, the next move (activities.js), the personal focus line,
+//                         today's habits (activities.js) and one pursuit to pick up again (activities.js)
+//   Health   #health      the weight card and movement card drawn here, then the person cards, the entry form and the
+//                         journal (weightui.js / entryform.js); Running (#train) and fitness detail (#fitness/…) are inside it
+//   Habits   #habits      habitsui.js;  Pursuits  #activities (My list) and #crochet
+// This file draws only the Today intro, the Quick log sheet, the focus line and Health's two summary cards.
+// The focus line follows the signed-in person: prefs/{person}.focus through ownPrefs (shell/prefs.js).
+import { ownPrefs } from "../../shell/prefs.js";
+import { canEdit, selfId, viewOnly } from "../../core/owner.js";
+import { setReturn } from "../../core/returnto.js";
+import { toast } from "../../core/toast.js";
+import { ico } from "../../core/icons.js";
+import { bmiOf, statusOf, range, WEEKLY_MINUTES } from "../../logic/bmi.js";
+import { PERIODS, weightTrend, changeText, greeting, cleanFocus, FOCUS_MAX, minutesThisWeek } from "../../logic/grow.js";
+import { $, esc, fmt, today } from "../../core/util.js";
+
+const focusPref = ownPrefs("focus");
+const PERIOD_KEY = "journal-grow-period";
+let people = () => [], entries = () => [], exercise = () => [], me = () => null, train = {};
+let editingFocus = false;
+
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (_) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} },
+};
+const period = () => (PERIODS.includes(store.get(PERIOD_KEY, 30)) ? store.get(PERIOD_KEY, 30) : 30);
+const own = () => !!me() && me() === selfId(); // looking at your own Grow (the focus line and plans are yours only)
+const nameOf = (pid) => people().find((p) => p.id === pid)?.name || "";
+
+export function initGrow(o) {
+  ({ people, entries, exercise = entries, me, train = {} } = o);
+  focusPref.changed(() => {
+    if (editingFocus) return;
+    const had = $("growFocus").contains(document.activeElement); // keep the keyboard where it was
+    renderFocus();
+    if (had) $("growFocus").querySelector("button")?.focus();
+  });
+  $("growIntro").addEventListener("click", (ev) => { if (ev.target.closest("[data-g=quick]")) openQuick(); });
+  $("growSheet").addEventListener("click", sheetClick);
+  $("growFocus").addEventListener("click", focusClick);
+  $("growFocus").addEventListener("submit", (ev) => { ev.preventDefault(); saveFocus(); });
+  $("growFocus").addEventListener("keydown", (ev) => { if (ev.key === "Escape" && editingFocus) { ev.preventDefault(); editingFocus = false; renderFocus(); $("growFocus").querySelector("button")?.focus(); } });
+  $("healthSum").addEventListener("click", healthClick);
+  $("healthRun").addEventListener("click", (ev) => { const b = ev.target.closest("[data-g]"); if (b) quickAction(b.dataset.g); });
+  // A new day: the date and the greeting move on with the rest of Today.
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) renderIntro(); });
+}
+
+// Everything Grow draws here, whenever people, entries, the plan or "For" change.
+export function refreshGrow() {
+  if (!people().length) return;
+  renderIntro();
+  if (!editingFocus) renderFocus();
+  renderHealth();
+}
+
+// ---------- Today ----------
+function renderIntro() {
+  const d = today(), name = nameOf(me());
+  $("growIntro").innerHTML = `<div><p class="eyebrow">${esc(fmt(d, { weekday: "long", day: "numeric", month: "long" }))}</p>
+      <h2 class="g-hi">${own() ? `${greeting(new Date().getHours())}, ${esc(name)}.` : `${esc(name)}'s day`}</h2></div>
+    ${canEdit(me()) ? `<button type="button" class="g-pill" data-g="quick" aria-haspopup="dialog">${ico("plus")} Quick log</button>` : ""}`;
+}
+
+// The optional line in your own words ("I'm becoming a runner."). Blank is fine and never asked for again.
+function renderFocus() {
+  const el = $("growFocus"); if (!el) return;
+  if (!own()) { el.innerHTML = ""; return; }
+  const f = focusPref.get();
+  if (editingFocus) {
+    el.innerHTML = `<form class="g-focusform" data-form novalidate>
+      <label for="growFocusText">Your focus, in your own words <small>optional</small></label>
+      <input type="text" id="growFocusText" maxlength="${FOCUS_MAX}" autocomplete="off" placeholder="I'm becoming a runner." value="${esc(f || "")}">
+      <div class="actions"><button type="submit" class="primary">Save</button>${f ? `<button type="button" data-g="focus-clear">Clear it</button>` : ""}<button type="button" data-g="focus-cancel">Cancel</button></div>
+    </form>`;
+    return;
+  }
+  el.innerHTML = `<button type="button" class="g-ident${f ? " on" : ""}" data-g="focus-edit" aria-label="${f ? `Your focus: ${esc(f)}. Change it` : "Add a personal focus"}">
+    <span>${f ? `“${esc(f)}”` : "Add a personal focus"}</span>${ico("pen")}</button>`;
+}
+function focusClick(ev) {
+  const b = ev.target.closest("[data-g]"); if (!b || !own()) return;
+  const act = b.dataset.g;
+  if (act === "focus-edit") { editingFocus = true; renderFocus(); $("growFocusText")?.focus(); return; }
+  if (act === "focus-cancel") { editingFocus = false; renderFocus(); $("growFocus").querySelector("button")?.focus(); return; }
+  if (act === "focus-clear") {
+    const before = focusPref.get() || "";
+    editingFocus = false;
+    focusPref.save("").then(() => toast("Focus cleared.", { action: { label: "Undo", run: () => focusPref.save(before, "Focus back.") } }));
+    renderFocus();
+  }
+}
+async function saveFocus() {
+  const v = cleanFocus($("growFocusText")?.value);
+  try { await focusPref.save(v, v ? "Focus saved." : "Focus cleared."); } catch (_) { return; } // the form stays as typed
+  editingFocus = false;
+  renderFocus();
+  $("growFocus").querySelector("button")?.focus();
+}
+
+// ---------- Quick log: the app's own forms, coming back to Today once saved ----------
+const QUICK = [
+  ["weight", "scale", "Weight or note", "A weigh-in, or a line about your day", "sky"],
+  ["workout", "pulse", "Workout", "A run, walk or strength session", "sage"],
+  ["coros", "camera", "COROS picture", "Read a run from your watch's picture", "butter"],
+  ["habit", "repeat", "Habit", "Tick today's or start a new one", ""],
+  ["idea", "bulb", "Idea", "Into your Ideas, until you start it", "blush"],
+];
+function openQuick() {
+  const d = $("growSheet");
+  d.innerHTML = `<div class="g-sheethead"><h2 id="growSheetTitle">Quick log</h2><button type="button" class="mini" data-g="close" aria-label="Close">✕</button></div>
+    <div class="g-sheetbody">${QUICK.map(([id, icon, label, hint, tint]) => `<button type="button" class="g-row" data-g="${id}"><span class="g-chip ${tint}" aria-hidden="true">${ico(icon)}</span><span class="g-grow"><b>${label}</b><small>${hint}</small></span>${ico("next")}</button>`).join("")}</div>`;
+  d.showModal();
+  d.querySelector("[data-g=weight]")?.focus();
+}
+function sheetClick(ev) {
+  const d = $("growSheet");
+  if (ev.target === d) { d.close(); return; } // a tap on the dimmed space around the sheet
+  const b = ev.target.closest("[data-g]"); if (!b) return;
+  d.close();
+  if (b.dataset.g !== "close") quickAction(b.dataset.g, "#grow");
+}
+// Opens one of the app's own forms. `back` = where saving it returns to (Today), if anywhere.
+function quickAction(act, back) {
+  if (act === "weight") { if (back) setReturn(back, "^#health"); openEntryForm(); return; }
+  if (act === "workout") { if (back) setReturn(back, "^#train"); train.log?.(); return; }
+  if (act === "coros") { if (back) setReturn(back, "^#train"); train.import?.(); return; }
+  if (act === "habit") { location.hash = "#habits"; setTimeout(() => $("hbNew")?.focus(), 120); return; }
+  if (act === "idea") { if (back) setReturn(back, "^#activities"); location.hash = "#activities"; setTimeout(() => { $("addTitle")?.scrollIntoView({ block: "center" }); $("addTitle")?.focus(); }, 120); }
+}
+// The entry form on Health: go there, bring it into view and start on the weight box.
+function openEntryForm() {
+  const go = () => { $("formPanel").scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); $("weight").focus({ preventScroll: true }); };
+  if (location.hash === "#health") go(); else { location.hash = "#health"; setTimeout(go, 120); }
+}
+
+// ---------- Health: weight first, then movement ----------
+function sparkline(points) {
+  if (points.length < 2) return `<p class="note g-flat">Two or more weigh-ins in this period draw your trend.</p>`;
+  const ws = points.map((p) => p.weight), hi = Math.max(...ws) + 0.2, lo = Math.min(...ws) - 0.2, n = points.length;
+  const xy = points.map((p, i) => [8 + (284 * i) / (n - 1), 8 + ((hi - p.weight) / (hi - lo)) * 64]);
+  const line = xy.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)} ${y.toFixed(1)}`).join(" ");
+  const label = points.map((p) => `${fmt(p.date, { day: "numeric", month: "short" })} ${p.weight.toFixed(1)} kg`).join(", ");
+  return `<svg class="g-spark" viewBox="0 0 300 92" role="img" aria-label="Weigh-ins: ${esc(label)}">
+    <path d="M8 80H292" class="g-axis"/><path d="${line} V80 H8 Z" class="g-fill"/><path d="${line}" class="g-ln"/>
+    ${xy.map(([x, y], i) => `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${i === n - 1 ? 4.5 : n > 24 ? 1.5 : 2.6}" class="g-pt"/>`).join("")}
+    <text x="8" y="91">${esc(fmt(points[0].date, { day: "numeric", month: "short" }))}</text><text x="292" y="91" text-anchor="end">${esc(fmt(points[n - 1].date, { day: "numeric", month: "short" }))}</text></svg>`;
+}
+function renderHealth() {
+  const pid = me(), p = people().find((x) => x.id === pid);
+  if (!p) return;
+  const days = period(), t = weightTrend(entries(), pid, days, today()), w = t.latest?.weight;
+  const b = w == null ? null : bmiOf(p, w), s = b == null ? null : statusOf(b), r = range(p);
+  const goal = w == null ? "" : w > r.hi ? `${(w - r.hi).toFixed(1)} kg above the normal range (up to ${r.hi.toFixed(1)} kg)`
+    : w < r.lo ? `${(r.lo - w).toFixed(1)} kg under the normal range (from ${r.lo.toFixed(1)} kg)` : `In the normal range, ${r.lo.toFixed(1)} to ${r.hi.toFixed(1)} kg`;
+  const when = t.latest ? (t.ago === 0 ? "today" : t.ago === 1 ? "yesterday" : fmt(t.latest.date, { day: "numeric", month: "short" })) : "";
+  $("healthSum").innerHTML = `<div class="hhead"><h2 class="g-h">${own() ? "Your weight" : `${esc(p.name)}'s weight`}</h2>
+      ${canEdit(pid) ? `<button type="button" class="g-pill" data-g="log">${ico("plus")} Log entry</button>` : ""}</div>
+    ${w == null ? `<p class="note">No weigh-ins yet.${canEdit(pid) ? " Log one to start the trend." : ""}</p>` : `
+    <p class="g-big">${w.toFixed(1)} <span>kg</span></p>
+    <p class="note">Last weighed ${esc(when)}${t.change != null ? ` · <b class="ink">${esc(changeText(t.change, days))}</b>` : ""}</p>
+    <div class="g-switch" role="group" aria-label="Trend period">${PERIODS.map((d) => `<button type="button" data-period="${d}" aria-pressed="${d === days}">${d} days</button>`).join("")}</div>
+    ${sparkline(t.points)}
+    <dl class="g-kv"><div><dt>BMI</dt><dd>${b.toFixed(1)}${s ? ` <span class="pill" style="--c:var(${s.c})">${s.t}</span>` : ""}</dd></div><div><dt>Height</dt><dd>${esc(p.cm)} cm</dd></div><div><dt>Goal</dt><dd>${esc(goal)}</dd></div></dl>`}
+    <p class="g-foot"><button type="button" class="link" data-g="detail">BMI scale, goal and longer charts ↓</button></p>`;
+  renderRun(p);
+}
+function healthClick(ev) {
+  const per = ev.target.closest("[data-period]");
+  if (per) { store.set(PERIOD_KEY, Number(per.dataset.period)); renderHealth(); $("healthSum").querySelector(`[data-period="${per.dataset.period}"]`)?.focus(); return; }
+  const b = ev.target.closest("[data-g]"); if (!b) return;
+  if (b.dataset.g === "log") { openEntryForm(); return; }
+  if (b.dataset.g === "detail") { $("people").scrollIntoView({ block: "start" }); $("people").querySelector("h2")?.setAttribute("tabindex", "-1"); $("people").querySelector("h2")?.focus({ preventScroll: true }); }
+}
+// Movement: this week's minutes for whoever "For" shows; the running plan only for your own (it's private).
+function renderRun(p) {
+  const mins = minutesThisWeek(exercise(), p.id, today());
+  const minsLine = `<p class="g-big">${mins} <span>of ${WEEKLY_MINUTES} min this week</span></p>
+    <div class="g-prog" role="img" aria-label="${mins} of ${WEEKLY_MINUTES} exercise minutes this week"><span style="width:${Math.min(100, Math.round((mins / WEEKLY_MINUTES) * 100))}%"></span></div>`;
+  const fitness = `<a class="g-row" href="#fitness/${encodeURIComponent(p.id)}"><span class="g-chip" aria-hidden="true">${ico("chart")}</span><span class="g-grow"><b>Fitness detail</b><small>Weight vs pace and distance, pace and distance over time</small></span>${ico("next")}</a>`;
+  if (!own()) {
+    $("healthRun").innerHTML = `<div class="hhead"><h2 class="g-h">${esc(p.name)}'s movement</h2></div>${minsLine}${fitness}
+      <p class="note">Running plans stay with each of you.</p>${viewOnly(p.id, "entries")}`;
+    return;
+  }
+  const tw = train.week?.(), n = tw?.next, wk = tw?.week;
+  const nextRow = n ? `<a class="g-row" href="#train/s/${encodeURIComponent(n.id)}"><span class="g-chip sage" aria-hidden="true">${ico("pulse")}</span><span class="g-grow"><b>${esc(n.title)}${n.date === today() ? " · today" : ` · ${esc(fmt(n.date, { weekday: "short", day: "numeric", month: "short" }))}`}</b><small>${esc(n.detail || tw.plan || "Next session")}</small></span>${ico("next")}</a>` : "";
+  $("healthRun").innerHTML = `<div class="hhead"><h2 class="g-h">Your movement</h2><a class="link" href="#train">Running plan</a></div>${minsLine}
+    ${wk && wk.planned ? `<p class="note">${wk.done} of ${wk.planned} planned sessions done${wk.km ? ` · ${Math.round(wk.km * 10) / 10} km` : ""}</p>` : ""}
+    ${nextRow}${tw && !tw.plan ? `<a class="g-row" href="#train/plan"><span class="g-chip sage" aria-hidden="true">${ico("road")}</span><span class="g-grow"><b>Start a running plan</b><small>Your long runs, week by week, up to race day</small></span>${ico("next")}</a>` : ""}
+    <div class="actions"><button type="button" class="mini" data-g="workout">${ico("plus")} Workout</button><button type="button" class="mini" data-g="coros">${ico("camera")} COROS picture</button><a class="mini btn" href="#train/stats">Progress</a><a class="mini btn" href="#train/history">History</a></div>
+    ${fitness}`;
+}

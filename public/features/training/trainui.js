@@ -11,7 +11,7 @@
 import { collection, doc, setDoc, deleteDoc, onSnapshot } from "../../core/fs.js";
 import {
   typeOf, checkType, checkSession, repeatDates, weekStart, weekday, findDuplicate, refillPlan, weekRows, checkWeeks, handEdited, doneMap, HALF_KM, mergeReads, checkRead, fromRead,
-  matchSession, advise, applyChanges, withEntryRuns, workoutKey, setupOf, KINDS,
+  matchSession, advise, applyChanges, withEntryRuns, workoutKey, setupOf, KINDS, weekStats,
 } from "../../logic/training.js";
 import { parseCoros } from "../../logic/coros.js";
 import { toSecs } from "../../logic/fitness.js";
@@ -23,6 +23,7 @@ import { ownPrefs } from "../../shell/prefs.js";
 import { confirmDelete } from "../../core/confirm.js";
 import { selfId } from "../../core/owner.js";
 import { toast } from "../../core/toast.js";
+import { takeReturn } from "../../core/returnto.js";
 import { $, today, addDays, lastUsed, esc } from "../../core/util.js";
 import * as H from "./trainhtml.js";
 import { statsHtml } from "./trainstats.js";
@@ -56,14 +57,42 @@ const clean = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !=
 
 export const workoutList = () => all;
 
+// ---------- for Grow (Today's next move, Health's running card) ----------
+// Always the signed-in person's own plan: nothing here follows "For", so switching people never shows it.
+// Today's planned sessions not yet done or skipped (rest days left out): [{ id, title, detail, mins }];
+// null while the plan or the workouts are still loading.
+export function trainToday() {
+  if (!me()) return [];
+  if (!T || !loaded) return null;
+  const t = today(), done = doneMap(mineAll());
+  return sessions().filter((s) => s.date === t && !s.skipped && !done[s.id] && typeOf(s.type, custom()).kind !== "rest")
+    .map((s) => ({ id: s.id, title: typeOf(s.type, custom()).name, detail: H.targetText(s), mins: s.mins || null, optional: !!s.optional }));
+}
+// This week so far and the next open session, for Health: { week, next, plan } or null before the plan loads.
+export function trainWeek() {
+  if (!T || !me()) return null;
+  const t = today(), ws = mineAll(), done = doneMap(ws);
+  const next = sessions().filter((s) => s.date >= t && !s.skipped && !done[s.id] && typeOf(s.type, custom()).kind !== "rest")
+    .sort((a, b) => a.date.localeCompare(b.date) || (a.time || "").localeCompare(b.time || ""))[0];
+  return {
+    plan: plan()?.name || "", week: weekStats(ws, sessions(), weekStart(t), t, custom()),
+    next: next ? { id: next.id, date: next.date, title: typeOf(next.type, custom()).name, detail: H.targetText(next) } : null,
+  };
+}
+// Quick log: open the workout form (by hand) or the COROS picture picker, as Running's own buttons do.
+export function quickLog() { startLog(null, today()); }
+export function quickImport() { pendingSession = null; $("trFile")?.click(); }
+
 export function initTraining(o) {
   ({ db, commit, people, entries, onChange = () => {} } = o);
   prefs.changed(() => {
     const got = prefs.get();
     if (got === undefined) return;
+    const was = JSON.stringify(T);
     T = { plans: [], types: [], sessions: [], dismissed: [], ...(got || {}) };
     refreshTraining();
     refill();
+    if (JSON.stringify(T) !== was) onChange(); // Grow's next move and Health's running card follow the plan
   });
   const file = document.createElement("input");
   Object.assign(file, { type: "file", accept: "image/*", multiple: true, hidden: true, id: "trFile" });
@@ -290,7 +319,7 @@ async function submitWorkout() {
   // A typed workout keeps its own id; a COROS one is keyed by its numbers, so it can't be added twice.
   const id = editId || (w.source === "coros" ? undefined : newId(me()));
   logged = true;
-  try { const wid = await saveWorkout(w, { id, ok, pics }); draft = null; location.hash = `#train/w/${wid}`; } catch (_) { /* the form stays as typed */ }
+  try { const wid = await saveWorkout(w, { id, ok, pics }); draft = null; location.hash = takeReturn() || `#train/w/${wid}`; } catch (_) { /* the form stays as typed */ }
 }
 
 // ---------- taps ----------

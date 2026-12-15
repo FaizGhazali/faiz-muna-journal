@@ -686,7 +686,7 @@ function readSetRows() {
 // Tap the round button, then tap a journal. (Holding it and sliding to one, then letting go, also works.)
 export const JOURNALS = [
   { id: "meals", name: "Meals", icon: "plate" },
-  { id: "weight", name: "Weight", icon: "scale" },
+  { id: "weight", name: "Grow", icon: "sprout" }, // was Weight: the id stays so saved picks keep working
   { id: "diary", name: "Dearly", icon: "book" },
   { id: "stocky", name: "Stocky", icon: "cart" },
   { id: "ledger", name: "Ledger", icon: "card" },
@@ -803,9 +803,9 @@ export function initWheel() {
     if (go === "widget") { offerWidget(); return; }
     if (go === "shops") return; // its [data-shops] opens the Shops pop-up (features/shops/shopsui.js)
     if (go === "backup") {
-      // The backup card lives in the Weight journal; open it first when another journal is showing.
+      // The backup card lives at the bottom of Grow's Health; open it first when another page is showing.
       const go2 = () => document.querySelector("#app .data")?.scrollIntoView({ behavior: "smooth", block: "start" });
-      if ($("home").hidden) { choose("weight"); setTimeout(go2, 80); } else go2();
+      if ($("home").hidden) { location.hash = "#health"; setTimeout(go2, 120); } else go2();
       return;
     }
     location.hash = `#${go}`;

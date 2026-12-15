@@ -3,8 +3,8 @@
 // in place, picking a page or a person shuts it again. Wider screens never see the bar (CSS), so nothing changes there.
 import { $, esc } from "../core/util.js";
 
-const PAGES = { home: "Weight", meals: "Meals", ledger: "Ledger", diary: "Dearly", stocky: "Stocky", mealsets: "Meal sets", soon: "Coming soon",
-  guide: "Show me how", activities: "My list", hbview: "Habits", train: "Running", crochet: "Crochet", fitness: "Fitness", mood: "Mood" };
+const PAGES = { grow: "Today", home: "Health", meals: "Meals", ledger: "Ledger", diary: "Dearly", stocky: "Stocky", mealsets: "Meal sets", soon: "Coming soon",
+  guide: "Show me how", activities: "Pursuits", hbview: "Habits", train: "Running", crochet: "Crochet", fitness: "Fitness", mood: "Mood" };
 
 export function initTopBar() {
   const app = $("app"), bar = document.createElement("button");

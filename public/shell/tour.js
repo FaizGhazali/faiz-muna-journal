@@ -13,15 +13,19 @@ const LOST_MS = 600;
 const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 const wheelOpen = () => $("wheel").classList.contains("open");
-const onWeight = () => !$("home").hidden;
+const onWeight = () => !$("home").hidden; // Grow's Health page, where the entry form lives
+const inGrow = () => !$("growHead").hidden;
+const healthTab = () => document.querySelector('#growNav a[data-tab="health"]');
 const weightSlot = () => document.querySelector('#wheelRing .wslot[data-j="weight"]');
 const form = () => $("formPanel");
 const typedWeight = () => { const v = Number($("weight").value); return $("weight").value.trim() !== "" && v >= 30 && v <= 250; };
 
 const WEIGH = [
   { title: "Open the journal menu", text: "Tap the round button in the corner. It holds all your journals.", spot: () => $("wheelBtn"), round: true, tap: "Tap here", done: wheelOpen },
-  { title: "Pick Weight", text: "These are your journals. Tap Weight.", spot: weightSlot, round: true, tap: "Tap here",
-    done: () => !wheelOpen() && onWeight(), lost: () => !wheelOpen() && !onWeight(), backTo: 0 },
+  { title: "Pick Grow", text: "These are your journals. Tap Grow.", spot: weightSlot, round: true, tap: "Tap here",
+    done: () => !wheelOpen() && inGrow(), lost: () => !wheelOpen() && !inGrow(), backTo: 0 },
+  { title: "Open Health", text: "Your weight lives under Health. Tap it.", spot: healthTab, tap: "Tap here",
+    done: onWeight, lost: () => !inGrow(), backTo: 0 },
   { title: "Find today's entry", text: "Scroll down. We'll stop at the card where your weight goes.", scroll: true, spot: form,
     enter: () => unfold(form()),
     done: () => { const r = form().getBoundingClientRect(); return r.height > 0 && (r.top < innerHeight * 0.55 || scrollY + innerHeight >= document.documentElement.scrollHeight - 4); },
@@ -38,16 +42,16 @@ const WEIGH = [
 
 // The how-to list. Ones with steps get a "Show me" button; the rest are quick tips for now.
 const GUIDES = [
-  { id: "weigh", icon: "scale", title: "Log your weight", blurb: "Write today's weight in the Weight journal.", time: "1 min", steps: WEIGH,
-    about: "We'll open the Weight journal together, find the entry card and fill it in. Your weight is saved for real, so have today's number ready. You can stop any time.",
-    learn: ["Switch journals with the round button", "Find the entry card", "Pick who, the day and the weight", "Save it"],
+  { id: "weigh", icon: "scale", title: "Log your weight", blurb: "Write today's weight in Grow, under Health.", time: "1 min", steps: WEIGH,
+    about: "We'll open Grow's Health page together, find the entry card and fill it in. Your weight is saved for real, so have today's number ready. You can stop any time.",
+    learn: ["Switch journals with the round button", "Open Health", "Find the entry card", "Pick who, the day and the weight", "Save it"],
     words: "weigh weigh-in scale kg kilo bmi entry log record today" },
   { id: "meal", icon: "plate", title: "Log a meal", blurb: "Pick the meal, add foods or a meal set, save.", words: "food eat calories kcal breakfast lunch dinner snack set plate" },
-  { id: "run", icon: "pulse", title: "Add a run", blurb: "In the Weight journal's entry card, add a picture of your COROS run and check the numbers.", words: "exercise coros watch running picture photo pace heart fitness" },
-  { id: "mood", icon: "smile", title: "Rate your day", blurb: "Tap a face on the Yesterday card.", words: "mood face feeling yesterday happy" },
+  { id: "run", icon: "pulse", title: "Add a run", blurb: "Grow, then Health, then Quick log or Workout: add a picture of your COROS run and check the numbers.", words: "exercise coros watch running picture photo pace heart fitness" },
+  { id: "mood", icon: "smile", title: "Rate your day", blurb: "Open Dearly and tap a face on the Yesterday card.", words: "mood face feeling yesterday happy" },
   { id: "diary", icon: "book", title: "Write in your diary", blurb: "Round button, then Dearly, then Write today's diary. Jot a few words and tap Write it for me, or write it yourself.", words: "dearly diary journal write entry ai writer notes malay manglish dear" },
   { id: "stocky", icon: "cart", title: "Track your groceries", blurb: "Round button, then Stocky. Add the things you buy often and tap Bought each time you shop. Stocky tells you what's running low, puts it on the list and shows the cheapest shop.", words: "groceries grocery stocky shopping list pantry stock buy bought price shop cheap sale barang dapur running out" },
-  { id: "crochet", icon: "yarn", title: "Follow a crochet pattern", blurb: "Activities, then Crochet. Pick a design, tick each round as you finish it, and Continue brings you back to your place.", words: "crochet yarn amigurumi pattern tutorial round stitch design hook doll loreng soldier askar size small medium male female wanita tudung hijab headscarf" },
+  { id: "crochet", icon: "yarn", title: "Follow a crochet pattern", blurb: "Grow, then Pursuits, then Crochet. Pick a design, tick each round as you finish it, and Continue brings you back to your place.", words: "crochet yarn amigurumi pattern tutorial round stitch design hook doll loreng soldier askar size small medium male female wanita tudung hijab headscarf" },
   { id: "fold", icon: "fold", title: "Fold a card", blurb: "Hold the knob on a card's top edge to tuck it away. Tap it to open again.", words: "hide collapse tidy close card" },
   { id: "shops", icon: "bag", title: "See a shop: what you buy there and what you spend", blurb: "Round button, ⋯, then Shops (or Shops in Stocky and Ledger). Pick a shop to see the items you buy there, which are cheaper elsewhere, and its spending. A petrol station shows its fuel.", shops: true,
     words: "shop shops store kedai lotus econsave mydin petronas where bought items prices cheaper spent spending fuel visits find" },
