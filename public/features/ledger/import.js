@@ -11,6 +11,9 @@ import { pageLines, parseStatement, parsePasted, checkTotals, reconcile, tally, 
 import { ico } from "../../core/icons.js";
 
 import { openLocalPdf } from "./pdf.js";
+import { selfId } from "../../core/owner.js";
+import { isZip, readSetelZip, rememberTyped, setelState, zipPwHtml, setelHtml, setelChange, totalText, saveSetel } from "./setelimport.js";
+import { passHtml, onPassClick } from "./setelpass.js";
 
 const BATCH = 400;
 
@@ -23,14 +26,20 @@ const HEAD = {
 };
 
 let ctx, imp = null;
-// imp: { account, step: "pick" | "password" | "reading" | "review" | "done", file, msg, parsed, res, pick: [{ on, cat }], spentBy, cycle, done }
+// imp: { account, step: "pick" | "password" | "reading" | "review" | "sheet" | "zippw" | "setel" | "done", file, msg, parsed, res,
+//        pick: [{ on, cat }], spentBy, cycle, done, setel (setelimport.js state), pwEdit (the saved-password form is open) }
 
 export function initImport(c) {
   ctx = c;
   const host = $("ledgerImport");
   host.addEventListener("change", onChange);
   host.addEventListener("click", onClick);
-  host.addEventListener("submit", (ev) => { ev.preventDefault(); if (ev.target.id === "liPwForm") openPdf($("liPw").value); });
+  host.addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    if (ev.target.id === "liPwForm") openPdf($("liPw").value);
+    if (ev.target.id === "lzPwForm") openZip($("lzPw").value, $("lzKeep").checked);
+    if (ev.target.matches("[data-sp-form]")) passAction(ev);
+  });
 }
 export const importing = () => !!imp;
 export function startImport(accountId) {
@@ -46,6 +55,7 @@ export function renderImport() {
   host.hidden = false;
   if (imp.step === "review" && $("liList")) return paintSummary(); // keep ticks and choices while data updates
   if (imp.step === "sheet" && $("lsList")) return;
+  if (imp.step === "setel" && $("lseList")) return; // keep ticks and picked cards while data updates
   render();
 }
 
@@ -55,12 +65,13 @@ function render() {
   const top = `<div class="lhead"><h2 id="liTitle">Import a statement</h2><span class="note">${esc(a.name)}${a.last4 ? ` ··${esc(a.last4)}` : ""}</span></div>`;
   if (imp.step === "pick" || imp.step === "reading") {
     host.innerHTML = `${top}
-      <p class="note">Pick the statement PDF from your bank. It's read here on this phone: it's never uploaded or kept.</p>
+      <p class="note">Pick the statement PDF from your bank, or the zip Setel emails you. It's read here on this phone: it's never uploaded or kept.</p>
       <div class="actions">
-        <label class="btn primary lfile">${ico("file")} Choose statement PDF<input type="file" id="liFile" accept="application/pdf,.pdf"></label>
+        <label class="btn primary lfile">${ico("file")} Choose PDF or Setel zip<input type="file" id="liFile" accept="application/pdf,.pdf,application/zip,.zip"></label>
         <button type="button" id="liCancel">Cancel</button>
       </div>
       <p class="msg" id="liMsg" aria-live="polite">${imp.step === "reading" ? "Reading the statement…" : esc(imp.msg)}</p>
+      ${selfId() ? `<div class="lsetelpw">${passHtml(selfId(), { editing: imp.pwEdit })}</div>` : ""}
       <details class="lpaste"${imp.paste ? " open" : ""}><summary>No PDF, or it won't read? Paste the lines</summary>
         <p class="note">One item per line: posted date, date, shop, amount. For example <code>21/10/2026, 18/10/2026, ECONSAVE SETIA ALAM, 111.20</code>. Write credits as <code>34.50 CR</code>.</p>
         <div class="two">
@@ -80,6 +91,8 @@ function render() {
     return;
   }
   if (imp.step === "sheet") return renderSheet(top);
+  if (imp.step === "zippw") { host.innerHTML = zipPwHtml(top, imp.msg); $("lzPw").focus(); return; }
+  if (imp.step === "setel") { host.innerHTML = setelHtml(imp.setel, ctx, top); return; }
   if (imp.step === "password") {
     host.innerHTML = `${top}
       <form id="liPwForm" class="lpw">
@@ -279,6 +292,43 @@ async function save() {
   ctx.refresh();
 }
 
+// ---------- Setel zip (setelimport.js) ----------
+async function openZip(typed, keep) {
+  const file = imp?.file; if (!file) return;
+  imp.step = "reading"; imp.msg = ""; render();
+  const r = await readSetelZip(file, typed);
+  if (!imp) return; // closed while reading
+  if (r.need) { imp.step = "zippw"; imp.msg = r.msg; return render(); }
+  if (r.error) { imp.step = "pick"; imp.msg = r.error; return render(); }
+  rememberTyped(typed, keep);
+  Object.assign(imp, { step: "setel", setel: setelState(r.parsed, ctx), msg: "" });
+  render();
+}
+async function saveSetelRows() {
+  const btn = $("lseSave"), say = (t) => { imp.setel.msg = t; $("liMsg").textContent = t; };
+  btn.disabled = true;
+  let r;
+  try { r = await saveSetel(imp.setel, ctx); }
+  catch (_) { btn.disabled = false; return say("That didn't save. Check your connection and try again."); }
+  if (r.error) { btn.disabled = false; return say(r.error); }
+  imp.step = "done";
+  const items = (n) => `${n} ${n === 1 ? "item" : "items"}`;
+  const said = [r.added && `added ${items(r.added)} (${rm(r.sen)})`, r.fixed && `fixed ${items(r.fixed)} you typed`].filter(Boolean).join(" and ");
+  toast(`Setel: ${said}.`);
+  imp.done = `Setel: ${said}. Importing the same zip again adds nothing twice, and the card statement will find them already logged.`;
+  render();
+  ctx.refresh();
+}
+// The saved-password block: Change / Save / Remove, and the show-password eye in either form.
+async function passAction(ev) {
+  const did = await onPassClick(ev, selfId());
+  if (!did || !imp) return;
+  imp.pwEdit = did === "edit";
+  if (did === "saved") toast("Setel zip password saved on this phone.");
+  if (did === "removed") toast("Saved Setel password removed from this phone.");
+  render();
+}
+
 // ---------- history from a spreadsheet (one-time) ----------
 function readSheet() {
   imp.sheetText = $("liSheet").value; imp.sheet = true;
@@ -339,7 +389,8 @@ async function saveSheet() {
 // ---------- events ----------
 function onChange(ev) {
   const el = ev.target;
-  if (el.id === "liFile" && el.files[0]) { imp.file = el.files[0]; openPdf(""); }
+  if (el.id === "liFile" && el.files[0]) { imp.file = el.files[0]; isZip(imp.file) ? openZip("") : openPdf(""); }
+  if (imp?.setel && setelChange(el, imp.setel)) { const tot = $("lseTotal"); if (tot) tot.textContent = totalText(imp.setel); return; }
   if (el.classList.contains("lson")) imp.sheetRows[Number(el.dataset.i)].on = el.checked;
   if (el.classList.contains("lscat")) {
     const x = imp.sheetRows[Number(el.dataset.i)];
@@ -359,6 +410,8 @@ function onChange(ev) {
 }
 function onClick(ev) {
   const b = ev.target.closest("button"); if (!b) return;
+  if (b.dataset.sp) { passAction(ev); return; }
+  if (b.id === "lseSave") { saveSetelRows(); return; }
   if (b.id === "liCancel" || b.id === "liClose") { imp = null; renderImport(); return; }
   if (b.id === "liPasteGo") readPasted();
   if (b.id === "liSheetGo") readSheet();

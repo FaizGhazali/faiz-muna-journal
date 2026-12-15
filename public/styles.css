@@ -1526,6 +1526,10 @@ button.mini.primary, a.btn.mini.primary { color: var(--on-accent); font-weight: 
 .limport { display: grid; gap: 14px; align-content: start }
 .limp { margin-left: auto }
 .llast { margin-top: -8px }
+.lsetelpw { border-top: 1px solid var(--line); padding-top: 12px }
+.spw { display: grid; gap: 10px }
+.spw > p { margin: 0; font-size: 14px }
+.spw .actions { margin: 0 }
 .lfile { position: relative; cursor: pointer; overflow: hidden }
 .lfile input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100% }
 .lpaste summary, .lgrp summary { cursor: pointer; font-weight: 700; padding: 4px 0 }
