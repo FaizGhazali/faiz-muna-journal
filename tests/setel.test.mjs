@@ -71,7 +71,7 @@ test("a fuel row: station, Setel reference, time, amount as a positive charge, c
   assert.deepEqual(r, {
     line: 12, ref: "11111111-aaaa-4bbb-8ccc-000000000001", date: "2026-12-15", time: "07:16",
     kind: "fuel", shop: "PETRONAS Jalan Contoh", detail: "Fuel - PETRONAS Jalan Contoh",
-    amountSen: 423, feeSen: 0, pay: "card", via: "Setel CardTerus", last4: "1234",
+    amountSen: 423, feeSen: 0, pay: "card", via: "Setel CardTerus", last4: "1234", litres: 2.122, perLSen: 199, quotaL: 230.006,
   });
 });
 
@@ -203,8 +203,9 @@ test("setelTxn: a fuel row becomes PETRONAS fuel card spending, ready for the re
   const [r] = rowsOf();
   assert.deepEqual(setelTxn(r, CARD, { spentBy: "p1", at: 99, batch: "setel-99" }), {
     account: "c1", spentBy: "p1", date: "2026-12-15", posted: "2026-12-15", postedGuess: true,
-    merchant: "PETRONAS Jalan Contoh", raw: "FUEL - PETRONAS JALAN CONTOH", cat: "fuel-petronas", amountSen: 423,
+    merchant: "PETRONAS", raw: "FUEL - PETRONAS JALAN CONTOH", cat: "fuel-petronas", amountSen: 423,
     type: "purchase", source: "setel_import", setel: r.ref, reconciled: false, at: 99, batch: "setel-99",
+    time: "07:16", place: "PETRONAS Jalan Contoh", litres: 2.122, quotaL: 230.006,
     cycle: "c1_2026-12-20",
   });
   assert.equal(setelId(r), "setel_11111111-aaaa-4bbb-8ccc-000000000001");

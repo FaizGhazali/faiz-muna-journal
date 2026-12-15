@@ -7,7 +7,8 @@
 //   When                   "15 Dec 2026, 07:16 AM"
 //   Transaction detail 1   "Fuel - PETRONAS <station>" | "Top-up" | "DuitNow - <name>" | ...
 //   Transaction detail 2   Setel's reference for it (empty on a top-up)
-//   Transaction detail 3/4 what was pumped, quota left (not kept)
+//   Transaction detail 3/4 what was pumped ("PRIMAX 95 (RM1.99/L) * 2.122 L" or "23.557 x PETRONAS Primax 95 …"),
+//                          and the BUDI95 quota left ("Eligible balance: 230.006 L"); see fuelOf()
 //   Payment Method         line 1 how it was paid ("Setel CardTerus", "Credit card", "Credit / Debit card",
 //                          "Setel Wallet"), then the card ("VISA ****1234" or "OTHERS"), top-up fee and total
 //   Amount (RM)            negative = money out of Setel, positive = a top-up into the wallet
@@ -65,10 +66,33 @@ function shopOf(kind, detail) {
   return kind === "fuel" ? d.replace(/^fuel\s*-\s*/i, "") : d;
 }
 
+// Detail 3 / 4 of a fuel row -> { litres?, perLSen?, quotaL? } (whatever is there). Two layouts:
+//   "PRIMAX 95 (RM1.99/L) * 2.122 L (BUDI RON95 price)"  litres and the price a litre
+//   "23.557 x PETRONAS Primax 95 with Pro-Drive …"       litres only
+// "Eligible balance: 230.006 L" is the BUDI95 quota left after that fill.
+export function fuelOf(d3, d4) {
+  const a = String(d3 ?? ""), out = {};
+  const m1 = a.match(/RM\s*([\d.]+)\s*\/\s*L\)?\s*[*x×]\s*([\d.]+)\s*L\b/i);
+  const m2 = a.match(/^\s*([\d.]+)\s*[x×]\s/i);
+  const litres = m1 ? +m1[2] : m2 ? +m2[1] : NaN;
+  if (litres > 0) out.litres = litres;
+  if (m1 && +m1[1] > 0) out.perLSen = Math.round(+m1[1] * 100);
+  const q = String(d4 ?? "").match(/eligible balance:\s*([\d.]+)\s*L/i);
+  if (q) out.quotaL = +q[1];
+  return out;
+}
+
+// A shop buy at a station, "Kedai Mesra - PETRONAS Contoh" -> { shop: "Kedai Mesra", place: "PETRONAS Contoh" }.
+function atStation(detail) {
+  const m = String(detail ?? "").match(/^(.+?)\s+-\s+(PETRONAS\b.*)$/i);
+  return m ? { shop: m[1].trim(), place: m[2].trim() } : null;
+}
+
 const key = (c) => String(c ?? "").trim().toLowerCase().replace(/\s+/g, " ");
 
 // The whole CSV -> { period: { from, to } | null, totalSen: number | null, rows, skipped }.
-// rows: [{ line, ref, date, time, kind, shop, detail, amountSen, feeSen, pay, via, last4 }], file order (newest first).
+// rows: [{ line, ref, date, time, kind, shop, detail, amountSen, feeSen, pay, via, last4, litres?, perLSen?, quotaL? }],
+// file order (newest first). litres / perLSen / quotaL only on fuel rows that say them (fuelOf()).
 //   amountSen  what was charged, always positive: a fuel row's price; a top-up's total paid (fee included)
 //   ref        Setel's reference, or one made from the row for a top-up (same row -> same ref on every import)
 // skipped: [{ line, why }] for rows that couldn't be read (line = 1-based line number in the file).
@@ -91,6 +115,7 @@ export function parseSetel(text) {
   const col = (re) => cols.findIndex((c) => re.test(c));
   const at = {
     when: 0, detail: col(/^transaction detail 1$/), ref: col(/^transaction detail 2$/),
+    d3: col(/^transaction detail 3$/), d4: col(/^transaction detail 4$/),
     pay: col(/^payment method$/), amount: col(/^amount/),
   };
   if (at.detail < 0 || at.pay < 0 || at.amount < 0) throw new Error("This Setel statement is missing a column the app needs.");
@@ -115,6 +140,7 @@ export function parseSetel(text) {
     out.push({
       line: lineOf[i], ref, date: when.date, time: when.time, kind, shop: shopOf(kind, detail), detail,
       amountSen, feeSen: p.feeSen, pay: p.pay, via: p.via, last4: p.last4,
+      ...(kind === "fuel" ? fuelOf(r[at.d3], r[at.d4]) : {}),
     });
   }
   return { period, totalSen, rows: out, skipped };
@@ -128,7 +154,10 @@ export function parseSetel(text) {
 //                                         card statement shows it, and it counts toward the rebate)
 //   anything paid from the Setel Wallet -> ignored: the top-up that filled the wallet already counted it
 //   DuitNow out of the wallet          -> ignored: not spending
-// Litres, price and fuel quota aren't kept.
+// Decided 15 Dec 2026 (for Ledger → Fuel, features/ledger/fuel.js): a fuel row is saved with shop "PETRONAS"
+// and the station in `place` ("PETRONAS Setia Alam"), plus `time`, `litres` and `quotaL` (the price a litre is
+// the amount over the litres, so it isn't kept twice). A shop buy at a station keeps the shop's name and the
+// station as its place. The bank's own words stay in `raw`, so merchant rules and statement matching don't change.
 
 // Days either side of a row's date that an item already in Ledger with the same amount counts as the same one.
 export const SETEL_DAYS = 3;
@@ -232,9 +261,35 @@ export function setelTxn(row, account, { spentBy, rules = [], at, batch } = {}) 
     account: account.id, spentBy, date: row.date, posted: row.date, postedGuess: true,
     merchant: row.shop, raw, cat, amountSen: row.amountSen, type: "purchase",
     source: "setel_import", setel: row.ref, reconciled: false, at,
+    ...setelFacts(row, { own: true }),
   };
   if (batch) t.batch = batch;
   if (topup && row.feeSen) t.notes = `Setel Wallet top-up RM${((row.amountSen - row.feeSen) / 100).toFixed(2)} + fee RM${(row.feeSen / 100).toFixed(2)}`;
   t.cycle = cycleForTxn(account, t).id;
   return t;
+}
+
+// What a row says about where, when and how much fuel, as fields for its Ledger item.
+// own: the item came from a Setel import, so its shop name follows the row too ("PETRONAS" for fuel); an item
+// typed by hand or from the card statement keeps the name it has. Only fields the row knows are returned.
+export function setelFacts(row, { own = false } = {}) {
+  const out = {};
+  if (row.time) out.time = row.time;
+  if (row.kind === "fuel") {
+    if (own) out.merchant = "PETRONAS";
+    out.place = row.shop;
+    for (const k of ["litres", "quotaL"]) if (row[k] != null) out[k] = row[k];
+  } else if (row.kind === "other") {
+    const s = atStation(row.detail);
+    if (s) { if (own) out.merchant = s.shop; out.place = s.place; }
+  }
+  return out;
+}
+
+// The facts an item already in Ledger is missing or has differently (for importing a statement again, which
+// fills in place / time / litres on fuel imported before 15 Dec 2026). {} when there's nothing to change.
+export function factsToAdd(row, txn) {
+  const want = setelFacts(row, { own: txn.source === "setel_import" });
+  if (!txn.setel) want.setel = row.ref;
+  return Object.fromEntries(Object.entries(want).filter(([k, v]) => txn[k] !== v));
 }

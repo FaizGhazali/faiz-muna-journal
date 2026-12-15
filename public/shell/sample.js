@@ -223,6 +223,22 @@ export function sampleData(now = new Date()) {
       ledgerTxns[`d-ltx-${ln++}`] = manualTxn(acc, { spentBy: rnd() < 0.6 ? "p1" : "p2", date: d, amount, type: "purchase", raw, cat, merchant }, parse(d).getTime() + 12 * 36e5);
     }
   }
+  // Fuel (Ledger → Fuel): Amir's Setel fills with station, time and litres. A motorcycle filled to full every few
+  // days on the way to work, and two car trips. Made-up stations.
+  const fuelAt = (i, time, place, litres, ref) => {
+    const d = ago(i), sen = Math.round(litres * 199);
+    ledgerTxns[`d-ltx-${ln++}`] = {
+      ...manualTxn(acc, { spentBy: "p1", date: d, amount: (sen / 100).toFixed(2), type: "purchase", raw: `FUEL - ${place.toUpperCase()}`, cat: "fuel-petronas", merchant: "PETRONAS" }, parse(d).getTime() + 8 * 36e5),
+      source: "setel_import", setel: `demo-${ref}`, place, time, litres, quotaL: Math.max(0, 280 - ((70 - i) % 30) * 1.8),
+    };
+  };
+  for (let i = 68, k = 0; i >= 0; i -= 3 + (k % 2), k++) {
+    fuelAt(i, `07:${String(8 + ((k * 7) % 20)).padStart(2, "0")}`, k % 5 === 4 ? "PETRONAS Jalan Kilang" : "PETRONAS Taman Contoh", +(2.1 + rnd() * 0.7).toFixed(3), `b${k}`);
+  }
+  fuelAt(40, "10:15", "PETRONAS Lebuhraya Utara", 31.204, "c1");
+  fuelAt(37, "17:40", "PETRONAS Pekan Kampung", 24.511, "c2");
+  fuelAt(9, "20:37", "PETRONAS Hentian Selatan", 14.418, "c3");
+  fuelAt(5, "10:52", "PETRONAS Bandar Jauh", 26.852, "c4");
   // Pay each finished statement in full 12 days after it (after the cut-off, so the rebate tier holds).
   for (let s = cycleOf(acc, card.openingDate).statement; s < T; s = cycleOf(acc, addDays(s, 1)).statement) {
     const payDay = addDays(s, 12);

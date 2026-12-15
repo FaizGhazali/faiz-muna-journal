@@ -487,7 +487,7 @@ async function saveSetelRows() {
   if (r.error) { btn.disabled = false; return say(r.error); }
   imp.step = "done";
   const items = (n) => `${n} ${n === 1 ? "item" : "items"}`;
-  const said = [r.added && `added ${items(r.added)} (${rm(r.sen)})`, r.fixed && `fixed ${items(r.fixed)} you typed`].filter(Boolean).join(" and ");
+  const said = [r.added && `added ${items(r.added)} (${rm(r.sen)})`, r.fixed && `fixed ${items(r.fixed)} you typed`, r.filled && `filled in ${items(r.filled)} for Fuel`].filter(Boolean).join(" and ");
   toast(`Setel: ${said}.`);
   imp.done = `Setel: ${said}. Importing the same zip again adds nothing twice, and the card statement will find them already logged.`;
   render();

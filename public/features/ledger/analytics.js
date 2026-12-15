@@ -6,6 +6,7 @@ import { $, esc } from "../../core/util.js";
 import { rm } from "../../logic/ledger.js";
 import { outlook, countdown, planView, monthName, addMonths } from "../../logic/moneyplan.js";
 import { planState, realIncome } from "./plan.js";
+import { FUEL } from "./fuel.js";
 
 export const ANALYTICS = "#ledger/analytics";
 const COUNTDOWN_SHOWN = 6; // instalments listed before "and N more"
@@ -21,7 +22,8 @@ export function renderAnalytics() {
   $("ledger").classList.toggle("anpage", on);
   if (!on || !host || !ctx.people().length) return;
   const { plan, commitments, paid } = planState();
-  const head = `<div class="lhead"><a class="btn mini" href="#ledger">← Ledger</a></div><h2 id="laTitle">Analytics</h2>`;
+  const head = `<div class="lhead"><a class="btn mini" href="#ledger">← Ledger</a></div><h2 id="laTitle">Analytics</h2>
+    <a class="lprow la-go" href="${FUEL}"><span><b>⛽ Fuel</b><small>Routine vs trips, your motorcycle, every fill</small></span><span aria-hidden="true">→</span></a>`;
   if (!plan || !commitments.length) {
     host.innerHTML = `${head}<p class="note">Nothing to show yet. Set up your money plan and add your bills on the Ledger page, and the next 12 months shows up here.</p>`;
     return;

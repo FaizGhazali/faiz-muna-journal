@@ -9,7 +9,7 @@ import { toast } from "../../core/toast.js";
 import { ico } from "../../core/icons.js";
 import { unzip, zipText } from "../../core/unzip.js";
 import { rm, shortDate } from "../../logic/ledger.js";
-import { parseSetel, setelPlan, setelTxn, setelId, IGNORE_WHY } from "../../logic/setel.js";
+import { parseSetel, setelPlan, setelTxn, setelId, factsToAdd, IGNORE_WHY } from "../../logic/setel.js";
 import { savedPass, savePass } from "./setelpass.js";
 
 const BATCH = 400;
@@ -53,7 +53,15 @@ export function rememberTyped(password, keep) {
 export function setelState(parsed, ctx) {
   const plan = setelPlan(parsed.rows, { accounts: ctx.accounts(), txns: ctx.txns() });
   const pick = plan.map((x) => ({ on: x.act === "add", account: x.account?.id ?? x.txn?.account ?? "", mode: "" }));
-  return { parsed, plan, pick, msg: "" };
+  return { parsed, plan, pick, up: upgrades(plan), msg: "" };
+}
+
+// Items already in Ledger (your own) that this statement can fill in: the station, time and litres for Fuel
+// (fuel imported before 15 Dec 2026 has none). -> [{ id, patch }]
+function upgrades(plan) {
+  return plan.filter((x) => x.act === "have" && (!x.txn.spentBy || canEdit(x.txn.spentBy)))
+    .map((x) => ({ id: x.txn.id, patch: factsToAdd(x.row, x.txn) }))
+    .filter((u) => Object.keys(u.patch).length);
 }
 
 // What the choices come to: rows to add (ticked, or a "maybe" added as new) and typed items to fix.
@@ -123,7 +131,7 @@ export function setelHtml(s, ctx, top) {
   const me = ctx.people().find((q) => q.id === selfId());
   const rows = (act) => plan.map((x, i) => ({ x, i })).filter(({ x }) => (Array.isArray(act) ? act.includes(x.act) : x.act === act));
   const toAdd = rows(["add", "pick"]), maybe = rows("maybe"), have = rows("have"), out = rows("ignore");
-  const choose = toAdd.length + maybe.length;
+  const choose = toAdd.length + maybe.length + s.up.length;
   const haveHtml = have.map(({ x }) => `<div class="lrrow k-matched"><span aria-hidden="true">✓</span>
     <div class="lmain"><b>${esc(x.row.shop)}</b><small>${when(x.row)} · in Ledger as ${esc(x.txn.merchant || x.txn.raw || "")} on ${shortDate(x.txn.date)}</small></div>
     <span class="lamt">${rm(x.row.amountSen)}</span></div>`).join("");
@@ -139,6 +147,7 @@ export function setelHtml(s, ctx, top) {
         ${maybe.map(({ x, i }) => maybeRow(s, x, i, ctx.people())).join("")}</div>` : ""}
       ${toAdd.length ? `<div class="lgrp"><h3>${ico("plus")} To add <b>${toAdd.length}</b></h3>${toAdd.map(({ x, i }) => addRow(s, x, i, cards)).join("")}</div>`
         : maybe.length ? "" : `<p class="ok">Everything in this statement is already in Ledger.</p>`}
+      ${s.up.length ? `<p class="note">${s.up.length} already in Ledger ${s.up.length === 1 ? "gets its" : "get their"} station, time and litres for Fuel.</p>` : ""}
       ${have.length ? `<details class="lgrp"><summary>${ico("ok")} Already in Ledger <b>${have.length}</b></summary>${haveHtml}</details>` : ""}
       ${out.length ? `<details class="lgrp"><summary>${ico("miss")} Left out <b>${out.length}</b></summary>${outHtml}</details>` : ""}
     </div>
@@ -153,6 +162,7 @@ export function totalText(s) {
   const parts = [];
   if (add.length) parts.push(`${add.length} to add · ${rm(sen)} of spending`);
   if (fix.length) parts.push(`${fix.length} typed ${fix.length === 1 ? "item" : "items"} to fix`);
+  if (s.up.length) parts.push(`${s.up.length} to fill in for Fuel`);
   return parts.length ? `${parts.join(" · ")}.` : "Nothing chosen yet.";
 }
 
@@ -182,16 +192,17 @@ export async function saveSetel(s, ctx) {
   const { add, fix } = chosen(s);
   const noCard = add.find(({ pk }) => !cards[pk.account]);
   if (noCard) return { error: `Pick the card for ${noCard.x.row.shop} on ${shortDate(noCard.x.row.date)}, or untick it.` };
-  if (!add.length && !fix.length) return { error: "Tick an item to add, or answer a \"maybe\"." };
+  if (!add.length && !fix.length && !s.up.length) return { error: "Tick an item to add, or answer a \"maybe\"." };
   const at = Date.now(), batch = `setel-${at}`, col = collection(ctx.db(), "ledgerTxns");
   const ops = [
     ...add.map(({ x, pk }) => [doc(col, setelId(x.row)), setelTxn(x.row, cards[pk.account], { spentBy: me, rules: ctx.aliases(), at, batch }), false]),
-    ...fix.map(({ x }) => [doc(col, x.txn.id), { amountSen: x.row.amountSen, setel: x.row.ref, updated: at }, true]),
+    ...fix.map(({ x }) => [doc(col, x.txn.id), { ...factsToAdd(x.row, x.txn), amountSen: x.row.amountSen, setel: x.row.ref, updated: at }, true]),
+    ...s.up.map((u) => [doc(col, u.id), { ...u.patch, updated: at }, true]),
   ];
   for (let n = 0; n < ops.length; n += BATCH) {
     const b = writeBatch(ctx.db());
     for (const [ref, data, merge] of ops.slice(n, n + BATCH)) merge ? b.set(ref, data, { merge: true }) : b.set(ref, data);
     await ctx.commit(() => b.commit());
   }
-  return { added: add.length, sen: add.reduce((t, { x }) => t + x.row.amountSen, 0), fixed: fix.length };
+  return { added: add.length, sen: add.reduce((t, { x }) => t + x.row.amountSen, 0), fixed: fix.length, filled: s.up.length };
 }

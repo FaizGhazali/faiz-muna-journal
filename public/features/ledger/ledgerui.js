@@ -19,6 +19,7 @@ import { initPlan, planSubs, renderPlan, planState, billEntry } from "./plan.js"
 import { payOf, monthOf, monthRange, addMonths, bucketsOf, txnBucket, ownBucket } from "../../logic/moneyplan.js";
 import { initSpend, renderSpend, shopHtml } from "./spend.js";
 import { initAnalytics, renderAnalytics, ANALYTICS } from "./analytics.js";
+import { initFuel, renderFuel } from "./fuel.js";
 import { initDocs, openDocs, refreshDocs, resumeDocs, afterSignIn, docsOn } from "./docsui.js";
 import { initTax, TAX, refreshTax, taxDocEntry } from "./taxui.js";
 import { initIncome, renderIncome, incomeEntry, openIncome } from "./income.js";
@@ -98,6 +99,7 @@ export function initLedger(opts) {
   initRules(shared);
   initPlan({ ...shared, me, planChanged: () => renderAnalytics(), billsChanged: opts.billsChanged });
   initAnalytics(shared);
+  initFuel(shared);
   initDocs({ db: () => db, commit, me });
   initIncome({ ...shared, me, token: opts.token, taxRoute: TAX });
   initTax({ ...shared, me, taxRecords: () => taxRecords, openIncome, incomeEntry });
@@ -134,6 +136,7 @@ export function refreshLedger() {
   renderPlan();
   renderSpend();
   renderAnalytics();
+  renderFuel();
   renderIncome();
   refreshTax();
   refreshDocs(findEntry); resumeDocs(findEntry);

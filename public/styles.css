@@ -1639,6 +1639,79 @@ a.lprow { padding: 4px 6px; margin: -4px -6px }
 /* Analytics (#ledger/analytics): the same, a page of its own */
 #ledger.anpage > :not(#ledgerAnalytics) { display: none }
 #ledger:not(.anpage) #ledgerAnalytics { display: none }
+/* Fuel (#ledger/fuel, features/ledger/fuel.js): a page of its own */
+#ledger.fuelpage > :not(#ledgerFuel) { display: none }
+#ledger:not(.fuelpage) #ledgerFuel { display: none }
+.la-go { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 14px !important; margin: 0 !important; border: 1px solid var(--line) }
+.la-go small { display: block; color: var(--muted); font-size: 13px }
+.lfuel { display: grid; gap: 14px; align-content: start; grid-column: 1 / -1; font-variant-numeric: tabular-nums }
+.lfuel .row { display: flex; justify-content: space-between; align-items: center; gap: 10px }
+.lfuel h3 { margin: 0; font: 600 20px/1.2 var(--display) }
+.lfuel small { color: var(--muted); font-size: 13px }
+.fu-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 12px }
+.fu-top h2 { margin: 0; font: 600 34px/1.1 var(--display); letter-spacing: -.02em }
+.fu-nav { display: flex; align-items: center; gap: 8px; justify-self: start; border: 1px solid var(--line); border-radius: 99px; padding: 2px; background: var(--surface) }
+.fu-nav .btn { min-width: 40px; min-height: 40px; border: 0; font-size: 20px; background: none }
+.fu-nav b { min-width: 9em; text-align: center; font-size: 15px }
+.fu-hero { position: relative; overflow: hidden; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); padding: 20px }
+.fu-art { position: absolute; right: 8px; top: 10px; width: 38%; max-width: 220px; pointer-events: none }
+.fu-art .sun { fill: var(--butter) } .fu-art .roof { fill: var(--accent) } .fu-art .pump { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.4 }
+.fu-art .bd { fill: var(--surface); stroke: var(--accent); stroke-width: 1.4 } .fu-art .ln { fill: none; stroke: var(--accent); stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round }
+.fu-intro { position: relative; display: grid; gap: 4px; max-width: 34em }
+.fu-big { margin: 2px 0; font: 600 52px/1 var(--display); letter-spacing: -.03em }
+.fu-track { display: flex; height: 10px; border-radius: 5px; background: var(--surface-2); overflow: hidden; margin-top: 14px }
+.fu-track i, .fu-bars i { display: block }
+.lfuel .r { background: var(--accent) }
+.lfuel .t { background: repeating-linear-gradient(120deg, var(--accent-soft) 0 4px, color-mix(in oklch, var(--accent) 45%, var(--surface)) 4px 6px) }
+.lfuel .u { background: var(--line) }
+.fu-key { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px }
+.fu-key i, .fu-k { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px }
+.fu-k:not(:first-child) { margin-left: 10px }
+.fu-story { margin: 8px 0 0; font: 400 18px/1.4 var(--display); color: var(--accent) }
+.fu-grid { display: grid; gap: 14px; align-items: start }
+.fu-col { display: grid; gap: 14px; min-width: 0 }
+@media (min-width: 760px) { .fu-grid { grid-template-columns: 1.05fr 1fr } }
+.fu-card { border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); padding: 18px; display: grid; gap: 10px; min-width: 0 }
+.fu-cap { font-size: 12px; font-weight: 700; color: var(--accent) }
+.fu-pill { background: var(--accent-soft); color: var(--accent); padding: 4px 10px; border-radius: 99px; font-size: 12px; font-weight: 700; white-space: nowrap }
+.fu-num { margin: 0; font: 600 30px/1.1 var(--display) }
+.fu-num small { font: 400 14px var(--body) }
+.fu-line { border-top: 1px solid var(--line); padding-top: 10px; font-size: 14px; text-align: left; width: 100% }
+.fu-line small { display: block }
+.fu-line b { white-space: nowrap; text-align: right }
+button.fu-line { background: none; border-left: 0; border-right: 0; border-bottom: 0; border-radius: 0; padding: 10px 0 0; min-height: 44px; color: inherit; font: inherit; cursor: pointer }
+.fu-note { margin: 0; background: var(--accent-soft); border-radius: var(--r-sm); padding: 10px 12px; font-size: 14px }
+.fu-path { position: relative; padding-left: 22px; display: grid; gap: 12px }
+.fu-path::before { content: ""; position: absolute; left: 5px; top: 8px; bottom: 26px; border-left: 1px dashed var(--accent) }
+.fu-stop { position: relative; font-size: 14px }
+.fu-stop small { display: block }
+.fu-stop::before { content: ""; position: absolute; left: -21px; top: 5px; width: 7px; height: 7px; border: 2px solid var(--accent); border-radius: 50%; background: var(--surface) }
+.fu-stop:last-child::before { background: var(--accent) }
+.fu-why { margin: 0; padding-left: 18px; font-size: 14px; color: var(--muted); display: grid; gap: 4px }
+.fu-acts { border-top: 1px solid var(--line); padding-top: 10px; justify-content: flex-start }
+.fu-tabs { display: flex; background: var(--surface-2); border-radius: var(--r-ctl); padding: 3px }
+.fu-tabs button { flex: 1; min-height: 40px; border: 1px solid transparent; background: none; border-radius: 9px; font-size: 14px; color: var(--muted) }
+.fu-tabs [aria-pressed="true"] { background: var(--surface); border-color: var(--line); color: var(--ink); font-weight: 700 }
+.fu-bars { display: flex; align-items: flex-end; height: 160px; gap: 4px }
+.fu-bars button { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; border: 0; background: none; padding: 0; font-size: 12px; color: var(--muted); border-radius: 8px }
+.fu-bars button span { margin-bottom: 4px }
+.fu-bars i { width: 56%; max-width: 34px }
+.fu-bars i:first-of-type { border-radius: 4px 4px 0 0 }
+.fu-bars em { font-style: normal; padding-top: 6px }
+.fu-bars [aria-pressed="true"] { color: var(--ink); font-weight: 700 }
+.fu-bars [aria-pressed="true"] em { text-decoration: underline }
+.fu-muted { color: var(--muted) }
+.fu-fold { padding: 8px 18px }
+.fu-fold summary { display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; font-weight: 700; list-style: none }
+.fu-fold summary::-webkit-details-marker { display: none }
+.fu-fold summary small { margin-left: auto; font-weight: 400 }
+.fu-fold summary::after { content: "+"; color: var(--accent); font-size: 20px; font-weight: 400 }
+.fu-fold[open] summary::after { content: "−" }
+.fu-fold[open] { padding-bottom: 16px }
+.fu-fill.is-open { background: var(--accent-soft); border-radius: var(--r-sm); margin: 0 -8px; padding: 0 8px 10px }
+.fu-edit { display: grid; gap: 6px; padding-top: 6px }
+.fu-ro { margin: 0 }
+@media (max-width: 420px) { .fu-big { font-size: 42px } .fu-art { width: 26%; top: 6px; right: 6px } .fu-hero { padding: 16px } }
 #ledger.taxpage > :not(#ledgerTax) { display: none }
 #ledger:not(.taxpage) #ledgerTax { display: none }
 .lanalytics { display: grid; gap: 12px; align-content: start }
