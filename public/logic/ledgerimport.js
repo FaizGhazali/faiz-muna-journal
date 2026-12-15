@@ -280,3 +280,27 @@ export function sheetDupes(rows, existing) {
   }
   return { fresh, dupes };
 }
+
+// ---------- logged-but-missing items: where they came from ----------
+
+// How a logged item got into Ledger, for the "Logged, not on this statement / list" rows:
+// typed | setel (Setel statement zip) | clicks (CIMB Clicks CSV) | statement (PDF or pasted lines) | sheet.
+export function txnOrigin(t) {
+  if (t.setel || t.source === "setel_import") return "setel";
+  if (t.via === "clicks_csv") return "clicks";
+  if (t.source === "statement_import") return "statement";
+  if (t.source === "sheet_import") return "sheet";
+  return "typed";
+}
+// A missing item may be a second copy of one that already matched: the same amount, within COPY_DAYS.
+// Returns that match ({ row, txn }) or null; reconcile() results in, nearest date first.
+export const COPY_DAYS = 7;
+export function copyOf(txn, res) {
+  let best = null, bd = Infinity;
+  for (const x of res) {
+    if ((x.kind !== "matched" && x.kind !== "category") || x.row.amountSen !== txn.amountSen) continue;
+    const d = Math.abs(daysBetween(x.row.date, txn.date));
+    if (d <= COPY_DAYS && d < bd) { best = x; bd = d; }
+  }
+  return best;
+}

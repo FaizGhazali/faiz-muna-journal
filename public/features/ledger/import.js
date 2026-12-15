@@ -7,7 +7,7 @@ import { confirmDelete } from "../../core/confirm.js";
 import { canEdit, viewOnly } from "../../core/owner.js";
 import { toast } from "../../core/toast.js";
 import { SYSTEM_CATEGORIES, rm, shortDate, cycleOf, cycleForTxn, lastStatement, toSen, computeRebate, rebateSnapshot, programFor } from "../../logic/ledger.js";
-import { pageLines, parseStatement, parsePasted, checkTotals, reconcile, tally, candidates, suggestPattern, parseSheet, sheetDupes } from "../../logic/ledgerimport.js";
+import { pageLines, parseStatement, parsePasted, checkTotals, reconcile, tally, candidates, suggestPattern, parseSheet, sheetDupes, txnOrigin, copyOf } from "../../logic/ledgerimport.js";
 import { parseCimbCsv, csvCandidates, csvMissing } from "../../logic/cimbcsv.js";
 import { ico } from "../../core/icons.js";
 
@@ -234,12 +234,21 @@ function renderReview(top) {
   ctx.paintOffer("liOffer");
   paintSummary();
 }
+// "typed by Amir", "from the Setel import" … for a logged item that isn't on the statement / list.
+function originText(t) {
+  const who = ctx.people().find((p) => p.id === t.spentBy)?.name;
+  return {
+    typed: who ? `typed by ${who}` : "typed", setel: "from the Setel import", clicks: "from a Clicks CSV",
+    statement: "from a statement", sheet: "from a spreadsheet",
+  }[txnOrigin(t)];
+}
 function rowHtml(x, i) {
   const r = x.row, t = x.txn, pk = imp.pick[i], amt = (r ?? t).amountSen;
   const name = r ? r.raw : t.merchant || t.raw;
-  const line = r ? `${shortDate(r.date)}${r.posted !== r.date ? ` · posted ${shortDate(r.posted)}` : ""}` : `${shortDate(t.date)} · logged${x.late ? (imp.parsed.csv ? " · may not have posted yet" : " · may post next statement") : ""}`;
+  const line = r ? `${shortDate(r.date)}${r.posted !== r.date ? ` · posted ${shortDate(r.posted)}` : ""}` : `${shortDate(t.date)} · ${esc(originText(t))}${x.late ? (imp.parsed.csv ? " · may not have posted yet" : " · may post next statement") : ""}`;
   const extra = x.kind === "amount" ? `<small class="lnote">You logged ${rm(Math.abs(t.amountSen))}. Tick to use the statement's amount.</small>`
     : x.kind === "category" ? `<small class="lnote">You logged it as ${esc(cat(t.cat).name)}; the shop rules say ${esc(cat(x.suggest).name)}.</small>`
+    : x.kind === "missing" ? copyNote(t)
     : "";
   const choose = (x.kind === "new" || x.kind === "category") && r?.type !== "payment"
     ? `<select class="licat" data-i="${i}" aria-label="Category for ${esc(name)}">${CATS.map((c) => `<option value="${c.id}"${c.id === pk.cat ? " selected" : ""}>${esc(c.name)}</option>`).join("")}</select>` : "";
@@ -282,6 +291,12 @@ function renderCsvReview(top) {
     <p class="msg" id="liMsg" aria-live="polite">${esc(imp.msg)}</p>`;
   ctx.paintOffer("liOffer");
   paintSummary();
+}
+// A missing item with the same amount as a line that already matched may be logged twice.
+function copyNote(t) {
+  const m = copyOf(t, imp.res); if (!m) return "";
+  const where = imp.parsed.csv ? "this list" : "the statement";
+  return `<small class="lnote">Same amount as the ${shortDate(m.row.date)} line on ${where}, which matched ${esc(m.txn.merchant || m.txn.raw || "an item")} (${shortDate(m.txn.date)}, ${esc(originText(m.txn))}). If it's the same payment, this one is a copy: tick to remove it.</small>`;
 }
 // The rebate this statement will give with the choices as they stand (real balance, so it's not a projection).
 function outcome() {

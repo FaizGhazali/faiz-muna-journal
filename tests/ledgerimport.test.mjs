@@ -188,3 +188,22 @@ test("sheetDupes skips rows already in Ledger (same amount within 3 days), each 
   assert.deepEqual(dupes.map((d) => [d.row.merchant, d.txn.id]), [["Setel", "s1"], ["CIMB", "s2"]]);
   assert.equal(fresh.length, rows.length - 2);
 });
+
+test("txnOrigin and copyOf: where a logged item came from, and whether it may be a copy", async () => {
+  const { txnOrigin, copyOf } = await import("../public/logic/ledgerimport.js");
+  assert.equal(txnOrigin({ source: "manual" }), "typed");
+  assert.equal(txnOrigin({}), "typed");
+  assert.equal(txnOrigin({ source: "setel_import", setel: "R1" }), "setel");
+  assert.equal(txnOrigin({ source: "statement_import", via: "clicks_csv" }), "clicks");
+  assert.equal(txnOrigin({ source: "statement_import" }), "statement");
+  assert.equal(txnOrigin({ source: "sheet_import" }), "sheet");
+  const res = [
+    { kind: "matched", row: { date: "2026-11-23", amountSen: 558 }, txn: { id: "a" } },
+    { kind: "matched", row: { date: "2026-11-25", amountSen: 558 }, txn: { id: "b" } },
+    { kind: "new", row: { date: "2026-11-28", amountSen: 558 } },
+    { kind: "matched", row: { date: "2026-11-28", amountSen: 520 }, txn: { id: "c" } },
+  ];
+  assert.equal(copyOf({ date: "2026-11-28", amountSen: 558 }, res).txn.id, "b");
+  assert.equal(copyOf({ date: "2026-12-10", amountSen: 558 }, res), null);
+  assert.equal(copyOf({ date: "2026-11-28", amountSen: 999 }, res), null);
+});
