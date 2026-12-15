@@ -29,7 +29,7 @@ function rowDate(dm, statement) {
   return `${mi > sm ? sy - 1 : sy}-${pad(mi)}-${pad(d)}`;
 }
 // What kind of line it is, from its text and whether it's a credit.
-function kindOf(raw, credit, rules) {
+export function kindOf(raw, credit, rules) {
   const r = categorise(raw, rules);
   if (credit) return r.type === "payment" || /PAYMENT|THANK YOU|BAYARAN/.test(raw) ? "payment" : /REBATE|CASHBACK/.test(raw) ? "rebate_credit" : "refund";
   if (/^SERVICE TAX|^CUKAI/.test(raw)) return "tax";

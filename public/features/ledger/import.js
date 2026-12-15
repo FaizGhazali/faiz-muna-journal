@@ -8,6 +8,7 @@ import { canEdit, viewOnly } from "../../core/owner.js";
 import { toast } from "../../core/toast.js";
 import { SYSTEM_CATEGORIES, rm, shortDate, cycleOf, cycleForTxn, lastStatement, toSen, computeRebate, rebateSnapshot, programFor } from "../../logic/ledger.js";
 import { pageLines, parseStatement, parsePasted, checkTotals, reconcile, tally, candidates, suggestPattern, parseSheet, sheetDupes } from "../../logic/ledgerimport.js";
+import { parseCimbCsv, csvCandidates, csvMissing } from "../../logic/cimbcsv.js";
 import { ico } from "../../core/icons.js";
 
 import { openLocalPdf } from "./pdf.js";
@@ -24,6 +25,9 @@ const ORDER = ["amount", "category", "new", "missing", "matched"];
 const HEAD = {
   amount: "Different amount", category: "Different category", new: "On the statement, not logged", missing: "Logged, not on this statement", matched: "Matched",
 };
+const CSV_HEAD = { ...HEAD, new: "New", missing: "Logged, not on this list", matched: "Already in Ledger" };
+// Which reader a picked file needs: the Setel zip, CIMB Clicks' CSV or a statement PDF.
+const isCsv = (f) => /\.csv$/i.test(f.name) || /csv/.test(f.type);
 
 let ctx, imp = null;
 // imp: { account, step: "pick" | "password" | "reading" | "review" | "sheet" | "zippw" | "setel" | "done", file, msg, parsed, res,
@@ -65,9 +69,13 @@ function render() {
   const top = `<div class="lhead"><h2 id="liTitle">Import a statement</h2><span class="note">${esc(a.name)}${a.last4 ? ` ··${esc(a.last4)}` : ""}</span></div>`;
   if (imp.step === "pick" || imp.step === "reading") {
     host.innerHTML = `${top}
-      <p class="note">Pick the statement PDF from your bank, or the zip Setel emails you. It's read here on this phone: it's never uploaded or kept.</p>
+      <p class="note">Which one do you have? It's read here on this phone: it's never uploaded or kept.</p>
+      <div class="lways">
+        <label class="lway lfile"><b>${ico("file")} Statement PDF</b><span>The monthly one. Checks every line and closes the month with its rebate.</span><input type="file" class="lipick" accept="application/pdf,.pdf"></label>
+        <label class="lway lfile"><b>${ico("note")} Clicks history CSV</b><span>From CIMB Clicks, any day. Fills in this month so far. Doesn't close anything.</span><input type="file" class="lipick" accept=".csv,text/csv"></label>
+      </div>
       <div class="actions">
-        <label class="btn primary lfile">${ico("file")} Choose PDF or Setel zip<input type="file" id="liFile" accept="application/pdf,.pdf,application/zip,.zip"></label>
+        <label class="btn lfile">${ico("folder")} Setel zip<input type="file" class="lipick" accept="application/zip,.zip"></label>
         <button type="button" id="liCancel">Cancel</button>
       </div>
       <p class="msg" id="liMsg" aria-live="polite">${imp.step === "reading" ? "Reading the statement…" : esc(imp.msg)}</p>
@@ -155,6 +163,27 @@ function readPasted() {
   review(parsed);
 }
 
+// ---------- CIMB Clicks CSV (logic/cimbcsv.js) ----------
+async function openCsv() {
+  const file = imp?.file; if (!file) return;
+  imp.step = "reading"; imp.msg = ""; render();
+  let parsed;
+  try { parsed = parseCimbCsv(await file.text(), ctx.aliases()); } catch (_) { parsed = { found: false, rows: [] }; }
+  if (!imp) return;
+  if (!parsed.rows.length) {
+    imp.step = "pick";
+    imp.msg = parsed.found ? "This CSV has no lines in it." : "This isn't a CIMB Clicks history CSV. In Clicks, open the card's transactions and download them as CSV.";
+    return render();
+  }
+  const a = account();
+  const logged = csvCandidates(ctx.txns(), a.id, parsed);
+  const res = csvMissing(reconcile(parsed.rows, logged, { rules: ctx.aliases(), start: parsed.from }), parsed);
+  const pick = res.map((x) => ({ on: x.kind !== "missing", cat: x.kind === "category" ? (x.txn.cat === "other" ? x.suggest : x.txn.cat) : x.cat ?? x.txn?.cat ?? "other" }));
+  const owner = ctx.people().some((p) => p.id === a.owner) ? a.owner : ctx.me();
+  Object.assign(imp, { step: "review", parsed: { ...parsed, csv: true }, res, pick, cycle: null, spentBy: owner, again: false, msg: "" });
+  render();
+}
+
 // ---------- review ----------
 function review(parsed) {
   const a = account();
@@ -174,6 +203,7 @@ function review(parsed) {
 
 function renderReview(top) {
   const { parsed: p, res, cycle } = imp, a = account();
+  if (p.csv) return renderCsvReview(top);
   const wrongCard = p.last4 && a.last4 && p.last4 !== a.last4;
   const odd = cycleOf(a, p.statement).statement !== p.statement;
   const t = tally(res);
@@ -207,7 +237,7 @@ function renderReview(top) {
 function rowHtml(x, i) {
   const r = x.row, t = x.txn, pk = imp.pick[i], amt = (r ?? t).amountSen;
   const name = r ? r.raw : t.merchant || t.raw;
-  const line = r ? `${shortDate(r.date)}${r.posted !== r.date ? ` · posted ${shortDate(r.posted)}` : ""}` : `${shortDate(t.date)} · logged${x.late ? " · may post next statement" : ""}`;
+  const line = r ? `${shortDate(r.date)}${r.posted !== r.date ? ` · posted ${shortDate(r.posted)}` : ""}` : `${shortDate(t.date)} · logged${x.late ? (imp.parsed.csv ? " · may not have posted yet" : " · may post next statement") : ""}`;
   const extra = x.kind === "amount" ? `<small class="lnote">You logged ${rm(Math.abs(t.amountSen))}. Tick to use the statement's amount.</small>`
     : x.kind === "category" ? `<small class="lnote">You logged it as ${esc(cat(t.cat).name)}; the shop rules say ${esc(cat(x.suggest).name)}.</small>`
     : "";
@@ -222,9 +252,41 @@ function rowHtml(x, i) {
     <span class="lamt${amt < 0 ? " cr" : ""}">${rm(Math.abs(amt))}${amt < 0 ? " CR" : ""}</span>
   </div>`;
 }
+function groupsHtml(heads, missingNote) {
+  const { res } = imp, t = tally(res);
+  return ORDER.filter((k) => t[k]).map((k) => {
+    const items = res.map((x, i) => ({ x, i })).filter(({ x }) => x.kind === k);
+    const body = items.map(({ x, i }) => rowHtml(x, i)).join("");
+    return k === "matched"
+      ? `<details class="lgrp"><summary>${MARK[k]} ${heads[k]} <b>${items.length}</b></summary>${body}</details>`
+      : `<div class="lgrp"><h3>${MARK[k]} ${heads[k]} <b>${items.length}</b></h3>${k === "missing" ? `<p class="note">${missingNote}</p>` : ""}${body}</div>`;
+  }).join("");
+}
+function renderCsvReview(top) {
+  const { parsed: p } = imp;
+  const spent = p.rows.reduce((s, r) => s + (r.amountSen > 0 ? r.amountSen : 0), 0), paid = p.rows.reduce((s, r) => s + (r.amountSen < 0 ? -r.amountSen : 0), 0);
+  const fresh = imp.res.some((x) => x.kind !== "matched");
+  $("ledgerImport").innerHTML = `${top}
+    <p class="lcycle">Clicks history · ${shortDate(p.from)} – ${shortDate(p.to)}</p>
+    <dl class="dy-stats lsum">
+      <div><dt>Spent</dt><dd>${rm(spent)}</dd></div>
+      <div><dt>Paid in</dt><dd>${rm(paid)}</dd></div>
+      <div><dt>Lines</dt><dd>${p.rows.length}</dd></div>
+    </dl>
+    <p class="note">This only fills in spending. The statement PDF still closes the month and works out the rebate, and it matches these instead of adding them twice.${p.bad?.length ? ` Lines ${p.bad.join(", ")} couldn't be read.` : ""}</p>
+    ${fresh ? `<div class="lbl mwho"><span>New items spent by</span><div class="seg">${ctx.people().map((q) => `<input type="radio" name="liWho" id="liw-${q.id}" value="${q.id}"${q.id === imp.spentBy ? " checked" : ""}><label for="liw-${q.id}">${esc(q.name)}</label>`).join("")}</div></div>` : `<p class="ok">Everything on this list is already in Ledger.</p>`}
+    <div id="liOffer"></div>
+    <div class="lrev" id="liList">${groupsHtml(CSV_HEAD, "Tick one to remove it from your log. Left alone, it stays and is checked again by the statement.")}</div>
+    <p class="note" id="liTotal"></p>
+    <div class="actions">${fresh ? `<button type="button" class="primary" id="liSave">Save</button>` : ""}<button type="button" id="liCancel">${fresh ? "Cancel" : "Close"}</button></div>
+    <p class="msg" id="liMsg" aria-live="polite">${esc(imp.msg)}</p>`;
+  ctx.paintOffer("liOffer");
+  paintSummary();
+}
 // The rebate this statement will give with the choices as they stand (real balance, so it's not a projection).
 function outcome() {
   const { parsed: p, res, pick, cycle } = imp, a = account();
+  if (p.csv) return null;
   const prog = ctx.programs().find((x) => x.id === a.program) ?? programFor(ctx.programs(), a.id, p.statement);
   if (!prog || p.balanceSen == null) return null;
   const rows = res.map((x, i) => (x.row ? { ...x.row, cat: x.row.type === "payment" ? "payment" : pick[i].cat } : null)).filter(Boolean);
@@ -238,17 +300,29 @@ function paintSummary() {
 }
 
 // ---------- saving ----------
-async function save() {
-  const { parsed: p, res, pick, cycle } = imp, a = account(), at = Date.now(), batchId = `imp-${at}`;
+// Asks before removing the logged items ticked as missing; false = keep them and don't save.
+async function askRemove(where) {
+  const { res, pick } = imp;
   const gone = res.filter((x, i) => x.kind === "missing" && pick[i].on && (!x.txn.spentBy || canEdit(x.txn.spentBy)));
-  if (gone.length) {
-    const ok = await confirmDelete({
-      title: `Remove ${gone.length} ${gone.length === 1 ? "item" : "items"} from your log?`,
-      body: `<p>Not on this statement: ${gone.slice(0, 5).map((x) => `${esc(x.txn.merchant || x.txn.raw || "")} ${rm(Math.abs(x.txn.amountSen))}`).join(", ")}${gone.length > 5 ? "…" : ""}. The rest of the statement is saved either way.</p>`,
-      yes: "Remove them",
-    });
-    if (!ok) return;
+  if (!gone.length) return true;
+  return confirmDelete({
+    title: `Remove ${gone.length} ${gone.length === 1 ? "item" : "items"} from your log?`,
+    body: `<p>Not on ${where}: ${gone.slice(0, 5).map((x) => `${esc(x.txn.merchant || x.txn.raw || "")} ${rm(Math.abs(x.txn.amountSen))}`).join(", ")}${gone.length > 5 ? "…" : ""}. The rest is saved either way.</p>`,
+    yes: "Remove them",
+  });
+}
+// ops: [ref, data, merge] or [ref, null] for delete. Rejects when a batch fails.
+async function writeAll(ops) {
+  for (let s = 0; s < ops.length; s += BATCH) {
+    const b = writeBatch(ctx.db());
+    for (const [ref, data, merge] of ops.slice(s, s + BATCH)) data ? b.set(ref, data, merge ? { merge: true } : undefined) : b.delete(ref);
+    await ctx.commit(() => b.commit());
   }
+}
+async function save() {
+  if (imp.parsed.csv) return saveCsv();
+  const { parsed: p, res, pick, cycle } = imp, a = account(), at = Date.now(), batchId = `imp-${at}`;
+  if (!(await askRemove("this statement"))) return;
   const btn = $("liSave"); btn.disabled = true;
   const ops = []; // [ref, data, merge] or [ref, null] for delete
   const col = collection(ctx.db(), "ledgerTxns");
@@ -278,16 +352,47 @@ async function save() {
     ...(p.prevSen != null ? { prevSen: p.prevSen } : {}),
   }, true]);
   if (o) ops.push([doc(ctx.db(), "ledgerRebates", cycle.id), rebateSnapshot(cycle, o.prog, o.result, { at }), false]);
-  try {
-    for (let s = 0; s < ops.length; s += BATCH) {
-      const b = writeBatch(ctx.db());
-      for (const [ref, data, merge] of ops.slice(s, s + BATCH)) data ? b.set(ref, data, merge ? { merge: true } : undefined) : b.delete(ref);
-      await ctx.commit(() => b.commit());
-    }
-  } catch (_) { btn.disabled = false; imp.msg = "That didn't save. Check your connection and try again."; $("liMsg").textContent = imp.msg; return; }
+  try { await writeAll(ops); } catch (_) { btn.disabled = false; imp.msg = "That didn't save. Check your connection and try again."; $("liMsg").textContent = imp.msg; return; }
   imp.step = "done";
   toast(`Statement ${shortDate(p.statement)} saved.`);
   imp.done = `Statement ${shortDate(p.statement)} saved: ${added} added, ${fixed} fixed${removed ? `, ${removed} removed` : ""}.${o ? ` Rebate ${rm(o.result.totalSen)} (${o.result.tierLabel} tier).` : ""}`;
+  render();
+  ctx.refresh();
+}
+
+// The CSV fills in spending without closing anything: new lines are saved unreconciled (so the statement PDF
+// matches them later), logged ones get the bank's posting date and text, and amount / category fixes as ticked.
+// New lines are saved as a statement import (source) so they may be added for the card's owner (firestore.rules),
+// with via: "clicks_csv" saying where they came from.
+async function saveCsv() {
+  const { res, pick } = imp, a = account(), at = Date.now(), batchId = `csv-${at}`;
+  if (!(await askRemove("this list"))) return;
+  const btn = $("liSave"); btn.disabled = true;
+  const ops = [], col = collection(ctx.db(), "ledgerTxns");
+  let added = 0, fixed = 0, removed = 0;
+  res.forEach((x, i) => {
+    const pk = pick[i];
+    if (x.kind === "missing") { if (pk.on && (!x.txn.spentBy || canEdit(x.txn.spentBy))) { ops.push([doc(col, x.txn.id), null]); removed++; } return; }
+    const r = x.row, cyc = cycleForTxn(a, { ...r }).id;
+    if (x.kind === "new") {
+      if (!pk.on) return;
+      ops.push([doc(col), { account: a.id, spentBy: imp.spentBy, date: r.date, posted: r.posted, postedGuess: false, raw: r.raw, cycle: cyc, batch: batchId,
+        merchant: x.merchant || suggestPattern(r.raw), cat: r.type === "payment" ? "payment" : pk.cat, amountSen: r.amountSen, type: r.type, source: "statement_import", via: "clicks_csv", at }, false]);
+      added++;
+      return;
+    }
+    if (x.txn.reconciled && x.kind === "matched") return; // a statement already checked it
+    if ((x.kind === "amount" || x.kind === "category") && !pk.on) return; // left for later
+    const patch = { posted: r.posted, postedGuess: false, raw: r.raw, cycle: cyc, batch: batchId };
+    if (x.kind === "amount") patch.amountSen = r.amountSen;
+    if (x.kind === "category") patch.cat = pk.cat;
+    if (x.kind !== "matched") fixed++;
+    ops.push([doc(col, x.txn.id), patch, true]);
+  });
+  try { await writeAll(ops); } catch (_) { btn.disabled = false; imp.msg = "That didn't save. Check your connection and try again."; $("liMsg").textContent = imp.msg; return; }
+  imp.step = "done";
+  toast(`Clicks history saved.`);
+  imp.done = `Clicks history ${shortDate(imp.parsed.from)} – ${shortDate(imp.parsed.to)} saved: ${added} added, ${fixed} fixed${removed ? `, ${removed} removed` : ""}.`;
   render();
   ctx.refresh();
 }
@@ -389,7 +494,7 @@ async function saveSheet() {
 // ---------- events ----------
 function onChange(ev) {
   const el = ev.target;
-  if (el.id === "liFile" && el.files[0]) { imp.file = el.files[0]; isZip(imp.file) ? openZip("") : openPdf(""); }
+  if (el.classList.contains("lipick") && el.files[0]) { imp.file = el.files[0]; isZip(imp.file) ? openZip("") : isCsv(imp.file) ? openCsv() : openPdf(""); }
   if (imp?.setel && setelChange(el, imp.setel)) { const tot = $("lseTotal"); if (tot) tot.textContent = totalText(imp.setel); return; }
   if (el.classList.contains("lson")) imp.sheetRows[Number(el.dataset.i)].on = el.checked;
   if (el.classList.contains("lscat")) {
