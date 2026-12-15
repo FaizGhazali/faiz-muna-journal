@@ -190,7 +190,7 @@ test("a Setel fuel row is saved as PETRONAS with the station as its place, time,
 
 test("importing again fills in what an older item is missing, and keeps a typed item's own name", () => {
   const row = parseSetel(SETEL_CSV).rows[0];
-  const old = { id: "x", source: "setel_import", setel: row.ref, merchant: "PETRONAS Jalan Contoh", amountSen: 423 };
+  const old = { id: "x", source: "setel_import", setel: row.ref, merchant: "PETRONAS Jalan Contoh", amountSen: 423, date: row.date };
   assert.deepEqual(factsToAdd(row, old), { time: "07:16", merchant: "PETRONAS", place: "PETRONAS Jalan Contoh", litres: 2.122, quotaL: 230.006 });
   const typed = { id: "y", merchant: "Petrol", amountSen: 423 };
   const p = factsToAdd(row, typed);

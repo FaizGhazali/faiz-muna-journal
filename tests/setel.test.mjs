@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { csvRows } from "../public/core/csv.js";
-import { parseSetel, setelWhen, setelPayment, setelKind, setelPlan, setelTxn, setelId, setelCard, IGNORE_WHY, nearAmount } from "../public/logic/setel.js";
+import { parseSetel, setelWhen, setelPayment, setelKind, setelPlan, setelTxn, setelId, setelCard, IGNORE_WHY, nearAmount, factsToAdd } from "../public/logic/setel.js";
 import { SEED_ALIASES } from "../public/logic/ledger.js";
 import { SETEL_CSV } from "./fixtures/setel-statement.mjs";
 
@@ -307,4 +307,17 @@ test("only on the same card when the card is known; any card for an unnamed-card
   const plan = setelPlan([u], { accounts: [CARD, OTHER], txns: [typed("t", "2026-12-14", 5340, { account: "c2" })] });
   assert.deepEqual(acts(plan), ["maybe"]);
   assert.equal(plan[0].account, null); // the card comes from the item if they fix it
+});
+
+test("setelPlan: an item linked to another Setel fill is never reused; factsToAdd moves the item to Setel's day", () => {
+  const row = (ref, date) => ({ ref, date, time: "07:27", kind: "fuel", pay: "card", last4: null, amountSen: 558, shop: "PETRONAS X", litres: 2.8 });
+  const r23 = row("R23", "2026-11-23"), r25 = row("R25", "2026-11-25");
+  const txns = [{ id: "a", account: "c1", date: "2026-11-23", amountSen: 558, setel: "R23", cat: "fuel-petronas" },
+    { id: "b", account: "c1", date: "2026-11-23", amountSen: 558, cat: "fuel-petronas" }];
+  const plan = setelPlan([r25, r23], { txns });
+  assert.deepEqual(plan.map((x) => `${x.act}:${x.txn?.id}`), ["have:b", "have:a"]);
+  assert.equal(factsToAdd(r25, txns[1]).date, "2026-11-25");
+  assert.equal(factsToAdd(r23, txns[0]).date, undefined);
+  // Only one item, linked to the 23rd: the 25th is added, not matched to it.
+  assert.equal(setelPlan([r25], { txns: [txns[0]] })[0].act, "pick");
 });

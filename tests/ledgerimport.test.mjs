@@ -116,6 +116,12 @@ test("reconcile: two same-amount items go to the closest dates, not the first fo
   assert.deepEqual(res.map((x) => x.txn?.id), ["a", "b"]);
 });
 
+test("reconcile: a newest-first list doesn't let a later line take an earlier day's item", () => {
+  const rows = [{ date: "2026-11-25", raw: "ECS* SETEL", amountSen: 558, type: "purchase" }, { date: "2026-11-23", raw: "ECS* SETEL", amountSen: 558, type: "purchase" }];
+  const res = reconcile(rows, [L("typed", "2026-11-23", "petronas", "5.58", "fuel-petronas")]);
+  assert.deepEqual(res.map((x) => `${x.kind}:${x.txn?.id ?? ""}`), ["new:", "matched:typed"]);
+});
+
 test("candidates: this card's unreconciled items in the cycle, and the last 3 days before it", () => {
   const cycle = cycleOf({ id: "cimb", statementDay: 20, dueDay: 10 }, "2026-11-20");
   const txns = [L("in", "2026-11-01", "x", "1", "other"), L("early", "2026-10-18", "x", "1", "other"), L("tooearly", "2026-10-16", "x", "1", "other"),

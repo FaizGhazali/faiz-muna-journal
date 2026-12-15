@@ -162,19 +162,25 @@ const sameShop = (raw, t, rules) => {
 export function reconcile(rows, logged, { days = 3, rules = [], statement = null, start = null } = {}) {
   const used = new Set(), out = new Array(rows.length);
   const near = (r, t) => Math.abs(daysBetween(t.date, r.date)) <= days;
+  // Same amount: closest day first across all rows, not row by row. Row by row, a newest-first list (the
+  // Clicks CSV) let the 25 Nov line take the item logged for 23 Nov, and the 23 Nov line came back as a
+  // second, new copy (decided 15 Dec 2026).
+  const pairs = [];
   rows.forEach((r, i) => {
-    let best = null, bd = Infinity;
     for (const t of logged) {
-      if (used.has(t.id) || t.amountSen !== r.amountSen || !near(r, t)) continue;
-      const d = Math.abs(daysBetween(t.date, r.date)) - (sameShop(r.raw, t, rules) ? 0.5 : 0);
-      if (d < bd) { best = t; bd = d; }
+      if (t.amountSen !== r.amountSen || !near(r, t)) continue;
+      pairs.push({ i, t, d: Math.abs(daysBetween(t.date, r.date)) - (sameShop(r.raw, t, rules) ? 0.5 : 0) });
     }
-    if (!best) return;
+  });
+  pairs.sort((a, b) => a.d - b.d || a.i - b.i);
+  for (const { i, t: best } of pairs) {
+    if (out[i] || used.has(best.id)) continue;
+    const r = rows[i];
     used.add(best.id);
     const c = categorise(r.raw, rules);
     const conflict = r.type !== "payment" && c.rule && c.cat !== best.cat && c.cat !== "payment";
     out[i] = { kind: conflict ? "category" : "matched", row: r, txn: best, cat: best.cat, suggest: conflict ? c.cat : null };
-  });
+  }
   rows.forEach((r, i) => {
     if (out[i]) return;
     let best = null, bd = Infinity;

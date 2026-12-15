@@ -201,6 +201,9 @@ export function setelCard(row, accounts) {
 // "have" is decided first by the Setel reference, then by the same amount within SETEL_DAYS days (closest
 // day first; on the row's card when it's known, else on any card), each Ledger item used once; what's left is
 // checked for a "maybe" (closest amount, then closest day).
+// An item already linked to another Setel row is that row's, never this one's.
+const linkedElsewhere = (t, row) => (t.setel && t.setel !== row.ref) || (String(t.id).startsWith("setel_") && t.id !== setelId(row));
+
 export function setelPlan(rows, { accounts = [], txns = [], days = SETEL_DAYS } = {}) {
   const used = new Set();
   const out = rows.map((row) => {
@@ -216,7 +219,7 @@ export function setelPlan(rows, { accounts = [], txns = [], days = SETEL_DAYS } 
   out.forEach((x, i) => {
     if (x.act) return;
     for (const t of txns) {
-      if (t.amountSen !== x.row.amountSen || (x.account && t.account !== x.account.id)) continue;
+      if (t.amountSen !== x.row.amountSen || (x.account && t.account !== x.account.id) || linkedElsewhere(t, x.row)) continue;
       const d = Math.abs(daysBetween(t.date, x.row.date));
       if (d <= days) pairs.push({ i, t, d });
     }
@@ -288,8 +291,11 @@ export function setelFacts(row, { own = false } = {}) {
 
 // The facts an item already in Ledger is missing or has differently (for importing a statement again, which
 // fills in place / time / litres on fuel imported before 15 Dec 2026). {} when there's nothing to change.
+// Setel knows the exact day of the fill, so a matched item moves to it (a typed fill a day or two off, or one a
+// bank line matched to the wrong day, becomes the same fill instead of looking like a second one).
 export function factsToAdd(row, txn) {
   const want = setelFacts(row, { own: txn.source === "setel_import" });
   if (!txn.setel) want.setel = row.ref;
+  if (row.date) want.date = row.date;
   return Object.fromEntries(Object.entries(want).filter(([k, v]) => txn[k] !== v));
 }

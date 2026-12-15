@@ -125,6 +125,9 @@ function maybeRow(s, x, i, people) {
   </div>`;
 }
 
+// A matched item on another day than Setel's, that Save will move (your own only, as upgrades()).
+const moves = (x) => x.txn.date !== x.row.date && (!x.txn.spentBy || canEdit(x.txn.spentBy));
+
 export function setelHtml(s, ctx, top) {
   const { parsed: p, plan } = s;
   const cards = ctx.accounts().filter((a) => a.active !== false);
@@ -133,7 +136,7 @@ export function setelHtml(s, ctx, top) {
   const toAdd = rows(["add", "pick"]), maybe = rows("maybe"), have = rows("have"), out = rows("ignore");
   const choose = toAdd.length + maybe.length + s.up.length;
   const haveHtml = have.map(({ x }) => `<div class="lrrow k-matched"><span aria-hidden="true">✓</span>
-    <div class="lmain"><b>${esc(x.row.shop)}</b><small>${when(x.row)} · in Ledger as ${esc(x.txn.merchant || x.txn.raw || "")} on ${shortDate(x.txn.date)}</small></div>
+    <div class="lmain"><b>${esc(x.row.shop)}</b><small>${when(x.row)} · in Ledger as ${esc(x.txn.merchant || x.txn.raw || "")} on ${shortDate(x.txn.date)}${moves(x) ? `, <b>moves to ${shortDate(x.row.date)}</b>` : ""}</small></div>
     <span class="lamt">${rm(x.row.amountSen)}</span></div>`).join("");
   const outHtml = out.map(({ x }) => `<div class="lrrow k-missing"><span aria-hidden="true">–</span>
     <div class="lmain"><b>${esc(x.row.shop)}</b><small>${when(x.row)} · ${esc(IGNORE_WHY[x.why] ?? "")}</small></div>
@@ -147,7 +150,7 @@ export function setelHtml(s, ctx, top) {
         ${maybe.map(({ x, i }) => maybeRow(s, x, i, ctx.people())).join("")}</div>` : ""}
       ${toAdd.length ? `<div class="lgrp"><h3>${ico("plus")} To add <b>${toAdd.length}</b></h3>${toAdd.map(({ x, i }) => addRow(s, x, i, cards)).join("")}</div>`
         : maybe.length ? "" : `<p class="ok">Everything in this statement is already in Ledger.</p>`}
-      ${s.up.length ? `<p class="note">${s.up.length} already in Ledger ${s.up.length === 1 ? "gets its" : "get their"} station, time and litres for Fuel.</p>` : ""}
+      ${s.up.length ? `<p class="note">${s.up.length} already in Ledger ${s.up.length === 1 ? "gets its" : "get their"} station, time and litres for Fuel${have.some(({ x }) => moves(x)) ? ", and any on the wrong day move to Setel's day" : ""}.</p>` : ""}
       ${have.length ? `<details class="lgrp"><summary>${ico("ok")} Already in Ledger <b>${have.length}</b></summary>${haveHtml}</details>` : ""}
       ${out.length ? `<details class="lgrp"><summary>${ico("miss")} Left out <b>${out.length}</b></summary>${outHtml}</details>` : ""}
     </div>
