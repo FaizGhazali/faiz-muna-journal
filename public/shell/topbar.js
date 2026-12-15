@@ -2,7 +2,11 @@
 // and the For switch fold away behind one small bar naming whose journal it is and which page; tapping it opens them
 // in place, picking a page or a person shuts it again. Wider screens never see the bar (CSS), so nothing changes there.
 import { $, esc } from "../core/util.js";
+import { spot } from "../core/spots.js";
 
+// Each journal's picture leads the bar (core/spots.js); Grow's pages show Grow's.
+const SPOT_OF = { grow: "weight", home: "weight", activities: "weight", hbview: "weight", train: "weight", crochet: "weight", fitness: "weight",
+  meals: "meals", mealsets: "meals", diary: "diary", stocky: "stocky", ledger: "ledger" };
 const PAGES = { grow: "Today", home: "Health", meals: "Meals", ledger: "Ledger", diary: "Dearly", stocky: "Stocky", mealsets: "Meal sets", soon: "Coming soon",
   guide: "Show me how", activities: "Pursuits", hbview: "Habits", train: "Running", crochet: "Crochet", fitness: "Fitness", mood: "Mood" };
 
@@ -15,10 +19,10 @@ export function initTopBar() {
   const paint = () => {
     const view = Object.keys(PAGES).find((id) => $(id) && !$(id).hidden);
     const who = $("meBox") && !$("meBox").hidden ? $("me").querySelector("input:checked + label")?.textContent.trim() : "";
-    const text = [who, PAGES[view] || "Journal"].filter(Boolean).join(" · ");
-    if (bar.dataset.text === text) return; // unchanged: don't touch the DOM (the observer would fire again)
-    bar.dataset.text = text;
-    bar.innerHTML = `<span>${esc(text)}</span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>`;
+    const text = [who, PAGES[view] || "Journal"].filter(Boolean).join(" · "), sp = SPOT_OF[view] || "";
+    if (bar.dataset.text === text + sp) return; // unchanged: don't touch the DOM (the observer would fire again)
+    bar.dataset.text = text + sp;
+    bar.innerHTML = `${spot(sp, "tb-spot")}<span>${esc(text)}</span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>`;
   };
   addEventListener("hashchange", () => { set(false); requestAnimationFrame(paint); });
   $("me").addEventListener("change", () => { set(false); requestAnimationFrame(paint); });

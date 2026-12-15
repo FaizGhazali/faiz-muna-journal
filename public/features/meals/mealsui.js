@@ -1,5 +1,6 @@
 // The Meals journal page (#meals view): pick a saved meal set, check the grams, add it to a meal.
 // Also the food library (per 100 g) and the meal sets. Maths lives in meals.js; data model is described there.
+import { spot, hasSpot } from "../../core/spots.js";
 import { collection, doc, setDoc, deleteDoc, writeBatch, onSnapshot, query, where } from "../../core/fs.js";
 import { initPregnancy } from "./pregnancyui.js";
 import { guideStats } from "../../logic/pregnancy.js";
@@ -722,7 +723,10 @@ export function initWheel() {
   const setHot = (s) => {
     hot = s;
     slots.forEach((x) => x.classList.toggle("hot", x === s));
-    hub.textContent = s ? JOURNALS.find((j) => j.id === s.dataset.j).name : "Pick a journal";
+    const j = s && JOURNALS.find((x) => x.id === s.dataset.j);
+    // The journal's picture (core/spots.js) above its name while a slot is pointed at.
+    hub.innerHTML = j ? `${spot(j.id)}<span>${esc(j.name)}</span>` : "Pick a journal";
+    hub.classList.toggle("has-spot", !!j && hasSpot(j.id));
   };
   // The ⋯ button in the top corner opens a short menu of extras. A cloud tip points at it until it has
   // been seen TIP_VIEWS times, "Don't show again" is ticked, or ⋯ is used. Nobody has to tick anything.
@@ -787,7 +791,10 @@ export function initWheel() {
     if (hot) choose(hot.dataset.j);
   });
   addEventListener("pointercancel", () => { if (dragging) liftedAt = performance.now(); dragging = false; });
-  fab.addEventListener("contextmenu", (ev) => ev.preventDefault()); // long press on Android
+  // A mouse over a slot, or the keyboard on one, shows it in the hub too (its picture and name).
+  ring.addEventListener("pointerover", (ev) => { const s = ev.target.closest(".wslot"); if (s && !dragging && ev.pointerType === "mouse") setHot(s); });
+  ring.addEventListener("focusin", (ev) => { const s = ev.target.closest(".wslot"); if (s && !dragging) setHot(s); });
+  fab.addEventListener("contextmenu",(ev) => ev.preventDefault()); // long press on Android
   fab.addEventListener("click", (ev) => { if (ev.detail === 0) { show(); slots[0].focus(); } }); // keyboard
   ring.addEventListener("click", (ev) => { const s = ev.target.closest(".wslot"); if (s && !(ev.detail && ghost())) choose(s.dataset.j); });
   wheel.addEventListener("click", (ev) => {

@@ -4,6 +4,7 @@
 //   habitDays/{person}_{date}  { owner, date, done: [habit ids], skipped: [habit ids] }, one per person per day
 //   moves/{auto id}            { owner, item, type, act: done|later|another, date, hour }, what was done or passed over,
 //                              so suggestions learn each person's patterns (see learn() in suggest.js)
+import { spot } from "../../core/spots.js";
 import {
   collection, doc, setDoc, updateDoc, deleteDoc, onSnapshot, arrayUnion, arrayRemove, query, where,
 } from "../../core/fs.js";
@@ -108,6 +109,7 @@ export function habitFacts(pid) {
 }
 
 const RESUME = /^#(grow|health|activities|habits|train(?:\/(?:history|stats|types|plan|s\/[\w.-]+|w\/[\w.-]+))?|crochet(?:\/[\w-]+)?|mood|mealsets|fitness\/[\w-]+|diary(?:\/(?:write|ai|(?:edit|read)\/[\w-]+))?|stocky(?:\/(?:add|prices|plan|receipts|(?:item|receipt)\/[\w-]+))?|ledger(?:\/spend\/[\w-]+|\/analytics)?)$/;
+const SPOT_OF = { meals: "meals", mealsets: "meals", diary: "diary", stocky: "stocky", ledger: "ledger" };
 const VIEWS = ["grow", "home", "meals", "mealsets", "soon", "guide", "diary", "stocky", "ledger", "activities", "hbview", "crochet", "train", "fitness", "mood"];
 function showView() {
   const h = location.hash;
@@ -123,12 +125,16 @@ function showView() {
   people.hidden = !journal;
   if (people.dataset.journal !== journal) { people.dataset.journal = journal; dispatchEvent(new Event("journalchange")); }
   $("jline").textContent = dash.line || DASH_LINE;
+  // Each journal's own picture beside the title (core/spots.js); Grow's sits in its own header below.
+  const sp = SPOT_OF[view] || "", js = $("jspot");
+  if (js.dataset.spot !== sp) { js.dataset.spot = sp; js.innerHTML = spot(sp); js.hidden = !sp; }
   if (view === "hbview") refreshHabits();
   // Dearly's check-in (yesterday's mood and a reflection) has its home on Dearly's dashboard only.
   $("dyCheck").hidden = !(view === "diary" && !h.startsWith("#diary/"));
   // Grow's pages share one header (sprout, Grow, the For switch) and the Today · Health · Habits · Pursuits row.
   const gt = growTab(view), box = $("meBox");
   $("growHead").hidden = !gt;
+  if (gt && !$("growSpot").childElementCount) $("growSpot").innerHTML = spot("weight");
   $("app").classList.toggle("in-grow", !!gt);
   if (!$("growNav").childElementCount) $("growNav").innerHTML = GROW_TABS.map((t) => `<a href="${t.href}" data-tab="${t.id}">${t.label}</a>`).join("");
   $("growNav").querySelectorAll("a").forEach((a) => (a.dataset.tab === gt ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
