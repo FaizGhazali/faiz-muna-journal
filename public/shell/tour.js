@@ -49,6 +49,8 @@ const GUIDES = [
   { id: "stocky", icon: "cart", title: "Track your groceries", blurb: "Round button, then Stocky. Add the things you buy often and tap Bought each time you shop. Stocky tells you what's running low, puts it on the list and shows the cheapest shop.", words: "groceries grocery stocky shopping list pantry stock buy bought price shop cheap sale barang dapur running out" },
   { id: "crochet", icon: "yarn", title: "Follow a crochet pattern", blurb: "Activities, then Crochet. Pick a design, tick each round as you finish it, and Continue brings you back to your place.", words: "crochet yarn amigurumi pattern tutorial round stitch design hook doll loreng soldier askar size small medium male female wanita tudung hijab headscarf" },
   { id: "fold", icon: "fold", title: "Fold a card", blurb: "Hold the knob on a card's top edge to tuck it away. Tap it to open again.", words: "hide collapse tidy close card" },
+  { id: "shops", icon: "bag", title: "See a shop: what you buy there and what you spend", blurb: "Round button, ⋯, then Shops (or Shops in Stocky and Ledger). Pick a shop to see the items you buy there, which are cheaper elsewhere, and its spending. A petrol station shows its fuel.", shops: true,
+    words: "shop shops store kedai lotus econsave mydin petronas where bought items prices cheaper spent spending fuel visits find" },
   { id: "widget", icon: "phone", title: "Get the home-screen widget", blurb: "On Android: your next move on the home screen. Removed it? Download it again here.", widget: true,
     words: "widget android home screen next move app apk install reinstall download deleted removed uninstalled lost" },
   { id: "zoom", icon: "search", title: "Zoom a graph", blurb: "Pinch with two fingers. Double-tap to see it all again.", words: "chart graph pinch closer detail" },
@@ -61,10 +63,10 @@ function drawList(ev) {
   const words = q.split(/\s+/).filter(Boolean);
   const hits = GUIDES.filter((g) => !g.widget || canWidget()).filter((g) => { const hay = `${g.title} ${g.blurb} ${g.words}`.toLowerCase(); return words.every((w) => hay.includes(w)); })
     .sort((a, b) => !!b.steps - !!a.steps);
-  $("guideList").innerHTML = hits.map((g, i) => `<li style="--i:${i}"><button type="button" class="gcard${g.steps ? " live" : ""}" data-g="${g.id}">
+  $("guideList").innerHTML = hits.map((g, i) => `<li style="--i:${i}"><button type="button" class="gcard${g.steps ? " live" : ""}" data-g="${g.id}"${g.shops ? " data-shops" : ""}>
     <span class="gico" aria-hidden="true">${ico(g.icon)}</span>
     <span class="gtxt"><b>${g.title}</b><span>${g.blurb}</span></span>
-    <span class="gtag">${g.steps ? `${ico("play")} Show me · ${g.time}` : g.widget ? "Download" : "Quick tip"}</span></button></li>`).join("");
+    <span class="gtag">${g.steps ? `${ico("play")} Show me · ${g.time}` : g.widget ? "Download" : g.shops ? "Open" : "Quick tip"}</span></button></li>`).join("");
   const empty = $("guideEmpty");
   empty.hidden = hits.length > 0;
   empty.textContent = hits.length ? "" : `Nothing for "${q}" yet. Try weight, meal or run.`;
@@ -263,6 +265,7 @@ export function initGuides() {
   $("guideList").addEventListener("click", (ev) => {
     const g = GUIDES.find((x) => x.id === ev.target.closest(".gcard")?.dataset.g);
     if (g?.widget) offerWidget(); // the widget sheet has its own steps and the download button
+    else if (g?.shops) return; // its card has [data-shops], which opens the Shops pop-up
     else if (g) openSheet(g);
   });
   $("guideSheet").addEventListener("click", (ev) => { if (ev.target === $("guideSheet")) $("guideSheet").close(); }); // tap outside closes

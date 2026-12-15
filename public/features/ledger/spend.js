@@ -1,7 +1,7 @@
 // Ledger: what a money-plan bucket was spent on (#ledger/spend/<bucket id>, or "all"), opened by tapping
 // a bucket on the money plan. Pick a month or All months, Both or one person, search a shop or category;
-// tap a shop to see its whole history (every month, a usual visit, the last 12 months as bars).
-// A shop's page has Edit (top right): a popup (#lsSheet) puts the whole shop in another bucket (a rule on
+// tap a shop to open it in the Shops pop-up (features/shops/shopsui.js, ctx.openStore), the same one Stocky opens.
+// That pop-up's Edit opens this module's popup (#lsSheet, editShop()) puts the whole shop in another bucket (a rule on
 // the plan, `shopBuckets`, so new purchases follow) and/or another category (every item, plus a merchant
 // rule so new purchases get it too), and your own name for the shop (ledgerShops), shown as a tag beside
 // the statement name, found by the search and offered under "Where" when adding spending.
@@ -11,9 +11,9 @@ import { $, esc } from "../../core/util.js";
 import { SYSTEM_CATEGORIES, rm, shortDate, categorise, norm } from "../../logic/ledger.js";
 import { suggestPattern } from "../../logic/ledgerimport.js";
 import { bucketsOf, bucketFor, monthOf, monthName, monthBills, txnBucket, catBucket, shopBucketsWith, payOf, payLabel } from "../../logic/moneyplan.js";
-import { ALL, bucketItems, byMonth, byShop, byCat, totals, shopTrack, monthsWith, shopKey, shopName, usualCat, nickMap, cleanNick, NICK_MAX } from "../../logic/bucketspend.js";
+import { ALL, bucketItems, byMonth, byShop, byCat, totals, monthsWith, shopKey, shopName, usualCat, nickMap, cleanNick, NICK_MAX } from "../../logic/bucketspend.js";
 import { planState, bucketColours } from "./plan.js";
-import { namesOf, shopLabel, whichFirst } from "../../logic/shops.js";
+import { shopLabel, whichFirst } from "../../logic/shops.js";
 import { ico } from "../../core/icons.js";
 
 const ROUTE = /^#ledger\/spend\/([\w-]+)$/;
@@ -38,10 +38,10 @@ const pay = () => payOf(planState().plan);
 const thisMonth = () => monthOf(ctx.today(), pay());
 const mLabel = (m) => (pay() > 1 ? `${payLabel(m, pay())}${m.slice(0, 4) !== thisMonth().slice(0, 4) ? ` ${m.slice(0, 4)}` : ""}` : monthName(m));
 
-let ctx, history = null, loading = false, frameKey = "";
-// month: "YYYY-MM" or ALL (null = this month); who: "" = both; shop: the shop being followed (its key).
+let ctx, history = null, loading = null, frameKey = "";
+// month: "YYYY-MM" or ALL (null = this month); who: "" = both.
 // msg: what the last Edit did. ed: the Edit popup's choices { key, bucket, cat, touched }.
-const st = { month: null, who: "", q: "", shop: null, allShops: false, shown: PAGE, route: null, msg: "" };
+const st = { month: null, who: "", q: "", allShops: false, shown: PAGE, route: null, msg: "" };
 let ed = null;
 
 export function initSpend(c) {
@@ -67,7 +67,7 @@ export function initSpend(c) {
     paintSheet();
   });
   addEventListener("hashchange", () => {
-    if (spendRoute() !== st.route) { st.shop = null; st.msg = ""; st.allShops = false; st.shown = PAGE; frameKey = ""; }
+    if (spendRoute() !== st.route) { st.msg = ""; st.allShops = false; st.shown = PAGE; frameKey = ""; }
     closeEdit();
     renderSpend();
     if (spendRoute()) scrollTo({ top: 0 });
@@ -80,16 +80,21 @@ function all() {
   const from = ctx.loadedFrom();
   return [...history.filter((t) => t.date < from), ...live];
 }
-async function loadHistory() {
-  if (history || loading) return;
-  loading = true;
-  try {
-    const s = await getDocs(collection(ctx.db(), "ledgerTxns"));
-    history = s.docs.map((d) => ({ id: d.id, ...d.data() })).filter((t) => /^\d{4}-\d{2}-\d{2}$/.test(t.date || "") && Number.isInteger(t.amountSen));
-  } catch (_) { /* offline: the loaded months still show */ }
-  loading = false;
-  if (history) renderSpend();
+function loadHistory() {
+  if (history) return Promise.resolve();
+  loading ??= (async () => {
+    try {
+      const s = await getDocs(collection(ctx.db(), "ledgerTxns"));
+      history = s.docs.map((d) => ({ id: d.id, ...d.data() })).filter((t) => /^\d{4}-\d{2}-\d{2}$/.test(t.date || "") && Number.isInteger(t.amountSen));
+    } catch (_) { /* offline: the loaded months still show */ }
+    loading = null;
+    if (history) renderSpend();
+  })();
+  return loading;
 }
+// For the Shops pop-up (through app.js): every Ledger item (older months once fetched), and fetching them.
+export const allSpending = () => all();
+export const loadSpending = () => loadHistory();
 
 export function renderSpend() {
   const id = spendRoute(), host = $("ledgerSpend");
@@ -126,7 +131,7 @@ function frame(bucket, buckets, months, now) {
 function paintBody() {
   const el = $("lsBody"); if (!el) return;
   const { plan } = planState(), bucket = st.route === ALL ? ALL : bucketFor(plan, st.route);
-  el.innerHTML = `${st.msg ? `<p class="lsmsg" role="status">${esc(st.msg)}</p>` : ""}${st.shop ? tracker(plan, bucket) : body(plan, bucket)}`;
+  el.innerHTML = `${st.msg ? `<p class="lsmsg" role="status">${esc(st.msg)}</p>` : ""}${body(plan, bucket)}`;
 }
 
 // ---------- the bucket ----------
@@ -156,7 +161,7 @@ function body(plan, bucket) {
   }
   return `${tiles}
     ${bills.length ? billsHtml(bills) : ""}
-    <h3 class="lth">Where it went <span class="note">tap a shop to follow it</span></h3>
+    <h3 class="lth">Where it went <span class="note">tap a shop to see it</span></h3>
     <div class="lsshops">${shopList.map((s) => `<button type="button" class="lsshop" data-lshop="${esc(s.key)}">
       <span class="lmain"><b>${shopHtml(sd[s.key], s.name)}</b><small>${times(s.n)} · last ${shortDate(s.last)}</small></span>
       <span class="lamt">${money(s.sen)}</span>
@@ -175,7 +180,7 @@ function billsHtml(bills) {
       <span class="lpba">${rm(r.amountSen)}</span>
     </div>`).join("")}</div>`;
 }
-// Items grouped by month (newest first), a page at a time. Tapping one follows its shop.
+// Items grouped by month (newest first), a page at a time. Tapping one opens its shop.
 function itemsHtml(items) {
   const names = Object.fromEntries(ctx.people().map((p) => [p.id, p.name])), sd = shopDocs();
   const whole = Object.fromEntries(byMonth(items, pay()).map((g) => [g.month, g]));
@@ -193,10 +198,11 @@ function itemsHtml(items) {
 // ---------- Edit: a whole shop's bucket and category ----------
 const bucketName = (id) => bucketsOf(planState().plan).find((b) => b.id === id)?.name ?? id;
 const shopItems = (key) => all().filter((t) => t.type !== "payment" && shopKey(t) === key);
-function openEdit() {
-  const items = shopItems(st.shop); if (!items.length) return;
+// Opened by the Shops pop-up's Edit (through app.js), over it.
+export function editShop(key) {
+  const items = shopItems(key); if (!items.length) return;
   const c = usualCat(items), plan = planState().plan;
-  ed = { key: st.shop, name: shopName(items[0]), nick: nicks()[st.shop] ?? "", first: shopDocs()[st.shop]?.first ?? null, cat: c, bucket: txnBucket({ ...items[0], cat: c, bucket: null }, plan) ?? catBucket(c, plan), touched: false, from: c };
+  ed = { key, name: shopName(items[0]), nick: nicks()[key] ?? "", first: shopDocs()[key]?.first ?? null, cat: c, bucket: txnBucket({ ...items[0], cat: c, bucket: null }, plan) ?? catBucket(c, plan), touched: false, from: c };
   paintSheet();
   const d = $("lsSheet"); if (!d.open) d.showModal();
 }
@@ -267,49 +273,11 @@ async function saveEdit() {
   renderSpend();
 }
 
-// ---------- one shop, its whole life ----------
-function tracker(plan, bucket) {
-  const now = thisMonth(), s = shopTrack(all(), plan, st.shop, { person: st.who || null, month: now });
-  const b = bucketsOf(plan).find((x) => x.id === bucket);
-  const back = `<button type="button" class="mini" data-ls="unshop">← ${b ? esc(b.name) : "All spending"}</button>`;
-  if (!s.n) return `${back}<p class="note">Nothing at ${esc(s.name)}${st.who ? " for this person" : ""}.</p>`;
-  const nowSen = s.recent.at(-1).sen, big = Math.max(...s.recent.map((m) => m.sen), 1), diff = nowSen - s.perMonthSen;
-  return `${back}
-    <div class="lsnamerow"><h3 class="lsname">${shopHtml(shopDocs()[s.key], s.name)}</h3><button type="button" class="mini" data-ls="edit">✎ Edit</button></div>
-    <div class="stats">
-      <div class="stat"><small>All time</small><b>${rm(s.sen, { whole: true })}</b></div>
-      <div class="stat"><small>a month on average</small><b class="sm">${rm(s.perMonthSen, { whole: true })}</b></div>
-      <div class="stat"><small>a usual visit</small><b class="sm">${rm(s.perVisitSen)}</b></div>
-    </div>
-    <p class="note">${times(s.n)} since ${shortDate(s.first)} ${esc(s.first.slice(0, 4))} · last ${shortDate(s.last)}${s.n > 1 ? ` · ${rm(s.lowSen)} to ${rm(s.highSen)} a visit` : ""}.</p>
-    ${s.months.length > 1 ? `<p class="note">This month so far: <b>${rm(nowSen, { whole: true })}</b>, ${diff === 0 ? "the same as" : `${rm(Math.abs(diff), { whole: true })} ${diff > 0 ? "more than" : "less than"}`} a usual month.</p>` : ""}
-    <h3 class="lth">Last 12 months</h3>
-    <div class="lsbars" role="img" aria-label="${s.recent.map((m) => `${monthName(m.month)} ${rm(m.sen, { whole: true })}`).join(", ")}">${s.recent.map((m) => `<div class="lsbar${m.month === now ? " now" : ""}">
-      <i style="height:${m.sen > 0 ? Math.max(3, Math.round((m.sen / big) * 100)) : 0}%"></i><small>${esc(monthName(m.month, { short: true }))}</small>
-    </div>`).join("")}</div>
-    <h3 class="lth">Each month</h3>
-    <div class="lpbl">${s.months.map((g) => `<div class="lpb lsrow"><span class="lpbn"><b>${esc(mLabel(g.month))}</b><small>${times(g.n)}</small></span><span class="lpba">${rm(g.sen)}</span></div>`).join("")}</div>
-    ${stockyHtml(s.key, s.name)}
-    <h3 class="lth">Every visit</h3>
-    ${itemsHtml(s.items)}`;
-}
-// What Stocky bought at this shop: Stocky buys whose shop is this shop's name or your name for it.
-const STOCKY_ITEMS = 6;
-function stockyHtml(key, name) {
-  const doc0 = ctx.shops().find((x) => x.key === key), r = ctx.stocky.at(namesOf(doc0 ?? { name }));
-  if (!r?.n) return doc0?.nick ? "" : `<p class="note">Bought groceries here? Give it the name you use in Stocky (✎ Edit) and its Stocky buys show here.</p>`;
-  return `<h3 class="lth">Bought here in Stocky</h3>
-    <p class="note">${times(r.n)}${r.spent ? ` · RM${r.spent.toFixed(2)} with a price` : ""} · last ${shortDate(r.last)}.</p>
-    ${r.items.length ? `<div class="chips">${r.items.slice(0, STOCKY_ITEMS).map((i) => `<a class="chip" href="#stocky/item/${esc(i.id)}">${esc(i.name)}${i.n > 1 ? ` ×${i.n}` : ""}</a>`).join("")}${r.items.length > STOCKY_ITEMS ? `<span class="note">+${r.items.length - STOCKY_ITEMS} more</span>` : ""}</div>` : ""}`;
-}
-
 function click(b) {
   if (b.dataset.lsb) { location.hash = `#ledger/spend/${b.dataset.lsb}`; return; }
   if (b.dataset.lsw != null) { st.who = b.dataset.lsw; st.shown = PAGE; renderSpend(); return; }
-  if (b.dataset.lshop) { st.shop = b.dataset.lshop; st.msg = ""; st.shown = PAGE; paintBody(); $("ledgerSpend").scrollIntoView({ block: "start" }); return; }
+  if (b.dataset.lshop) { ctx.openStore(b.dataset.lshop); return; }
   const a = b.dataset.ls;
-  if (a === "edit") openEdit();
-  if (a === "unshop") { st.shop = null; st.msg = ""; st.shown = PAGE; paintBody(); }
   if (a === "allshops") { st.allShops = !st.allShops; paintBody(); }
   if (a === "more") { st.shown += PAGE; paintBody(); }
 }

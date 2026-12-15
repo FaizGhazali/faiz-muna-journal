@@ -2482,3 +2482,49 @@ button.hb-tick:active { transform: scale(.92) }
 .li-symbol { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; color: white; background: #ba2538 }
 .li-source[data-source="setel"] .li-symbol { background: #00798c }
 .li-source:hover, .li-source:focus-visible { background: var(--accent-soft); border-color: var(--accent) }
+
+/* Shops: one pop-up for a shop, from Stocky, Ledger and the wheel's ⋯ menu (features/shops/shopsui.js). */
+.sh-sheet { width: min(480px, calc(100vw - 32px)); max-height: min(88vh, 860px); overflow-y: auto; overscroll-behavior: contain }
+.sh-in { gap: 14px }
+.sh-head { justify-content: space-between; align-items: center; gap: 8px }
+.sh-head .sh-x { margin-left: auto }
+.sh-top { display: flex; align-items: center; gap: 10px }
+.sh-title { margin: 0; font: 650 26px/1.15 var(--display); letter-spacing: -.02em; flex: 1; min-width: 0; overflow-wrap: anywhere }
+.sh-aka { display: inline-block; margin-left: 4px; padding: 1px 8px; border-radius: 99px; background: var(--surface-2); color: var(--muted); font: 600 12px/1.6 var(--body); vertical-align: middle; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis }
+.sh-title .sh-aka, .sh-main b .sh-aka { font-size: 11.5px }
+#shQ { width: 100% }
+.sh-list { display: grid; border: 1px solid var(--line); border-radius: var(--r-sm); overflow: hidden; background: var(--surface) }
+.sh-row, .sh-item { display: flex; align-items: center; gap: 12px; width: 100%; padding: 11px 14px; min-height: 52px; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; color: inherit; font: inherit; text-align: left; box-shadow: none }
+.sh-list > :first-child { border-top: 0 }
+button.sh-row:hover, button.sh-item:hover { background: var(--surface-2) }
+.sh-ic { width: 38px; height: 38px; flex: none; display: grid; place-items: center; border-radius: var(--r-sm); background: var(--sage); color: var(--ink) }
+.sh-ic.fuel { background: var(--peach) }
+.sh-ic.lg { background: var(--sky) }
+.sh-main { flex: 1; min-width: 0; display: grid; gap: 2px; justify-items: start }
+.sh-main b { font-size: 15px; overflow-wrap: anywhere }
+.sh-main small, .sh-amt small { color: var(--muted); font-size: 12.5px }
+.sh-amt { display: grid; justify-items: end; text-align: right; font-variant-numeric: tabular-nums; flex: none }
+.sh-amt b { font-size: 15px }
+.sh-good, .sh-warn { font-style: normal; font-weight: 700; font-size: 11.5px; padding: 1px 8px; border-radius: 99px; background: var(--good-soft); color: var(--good); margin-top: 2px }
+.sh-warn { background: var(--butter); color: var(--ink) }
+.sh-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px }
+.sh-tile { background: var(--surface-2); border-radius: var(--r-sm); padding: 10px 12px; display: grid; gap: 2px; min-width: 0 }
+.sh-tile small { color: var(--muted); font-size: 12px }
+.sh-tile b { font: 650 19px/1.2 var(--display); font-variant-numeric: tabular-nums; overflow-wrap: anywhere }
+.sh-tip { background: var(--butter); border-radius: var(--r-sm); padding: 12px 14px; font-size: 14px; color: var(--ink) }
+.sh-h { margin: 6px 0 0; font: 700 15px var(--body); display: flex; gap: 8px; align-items: baseline }
+.sh-more { justify-self: center }
+.sh-fuel { justify-self: start }
+.sh-bars { display: flex; align-items: flex-end; gap: 10px; height: 110px; padding: 0 2px }
+.sh-bar { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px }
+.sh-bar i { width: 100%; background: var(--accent-soft); border-radius: 6px 6px 2px 2px; min-height: 0 }
+.sh-bar.now i { background: var(--accent) }
+.sh-bar small { color: var(--muted); font-size: 11.5px }
+.sh-bar.now small { color: var(--ink); font-weight: 700 }
+.sh-fold { border: 1px solid var(--line); border-radius: var(--r-sm); padding: 12px 14px }
+.sh-fold summary { display: flex; justify-content: space-between; cursor: pointer; min-height: 24px }
+.sh-fold summary small { color: var(--muted) }
+.sh-visits { display: grid; margin-top: 8px }
+.sh-visits > div { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 13.5px }
+.sh-visits b { font-variant-numeric: tabular-nums; white-space: nowrap }
+@media (max-width: 600px) { .sh-sheet { width: auto; max-height: 90vh } }

@@ -31,14 +31,15 @@ import { initBackup } from "./shell/backup.js";
 import { initFitDetail, refreshFitDetail } from "./features/weight/fitdetail.js";
 import { initMood, refreshMood } from "./features/mood/moodui.js";
 import { initMeals, startMeals, stopMeals, refreshMeals, refreshCalories, refreshMealCost, initWheel, mealData } from "./features/meals/mealsui.js";
-import { addGuideGroceries, groceryState, initStocky, startStocky, stopStocky, refreshStocky, stockOf, listFood, priceItems, costOf, stockyShops, stockyAtShop, stockySince, renameStockyShop, openStockyAddFromLedger } from "./features/stocky/stockyui.js";
+import { addGuideGroceries, groceryState, initStocky, startStocky, stopStocky, refreshStocky, stockOf, listFood, priceItems, costOf, stockyShops, stockyAtShop, stockySince, renameStockyShop, openStockyAddFromLedger, stockyData, openStockyPrices, openPriceBookAt } from "./features/stocky/stockyui.js";
 import { initCollapse } from "./core/collapse.js";
 import { initZoom } from "./core/zoom.js";
 import { initMotion } from "./core/motion.js";
 import { initGuides } from "./shell/tour.js";
 import { initWidget } from "./shell/widget.js";
 import { initDiary, startDiary, stopDiary, refreshDiary, diaryList } from "./features/diary/diaryui.js";
-import { initLedger, startLedger, stopLedger, refreshLedger, refreshLedgerParts, billsDue, payBill, undoPayBill, ledgerShops } from "./features/ledger/ledgerui.js";
+import { initLedger, startLedger, stopLedger, refreshLedger, refreshLedgerParts, billsDue, payBill, undoPayBill, ledgerShops, ledgerData, allSpending, loadSpending, editShop } from "./features/ledger/ledgerui.js";
+import { initShops, openStore, refreshShops } from "./features/shops/shopsui.js";
 import { setSelf, selfId } from "./core/owner.js";
 import { initPrefs, startPrefs, stopPrefs } from "./shell/prefs.js";
 import { initBrainDump } from "./shell/braindump.js";
@@ -111,9 +112,11 @@ initBackup({ db });
 initMeals({ db, people, me: currentPerson, entries: withTraining, commit, stock: { addGroceries: addGuideGroceries, groceryState, of: stockOf, list: listFood, items: priceItems, cost: costOf, changed: () => refreshStocky() } });
 // Shared journals stamp who did it (a buy, a bill ticked, new spending): the one signed in, not who "For" shows.
 const doer = () => selfId() ?? currentPerson();
-initStocky({ db, people, me: doer, commit, mealData, pricesChanged: refreshMealCost, ledgerShops, demo: DEMO, token: async () => (auth?.currentUser ? auth.currentUser.getIdToken() : null) });
+initStocky({ db, people, me: doer, commit, mealData, pricesChanged: () => { refreshMealCost(); refreshShops(); }, ledgerShops, demo: DEMO, token: async () => (auth?.currentUser ? auth.currentUser.getIdToken() : null) });
 initPrefs({ db, commit, demo: DEMO }); // card layouts that follow each person (before the Ledger board uses it)
-initLedger({ db, people, me: doer, commit, token: DEMO ? null : () => auth?.currentUser?.getIdToken(), billsChanged: refreshActivities, stocky: { shops: stockyShops, at: stockyAtShop, since: stockySince, rename: renameStockyShop, addFromLedger: openStockyAddFromLedger }, shopsChanged: () => refreshStocky() });
+initLedger({ db, people, me: doer, commit, token: DEMO ? null : () => auth?.currentUser?.getIdToken(), billsChanged: refreshActivities, stocky: { shops: stockyShops, at: stockyAtShop, since: stockySince, rename: renameStockyShop, addFromLedger: openStockyAddFromLedger }, shopsChanged: () => refreshStocky(), openStore, changed: refreshShops });
+// Shops: one pop-up for a shop, the same from Stocky, Ledger and the wheel's ⋯ menu (features/shops/shopsui.js).
+initShops({ people, stocky: stockyData, ledger: ledgerData, spending: allSpending, loadSpending, editShop, openPrices: openStockyPrices, priceBook: openPriceBookAt });
 initWheel();
 initCollapse();
 initZoom();

@@ -18,6 +18,7 @@ import { ensureSeeds, addAccount, saveCycle } from "./seeds.js";
 import { initPlan, planSubs, renderPlan, planState, billEntry } from "./plan.js";
 import { payOf, monthOf, monthRange, addMonths, bucketsOf, txnBucket, ownBucket } from "../../logic/moneyplan.js";
 import { initSpend, renderSpend, shopHtml } from "./spend.js";
+export { allSpending, loadSpending, editShop } from "./spend.js";
 import { initAnalytics, renderAnalytics, ANALYTICS } from "./analytics.js";
 import { initFuel, renderFuel } from "./fuel.js";
 import { initDocs, openDocs, refreshDocs, resumeDocs, afterSignIn, docsOn } from "./docsui.js";
@@ -46,7 +47,7 @@ const BOARD = {
   ],
   sizes: { people: "l" },
   // Beside "Arrange cards": graphs that don't need a place on the board (analytics.js).
-  extra: `<a class="btn mini" href="${ANALYTICS}">${ico("chart")} Analytics</a><a class="btn mini" href="${TAX}">${ico("file")} Income Tax</a>`,
+  extra: `<button type="button" class="btn mini" data-shops>${ico("bag")} Shops</button><a class="btn mini" href="${ANALYTICS}">${ico("chart")} Analytics</a><a class="btn mini" href="${TAX}">${ico("file")} Income Tax</a>`,
 };
 const KINDS = { purchase: "Spend", payment: "Card payment", refund: "Refund" };
 const TYPES = { credit_card: "Credit card", debit: "Debit card", ewallet: "E-wallet", cash: "Cash", bank: "Bank account" };
@@ -81,13 +82,16 @@ export { billsDue, payBill, undoPayBill } from "./plan.js";
 let stocky = { shops: () => [], at: () => null, since: () => null, rename: async () => 0 };
 // For Stocky (through app.js): every shop Ledger has spending at, so one shop list serves both journals.
 export const ledgerShops = () => ledgerShopNames(txns, shopNames);
+// For the Shops pop-up (through app.js): the live spending, saved shop names, the plan (payday) and accounts.
+export const ledgerData = () => ({ txns, shops: shopNames, plan: planState().plan, accounts });
 // Tells Stocky (opts.shopsChanged) when that list changes, so its shop picker never misses a shop.
-let shopsChanged = () => {}, shopsSeen = "";
+let shopsChanged = () => {}, shopsSeen = "", changed = () => {};
 function checkShops() { const k = ledgerShops().join("|"); if (k !== shopsSeen) { shopsSeen = k; shopsChanged(); } }
 export function initLedger(opts) {
   ({ db, commit, people, me } = opts);
   if (opts.stocky) stocky = opts.stocky;
   if (opts.shopsChanged) shopsChanged = opts.shopsChanged;
+  if (opts.changed) changed = opts.changed; // anything in Ledger changed (the Shops pop-up repaints)
   board = makeBoard({ host: $("ledger"), bar: $("ledgerBar"), key: "ledger", ...BOARD, redraw: () => refreshLedger(), sync: boardPrefs("ledger") });
   wire();
   initImport({
@@ -104,7 +108,7 @@ export function initLedger(opts) {
   initIncome({ ...shared, me, token: opts.token, taxRoute: TAX });
   initTax({ ...shared, me, taxRecords: () => taxRecords, openIncome, incomeEntry });
   afterSignIn();
-  initSpend({ ...shared, loadedFrom: () => addDays(today(), -LOAD_DAYS), aliases: () => aliases, shops: () => shopNames, stocky });
+  initSpend({ ...shared, loadedFrom: () => addDays(today(), -LOAD_DAYS), aliases: () => aliases, shops: () => shopNames, stocky, openStore: opts.openStore ?? (() => {}) });
   $("me").addEventListener("change", () => { f.who = null; formKey = ""; refreshLedger(); });
   addEventListener("journalchange", () => refreshLedgerParts());
   board.start();
@@ -147,6 +151,7 @@ export function refreshLedger() {
   renderTrends();
   renderList();
   refreshLedgerParts();
+  changed();
 }
 
 // ---------- add spending ----------

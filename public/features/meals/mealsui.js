@@ -801,6 +801,7 @@ export function initWheel() {
     if (go === "tips") { store.set(TIP_KEY, "0"); setMenu(false); showTip(); return; }
     hide();
     if (go === "widget") { offerWidget(); return; }
+    if (go === "shops") return; // its [data-shops] opens the Shops pop-up (features/shops/shopsui.js)
     if (go === "backup") {
       // The backup card lives in the Weight journal; open it first when another journal is showing.
       const go2 = () => document.querySelector("#app .data")?.scrollIntoView({ behavior: "smooth", block: "start" });

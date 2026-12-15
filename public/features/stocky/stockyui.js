@@ -120,6 +120,15 @@ export async function listFood(foodId) {
 export const stockyShops = () => shopNames(buys, prices);
 export const stockyAtShop = (names) => stockyAt(names, buys, pantry);
 export const stockySince = (names) => firstUsed(names, [...buys, ...prices]);
+// For the Shops pop-up (through app.js): Stocky's items, buys and prices; an item's price sheet over it; the
+// Price book showing one shop.
+export const stockyData = () => ({ pantry, buys, prices });
+export function openStockyPrices(id) { if (pantry.some((p) => p.id === id)) { compute(); openPeek(id, "prices"); } }
+export function openPriceBookAt(name) {
+  priceShop = { key: priceShopKey(name), name: priceShopName(name) }; priceQ = ""; priceFilter = "";
+  if (location.hash === "#stocky/prices") refreshStocky(true); else location.hash = "#stocky/prices";
+  scrollTo({ top: 0 });
+}
 // A shop as typed, shown by the name that came first, the other (from Ledger) as a small remark.
 function shopHtml(name) {
   const sh = ledgerShopOf(name, ledgerShops);
@@ -166,7 +175,7 @@ export function refreshStocky(force) {
 
 const nav = (on) => `<nav class="chips sk-nav" aria-label="Stocky pages">${[["", `${ico("cart")} List`], ["prices", `${ico("tag")} Price book`],
   ["plan", `${ico("plate")} Plan meals`], ...(canScan() ? [["receipts", `${ico("receipt")} Scan receipt`]] : [])]
-  .map(([k, v]) => `<a class="chip" href="#stocky${k ? "/" + k : ""}" aria-pressed="${on === (k || "home")}">${v}</a>`).join("")}</nav>`;
+  .map(([k, v]) => `<a class="chip" href="#stocky${k ? "/" + k : ""}" aria-pressed="${on === (k || "home")}">${v}</a>`).join("")}<button type="button" class="chip" data-shops aria-haspopup="dialog">${ico("bag")} Shops</button></nav>`;
 const say = () => `<p class="note sk-msg" role="status">${esc(msg)}</p>`;
 const PILL = { out: ["--obese", "Out"], low: ["--over", "Low"], soon: ["--under", "Buy soon"], ok: ["--good", "Fine"], unknown: ["--line", "Not sure"], noRestock: ["--line", "No auto-restock"] };
 const pill = (s) => `<span class="pill" style="--c:var(${PILL[s][0]})">${PILL[s][1]}</span>`;
