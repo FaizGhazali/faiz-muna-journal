@@ -2396,3 +2396,16 @@ button.hb-tick:active { transform: scale(.92) }
   .hb-ltitle { margin: 0; font: 650 17px var(--display) }
 }
 .hb-cell.lp-on.on, #landing:not(.live) .hb-cell.lp-on { fill: var(--c); stroke: var(--surface) }
+.li-picker { display: grid; gap: 12px; width: min(100%, 480px); min-width: 0; margin-inline: auto; grid-template-columns: minmax(0,1fr) }
+.li-picker .lhead { align-items: center }
+.li-picker h2, .li-picker h3, .li-picker p { margin: 0 }
+.li-picker #liCancel { margin-left: auto }
+.li-picker .msg:empty { display: none }
+.li-picker .lfile input { height: 100%; margin: 0 }
+.li-progress { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 13px }
+.li-progress progress { flex: 1; min-width: 0; height: 8px; accent-color: var(--accent) }
+.li-source { display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: 12px; text-align: left; padding: 14px }
+.li-source small { display: block; font-size: 13px; color: var(--muted); margin-top: 3px; font-weight: 500 }
+.li-symbol { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; color: white; background: #ba2538 }
+.li-source[data-source="setel"] .li-symbol { background: #00798c }
+.li-source:hover, .li-source:focus-visible { background: var(--accent-soft); border-color: var(--accent) }

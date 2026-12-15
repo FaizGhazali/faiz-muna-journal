@@ -26,8 +26,58 @@ const HEAD = {
   amount: "Different amount", category: "Different category", new: "On the statement, not logged", missing: "Logged, not on this statement", matched: "Matched",
 };
 const CSV_HEAD = { ...HEAD, new: "New", missing: "Logged, not on this list", matched: "Already in Ledger" };
-// Which reader a picked file needs: the Setel zip, CIMB Clicks' CSV or a statement PDF.
-const isCsv = (f) => /\.csv$/i.test(f.name) || /csv/.test(f.type);
+// The selected source owns its readers. Different sources can accept the same extension.
+const sources = {
+  cimb: {
+    name: "CIMB PETRONAS", icon: "card", keywords: "clicks spreadsheet paste",
+    files: [
+      { format: "PDF", icon: "file", label: "Statement PDF", hint: "Check the monthly statement and close the cycle with its rebate.",
+        accept: "application/pdf,.pdf", matches: (f) => /\.pdf$/i.test(f.name) || f.type === "application/pdf", read: () => openPdf("") },
+      { format: "CSV", icon: "note", label: "Clicks history CSV", hint: "Update spending so far without closing the cycle.",
+        accept: ".csv,text/csv", matches: (f) => /\.csv$/i.test(f.name) || /csv/i.test(f.type), read: openCsv },
+    ],
+  },
+  setel: {
+    name: "Setel", icon: "fuel", keywords: "petrol",
+    files: [
+      { format: "ZIP", icon: "folder", label: "Setel ZIP", hint: "Choose the original ZIP from your Setel email.",
+        accept: "application/zip,.zip", matches: isZip, read: () => openZip("") },
+    ],
+  },
+};
+
+function filterSources() {
+  const query = $("liSearch").value.trim().toLowerCase();
+  let count = 0;
+  for (const row of $("ledgerImport").querySelectorAll("[data-source]")) {
+    const source = sources[row.dataset.source];
+    row.hidden = ![source.name, source.keywords, ...source.files.map(f => f.format)].join(" ").toLowerCase().includes(query);
+    if (!row.hidden) count++;
+  }
+  $("liEmpty").hidden = count > 0;
+}
+
+function directory() {
+  return `<h3>Choose a source</h3>
+    <input id="liSearch" type="search" placeholder="Find a source" aria-label="Find a source" autocomplete="off">
+    ${Object.entries(sources).map(([id, source]) => `
+      <button type="button" class="li-source" data-source="${id}">
+        <span class="li-symbol">${ico(source.icon)}</span>
+        <span>${source.name}<small>${source.files.map(f => f.format).join(" · ")}</small></span>
+        ${ico("next")}
+      </button>`).join("")}
+    <p id="liEmpty" role="status" hidden>No matching source. Try another name or file type.</p>
+    <p class="note">Next, choose a file type.</p>`;
+}
+
+function fileOptions(source) {
+  return `<div class="lhead"><button type="button" class="mini" id="liBack">‹ Sources</button>
+    <h3>${source.name}</h3></div>
+    ${source.files.map((file, i) => `
+      <label class="lway lfile"><b>${ico(file.icon)} ${file.label}</b><span>${file.hint}</span>
+        <input type="file" class="lipick" data-reader="${i}" accept="${file.accept}">
+      </label>`).join("")}`;
+}
 
 let ctx, imp = null;
 // imp: { account, step: "pick" | "password" | "reading" | "review" | "sheet" | "zippw" | "setel" | "done", file, msg, parsed, res,
@@ -36,6 +86,7 @@ let ctx, imp = null;
 export function initImport(c) {
   ctx = c;
   const host = $("ledgerImport");
+  host.addEventListener("input", ev => { if (ev.target.id === "liSearch") filterSources(); });
   host.addEventListener("change", onChange);
   host.addEventListener("click", onClick);
   host.addEventListener("submit", (ev) => {
@@ -67,19 +118,20 @@ function render() {
   const host = $("ledgerImport"), a = account();
   host.hidden = false;
   const top = `<div class="lhead"><h2 id="liTitle">Import a statement</h2><span class="note">${esc(a.name)}${a.last4 ? ` ··${esc(a.last4)}` : ""}</span></div>`;
-  if (imp.step === "pick" || imp.step === "reading") {
-    host.innerHTML = `${top}
-      <p class="note">Which one do you have? It's read here on this phone: it's never uploaded or kept.</p>
-      <div class="lways">
-        <label class="lway lfile"><b>${ico("file")} Statement PDF</b><span>The monthly one. Checks every line and closes the month with its rebate.</span><input type="file" class="lipick" accept="application/pdf,.pdf"></label>
-        <label class="lway lfile"><b>${ico("note")} Clicks history CSV</b><span>From CIMB Clicks, any day. Fills in this month so far. Doesn't close anything.</span><input type="file" class="lipick" accept=".csv,text/csv"></label>
-      </div>
-      <div class="actions">
-        <label class="btn lfile">${ico("folder")} Setel zip<input type="file" class="lipick" accept="application/zip,.zip"></label>
-        <button type="button" id="liCancel">Cancel</button>
-      </div>
-      <p class="msg" id="liMsg" aria-live="polite">${imp.step === "reading" ? "Reading the statement…" : esc(imp.msg)}</p>
-      ${selfId() ? `<div class="lsetelpw">${passHtml(selfId(), { editing: imp.pwEdit })}</div>` : ""}
+  if (imp.step === "reading") {
+    host.innerHTML = `${top}<p role="status">Reading the statement…</p>`;
+    return;
+  }
+  if (imp.step === "pick") {
+    const source = sources[imp.source];
+    host.innerHTML = `<div class="li-picker">
+      <div class="lhead"><h2 id="liTitle" tabindex="-1">Import statement</h2>
+        <button type="button" class="mini" id="liCancel">Cancel</button></div>
+      <div class="li-progress">Step ${source ? 2 : 1} of 2<progress max="2" value="${source ? 2 : 1}" aria-label="Import setup"></progress></div>
+      ${source ? fileOptions(source) : directory()}
+      <p class="msg" id="liMsg" aria-live="polite">${esc(imp.msg)}</p>
+      ${imp.source === "setel" && selfId() ? `<div class="lsetelpw">${passHtml(selfId(), { editing: imp.pwEdit })}</div>` : ""}
+      ${imp.source === "cimb" ? `<p class="note">Import into ${esc(a.name)}${a.last4 ? ` ··${esc(a.last4)}` : ""}</p>
       <details class="lpaste"${imp.paste ? " open" : ""}><summary>No PDF, or it won't read? Paste the lines</summary>
         <p class="note">One item per line: posted date, date, shop, amount. For example <code>21/10/2026, 18/10/2026, ECONSAVE SETIA ALAM, 111.20</code>. Write credits as <code>34.50 CR</code>.</p>
         <div class="two">
@@ -95,7 +147,9 @@ function render() {
         <div class="lbl mwho"><span>Spent by</span><div class="seg">${ctx.people().map((q) => `<input type="radio" name="liSheetWho" id="lsw-${q.id}" value="${q.id}"${q.id === (imp.sheetWho ?? ctx.me()) ? " checked" : ""}><label for="lsw-${q.id}">${esc(q.name)}</label>`).join("")}</div></div>
         <label>Copied rows<textarea id="liSheet" rows="6" spellcheck="false">${esc(imp.sheetText ?? "")}</textarea></label>
         <div class="actions"><button type="button" id="liSheetGo">Check these rows</button></div>
-      </details>`;
+      </details>` : ""}
+      <p class="note">${ico("lock")} Files are read on this device.</p>
+    </div>`;
     return;
   }
   if (imp.step === "sheet") return renderSheet(top);
@@ -509,7 +563,17 @@ async function saveSheet() {
 // ---------- events ----------
 function onChange(ev) {
   const el = ev.target;
-  if (el.classList.contains("lipick") && el.files[0]) { imp.file = el.files[0]; isZip(imp.file) ? openZip("") : isCsv(imp.file) ? openCsv() : openPdf(""); }
+  if (el.classList.contains("lipick") && el.files[0]) {
+    const reader = sources[imp.source].files[el.dataset.reader];
+    if (!reader.matches(el.files[0])) {
+      $("liMsg").textContent = `Choose a ${reader.format} file for this option.`;
+      el.value = "";
+      return;
+    }
+    imp.file = el.files[0];
+    reader.read();
+    return;
+  }
   if (imp?.setel && setelChange(el, imp.setel)) { const tot = $("lseTotal"); if (tot) tot.textContent = totalText(imp.setel); return; }
   if (el.classList.contains("lson")) imp.sheetRows[Number(el.dataset.i)].on = el.checked;
   if (el.classList.contains("lscat")) {
@@ -530,6 +594,12 @@ function onChange(ev) {
 }
 function onClick(ev) {
   const b = ev.target.closest("button"); if (!b) return;
+  if (b.dataset.source || b.id === "liBack") {
+    imp = { account: imp.account, step: "pick", source: b.dataset.source, msg: "" };
+    render();
+    $("liTitle").focus();
+    return;
+  }
   if (b.dataset.sp) { passAction(ev); return; }
   if (b.id === "lseSave") { saveSetelRows(); return; }
   if (b.id === "liCancel" || b.id === "liClose") { imp = null; renderImport(); return; }
