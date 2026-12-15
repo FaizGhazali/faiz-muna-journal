@@ -17,6 +17,18 @@ Status (2026-11-22): built on the `android-widget` branch. The web app publishes
 
 Build locally (needs the Android SDK; `ANDROID_HOME` set): `cd android; .\gradlew.bat assembleDebug`.
 
+## Android Studio (set up 15 Dec 2026)
+
+Android Studio is fine now (it was avoided at first). To open the project:
+
+1. Install Android Studio (it brings its own JDK 21 and the SDK manager).
+2. **File → Open → the `android` folder** (not the repo root). Trust the project and let Gradle sync; it writes `local.properties` with your SDK path (gitignored).
+3. If sync asks for SDK parts: SDK Manager → Android 16 (API 36) platform and Build-Tools 36. The project uses AGP 8.11.1, Kotlin 2.2.0, Gradle 8.14.3 (wrapper), JDK 17 target.
+4. Run ▶ `app` on a phone with USB debugging or an emulator (API 26+). The launcher activity is the Next Move setup screen; the widget is added from the home screen's widget list. The receipt scanner needs Google Play services, so use an emulator image *with* Google Play.
+5. Local builds are debug-signed. A debug build won't install over the signed release from GitHub (or the other way round) without uninstalling first.
+
+`.idea/`, `*.iml`, `.kotlin/` and `local.properties` are gitignored. **Cloud sessions:** the `faiz-muna-journal` cloud environment allows `dl.google.com` and its setup script installs the SDK to `/opt/android-sdk` (cmdline-tools, platform-tools, platform 36, build-tools 36), so `./gradlew assembleDebug` works there too (checked 15 Dec 2026, 1 min 30 s cold).
+
 ## How it was built
 
 - `public/features/activities/activities.js` → `publishMoves()` (called from `renderMove()`) writes both people's pick to `nextMove/{person}` when it differs from what Firestore has. `currentMove(p)` also keeps the published pick, so phones agree: for the "For" person this phone's own pick wins, for the other person the published one does.
@@ -30,7 +42,7 @@ Build locally (needs the Android SDK; `ANDROID_HOME` set): `cd android; .\gradle
 - A PWA can't have a home-screen widget, so this needs a small native Android app beside the web app.
 - The repo is **public** (since 2026-11-18), so GitHub Release / Actions downloads work without a login. Never commit the APK signing keystore or its passwords: keep them in repo secrets.
 - `https://faiz-muna-journal-c43ab.web.app/__/firebase/init.json` is reachable (200). The widget can read the `apiKey` and `projectId` from it at runtime, so no keys go into the repo.
-- No Android Studio on any PC: the user doesn't want it. Build the APK in GitHub Actions instead (a `setup-java` + `android-actions/setup-android` + Gradle job on `android/**` changes). Test on a branch first, so pushes don't go to `main`.
+- No Android Studio on any PC at first (changed 15 Dec 2026: see **Android Studio** above). Build the APK in GitHub Actions instead (a `setup-java` + `android-actions/setup-android` + Gradle job on `android/**` changes). Test on a branch first, so pushes don't go to `main`.
 
 ## Design
 

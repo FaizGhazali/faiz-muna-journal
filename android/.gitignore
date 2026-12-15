@@ -4,3 +4,10 @@ local.properties
 *.jks
 *.keystore
 *.apk
+# Android Studio
+.idea/
+*.iml
+.kotlin/
+captures/
+.cxx/
+.externalNativeBuild/
