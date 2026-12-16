@@ -168,9 +168,9 @@ const adviceable = (ss) => ss.filter((s) => s.auto !== "day");
 const legacy = () => { const d = doneMap(mine()); return sessions().filter((s) => s.week && !s.auto && s.date > today() && !d[s.id]); };
 // Which weeks' long run (or race) is ticked off: { [Monday]: true }.
 const longsDone = (ws) => { const d = doneMap(ws, sessions()); return Object.fromEntries(sessions().filter((s) => (s.auto === "long" || s.auto === "race") && d[s.id]).map((s) => [weekStart(s.date), true])); };
-// How many km a session still needs once workout `w` names it (0 = ticked off, or no distance planned).
-const kmLeft = (sid, w) => sessionProgress([...mineAll().filter((x) => x.id !== w.id), { ...w, session: sid }], T.sessions || [])[sid]?.left || 0;
-const tickedText = (name, sid, w) => { const left = kmLeft(sid, w); return left ? `Added to ${name}: ${H.kmText(left)} left before it's ticked off.` : `${name} is ticked off.`; };
+// What a session still needs once workout `w` names it: "1.8 km" / "21 min", or "" when that ticks it off.
+const stillLeft = (sid, w) => { const p = sessionProgress([...mineAll().filter((x) => x.id !== w.id), { ...w, session: sid }], T.sessions || [])[sid]; return p?.left ? H.amountText(p.left, p.unit) : ""; };
+const tickedText = (name, sid, w) => { const left = stillLeft(sid, w); return left ? `Added to ${name}: ${left} left before it's ticked off.` : `${name} is ticked off.`; };
 // An extra workout on the picked day that could tick off one of that day's open sessions: { [workout id]: [{ id, name }] }.
 function linkOptions(ws, d) {
   const out = {};
@@ -337,8 +337,8 @@ const v0 = (x, lo, hi) => x != null && !(x >= lo && x <= hi);
 async function submitWorkout() {
   const w = readForm(), err = checkWorkout(w), msg = $("trWMsg");
   if (err) { msg.textContent = err; return; }
-  const left = w.session ? kmLeft(w.session, { ...w, id: draft.editId || "new" }) : 0;
-  const ok = draft.editId ? "Workout updated." : !w.session ? "Saved." : left ? `Saved. ${H.kmText(left)} left before that session is ticked off.` : "Saved, and that session is ticked off.";
+  const left = w.session ? stillLeft(w.session, { ...w, id: draft.editId || "new" }) : "";
+  const ok = draft.editId ? "Workout updated." : !w.session ? "Saved." : left ? `Saved. ${left} left before that session is ticked off.` : "Saved, and that session is ticked off.";
   const { editId } = draft;
   // A typed workout keeps its own id; a COROS one is keyed by its numbers, so it can't be added twice.
   const id = editId || (w.source === "coros" ? undefined : newId(me()));

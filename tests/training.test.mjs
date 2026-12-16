@@ -377,15 +377,23 @@ test("a session with a distance ticks off only once the runs naming it reach it;
   const short = { id: "w1", person: "p1", kind: "run", date: "2026-12-16", km: 3.2, secs: 1200, session: "s1" };
   assert.equal(doneMap([short])["s1"], short, "without sessions: what's been touched");
   assert.equal(doneMap([short], [s])["s1"], undefined, "3.2 of 5 km isn't done");
-  assert.deepEqual({ ...partMap([short], [s]).s1, ws: undefined }, { ws: undefined, km: 3.2, want: 5, left: 1.8, reached: false });
+  const p = partMap([short], [s]).s1;
+  assert.deepEqual([p.unit, p.got, p.want, p.left, p.reached], ["km", 3.2, 5, 1.8, false]);
   assert.equal(weekStats([short], [s], "2026-12-14", "2026-12-17").done, 0);
   // the session stays open, so a second run that day can top it up
   const more = { id: "w2", person: "p1", kind: "run", date: "2026-12-16", km: 1.78, secs: 600 };
   assert.equal(matchSession(more, [s], [short]).pick, "s1");
   const both = [short, { ...more, session: "s1" }];
   assert.ok(doneMap(both, [s]).s1, "4.98 km is within the watch's rounding of 5");
-  assert.equal(sessionProgress(both, [s]).s1.left, 0.02);
+  assert.equal(sessionProgress(both, [s]).s1.left, 0, "reached: nothing left");
   assert.deepEqual(partMap(both, [s]), {});
-  // no distance planned: any workout ticks it
+  // no distance or time planned: any workout ticks it
   assert.ok(doneMap([{ ...short, session: "s2" }], [free]).s2);
+  // a time instead: 9 of 30 min is part done, 21 min left; a second run tops it up
+  const timed = { id: "s3", type: "runwalk", date: "2026-12-16", mins: 30 }, nine = { ...short, id: "w3", km: 1, secs: 513, session: "s3" };
+  const t = partMap([nine], [timed]).s3;
+  assert.deepEqual([t.unit, t.got, t.want, t.left], ["min", 8, 30, 22]);
+  assert.ok(doneMap([nine, { ...nine, id: "w4", secs: 1290 }], [timed]).s3, "8:33 + 21:30 is 30 min");
+  // both set: the distance leads
+  assert.equal(sessionProgress([{ ...short, secs: 3000 }], [{ ...s, mins: 30 }]).s1.reached, false);
 });

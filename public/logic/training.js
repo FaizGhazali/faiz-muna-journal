@@ -334,19 +334,27 @@ export function fromRead(read, { person, date }) {
 // ---------- which session a workout belongs to ----------
 const FITS = { run: ["run", "runwalk"], runwalk: ["runwalk", "run"], walk: ["walk"], cross: ["cross"], strength: ["strength"], rest: [] };
 const fits = (w, s, custom) => (FITS[w.kind] || []).includes(typeOf(s.type, custom).kind);
-// A session with a distance is ticked off only once the workouts naming it add up to that distance (decided
-// 16 Dec 2026: a 3 km run on a 5 km day had ticked it). Short of it, it's "part done" with the km left, stays
-// open, and another run can top it up. `KM_SLACK` covers the watch's rounding.
-export const KM_SLACK = 0.05;
-// What the workouts naming each session add up to: { <id>: { ws, km, want, left, reached } } (sessions with a workout only).
+// A session with a distance (or, without one, a time) is ticked off only once the workouts naming it add up
+// to it (decided 16 Dec 2026: a 3 km run on a 5 km day, and a 9 min run on a 30 min day, had ticked them).
+// Short of it, it's "part done" with what's left, stays open, and another run can top it up. The distance
+// leads when both are set. `KM_SLACK` / `MIN_SLACK_SECS` cover the watch's rounding.
+export const KM_SLACK = 0.05, MIN_SLACK_SECS = 30;
+// What the workouts naming each session add up to (sessions with a workout only):
+// { <id>: { ws, km, secs, unit: "km" | "min" | "", got, want, left, reached } }.
 export function sessionProgress(workouts, sessions) {
   const by = new Map(sessions.map((s) => [s.id, s])), out = {};
   for (const w of workouts) {
     if (!w.session) continue;
-    const p = out[w.session] ||= { ws: [], km: 0, want: by.get(w.session)?.km || 0 };
-    p.ws.push(w); p.km = r2(p.km + movesKm(w));
+    const p = out[w.session] ||= { ws: [], km: 0, secs: 0 };
+    p.ws.push(w); p.km = r2(p.km + movesKm(w)); p.secs += w.secs > 0 ? w.secs : 0;
   }
-  for (const p of Object.values(out)) { p.left = p.want ? Math.max(0, r2(p.want - p.km)) : 0; p.reached = !p.want || p.km >= p.want - KM_SLACK; }
+  for (const [id, p] of Object.entries(out)) {
+    const s = by.get(id) || {};
+    if (s.km > 0) Object.assign(p, { unit: "km", want: s.km, got: p.km, left: Math.max(0, r2(s.km - p.km)), reached: p.km >= s.km - KM_SLACK });
+    else if (s.mins > 0) { const got = Math.floor(p.secs / 60); Object.assign(p, { unit: "min", want: s.mins, got, left: Math.max(0, s.mins - got), reached: p.secs >= s.mins * 60 - MIN_SLACK_SECS }); }
+    else Object.assign(p, { unit: "", want: 0, got: 0, left: 0, reached: true });
+    if (p.reached) p.left = 0;
+  }
   return out;
 }
 // The workout ticking each session off: { <session id>: workout }. Without `sessions`, any workout naming it

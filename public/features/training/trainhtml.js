@@ -10,6 +10,8 @@ export const day = (d) => fmt(d, { weekday: "short", day: "numeric", month: "sho
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const DAYS_LONG = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 export const paceText = (p) => (p ? `${clock(p)} /km` : "");
+// "1.8 km" or "21 min", for a session's progress.
+export const amountText = (n, unit) => (unit === "km" ? kmText(n) : `${n} min`);
 export const kmText = (km) => `${Math.round(km * 100) / 100} km`;
 
 export const NAV = (on) => `<nav class="chips sk-nav" aria-label="Health pages"><a class="chip" href="#health" aria-pressed="false">${ico("scale")} Body</a><a class="chip" href="#train" aria-pressed="true">${ico("pulse")} Running</a></nav>
@@ -155,8 +157,8 @@ function dayHtml({ d, sessions, workouts, done, custom, today, adding, links }) 
     const inner = `<b>${ico("check")} ${esc(t.name)}</b><span>Did ${esc(workoutText(w))}${w.source === "entry" ? " (from your weight entry)" : ""}</span>${targetText(s) ? `<span>Planned ${esc(targetText(s))}</span>` : ""}<span class="gtag on">Done</span>`;
     return `<li>${w.source === "entry" ? `<a class="tr-sess is-done" href="#train/s/${esc(s.id)}">${inner}</a>` : `<a class="tr-sess is-done" href="#train/w/${esc(w.id)}">${inner}</a>`}</li>`; };
   const partRow = (s) => { const t = typeOf(s.type, custom), p = part[s.id];
-    return `<li><a class="tr-sess is-part" href="#train/s/${esc(s.id)}"><b>${esc(t.name)}</b><span>Did ${esc(kmText(p.km))} of ${esc(kmText(p.want))}${d < today ? "" : ". Another run tops it up."}</span>
-      ${barHtml(p)}<span class="gtag">${esc(kmText(p.left))} left</span></a></li>`; };
+    return `<li><a class="tr-sess is-part" href="#train/s/${esc(s.id)}"><b>${esc(t.name)}</b><span>Did ${esc(amountText(p.got, p.unit))} of ${esc(amountText(p.want, p.unit))}${d < today ? "" : ". Another run tops it up."}</span>
+      ${barHtml(p)}<span class="gtag">${esc(amountText(p.left, p.unit))} left</span></a></li>`; };
   const openRow = (s) => { const t = typeOf(s.type, custom), state = s.skipped ? "skipped" : d < today ? "missed" : d === today ? "today" : "planned";
     const tag = { skipped: "Skipped", missed: s.optional || isRest(s, custom) ? "" : "Missed", today: "Today", planned: "Planned" }[state];
     return `<li><a class="tr-sess is-${state}" href="#train/s/${esc(s.id)}"><b>${esc(t.name)}</b>${s.optional ? " <small>optional</small>" : ""}${s.auto === "day" ? ` <small class="tr-auto">suggested</small>` : ""}
@@ -265,8 +267,8 @@ function weekLine(row, note, from) {
 }
 
 // ---------- one session ----------
-// How far a session's distance is: a bar, the km done so far filled.
-const barHtml = (p) => `<span class="tr-kmbar" role="img" aria-label="${esc(kmText(p.km))} of ${esc(kmText(p.want))}"><i style="width:${Math.min(100, Math.round((p.km / p.want) * 100))}%"></i></span>`;
+// How far a session is: a bar, the km (or minutes) done so far filled.
+const barHtml = (p) => `<span class="tr-kmbar" role="img" aria-label="${esc(amountText(p.got, p.unit))} of ${esc(amountText(p.want, p.unit))}"><i style="width:${Math.min(100, Math.round((p.got / p.want) * 100))}%"></i></span>`;
 export function sessionHtml({ s, custom, workouts, today, moving, check = null }) {
   const t = typeOf(s.type, custom), w = doneMap(workouts, [s])[s.id], p = partMap(workouts, [s])[s.id];
   const runs = (ws) => ws.map((x) => x.source === "entry" ? `${esc(workoutText(x))} (from your weight entry)` : `<a href="#train/w/${esc(x.id)}">${esc(workoutText(x))}</a>`).join("; ");
@@ -280,7 +282,7 @@ export function sessionHtml({ s, custom, workouts, today, moving, check = null }
     ${s.note ? `<p class="note">${esc(s.note)}</p>` : ""}
     ${w ? `<p class="tr-donebox">${ico("check")} Done: ${runs(workouts.filter((x) => x.session === s.id))}</p>`
       + checkHtml(check)
-      : `${p ? `<div class="tr-partbox"><p><b>${esc(kmText(p.left))} left</b> before it's ticked off: you did ${esc(kmText(p.km))} of ${esc(kmText(p.want))}.</p>${barHtml(p)}
+      : `${p ? `<div class="tr-partbox"><p><b>${esc(amountText(p.left, p.unit))} left</b> before it's ticked off: you did ${esc(amountText(p.got, p.unit))} of ${esc(amountText(p.want, p.unit))}.</p>${barHtml(p)}
         <p class="note">So far: ${runs(p.ws)}.${s.date < today ? "" : " Add another run below and it counts towards this one."}</p></div>${s.date < today ? checkHtml(check) : ""}` : ""}
         <div class="actions">${KINDS[t.kind]?.moves ? `<button type="button" class="primary" data-tr="import" data-session="${esc(s.id)}">${ico("camera")} Add the COROS run</button>` : ""}
         <button type="button"${KINDS[t.kind]?.moves ? "" : ` class="primary"`} data-tr="log" data-session="${esc(s.id)}">${KINDS[t.kind]?.moves ? "Log it by hand" : "Done"}</button>
