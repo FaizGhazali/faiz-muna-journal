@@ -17,7 +17,7 @@ import {
 } from "../../logic/calendar.js";
 import { REGIONS, DEFAULT_REGION, isRegion, regionName, holidaysFor, holidayItems, coverage, coverageText, checkFile, yearsIn, nextHoliday } from "../../logic/holidays.js";
 import { calScene, stampArt, crossArt } from "./calart.js";
-import { identityScore, dayKind, identityMonth, livedText, crossOf, KINDS, LABEL } from "../../logic/identity.js";
+import { identityDay, dayKind, identityMonth, livedText, crossOf, KINDS, LABEL } from "../../logic/identity.js";
 import { handOff } from "../../core/returnto.js";
 
 const SRC = { event: "Plans", holiday: "Holidays", grow: "Grow", ledger: "Ledger", stocky: "Stocky" };
@@ -191,8 +191,8 @@ const shownFor = (list) => (list || []).filter((it) => !hidden.includes(srcOf(it
 // The signed-in person's own habit ticks only (never the other person's, never mixed), scored per day by logic/identity.js.
 const idLog = () => { const me = selfId(); return me && H.identity ? H.identity(me) : null; };
 function identityOf(log, d, t) {
-  const score = log ? identityScore(log.habits, log.logs, d, t) : null;
-  return { score, kind: dayKind(score, d, t) };
+  const day = log ? identityDay(log.habits, log.logs, d, t) : { done: 0, due: 0, score: null, habits: 0 };
+  return { ...day, kind: dayKind(day, d, t) };
 }
 
 // ---------- drawing ----------
@@ -263,7 +263,7 @@ function gridHtml(g, idx, t) {
     const holiday = vis.find((it) => it.source === "holiday");
     // A passed day is crossed out in red (time only, not how it went); its Identity stamp sits above the cross.
     const past = d < t, id = !out && past ? identityOf(log, d, t) : null, kind = id && KINDS.includes(id.kind) ? id.kind : "";
-    const label = `${longDate(d)}${d === t ? ", today" : ""}${past ? ", day passed" : ""}${kind ? `, ${LABEL[kind]} ${id.score}%` : ""}${holiday ? `, ${holiday.title}` : ""}, ${vis.length ? `${vis.length} ${vis.length === 1 ? "item" : "items"}` : "nothing on"}`;
+    const label = `${longDate(d)}${d === t ? ", today" : ""}${past ? ", day passed" : ""}${kind ? `, ${LABEL[kind]}${id.due ? ` ${id.score}%` : ""}` : ""}${holiday ? `, ${holiday.title}` : ""}, ${vis.length ? `${vis.length} ${vis.length === 1 ? "item" : "items"}` : "nothing on"}`;
     return `<button type="button" class="cal-d${out ? " is-out" : ""}${d === t ? " is-today" : ""}${past ? " is-past" : ""}${kind ? ` is-${kind}` : ""}${holiday ? " is-hol" : ""}" data-c="day" data-d="${d}"
       aria-label="${esc(label)}" aria-pressed="${d === sel}" tabindex="${d === sel ? 0 : -1}">
       ${past ? `<span class="cal-x" aria-hidden="true">${crossArt(crossOf(d))}</span>` : ""}
@@ -332,9 +332,10 @@ function itemHtml(it) {
 function identityHtml(d, t) {
   const log = idLog();
   if (!log || d > t) return "";
-  const { score, kind } = identityOf(log, d, t), has = Number.isFinite(score);
+  const { score, kind, done, due, habits } = identityOf(log, d, t), has = Number.isFinite(score);
   const word = kind === "today" ? "In progress" : LABEL[kind];
-  const sub = !has ? "No habits were due, so nothing was recorded" : kind === "today" ? "Your habits today, so far" : "Your habits that day";
+  const of = `${done} of ${due} ${due === 1 ? "habit" : "habits"}`;
+  const sub = !has ? (habits ? "No habits were due that day" : "No habits going then, so nothing to score") : kind === "today" ? `${of} done today, so far` : `${of} done that day`;
   return `<div class="cal-id is-${kind}">
     <span class="cal-idart" aria-hidden="true">${stampArt(KINDS.includes(kind) ? kind : "normal")}</span>
     <div class="cal-idbody">
@@ -354,7 +355,7 @@ function reflectHtml(month, t) {
   return `<div class="cal-reflect">
     ${counts}
     <p class="cal-lived">${esc(livedText(m))}</p>
-    <p class="cal-key"><span><i class="cal-keyx" aria-hidden="true">${crossArt(1)}</i>Day passed</span>${log ? " · Your habits: over 60% sunny, 30–60% cloudy, under 30% rain, none ticked plain" : ""}</p>
+    <p class="cal-key"><span><i class="cal-keyx" aria-hidden="true">${crossArt(1)}</i>Day passed</span>${log ? " · Your habits: over 60% sunny, 30–60% cloudy, under 30% rain, none due plain" : ""}</p>
   </div>`;
 }
 // Dearly: only the signed-in person's own memories, by title (never the words or photos), and a way to write one.
