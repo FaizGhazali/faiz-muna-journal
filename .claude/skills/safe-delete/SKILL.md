@@ -46,3 +46,4 @@ When unsure, ask. A prompt too many is a small cost; a lost diary entry isn't.
 - [ ] Dependents are moved or listed, never silently orphaned.
 - [ ] Checked at phone width in the demo (`sessionStorage journal-demo=1`): Keep keeps, the red button deletes.
 - [ ] If a new file was added in `public/`, it's in `SHELL` in `sw.js` and `CACHE` is bumped.
+- [ ] Sent here by another page? The delete must end with "Back to …" (the `hand-off` skill). `confirmDelete()` does it by itself after the red button, so only a delete that skips `confirmDelete()` needs a look.

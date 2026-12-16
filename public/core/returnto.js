@@ -2,7 +2,7 @@
 // or just carry on, never forced"). A page that sends someone to another page to do something (Baseline's check-in →
 // the meal card, Grow's Quick log → the weight form, the Calendar → Dearly) calls handOff(): from then on a small
 // "← Back to Baseline" pill (✕ to drop it) shows on every other page, and each save's toast offers the same button
-// (backAction(), used by commit() in app.js). Nothing ever jumps by itself. Tapping it, the ✕, reaching that page any
+// (backAction(), used by commit() in app.js and by confirmDelete() after a delete). Nothing ever jumps by itself. Tapping it, the ✕, reaching that page any
 // other way, or TTL_MS ends it. Kept for this tab only (sessionStorage).
 // Declarative too: a link or button with `data-back-here` hands off from the page it's on when tapped.
 import { esc } from "./util.js";
@@ -29,7 +29,7 @@ export function handOff(back = here(), label = "") {
   try { sessionStorage.setItem(KEY, JSON.stringify({ hash: back, label: label || nameOf(back), at: Date.now(), saved: false })); } catch (_) {}
   paint();
 }
-/** The waiting way back as a toast button ({ label, run }), or null. Marks the pill "Saved". */
+/** The waiting way back as a toast button ({ label, run }), or null. Marks the pill "Done" (after a save or a delete). */
 export function backAction() {
   const r = read();
   if (!r || r.hash === here()) return null;
@@ -53,7 +53,7 @@ function paint() {
     });
     document.body.append(pill);
   }
-  const text = `${r.saved ? "Saved · " : ""}Back to ${r.label}`;
+  const text = `${r.saved ? "Done · " : ""}Back to ${r.label}`;
   if (pill.dataset.text === text) return;
   pill.dataset.text = text;
   pill.classList.toggle("is-saved", !!r.saved);

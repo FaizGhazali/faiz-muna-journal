@@ -10,7 +10,8 @@ Decided 16 Dec 2026, after logging a meal from Baseline took three taps to get b
 ## How it works (`public/core/returnto.js`)
 
 - **`handOff(back = current page)`** remembers the way back. From then on a small pill, "← Back to Baseline" with ✕, sits bottom left on every other page, even through detours (the meal card → Meal sets to add a food → back to the meal card).
-- **Every save offers it.** `commit(write, ok)` in `app.js` calls `backAction()`. When a way back is waiting, the save toast gets a "Back to Baseline" button and the pill says "Saved · Back to Baseline". No save ever navigates by itself.
+- **Every save offers it.** `commit(write, ok)` in `app.js` calls `backAction()`. When a way back is waiting, the save toast gets a "Back to Baseline" button and the pill says "Done · Back to Baseline". No save ever navigates by itself.
+- **Every delete offers it too.** `confirmDelete()` (`core/confirm.js`) calls `backAction()` when the red button is tapped, so a delete ends with "Done." plus "Back to Baseline", even when its `commit` has no message. Nothing to do per delete.
 - **It ends** when they tap it, tap ✕ ("stay here"), reach that page any other way, or after `TTL_MS` (an hour). It is kept per tab (sessionStorage), so it's never stale on another phone or tab.
 - **Names** come from `placeName(hash)` in `public/logic/places.js` (tested). A new page with its own address gets a line in `NAMES`, or the pill says "Back to where you were".
 
@@ -32,4 +33,4 @@ Decided 16 Dec 2026, after logging a meal from Baseline took three taps to get b
 
 ## Check
 
-At 375 px: start on the sending page, go, take a detour, save. The toast offers "Back to …" and the pill says "Saved". Tap it and you're back where you started, with the pill gone. Then repeat and tap ✕: you stay put and the pill is gone.
+At 375 px: start on the sending page, go, take a detour, save. The toast offers "Back to …" and the pill says "Done". Same after a delete. Tap it and you're back where you started, with the pill gone. Then repeat and tap ✕: you stay put and the pill is gone.

@@ -4,12 +4,17 @@
 // `note` replaces "This can't be undone." when it can (a bin to restore from).
 // `title`, `yes` and `note` are plain text (escaped here); `body` is HTML, so callers esc() anything user-typed in it.
 import { esc } from "./util.js";
+import { toast } from "./toast.js";
+import { backAction } from "./returnto.js";
 let sheet = null, settle = null;
 // Resolve the open prompt once and close it.
 function answer(yes) {
   const s = settle; settle = null;
   if (sheet?.open) sheet.close(yes ? "yes" : "no");
   s?.(yes);
+  // Sent here by another page (core/returnto.js)? A delete ends with the same offer as a save: "Back to Baseline".
+  // The delete's own toast, if it has one, comes a moment later and carries the same button.
+  if (yes) { const back = backAction(); if (back) toast("Done.", { action: back }); }
 }
 
 export function confirmDelete({ title, body = "", yes = "Delete", note = "This can't be undone." }) {
