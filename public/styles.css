@@ -2240,6 +2240,7 @@ button.cr-card { width: 100%; text-align: left; font-weight: 400 }
 .tr-week .tr-key i.tr-dot { display: inline-block; margin: 0 5px 0 0; vertical-align: -1px }
 .tr-week i.tr-dot.is-done { background: var(--good); border-color: var(--good) }
 .tr-week i.tr-dot.is-open { border-color: var(--muted) }
+.tr-week i.tr-dot.is-part { border-color: var(--good); background: linear-gradient(90deg, var(--good) 50%, transparent 50%) }
 .tr-week i.tr-dot.is-missed { background: var(--obese); border-color: var(--obese) }
 .tr-week i.tr-dot.is-rest { border-color: var(--muted); border-style: dashed }
 .tr-strip [aria-pressed="true"] i.tr-dot.is-open, .tr-strip [aria-pressed="true"] i.tr-dot.is-rest { border-color: var(--on-accent) }
@@ -2286,6 +2287,7 @@ button.tr-calday:hover { background: var(--line) }
 .tr-calday.is-blank { visibility: hidden }
 .tr-calday.is-done { background: var(--good); color: #fff }
 .tr-calday.is-open { border-color: var(--accent) }
+.tr-calday.is-part { border-color: var(--good); background: linear-gradient(90deg, var(--good-soft) 50%, transparent 50%) }
 .tr-calday.is-missed { background: var(--blush); color: var(--obese); border-color: var(--obese) }
 .tr-calday.is-rest { border: 1.5px dashed var(--line) }
 .tr-calday.is-race { background: var(--gold); color: var(--on-gold); font-weight: 700 }
@@ -2296,6 +2298,12 @@ button.tr-calday:hover { background: var(--line) }
 .tr-calflag { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--over) }
 @media (max-width: 520px) { .tr-cal { left: 12px; right: 12px; width: auto } }
 .tr-daysum { margin: 6px 0 0; font-size: 13px; color: var(--muted) }
+.tr-sess.is-part { background: var(--butter) }
+.tr-kmbar { display: block; height: 6px; margin: 6px 0 2px; border-radius: 3px; background: var(--line); overflow: hidden }
+.tr-kmbar i { display: block; height: 100%; border-radius: 3px; background: var(--good) }
+.tr-partbox { padding: 10px 14px; border-radius: var(--r-sm); background: var(--butter); margin: 0 0 10px }
+.tr-partbox p { margin: 0 }
+.tr-partbox .note { margin-top: 4px }
 .tr-donebox { padding: 10px 14px; border-radius: var(--r-sm); background: var(--sage); margin: 0 }
 .tr-advice.is-grow { background: var(--sage) }
 .tr-advice.is-ease, .tr-advice.is-review, .tr-advice.is-hold { background: var(--butter) }

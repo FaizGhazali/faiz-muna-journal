@@ -10,7 +10,7 @@
 // Smart weeks are re-filled (refillPlan in logic/training.js) whenever the plan or the workouts change.
 import { collection, doc, getDoc, setDoc, deleteDoc, onSnapshot } from "../../core/fs.js";
 import {
-  typeOf, checkType, checkSession, repeatDates, weekStart, weekday, findDuplicate, refillPlan, weekRows, checkWeeks, handEdited, doneMap, HALF_KM, mergeReads, checkRead, fromRead,
+  typeOf, checkType, checkSession, repeatDates, weekStart, weekday, findDuplicate, refillPlan, weekRows, checkWeeks, handEdited, doneMap, sessionProgress, HALF_KM, mergeReads, checkRead, fromRead,
   matchSession, advise, applyChanges, withEntryRuns, workoutKey, setupOf, KINDS, weekStats, planCheck,
 } from "../../logic/training.js";
 import { toSecs } from "../../logic/fitness.js";
@@ -62,7 +62,7 @@ export const workoutList = () => all;
 export function trainToday() {
   if (!me()) return [];
   if (!T || !loaded) return null;
-  const t = today(), done = doneMap(mineAll());
+  const t = today(), done = doneMap(mineAll(), sessions());
   return sessions().filter((s) => s.date === t && !s.skipped && !done[s.id] && typeOf(s.type, custom()).kind !== "rest")
     .map((s) => ({ id: s.id, title: typeOf(s.type, custom()).name, detail: H.targetText(s), mins: s.mins || null, optional: !!s.optional }));
 }
@@ -71,14 +71,14 @@ export function trainToday() {
 export function trainRange(from, to) {
   if (!me()) return [];
   if (!T || !loaded) return null;
-  const done = doneMap(mineAll());
+  const done = doneMap(mineAll(), sessions());
   return sessions().filter((s) => s.date >= from && s.date <= to && !s.skipped && typeOf(s.type, custom()).kind !== "rest")
     .map((s) => ({ id: s.id, date: s.date, time: s.time || "", title: typeOf(s.type, custom()).name, detail: H.targetText(s), done: !!done[s.id], optional: !!s.optional }));
 }
 // This week so far and the next open session, for Health: { week, next, plan } or null before the plan loads.
 export function trainWeek() {
   if (!T || !me()) return null;
-  const t = today(), ws = mineAll(), done = doneMap(ws);
+  const t = today(), ws = mineAll(), done = doneMap(ws, sessions());
   const next = sessions().filter((s) => s.date >= t && !s.skipped && !done[s.id] && typeOf(s.type, custom()).kind !== "rest")
     .sort((a, b) => a.date.localeCompare(b.date) || (a.time || "").localeCompare(b.time || ""))[0];
   return {
@@ -167,7 +167,10 @@ const adviceable = (ss) => ss.filter((s) => s.auto !== "day");
 // Upcoming sessions left by the old fixed plan (made before 7 Dec 2026: numbered weeks, never "auto").
 const legacy = () => { const d = doneMap(mine()); return sessions().filter((s) => s.week && !s.auto && s.date > today() && !d[s.id]); };
 // Which weeks' long run (or race) is ticked off: { [Monday]: true }.
-const longsDone = (ws) => { const d = doneMap(ws); return Object.fromEntries(sessions().filter((s) => (s.auto === "long" || s.auto === "race") && d[s.id]).map((s) => [weekStart(s.date), true])); };
+const longsDone = (ws) => { const d = doneMap(ws, sessions()); return Object.fromEntries(sessions().filter((s) => (s.auto === "long" || s.auto === "race") && d[s.id]).map((s) => [weekStart(s.date), true])); };
+// How many km a session still needs once workout `w` names it (0 = ticked off, or no distance planned).
+const kmLeft = (sid, w) => sessionProgress([...mineAll().filter((x) => x.id !== w.id), { ...w, session: sid }], T.sessions || [])[sid]?.left || 0;
+const tickedText = (name, sid, w) => { const left = kmLeft(sid, w); return left ? `Added to ${name}: ${H.kmText(left)} left before it's ticked off.` : `${name} is ticked off.`; };
 // An extra workout on the picked day that could tick off one of that day's open sessions: { [workout id]: [{ id, name }] }.
 function linkOptions(ws, d) {
   const out = {};
@@ -326,7 +329,7 @@ function checkWorkout(w) {
   if (v0(w.hr, 40, 220)) return "Average heart rate is 40 to 220.";
   if (v0(w.hrMax, 60, 230)) return "Max heart rate is 60 to 230.";
   if (KINDS[w.kind]?.moves && !w.km && !w.secs) return "Add the distance or the time.";
-  if (w.session && all.some((x) => x.session === w.session && x.id !== draft.editId)) return "That session is already ticked off by another workout. Pick another, or None.";
+  if (w.session && doneMap(mineAll().filter((x) => x.id !== draft.editId), T.sessions || [])[w.session]) return "That session is already ticked off by another workout. Pick another, or None.";
   return "";
 }
 const v0 = (x, lo, hi) => x != null && !(x >= lo && x <= hi);
@@ -334,7 +337,8 @@ const v0 = (x, lo, hi) => x != null && !(x >= lo && x <= hi);
 async function submitWorkout() {
   const w = readForm(), err = checkWorkout(w), msg = $("trWMsg");
   if (err) { msg.textContent = err; return; }
-  const ok = draft.editId ? "Workout updated." : w.session ? "Saved, and that session is ticked off." : "Saved.";
+  const left = w.session ? kmLeft(w.session, { ...w, id: draft.editId || "new" }) : 0;
+  const ok = draft.editId ? "Workout updated." : !w.session ? "Saved." : left ? `Saved. ${H.kmText(left)} left before that session is ticked off.` : "Saved, and that session is ticked off.";
   const { editId } = draft;
   // A typed workout keeps its own id; a COROS one is keyed by its numbers, so it can't be added twice.
   const id = editId || (w.source === "coros" ? undefined : newId(me()));
@@ -357,16 +361,16 @@ const ACTIONS = {
   async link(b) {
     const w = mineAll().find((x) => x.id === b.dataset.w), s = sessions().find((x) => x.id === b.dataset.s);
     if (!w || !s) return;
-    if (all.some((x) => x.session === s.id)) { toast("That session is already ticked off by another workout.", { kind: "error" }); return; }
+    if (doneMap(mineAll(), T.sessions || [])[s.id]) { toast("That session is already ticked off by another workout.", { kind: "error" }); return; }
     const name = typeOf(s.type, custom()).name;
     logged = true;
     if (w.source === "entry") { // a run from the weight form: saved as a workout (same numbers, picture link kept), naming the session
       const { id, person, ...run } = w, wid = await saveWorkout({ ...run, source: run.source === "entry" ? "coros" : run.source, session: s.id }).catch(() => null);
-      if (wid) toast(`${name} is ticked off.`, { action: { label: "Undo", run: () => { logged = true; commit(() => deleteDoc(doc(db, "workouts", wid)), "Back to extra."); } } });
+      if (wid) toast(tickedText(name, s.id, { ...w, session: s.id }), { action: { label: "Undo", run: () => { logged = true; commit(() => deleteDoc(doc(db, "workouts", wid)), "Back to extra."); } } });
       return;
     }
     await commit(() => setDoc(doc(db, "workouts", w.id), { session: s.id, updated: now() }, { merge: true }));
-    toast(`${name} is ticked off.`, { action: { label: "Undo", run: () => { const { id, session, ...rest } = w; logged = true; commit(() => setDoc(doc(db, "workouts", w.id), clean({ ...rest, updated: now() })), "Back to extra."); } } });
+    toast(tickedText(name, s.id, { ...w, session: s.id }), { action: { label: "Undo", run: () => { const { id, session, ...rest } = w; logged = true; commit(() => setDoc(doc(db, "workouts", w.id), clean({ ...rest, updated: now() })), "Back to extra."); } } });
   },
   feel(b) { draft.w.fatigue = Number(b.dataset.v); b.parentNode.querySelectorAll("[data-tr=feel]").forEach((x) => x.setAttribute("aria-pressed", x === b)); b.closest("form").dataset.dirty = "1"; },
   cal() { stashAdding(); calOpen = !calOpen; calMonth = `${weekFrom.slice(0, 7)}-01`; refreshTraining(true); },
@@ -444,7 +448,7 @@ const ACTIONS = {
 // The week as a draft: long run from the long-run table, then every session but the long run / race as a row.
 function buildWp(from) {
   const p = plan(), r = weekRows(p, today()).find((x) => x.from === from) || { from, mode: "smart", longDay: setupOf(p).longDay };
-  const done = doneMap(mineAll()), to = addDays(from, 6);
+  const done = doneMap(mineAll(), sessions()), to = addDays(from, 6);
   const rows = sessions().filter((s) => s.date >= from && s.date <= to && s.auto !== "long" && s.auto !== "race" && !s.cleared)
     .sort((a, b) => a.date.localeCompare(b.date) || (a.created || 0) - (b.created || 0))
     .map((s) => ({ key: s.id, id: s.id, date: s.date, type: s.type, km: s.km, mins: s.mins, pace: s.pace, intervals: s.intervals, done: !!done[s.id] }));

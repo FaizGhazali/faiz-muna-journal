@@ -370,3 +370,22 @@ test("fromRead: Gemini's walk is a walk; a run is still checked against the pace
   assert.equal(workout.kind, "runwalk");
   assert.equal(workout.sport, undefined);
 });
+
+test("a session with a distance ticks off only once the runs naming it reach it; short of it, it's part done", async () => {
+  const { doneMap, partMap, sessionProgress, matchSession, weekStats } = await import("../public/logic/training.js");
+  const s = { id: "s1", type: "easy", date: "2026-12-16", km: 5 }, free = { id: "s2", type: "easy", date: "2026-12-16" };
+  const short = { id: "w1", person: "p1", kind: "run", date: "2026-12-16", km: 3.2, secs: 1200, session: "s1" };
+  assert.equal(doneMap([short])["s1"], short, "without sessions: what's been touched");
+  assert.equal(doneMap([short], [s])["s1"], undefined, "3.2 of 5 km isn't done");
+  assert.deepEqual({ ...partMap([short], [s]).s1, ws: undefined }, { ws: undefined, km: 3.2, want: 5, left: 1.8, reached: false });
+  assert.equal(weekStats([short], [s], "2026-12-14", "2026-12-17").done, 0);
+  // the session stays open, so a second run that day can top it up
+  const more = { id: "w2", person: "p1", kind: "run", date: "2026-12-16", km: 1.78, secs: 600 };
+  assert.equal(matchSession(more, [s], [short]).pick, "s1");
+  const both = [short, { ...more, session: "s1" }];
+  assert.ok(doneMap(both, [s]).s1, "4.98 km is within the watch's rounding of 5");
+  assert.equal(sessionProgress(both, [s]).s1.left, 0.02);
+  assert.deepEqual(partMap(both, [s]), {});
+  // no distance planned: any workout ticks it
+  assert.ok(doneMap([{ ...short, session: "s2" }], [free]).s2);
+});

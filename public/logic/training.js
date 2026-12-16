@@ -334,12 +334,35 @@ export function fromRead(read, { person, date }) {
 // ---------- which session a workout belongs to ----------
 const FITS = { run: ["run", "runwalk"], runwalk: ["runwalk", "run"], walk: ["walk"], cross: ["cross"], strength: ["strength"], rest: [] };
 const fits = (w, s, custom) => (FITS[w.kind] || []).includes(typeOf(s.type, custom).kind);
-// The workout already ticking each session off: { <session id>: workout }.
-export const doneMap = (workouts) => Object.fromEntries(workouts.filter((w) => w.session).map((w) => [w.session, w]));
+// A session with a distance is ticked off only once the workouts naming it add up to that distance (decided
+// 16 Dec 2026: a 3 km run on a 5 km day had ticked it). Short of it, it's "part done" with the km left, stays
+// open, and another run can top it up. `KM_SLACK` covers the watch's rounding.
+export const KM_SLACK = 0.05;
+// What the workouts naming each session add up to: { <id>: { ws, km, want, left, reached } } (sessions with a workout only).
+export function sessionProgress(workouts, sessions) {
+  const by = new Map(sessions.map((s) => [s.id, s])), out = {};
+  for (const w of workouts) {
+    if (!w.session) continue;
+    const p = out[w.session] ||= { ws: [], km: 0, want: by.get(w.session)?.km || 0 };
+    p.ws.push(w); p.km = r2(p.km + movesKm(w));
+  }
+  for (const p of Object.values(out)) { p.left = p.want ? Math.max(0, r2(p.want - p.km)) : 0; p.reached = !p.want || p.km >= p.want - KM_SLACK; }
+  return out;
+}
+// The workout ticking each session off: { <session id>: workout }. Without `sessions`, any workout naming it
+// (what's been touched); with them, only sessions whose distance is reached (what's done).
+export const doneMap = (workouts, sessions) => {
+  const named = Object.fromEntries(workouts.filter((w) => w.session).map((w) => [w.session, w]));
+  if (!sessions) return named;
+  const p = sessionProgress(workouts, sessions);
+  return Object.fromEntries(Object.entries(named).filter(([id]) => p[id]?.reached));
+};
+// Sessions with a workout that's short of the distance: { <id>: progress }.
+export const partMap = (workouts, sessions) => Object.fromEntries(Object.entries(sessionProgress(workouts, sessions)).filter(([, p]) => !p.reached));
 export const NEAR_DAYS = 2;
 // { pick } when exactly one open session that day fits; else { options } to ask about (never guessed).
 export function matchSession(w, sessions, workouts, custom = []) {
-  const done = doneMap(workouts.filter((x) => x.id !== w.id)), open = sessions.filter((s) => !done[s.id] && !s.skipped && fits(w, s, custom));
+  const done = doneMap(workouts.filter((x) => x.id !== w.id), sessions), open = sessions.filter((s) => !done[s.id] && !s.skipped && fits(w, s, custom));
   const same = open.filter((s) => s.date === w.date);
   if (same.length === 1) return { pick: same[0].id, options: same };
   if (same.length > 1) return { options: same, why: "More than one session that day fits." };
@@ -420,7 +443,7 @@ export function dayTotals(workouts, date) {
 const counts = (s, custom) => !s.optional && typeOf(s.type, custom).kind !== "rest";
 // One week (Monday `from`): planned vs done, distances, longest single session.
 export function weekStats(workouts, sessions, from, today, custom = []) {
-  const to = addDays(from, 6), done = doneMap(workouts);
+  const to = addDays(from, 6), done = doneMap(workouts, sessions);
   const ws = workouts.filter((w) => w.date >= from && w.date <= to);
   const plan = sessions.filter((s) => s.date >= from && s.date <= to && counts(s, custom));
   const out = { from, to, planned: plan.length, done: plan.filter((s) => done[s.id]).length, skipped: plan.filter((s) => !done[s.id] && s.skipped).length,
@@ -519,7 +542,7 @@ export function advise({ sessions, workouts, today, custom = [], dismissed = [] 
       why: sore ? "You noted pain on a recent session. Easier sessions give it time; if it keeps hurting, see a doctor or physio." : "Two of your recent sessions felt very hard. Cutting this week by about 20% lets your body catch up.",
       changes: nextWeek.map(ease) });
   }
-  const past = sessions.filter((s) => s.date < today && s.date >= addDays(today, -14) && counts(s, custom)), done = doneMap(workouts);
+  const past = sessions.filter((s) => s.date < today && s.date >= addDays(today, -14) && counts(s, custom)), done = doneMap(workouts, sessions);
   const missed = past.filter((s) => !done[s.id] && !s.skipped);
   if (missed.length >= 3) {
     out.push({ key: `review_${weekStart(today)}`, kind: "review", title: "Make next week lighter",

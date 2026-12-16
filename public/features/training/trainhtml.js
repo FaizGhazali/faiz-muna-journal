@@ -1,7 +1,7 @@
 // Running plan pages, as HTML: the overview (race, suggestions, the week), a session, the session editor, a
 // workout, the log / review form, history, training types and plans. Draws only; trainui.js owns the data and
 // the taps (data-tr="<action>"). Every user string goes through esc().
-import { KINDS, INTENSITY, typeOf, pickable, weekday, weekStart, dayTotals, doneMap, raceView, HALF_KM, setupOf, DAYS_MIN, DAYS_MAX, DEFAULT_DAYS, DEFAULT_LONG_DAY } from "../../logic/training.js";
+import { KINDS, INTENSITY, typeOf, pickable, weekday, weekStart, dayTotals, doneMap, partMap, raceView, HALF_KM, setupOf, DAYS_MIN, DAYS_MAX, DEFAULT_DAYS, DEFAULT_LONG_DAY } from "../../logic/training.js";
 import { clock } from "../../logic/fitness.js";
 import { ico } from "../../core/icons.js";
 import { esc, fmt, addDays } from "../../core/util.js";
@@ -10,7 +10,7 @@ export const day = (d) => fmt(d, { weekday: "short", day: "numeric", month: "sho
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const DAYS_LONG = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 export const paceText = (p) => (p ? `${clock(p)} /km` : "");
-const kmText = (km) => `${Math.round(km * 100) / 100} km`;
+export const kmText = (km) => `${Math.round(km * 100) / 100} km`;
 
 export const NAV = (on) => `<nav class="chips sk-nav" aria-label="Health pages"><a class="chip" href="#health" aria-pressed="false">${ico("scale")} Body</a><a class="chip" href="#train" aria-pressed="true">${ico("pulse")} Running</a></nav>
   <nav class="chips tr-sub" aria-label="Running pages">${[["", "This week"], ["weeks", "Long runs"], ["history", "History"], ["stats", "Progress"], ["types", "Training types"], ["plan", "Plan & race"]]
@@ -109,23 +109,26 @@ export function adviceHtml(list, sessions, custom) {
   </section>`).join("");
 }
 
-// How a day looks on the week strip: done (green dot), open (ring), missed (red), rest (dashed), none (nothing).
+// How a day looks on the week strip: done (green dot), part (half green: a run short of the km), open (ring),
+// missed (red), rest (dashed), none (nothing).
 const isRest = (s, custom) => typeOf(s.type, custom).kind === "rest";
 export function dayState(d, sessions, workouts, done, today, custom = []) {
   const counted = sessions.filter((s) => s.date === d && !s.skipped && !s.optional && !isRest(s, custom));
   const any = workouts.some((w) => w.date === d) || counted.some((s) => done[s.id]);
-  if (d < today && counted.some((s) => !done[s.id])) return "missed";
+  const short = (s) => !done[s.id] && workouts.some((w) => w.session === s.id);
+  if (d < today && counted.some((s) => !done[s.id] && !short(s))) return "missed";
+  if (counted.some(short)) return "part";
   if (any) return counted.every((s) => done[s.id]) ? "done" : "open";
   if (counted.length) return "open";
   return sessions.some((s) => s.date === d) ? "rest" : "none";
 }
-const STATE_WORD = { done: "done", open: "planned", missed: "missed", rest: "rest day", none: "nothing planned" };
+const STATE_WORD = { part: "part done", done: "done", open: "planned", missed: "missed", rest: "rest day", none: "nothing planned" };
 
 // The week as a strip of seven days (tap one) and the picked day below it, with its plan, what was done and
 // "+ Plan a session" opening the form right there. `links` = { [workout id]: [{ id, name }] }: open sessions that
 // day an extra workout could tick off. `adding` = the form's values while it's open.
 export function weekHtml({ from, sel, adding, sessions, workouts, custom, today, row, note, links = {}, cal = "", calOpen = false }) {
-  const done = doneMap(workouts), thisWeek = from === addDays(today, -weekday(today));
+  const done = doneMap(workouts, sessions), thisWeek = from === addDays(today, -weekday(today));
   const strip = DAYS.map((name, i) => {
     const d = addDays(from, i), st = dayState(d, sessions, workouts, done, today, custom);
     return `<button type="button" data-tr="pick" data-date="${d}" class="${d === today ? "is-today" : ""}" aria-pressed="${d === sel}" aria-label="${DAYS_LONG[i]} ${esc(fmt(d, { day: "numeric", month: "long" }))}, ${STATE_WORD[st]}">
@@ -137,20 +140,23 @@ export function weekHtml({ from, sel, adding, sessions, workouts, custom, today,
     ${cal}${weekLine(row, note, from)}
     <div class="actions tr-wpgo"><a class="btn primary" href="#train/weekplan">${ico("calendar")} Plan the whole week</a></div>
     <div class="pg-days tr-strip" role="group" aria-label="Day">${strip}</div>
-    <p class="tr-key" aria-hidden="true"><span><i class="tr-dot is-done"></i>Done</span><span><i class="tr-dot is-open"></i>Planned</span><span><i class="tr-dot is-missed"></i>Missed</span><span><i class="tr-dot is-rest"></i>Rest</span></p>
+    <p class="tr-key" aria-hidden="true"><span><i class="tr-dot is-done"></i>Done</span><span><i class="tr-dot is-part"></i>Part done</span><span><i class="tr-dot is-open"></i>Planned</span><span><i class="tr-dot is-missed"></i>Missed</span><span><i class="tr-dot is-rest"></i>Rest</span></p>
     ${dayHtml({ d: sel, sessions, workouts, done, custom, today, adding, links })}
   </section>`;
 }
 
 function dayHtml({ d, sessions, workouts, done, custom, today, adding, links }) {
   const ss = sessions.filter((s) => s.date === d), ws = workouts.filter((w) => w.date === d), tot = dayTotals(ws, d);
-  const ticked = ss.filter((s) => done[s.id]), open = ss.filter((s) => !done[s.id]);
+  const part = partMap(workouts, ss), ticked = ss.filter((s) => done[s.id]), halfway = ss.filter((s) => part[s.id]), open = ss.filter((s) => !done[s.id] && !part[s.id]);
   const extra = ws.filter((w) => !w.session || !ss.some((s) => s.id === w.session));
   const counted = ss.filter((s) => !s.optional && !isRest(s, custom) && !s.skipped);
   const head = ticked.length && ticked.length === counted.length ? "All done" : counted.length ? `${ticked.length} of ${counted.length} done` : ws.length ? "Done" : ss.length ? "Rest day" : d < today ? "Nothing that day" : "Nothing planned yet";
   const doneRow = (s) => { const t = typeOf(s.type, custom), w = done[s.id];
     const inner = `<b>${ico("check")} ${esc(t.name)}</b><span>Did ${esc(workoutText(w))}${w.source === "entry" ? " (from your weight entry)" : ""}</span>${targetText(s) ? `<span>Planned ${esc(targetText(s))}</span>` : ""}<span class="gtag on">Done</span>`;
     return `<li>${w.source === "entry" ? `<a class="tr-sess is-done" href="#train/s/${esc(s.id)}">${inner}</a>` : `<a class="tr-sess is-done" href="#train/w/${esc(w.id)}">${inner}</a>`}</li>`; };
+  const partRow = (s) => { const t = typeOf(s.type, custom), p = part[s.id];
+    return `<li><a class="tr-sess is-part" href="#train/s/${esc(s.id)}"><b>${esc(t.name)}</b><span>Did ${esc(kmText(p.km))} of ${esc(kmText(p.want))}${d < today ? "" : ". Another run tops it up."}</span>
+      ${barHtml(p)}<span class="gtag">${esc(kmText(p.left))} left</span></a></li>`; };
   const openRow = (s) => { const t = typeOf(s.type, custom), state = s.skipped ? "skipped" : d < today ? "missed" : d === today ? "today" : "planned";
     const tag = { skipped: "Skipped", missed: s.optional || isRest(s, custom) ? "" : "Missed", today: "Today", planned: "Planned" }[state];
     return `<li><a class="tr-sess is-${state}" href="#train/s/${esc(s.id)}"><b>${esc(t.name)}</b>${s.optional ? " <small>optional</small>" : ""}${s.auto === "day" ? ` <small class="tr-auto">suggested</small>` : ""}
@@ -159,7 +165,7 @@ function dayHtml({ d, sessions, workouts, done, custom, today, adding, links }) 
     const inner = `<b>${ico("check")} ${esc(w.source === "entry" ? "Run (weight entry)" : KINDS[w.kind]?.name || "Workout")}</b><span>${esc(workoutText(w))}</span><span class="gtag">Extra</span>`;
     return `<li>${w.source === "entry" ? `<span class="tr-sess is-extra">${inner}</span>` : `<a class="tr-sess is-extra" href="#train/w/${esc(w.id)}">${inner}</a>`}
       ${opts.length ? `<p class="tr-ask"><span>Was this your ${opts.map((o, i) => `${i ? " or " : ""}<b>${esc(o.name)}</b>`).join("")}?</span>${opts.map((o) => `<button type="button" class="mini" data-tr="link" data-w="${esc(w.id)}" data-s="${esc(o.id)}">${opts.length > 1 ? esc(o.name) : "Yes, tick it off"}</button>`).join("")}</p>` : ""}</li>`; };
-  const list = [...ticked.map(doneRow), ...extra.map(extraRow), ...open.map(openRow)].join("");
+  const list = [...ticked.map(doneRow), ...halfway.map(partRow), ...extra.map(extraRow), ...open.map(openRow)].join("");
   const name = fmt(d, { weekday: "long", day: "numeric", month: "short" }), short = fmt(d, { weekday: "long" });
   return `<div class="tr-dayview">
     <div class="pg-dayhead"><h3>${esc(name)}</h3><span class="note">${head}</span></div>
@@ -185,7 +191,7 @@ const MARK = { done: "week done", set: "week planned", todo: "week not set up ye
 // a small amber flag at the start of a week that isn't set up, the race day in gold. Days of other months are blank.
 export function calendarHtml({ month, shown, sessions, workouts, custom, today, rows, race }) {
   const [y, m] = month.split("-").map(Number), next = `${m === 12 ? y + 1 : y}-${String(m === 12 ? 1 : m + 1).padStart(2, "0")}-01`;
-  const done = doneMap(workouts), weeks = [];
+  const done = doneMap(workouts, sessions), weeks = [];
   for (let w = weekStart(month); w < next; w = addDays(w, 7)) weeks.push(w);
   const week = (from) => {
     const st = weekStatus(from, { rows, sessions, done, today, custom });
@@ -259,8 +265,11 @@ function weekLine(row, note, from) {
 }
 
 // ---------- one session ----------
+// How far a session's distance is: a bar, the km done so far filled.
+const barHtml = (p) => `<span class="tr-kmbar" role="img" aria-label="${esc(kmText(p.km))} of ${esc(kmText(p.want))}"><i style="width:${Math.min(100, Math.round((p.km / p.want) * 100))}%"></i></span>`;
 export function sessionHtml({ s, custom, workouts, today, moving, check = null }) {
-  const t = typeOf(s.type, custom), w = doneMap(workouts)[s.id];
+  const t = typeOf(s.type, custom), w = doneMap(workouts, [s])[s.id], p = partMap(workouts, [s])[s.id];
+  const runs = (ws) => ws.map((x) => x.source === "entry" ? `${esc(workoutText(x))} (from your weight entry)` : `<a href="#train/w/${esc(x.id)}">${esc(workoutText(x))}</a>`).join("; ");
   return `<div class="fdtop"><a class="btn" href="#train">← This week</a></div>
   <section class="panel tr-one" aria-labelledby="trOne">
     <p class="eyebrow">${esc(day(s.date))}${s.time ? ` · ${esc(s.time)}` : ""}${s.week ? ` · week ${s.week}` : ""}</p>
@@ -269,9 +278,11 @@ export function sessionHtml({ s, custom, workouts, today, moving, check = null }
     ${t.about ? `<p>${esc(t.about)}</p>` : ""}
     ${s.intensity ? `<p class="note">Effort: ${esc(s.intensity)}.</p>` : ""}
     ${s.note ? `<p class="note">${esc(s.note)}</p>` : ""}
-    ${w ? `<p class="tr-donebox">${ico("check")} Done: ${w.source === "entry" ? `${esc(workoutText(w))} (from your weight entry)` : `<a href="#train/w/${esc(w.id)}">${esc(workoutText(w))}</a>`}</p>`
+    ${w ? `<p class="tr-donebox">${ico("check")} Done: ${runs(workouts.filter((x) => x.session === s.id))}</p>`
       + checkHtml(check)
-      : `<div class="actions">${KINDS[t.kind]?.moves ? `<button type="button" class="primary" data-tr="import" data-session="${esc(s.id)}">${ico("camera")} Add the COROS run</button>` : ""}
+      : `${p ? `<div class="tr-partbox"><p><b>${esc(kmText(p.left))} left</b> before it's ticked off: you did ${esc(kmText(p.km))} of ${esc(kmText(p.want))}.</p>${barHtml(p)}
+        <p class="note">So far: ${runs(p.ws)}.${s.date < today ? "" : " Add another run below and it counts towards this one."}</p></div>${s.date < today ? checkHtml(check) : ""}` : ""}
+        <div class="actions">${KINDS[t.kind]?.moves ? `<button type="button" class="primary" data-tr="import" data-session="${esc(s.id)}">${ico("camera")} Add the COROS run</button>` : ""}
         <button type="button"${KINDS[t.kind]?.moves ? "" : ` class="primary"`} data-tr="log" data-session="${esc(s.id)}">${KINDS[t.kind]?.moves ? "Log it by hand" : "Done"}</button>
         <button type="button" class="mini" data-tr="skip" data-id="${esc(s.id)}" aria-pressed="${!!s.skipped}">${s.skipped ? "Skipped (undo)" : "Skip it"}</button></div>`}
     ${moving ? `<form class="tr-form" id="trMove" data-form novalidate><label>Move to <input type="date" id="tr-moveto" value="${esc(s.date)}"></label>
@@ -279,7 +290,7 @@ export function sessionHtml({ s, custom, workouts, today, moving, check = null }
       : `<div class="actions"><button type="button" class="mini" data-tr="move" aria-expanded="false">Move to another day</button><a class="mini btn" href="#train/edit/${esc(s.id)}">✎ Change it</a>
       ${s.auto === "race" ? "" : `<button type="button" class="mini" data-tr="del-session" data-id="${esc(s.id)}">Delete</button>`}</div>`}
     ${s.auto === "day" ? `<p class="note">Suggested from your long run and recent runs. Change, move or delete it and it's yours: the app won't change it again.</p>` : s.auto === "long" ? `<p class="note">From your <a href="#train/weeks">long-run table</a>. Changing it here changes the table too.</p>` : s.auto === "race" ? `<p class="note">Change the race day in <a href="#train/plan">Plan & race</a>.</p>` : ""}
-    ${s.date < today && !w && !s.skipped && !s.optional ? `<p class="note">Missed is fine. Don't squeeze it in later: just carry on with the next one.</p>` : ""}
+    ${s.date < today && !w && !p && !s.skipped && !s.optional ? `<p class="note">Missed is fine. Don't squeeze it in later: just carry on with the next one.</p>` : ""}
   </section>`;
 }
 
