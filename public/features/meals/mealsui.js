@@ -828,7 +828,7 @@ export function initWheel() {
     else {
       setJournal(j.id);
       if (location.hash && location.hash !== "#") location.hash = "";
-      else window.dispatchEvent(new HashChangeEvent("hashchange"));
+      else window.dispatchEvent(new HashChangeEvent("hashchange", { oldURL: location.href, newURL: location.href }));
     }
     scrollTo({ top: 0 });
     paintFab();

@@ -35,7 +35,7 @@ export function initReturn({ name, area, home: h } = {}) {
     tap = t.closest(MENUS) ? null : { at: Date.now() }; // a menu tap is choosing where to go, not leaving a task
   }, true);
   addEventListener("hashchange", (ev) => {
-    const from = norm(new URL(ev.oldURL).hash), to = here();
+    const from = norm(ev.oldURL ? new URL(ev.oldURL).hash : location.hash), to = here(); // a hand-made event (the wheel) may have no oldURL
     const byTap = tap && Date.now() - tap.at < TAP_MS; tap = null;
     const r = read();
     if (r && norm(r.hash) === to) { clear(); return; }

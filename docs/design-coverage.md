@@ -47,18 +47,31 @@ first-run setup and `#newpass`, holiday coverage missing / partial / stale, writ
 cloud consent), pregnancy following (no BMI targets), Ledger with no plan / no card / closed cycle, receipts
 `needs_review`, Setel password saved / not saved, OneDrive connected / expired, night theme, reduced motion.
 
-## Shared patterns (pass 2, `styles.css` "Shared patterns" block)
+## Shared patterns (passes 2 and 3, `styles.css` "Shared patterns" block)
 
 | Pattern | Class | Used by |
 |---|---|---|
-| Chapter label | `.c-eyebrow`, `#jchap` | Every chapter header (set by `showView()`), hero eyebrows, panel eyebrows |
-| Chapter hero | `.c-hero` (`core/hero.js` `heroHtml()`) | Stocky "At home" (new, real counts), Grow `#next` / `.g-lead`, Meals `#mealDay`, Ledger money plan `.lpsum`, Calendar `.cal-next`; Dearly's `.dy-hero` keeps the writer's paper colour |
-| Metric tile | listed selectors | Meals totals, Habits tiles, Shops, Fitness detail, calorie year, Income Tax, `.tiles` |
+| Chapter label | `.c-eyebrow`, `#jchap` | Every chapter header (set by `showView()`), hero eyebrows, panel eyebrows (`--chapter-ink`) |
+| Chapter hero | `.c-hero` | Grow `#next` / `.g-lead`, Meals "The day so far" `#mealSum` (compact), Ledger money plan `.lpsum`, Calendar `.cal-next`; Dearly's `.dy-hero` keeps the writer's paper colour |
+| Band | `.c-band` | Stocky's At home line inside the shopping list card |
+| Metric tile | listed selectors | Meals totals, Habits tiles, Shops, Fitness detail, calorie year, Income Tax (`.taxmetrics > *`), `.tiles` |
 | Data row | listed selectors | Activities, meal log, mood day, Stocky rows / shops, receipts, Ledger rules / shops / plan, Running days, habits, Baseline, Dearly bin, tax lines, shop visits |
-| Status chip | `.c-status` | Receipts, Baseline quality, BMI pill |
-| Chart text and grid | `.chart`, `.lpchart`, `.calyear`, `.g-spark`, `.sk-history` | Every SVG chart (11 px labels, muted, tabular numbers) |
-| Touch target | `::after` hit area | `.mini`, `.chip`, `.linkbtn` reach 44 px without growing; ⋯ menus 44–48 px |
-| Wheel | `.wring::before/::after`, `.wslot[data-j]` | Paper disc, dashed ring, chapter-coloured tiles; `--wr` set by `place()` |
+| Section header | `:where(.panel, .mhead) > h2` | Every card heading that didn't size its own |
+| Status chip | `.c-status`, `.rc-state`, `.bl-q` | Receipts, Baseline quality, Meals' meal-in chips |
+| Charts | `.chart`, `.lpchart`, `.calyear`, `.g-spark`, `.sk-history`, `.ltchart`, `.tr-bars`, `.fu-bars`, `.mmbars` | Axis / value text, grid lines, legends (`.legend`, `.mlegend`, `.callegend`, `.tr-key`, `.fu-key`, `.lleg`, `.sk-history-legend`), tooltips (`.tip`); no data = "–" or a dashed track |
+| Period switch | `.g-switch`, `.fu-tabs`, `.cal-mode`, `.calhead > .chips` | Health 7 / 30 / 90 days, Fuel RM / Litres / Routine, Calendar Month / Agenda, Meals 14 days / Year |
+| Touch target | real sizes | `.mini`, `.chip`, link buttons, `summary`, segmented buttons: 44 px, 8 px apart (`.btns`, `.chips`, `.actions`); the fold knob keeps its 54 × 44 hit area in the gap between cards (overlaps nothing) |
+| Wheel | `.wring::before/::after`, `.wslot[data-j]` | Paper disc, dashed ring, chapter-coloured tiles; `--wr` set by `place()`; the lit slot follows the page on screen |
+
+## Hierarchy (pass 3)
+
+- **Dearly:** the writing hero (greeting, Write today's diary, stats) first; one "Daily check-in" card under it holds
+  Yesterday's mood, the reflection and today's health (`#dyCheck`, moved under `#dyHero` by `diaryui.js`).
+- **Meals:** "The day so far" (kcal so far, which meals are in) → Add a meal → Logged today → each person's calories.
+  The pregnancy card / "Expecting?" row stays first when it shows.
+- **Ledger:** Add spending shows what's left this pay month and per day beside Save; board sizes, order, pop-outs and the
+  per-person layout are unchanged. The tools bar wraps instead of running off a 360 px screen.
+- **Stocky:** the shopping list (with its add box) is the first card; At home's summary is one line at its top.
 
 ## What pass 1 changed (visual only)
 

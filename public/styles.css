@@ -3069,7 +3069,8 @@ header.top { padding-bottom: 16px; border-bottom: 1px solid var(--line) }
 .c-band .c-eyebrow { margin: 0; flex-basis: 100% }
 /* Ledger's Add spending: what's left this month beside Save, from the money plan. */
 /* Ledger's tools (Shops, Analytics, Income Tax, Arrange) keep each name on one line and wrap as whole buttons. */
-.bd-bar > :is(button, a), .bd-bar .lbtnrow > :is(button, a) { white-space: nowrap }
+.bd-bar > :is(button, a), .bd-bar .lbtnrow > :is(button, a), .bd-acts > :is(button, a) { white-space: nowrap }
+.bd-acts { flex-wrap: wrap; justify-content: flex-end; min-width: 0; max-width: 100% } /* wraps instead of running off the left edge at 360 px */
 .bd-bar { gap: 8px }
 .lgleft { align-self: center; font-size: 14px; color: var(--muted) }
 .lgleft b { font: 500 17px var(--display); color: var(--ink); font-variant-numeric: tabular-nums }
