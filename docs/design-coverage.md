@@ -20,21 +20,47 @@ Calendar, Settings, Shops, guides and backup are shared surfaces: no chapter acc
 | `#habits` | `hbview` | Grow | Habits, insights, manage, edit | 270° wheel, today-only ticks, six max, swipe cards on phone |
 | `#activities`, `#pursuits` | `activities` | Grow | Pursuits, list item | Ideas / Active / Done, one button + ⋯, dump tags, bill rows |
 | `#crochet`, `#crochet/<id>` | `crochet` | Grow | Crochet library, detail, round | Looks, sizes, yarn card, resting, undo toast, sneak peek |
-| `#train/…` (weeks, weekplan, s, new, edit, log, import, w, history, stats, types, plan) | `train` | Grow | Running plan, race plan, session, session edit, workout, COROS, progress | Week strip + calendar pop-up, refill, part done, plan check, milestones, suggestions |
+| `#train/…` (weeks, weekplan, s/<id>, new, edit/<id>, log, import, w/<id>, history, stats, types, plan) | `train` | Grow | Running plan, race plan, session, session edit, workout, COROS, progress | Week strip + calendar pop-up, refill, part done, plan check, milestones, suggestions |
 | `#diary`, `/write`, `/edit/<id>`, `/read/<id>`, `/ai` | `diary` | Dearly | Dearly, write, entry, memories, reflections, writer | `#dyCheck` (Yesterday, reflection, Today's health), drafts, photos, holiday tags, Recently deleted, device / cloud writer |
 | `#mood` | `mood` | Dearly | Mood history | Mood mix card, day flashcards, what goes with good days |
-| `#stocky/…` (item, add, prices, plan, receipts, receipt, scan) | `stocky` | Stocky | At home, item, buy, list, price book, scan / review | Shelves + search, `#skSheet` quick sheet, one-tap ✓ + Undo, grocery groups, receipt Known / Is this right |
-| `#ledger`, `/spend/<b>`, `/analytics`, `/fuel` | `ledger` | Ledger | Board, money plan, spending, bills, cards, import review, income, analytics, fuel, arrange | Board sizes / pop-outs / prefs, `#lgSheet`, `#lsSheet`, `#ldSheet`, PDF / CSV / Setel zip import, rebate warnings, OneDrive |
+| `#stocky/…` (item/<id>, add, add/ledger, add/prices, prices, plan, receipts, receipt/<id>, scan; old wishlist / analytics links redirect) | `stocky` | Stocky | At home, item, buy, list, price book, scan / review | Shelves + search, `#skSheet` quick sheet, one-tap ✓ + Undo, grocery groups, receipt Known / Is this right |
+| `#ledger`, `/spend/<bucket>` (`all`, a bucket id), `/analytics`, `/fuel` | `ledger` | Ledger | Board, money plan, spending, bills, cards, import review, income, analytics, fuel, arrange | Board sizes S / M / L, pop-outs and per-person prefs, the family starting layout, `#lgSheet` (Add spending), `#lsSheet` (edit a shop), `#ldSheet` (📎 OneDrive files), PDF / Clicks CSV / Setel zip import with the file picker and the Setel password block, rebate rule editor, rebate warnings and closed cycles, alias learning, spreadsheet history import, income S / M / L with payslips |
+| `#ledger/tax` | `ledger` (`#ledgerTax`, `features/ledger/taxui.js`, `logic/tax.js`) | Ledger | **Not pictured** | Income Tax year page: person and year pickers, tabs Year overview / Compare EA / Relief checklist / payroll history, EA form totals per employer (gross, EPF, SOCSO + EIS, PCB) against payslips, "missing EA" warnings, relief records with 📎 proof, CSV export (`taxCsv()`), own-only editing (`canEdit`), delete through `confirmDelete()`; entered from Income (`taxRoute`). Restyled only through the shared tiles (`.taxmetrics`) and rows (`.taxlines`) |
 | `#calendar`, `#calendar/<date>` | `calendar` | shared | Calendar, agenda, event, holiday | Red crosses (`crossOf()`), Identity stamps (`identity.js` rules), filters, region, drafts, conflicts |
 | `#guide` | `guide` | shared | Guides | Walkthroughs |
 | `#soon` | `soon` | shared | – | Placeholder slots |
 | `#next`, `#idea` | shortcuts | – | Quick idea | Manifest shortcuts |
 
-Shared sheets (never pages): Settings `#setSheet`, Shops `#shopSheet`, brain dump `#dumpSheet`, widget `#widgetSheet`,
-guide `#guideSheet`, wheel `#wheelMenu`, `confirmDelete()`, toasts, the way back pill. Sign-in, landing, demo, setup and
+Sheets and pop-ups (never pages; every `<dialog>` in `index.html`): Settings `#setSheet`, Shops `#shopSheet`, brain dump
+`#dumpSheet`, widget `#widgetSheet`, guide `#guideSheet`, Grow Quick log `#growSheet`, health check-in `#ciSheet`, Stocky
+quick / price sheet `#skSheet`, Ledger `#lgSheet` / `#lsSheet` / `#ldSheet`, pregnancy shop `#pgSheet`, Calendar plan
+`#calSheet`, crochet peek `#crPeek`; plus the wheel's ⋯ menu `#wheelMenu` and cloud tip `#wheelTip`, `confirmDelete()`,
+toasts with Undo, the way back pill, the fold knobs, graph zoom, the phone top bar and `#calShort`, the board pop-outs. Sign-in, landing, demo, setup and
 `#newpass` keep their own look (the landing SEO content is not replaced by the sign-in artboard).
 
-## What this pass changed (visual only)
+## Conditional states to keep (not pictured in the studio)
+
+Loading ("Opening your journal…", Calendar / Baseline loading), empty journals (`mempty`, "Nothing logged for this day
+yet", "Nothing to buy"), offline / queued saves ("It'll sync when you're back online"), late rejected writes (Baseline
+`onLate`), view only for the other person (`#meRo`, `viewOnly()`, read-only sheets), the demo bar and crochet peek,
+first-run setup and `#newpass`, holiday coverage missing / partial / stale, writer support (`why: "mobile"`, WebGPU,
+cloud consent), pregnancy following (no BMI targets), Ledger with no plan / no card / closed cycle, receipts
+`needs_review`, Setel password saved / not saved, OneDrive connected / expired, night theme, reduced motion.
+
+## Shared patterns (pass 2, `styles.css` "Shared patterns" block)
+
+| Pattern | Class | Used by |
+|---|---|---|
+| Chapter label | `.c-eyebrow`, `#jchap` | Every chapter header (set by `showView()`), hero eyebrows, panel eyebrows |
+| Chapter hero | `.c-hero` (`core/hero.js` `heroHtml()`) | Stocky "At home" (new, real counts), Grow `#next` / `.g-lead`, Meals `#mealDay`, Ledger money plan `.lpsum`, Calendar `.cal-next`; Dearly's `.dy-hero` keeps the writer's paper colour |
+| Metric tile | listed selectors | Meals totals, Habits tiles, Shops, Fitness detail, calorie year, Income Tax, `.tiles` |
+| Data row | listed selectors | Activities, meal log, mood day, Stocky rows / shops, receipts, Ledger rules / shops / plan, Running days, habits, Baseline, Dearly bin, tax lines, shop visits |
+| Status chip | `.c-status` | Receipts, Baseline quality, BMI pill |
+| Chart text and grid | `.chart`, `.lpchart`, `.calyear`, `.g-spark`, `.sk-history` | Every SVG chart (11 px labels, muted, tabular numbers) |
+| Touch target | `::after` hit area | `.mini`, `.chip`, `.linkbtn` reach 44 px without growing; ⋯ menus 44–48 px |
+| Wheel | `.wring::before/::after`, `.wslot[data-j]` | Paper disc, dashed ring, chapter-coloured tiles; `--wr` set by `place()` |
+
+## What pass 1 changed (visual only)
 
 - Tokens in `styles.css`: light paper / surface / ink / muted / line / action / action-soft from the visual contract,
   panel radius 18 px, field radius 10 px, chapter accents. Night tokens are the existing ones; chapter soft tints at night
@@ -43,7 +69,3 @@ guide `#guideSheet`, wheel `#wheelMenu`, `confirmDelete()`, toasts, the way back
 - Page padding 16 px phone / 28 px from 700 px; 44 px minimum on form and action buttons.
 - No markup, route, data, rule or behaviour change apart from setting `data-chapter`.
 
-## Not done yet (next patches, chapter by chapter)
-
-Hero cards per chapter, metric tiles, row pattern, chart axes, and the per-state screenshots (loading, empty, offline,
-error, read-only, invalid, dirty, disabled, destructive, night) asked for in the handoff's acceptance list.

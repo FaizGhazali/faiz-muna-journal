@@ -761,6 +761,7 @@ export function initWheel() {
   const paintFab = () => { const j = JOURNALS.find((x) => x.id === current()); fab.firstElementChild.innerHTML = ico(j ? j.icon : "plus"); fab.setAttribute("aria-label", `Switch journal. Now: ${j ? j.name : "empty slot"}`); };
   const place = () => {
     const r = R();
+    ring.style.setProperty("--wr", `${r}px`); // the wheel's paper sheet is drawn around the slots (styles.css)
     slots.forEach((s, i) => {
       const a = -Math.PI / 2 + (i * 2 * Math.PI) / slots.length;
       s.style.setProperty("--x", `${Math.round(Math.cos(a) * r)}px`);

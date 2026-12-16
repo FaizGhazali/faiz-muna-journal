@@ -11,6 +11,8 @@
   --ch-dearly: #9a6273; --ch-dearly-soft: #f5e8eb; --ch-grow: #55765d; --ch-grow-soft: #e6eee4; --ch-ledger: #8b6b35; --ch-ledger-soft: #f3ecdc;
   --ch-meals: #a46249; --ch-meals-soft: #f7e9df; --ch-stocky: #526d86; --ch-stocky-soft: #e6edf3;
   --chapter: var(--accent); --chapter-soft: var(--accent-soft);
+  /* Small text in a chapter colour: darkened toward ink so 11–14 px labels pass 4.5:1 on paper and on the tint. */
+  --chapter-ink: color-mix(in oklch, var(--chapter) 72%, var(--ink));
   --under: #4b86c4; --good: #2c9a68; --over: #d99a1c; --obese: #c9483f; --good-soft: #d8f0e4; --gold: oklch(80% .15 85); --on-gold: oklch(28% .06 70);
   --peach: oklch(93.5% .032 50); --sage: oklch(93.5% .03 140); --butter: oklch(95% .045 95); --sky: oklch(93.5% .028 240); --blush: oklch(93.5% .028 0);
   --shadow: 0 1px 2px oklch(30% .03 275 / .05);
@@ -41,15 +43,15 @@
   --shadow-lg: 0 2px 4px oklch(0% 0 0 / .3), 0 18px 40px -12px oklch(0% 0 0 / .7);
   --scrim: oklch(8% .01 275 / .7);
   color-scheme: dark }
-#app[data-chapter="dearly"] { --ch-base: var(--ch-dearly); --chapter: var(--ch-dearly); --chapter-soft: var(--ch-dearly-soft) }
-#app[data-chapter="grow"] { --ch-base: var(--ch-grow); --chapter: var(--ch-grow); --chapter-soft: var(--ch-grow-soft) }
-#app[data-chapter="ledger"] { --ch-base: var(--ch-ledger); --chapter: var(--ch-ledger); --chapter-soft: var(--ch-ledger-soft) }
-#app[data-chapter="meals"] { --ch-base: var(--ch-meals); --chapter: var(--ch-meals); --chapter-soft: var(--ch-meals-soft) }
-#app[data-chapter="stocky"] { --ch-base: var(--ch-stocky); --chapter: var(--ch-stocky); --chapter-soft: var(--ch-stocky-soft) }
+#app[data-chapter="dearly"] { --ch-base: var(--ch-dearly); --chapter: var(--ch-dearly); --chapter-soft: var(--ch-dearly-soft); --chapter-ink: color-mix(in oklch, var(--ch-dearly) 72%, var(--ink)) }
+#app[data-chapter="grow"] { --ch-base: var(--ch-grow); --chapter: var(--ch-grow); --chapter-soft: var(--ch-grow-soft); --chapter-ink: color-mix(in oklch, var(--ch-grow) 72%, var(--ink)) }
+#app[data-chapter="ledger"] { --ch-base: var(--ch-ledger); --chapter: var(--ch-ledger); --chapter-soft: var(--ch-ledger-soft); --chapter-ink: color-mix(in oklch, var(--ch-ledger) 72%, var(--ink)) }
+#app[data-chapter="meals"] { --ch-base: var(--ch-meals); --chapter: var(--ch-meals); --chapter-soft: var(--ch-meals-soft); --chapter-ink: color-mix(in oklch, var(--ch-meals) 72%, var(--ink)) }
+#app[data-chapter="stocky"] { --ch-base: var(--ch-stocky); --chapter: var(--ch-stocky); --chapter-soft: var(--ch-stocky-soft); --chapter-ink: color-mix(in oklch, var(--ch-stocky) 72%, var(--ink)) }
 /* Night: chapter colours lifted and their tints mixed from the night surface, so text on them keeps the night contrast. */
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) #app[data-chapter] {
-  --chapter: color-mix(in oklch, var(--ch-base) 55%, white); --chapter-soft: color-mix(in oklch, var(--ch-base) 24%, var(--surface)) } }
-:root[data-theme="dark"] #app[data-chapter] { --chapter: color-mix(in oklch, var(--ch-base) 55%, white); --chapter-soft: color-mix(in oklch, var(--ch-base) 24%, var(--surface)) }
+  --chapter: color-mix(in oklch, var(--ch-base) 55%, white); --chapter-soft: color-mix(in oklch, var(--ch-base) 24%, var(--surface)); --chapter-ink: var(--chapter) } }
+:root[data-theme="dark"] #app[data-chapter] { --chapter: color-mix(in oklch, var(--ch-base) 55%, white); --chapter-soft: color-mix(in oklch, var(--ch-base) 24%, var(--surface)); --chapter-ink: var(--chapter) }
 * { box-sizing: border-box }
 body { background: var(--bg); color: var(--ink); font: 16px/1.55 var(--body); -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent }
 ::selection { background: var(--accent-soft) }
@@ -3024,4 +3026,97 @@ span.bl-cell { cursor: default; border-style: dashed; color: var(--muted) }
 @media (min-width: 700px) { #app.wrap { padding-left: max(28px, env(safe-area-inset-left, 0px)); padding-right: max(28px, env(safe-area-inset-right, 0px)) } }
 button.primary, .actions > button:not(.mini), form button[type="submit"] { min-height: 44px }
 header.top { padding-bottom: 16px; border-bottom: 1px solid var(--line) }
-.growhead .gh-sub { color: var(--chapter) }
+
+/* ---------- Shared patterns (design studio, 16 Dec 2026; docs/design-coverage.md) ----------
+   One set of rules for the patterns every journal repeats. Existing classes are listed here instead of renamed, so
+   feature code and its tests stay as they are; new markup uses the c-* classes directly (core/hero.js).
+   Chapter colours (--chapter, --chapter-soft from #app[data-chapter]) are decoration only: tints and labels. */
+
+/* Chapter label: above the page title and inside heroes. */
+.c-eyebrow, .panel > .eyebrow:first-child, .jhead.eyebrow, .g-tag, .growhead .gh-sub {
+  color: var(--chapter-ink) }
+.c-eyebrow { margin: 0 0 2px; font-size: 11px; font-weight: 750; letter-spacing: .12em; text-transform: uppercase }
+.eyebrow { font-size: 11px; font-weight: 750; letter-spacing: .12em }
+
+/* Chapter hero: the tinted lead card of a journal home (Grow's next move, Meals' day, Ledger's money plan,
+   Stocky's At home, the Calendar's next holiday). Dearly's keeps the paper colour the writer picked. */
+.c-hero, #next, .g-lead, #mealDay, #ledgerPlan .lpsum, .cal-next {
+  background: var(--chapter-soft); border-color: transparent }
+#next[data-kind] , .g-lead[data-kind] { background: var(--chapter-soft) }
+.c-hero { display: grid; gap: 6px; padding: 24px 22px; min-height: 150px; align-content: center }
+.c-hero h2, #mealDay > h2, #ledgerPlan .lpsum h2, .dy-hero .dy-greet { font: 500 clamp(26px, 5vw, 34px)/1.12 var(--display); letter-spacing: -.035em }
+.c-hero-line { margin: 0; color: var(--muted); max-width: 52ch }
+.c-hero .actions { margin-top: 10px }
+:is(.c-hero, #mealDay, #ledgerPlan .lpsum) :is(.mtot > div, .tile) { background: var(--surface) }
+@media (min-width: 700px) { .c-hero { padding: 28px } }
+
+/* Metric tiles: label small and muted, number in the display face, on the page's paper inside a card. */
+.mtot > div, .hb-tile, .hb-tile.t1, .hb-tile.t2, .hb-tile.t3, .sh-tile, .fdtile, .caltiles .tile, .taxmetrics, .tiles > .tile {
+  background: var(--bg); border: 0; border-radius: 12px; padding: 12px 14px; text-align: left; min-width: 0 }
+.fdtile { border: 2px solid transparent }
+.fdtile.best { border-color: var(--accent) }
+.mtot > div b, .hb-tile b, .sh-tile b, .fdtile strong, .caltiles .tile b, .taxmetrics strong, .tiles > .tile b, .dy-stats dd {
+  font-family: var(--display); font-weight: 500; font-size: clamp(20px, 4.4vw, 25px); line-height: 1.15; letter-spacing: -.02em; font-variant-numeric: tabular-nums; color: var(--ink) }
+.mtot > div small, .hb-tile span, .sh-tile small, .caltiles .tile, .dy-stats dt { font-size: 12px; font-weight: 500; color: var(--muted) }
+.mtot { gap: 10px }
+@media (max-width: 420px) { .mtot > div { padding: 10px } }
+
+/* Data rows: one rhythm for every list of things (title, small detail, value or action on the right). */
+.act, .mlog, .mitem, .mdrow, .sk-row, .sk-shoprow, .rc-line, .lrrow, .lsshop, .lpb, .tr-day, .hb-row, .g-hrow, .bl-list li, .dy-bin li, .taxlines div, .sh-visits > div {
+  min-height: 52px; padding-top: 10px; padding-bottom: 10px; align-items: center }
+:is(.mlog, .mitem, .sk-row, .sk-shoprow, .lrrow, .lsshop, .hb-row, .bl-list li, .act) small { color: var(--muted); font-size: 13px }
+
+/* Section headers inside cards. */
+.panel > h2, .mhead > h2, .panel > header > h2 { font-size: 22px; font-weight: 550; letter-spacing: -.025em }
+
+/* Status chips: one shape for a state word (receipt state, data quality, Ledger and Stocky states). */
+.c-status, .rc-state, .bl-q, .pill {
+  display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 99px; font-size: 12px; font-weight: 650; line-height: 1.5; background: var(--surface-2); color: var(--ink) }
+.pill { margin-bottom: 3px }
+
+/* Charts: every axis and label the same size and colour; values a step darker. */
+.chart text, .lpchart text, .calyear text, .g-spark text, .sk-history text { font: 11px var(--body); fill: var(--muted); font-variant-numeric: tabular-nums }
+.chart text.val { fill: var(--ink); font-weight: 650; font-size: 12px }
+.chart .grid, .lpchart .axis, .g-spark .g-axis { stroke: var(--line); stroke-width: 1 }
+
+/* Touch targets: small buttons keep their look, but the tappable area is at least 44 px (WCAG 2.5.5).
+   .dy-thumb's ✕ sits on a photo corner and keeps its own size. */
+:is(button.mini, a.btn.mini, .chip, .linkbtn):not(:where(.dy-thumb *)) { position: relative }
+:is(button.mini, a.btn.mini, .chip, .linkbtn):not(:where(.dy-thumb *))::after {
+  content: ""; position: absolute; left: min(0px, calc((100% - 44px) / 2)); right: min(0px, calc((100% - 44px) / 2));
+  top: min(0px, calc((100% - 44px) / 2)); bottom: min(0px, calc((100% - 44px) / 2)) }
+.act-menu button.mini { min-height: 44px }
+.wmenu button { min-height: 48px }
+
+/* Dearly: the writer's paper colour stays (a per-device choice); actions use the one action colour like every journal. */
+#diary .btn.primary, #diary button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent) }
+#diary .chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent) }
+#diary .dy-day { color: var(--chapter-ink) }
+
+/* ---------- The journal wheel (restyled to the studio; gestures, order, ⋯ menu and tip unchanged in mealsui.js) ----------
+   A round paper sheet with a dashed inner ring, five chapter tiles in their own colours, and a hub that names the pick. */
+.wring::before { content: ""; position: absolute; left: calc(-1 * (var(--wr, 120px) + 54px)); top: calc(-1 * (var(--wr, 120px) + 54px));
+  width: calc(2 * (var(--wr, 120px) + 54px)); aspect-ratio: 1; border-radius: 50%; background: var(--surface); border: 1px solid var(--line);
+  box-shadow: var(--shadow-lg); transform: scale(.6); opacity: 0; transition: transform .3s var(--ease), opacity .2s }
+.wring::after { content: ""; position: absolute; left: calc(-1 * var(--wr, 120px)); top: calc(-1 * var(--wr, 120px)); width: calc(2 * var(--wr, 120px));
+  aspect-ratio: 1; border-radius: 50%; border: 1px dashed var(--line); opacity: 0; transition: opacity .2s .05s; pointer-events: none }
+.wheel.open .wring::before { transform: scale(1); opacity: 1 }
+.wheel.open .wring::after { opacity: 1 }
+.wslot[data-j="meals"] { --slot: var(--ch-meals); --slot-soft: var(--ch-meals-soft) }
+.wslot[data-j="weight"] { --slot: var(--ch-grow); --slot-soft: var(--ch-grow-soft) }
+.wslot[data-j="diary"] { --slot: var(--ch-dearly); --slot-soft: var(--ch-dearly-soft) }
+.wslot[data-j="stocky"] { --slot: var(--ch-stocky); --slot-soft: var(--ch-stocky-soft) }
+.wslot[data-j="ledger"] { --slot: var(--ch-ledger); --slot-soft: var(--ch-ledger-soft) }
+.wslot { left: -44px; top: -37px; width: 88px; height: 74px; border-radius: 16px; gap: 3px; font-size: 13px; border: 1.5px solid transparent;
+  background: var(--surface); box-shadow: none; z-index: 1 }
+.wslot span { font-size: 27px; color: var(--slot, var(--accent)) }
+.wslot.on { background: var(--slot-soft, var(--accent-soft)); border-color: var(--slot, var(--accent)) }
+.wheel.open .wslot.hot { transform: translate(var(--x), var(--y)) scale(1.08); background: var(--slot-soft, var(--accent-soft)); border-color: var(--slot, var(--accent)) }
+.wslot:focus-visible { outline: 2.5px solid var(--accent); outline-offset: 2px }
+.whub { width: 100px; height: 100px; background: var(--bg); border: 1px solid var(--line); font: 500 15px/1.2 var(--display); z-index: 1 }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .wslot[data-j] {
+  --slot: color-mix(in oklch, var(--ch-base-w) 55%, white); --slot-soft: color-mix(in oklch, var(--ch-base-w) 26%, var(--surface)) } }
+:root[data-theme="dark"] .wslot[data-j] { --slot: color-mix(in oklch, var(--ch-base-w) 55%, white); --slot-soft: color-mix(in oklch, var(--ch-base-w) 26%, var(--surface)) }
+.wslot[data-j="meals"] { --ch-base-w: var(--ch-meals) } .wslot[data-j="weight"] { --ch-base-w: var(--ch-grow) } .wslot[data-j="diary"] { --ch-base-w: var(--ch-dearly) }
+.wslot[data-j="stocky"] { --ch-base-w: var(--ch-stocky) } .wslot[data-j="ledger"] { --ch-base-w: var(--ch-ledger) }
+@media (prefers-reduced-motion: reduce) { .wring::before, .wring::after { transition: none } }

@@ -139,6 +139,7 @@ export function habitFacts(pid) {
 
 const RESUME = /^#(grow|health|baseline|activities|habits|train(?:\/(?:history|stats|types|plan|s\/[\w.-]+|w\/[\w.-]+))?|crochet(?:\/[\w-]+)?|mood|mealsets|fitness\/[\w-]+|diary(?:\/(?:write|ai|(?:edit|read)\/[\w-]+))?|stocky(?:\/(?:add|prices|plan|receipts|(?:item|receipt)\/[\w-]+))?|ledger(?:\/spend\/[\w-]+|\/analytics)?|calendar)$/;
 const SPOT_OF = { meals: "meals", mealsets: "meals", diary: "diary", stocky: "stocky", ledger: "ledger" };
+const CHAPTER_NAME = { meals: "Meals", grow: "Grow", dearly: "Dearly", stocky: "Stocky", ledger: "Ledger" };
 const CHAPTER_OF = { meals: "meals", mealsets: "meals", diary: "dearly", mood: "dearly", stocky: "stocky", ledger: "ledger" };
 const VIEWS = ["grow", "home", "baseline", "meals", "mealsets", "soon", "guide", "diary", "stocky", "ledger", "activities", "hbview", "crochet", "train", "fitness", "mood", "calendar"];
 function showView() {
@@ -169,6 +170,7 @@ function showView() {
   // The chapter's decorative accent (--chapter in styles.css); shared views (Calendar, guides) have none.
   const chapter = gt ? "grow" : CHAPTER_OF[view];
   if (chapter) $("app").dataset.chapter = chapter; else delete $("app").dataset.chapter;
+  $("jchap").textContent = CHAPTER_NAME[chapter] || ""; $("jchap").hidden = !chapter;
   if (!$("growNav").childElementCount) $("growNav").innerHTML = GROW_TABS.map((t) => `<a href="${t.href}" data-tab="${t.id}">${t.label}</a>`).join("");
   $("growNav").querySelectorAll("a").forEach((a) => (a.dataset.tab === gt ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
   const boxHome = gt ? $("growWho") : $("nav").parentNode;

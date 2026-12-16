@@ -12,6 +12,7 @@ import { findByName, SEARCH_MIN } from "../../logic/search.js";
 import { shopChoices, stockyAt, renames, firstUsed, ledgerShopOf, shopLabel, shopId } from "../../logic/shops.js";
 import { $, esc, parse, today, lastUsed, tagKey } from "../../core/util.js";
 import { ico } from "../../core/icons.js";
+import { heroHtml } from "../../core/hero.js";
 import { priceHistory } from "../../logic/stocky.js";
 import { historyChart, shopComparison } from "./pricehistory.js";
 import { initReceipts, startReceipts, stopReceipts, wireReceipts, receiptsPage, receiptPage, scanPage, canScan } from "./receipt.js";
@@ -326,6 +327,7 @@ function homePage() {
       ${[...groups].sort(([a], [b]) => (a === "No price yet") - (b === "No price yet") || a.localeCompare(b)).map(([s, rs]) => `<h3 class="sk-shop">${esc(s)}</h3>${rs.map(rowHtml).join("")}`).join("")}`;
   } else listHtml = rows.map(rowHtml).join("");
   return `${nav("home")}
+  ${stockHero(rows.length)}
   <section class="panel sk-list" aria-labelledby="skListTitle" data-title="Shopping list">
     <div class="mhead"><h2 id="skListTitle">Shopping list</h2>${rows.length ? `<button type="button" class="chip" data-sk="byshop" aria-pressed="${byShop}">By cheapest shop</button>` : ""}</div>
     <form class="addrow1 sk-add" data-skform="row" novalidate><input type="text" name="name" maxlength="60" placeholder="Add something, like Susu" aria-label="Add to the list" list="skItems"><input type="number" name="qty" inputmode="decimal" min="0" placeholder="How much" aria-label="How much"><button type="submit">Add</button>
@@ -340,6 +342,15 @@ function homePage() {
     <div id="skShelves">${shelvesHtml()}</div>
   </section>
   <p class="note">"Days left" is a guess from how often you buy each thing and the meals you log. Tap an item and say how much is left to put it right.</p>`;
+}
+
+// The chapter hero (core/hero.js): what's running low and what's on the list, from the same estimates as the shelves.
+function stockHero(onList) {
+  if (!pantry.length) return "";
+  const low = shelves(pantry, ests, kinds).reduce((n, s) => n + s.need, 0);
+  const title = low ? `${low} thing${low === 1 ? "" : "s"} running low` : "Nothing running low";
+  return heroHtml({ eyebrow: "At home", title, label: "At home summary",
+    line: onList ? `${onList} on the shopping list below.` : "The shopping list is empty." });
 }
 
 // ---------- At home shelves ----------
