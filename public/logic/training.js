@@ -6,7 +6,8 @@
 //   session  { id, plan, type, date, time?, km?, mins?, pace?, zone?, intervals?: { run, walk, reps }, intensity?,
 //              note?, optional?, skipped?, week?, created, updated }          (prefs/{person}.training.sessions)
 //   workout  { id, person, date, time?, kind, type?, session?, km?, secs?, pace?, effort?, best?, hr?, hrMax?, hrr?,
-//              kcal?, load?, power?, cadence?, stride?, ground?, fatigue?, pain?, note?, source, key?, pic?,
+//              kcal?, load?, power?, cadence?, stride?, ground?, splits?: [{ km, secs, pace?, hr? }],
+//              zones?: [secs in HR zone 1..5], fatigue?, pain?, note?, source, key?, pic? (older runs only),
 //              created, updated }                                             (workouts/{id}, one per session done)
 // One workout = one continuous session. Several walks in a day are several workouts: the day adds them up,
 // but the longest session is still the longest single one.
@@ -298,7 +299,7 @@ export function mergeReads(reads) {
   const out = {}, conflicts = [];
   for (const r of reads) for (const [k, v] of Object.entries(r)) {
     if (out[k] === undefined) out[k] = v;
-    else if (out[k] !== v && !conflicts.includes(k)) conflicts.push(k);
+    else if (JSON.stringify(out[k]) !== JSON.stringify(v) && !conflicts.includes(k)) conflicts.push(k); // splits / zones are lists
   }
   return { read: out, conflicts };
 }
@@ -324,7 +325,8 @@ export function fromRead(read, { person, date }) {
   delete w.conflicts;
   const worked = [];
   if (!w.pace && w.km > 0 && w.secs > 0) { w.pace = Math.round(w.secs / w.km); worked.push("pace"); }
-  w.kind = guessKind(w);
+  w.kind = w.sport === "walk" ? "walk" : guessKind(w); // Gemini says walk / run; a run still may be a run-walk
+  delete w.sport;
   w.key = workoutKey(w);
   return { workout: w, worked };
 }
@@ -343,6 +345,63 @@ export function matchSession(w, sessions, workouts, custom = []) {
   if (same.length > 1) return { options: same, why: "More than one session that day fits." };
   const near = open.filter((s) => Math.abs(dayNum(s.date) - dayNum(w.date)) <= NEAR_DAYS).sort((a, b) => Math.abs(dayNum(a.date) - dayNum(w.date)) - Math.abs(dayNum(b.date) - dayNum(w.date)));
   return { options: near, why: near.length ? "Nothing planned that day. Was it one of these?" : "" };
+}
+
+// ---------- how a workout went against its planned session ----------
+// Worked out when drawing, never saved. Each goal the session sets gets a verdict: hit, close or miss, with
+// what was asked (`want`) and what was done (`got`), plus one plain sentence (`line`). Only goals the session
+// actually sets are judged, and only from numbers the workout has (no zones on the picture = zone not judged).
+// Easy sessions: slower than the pace is fine, faster isn't; hard ones the other way round.
+export const CHECK = { SHORT: 0.95, NEAR: 0.8, LONG: 1.25, PACE_OK: 15, PACE_NEAR: 40, ZONE_OK: 0.7, ZONE_NEAR: 0.5, HARD_OK: 0.3, HARD_NEAR: 0.15 };
+const mmss = (p) => `${Math.floor(p / 60)}:${String(Math.round(p % 60)).padStart(2, "0")}`;
+const easyish = (s, t) => ["very easy", "easy"].includes(s.intensity || t.intensity);
+export function planCheck(s, w, custom = []) {
+  if (!s || !w) return null;
+  const t = typeOf(s.type, custom), easy = easyish(s, t), items = [];
+  if (t.kind === "rest" || !KINDS[t.kind]?.moves) return null;
+  const amount = (key, label, want, got, unit) => {
+    const r = got / want;
+    const verdict = r >= CHECK.SHORT ? (r > CHECK.LONG ? "close" : "hit") : r >= CHECK.NEAR ? "close" : "miss";
+    const say = r > CHECK.LONG ? "a lot more" : r >= CHECK.SHORT ? "done" : r >= CHECK.NEAR ? "a bit short" : "short";
+    items.push({ key, label, want: `${want} ${unit}`, got: `${Math.round(got * 100) / 100} ${unit}`, n: Math.round(got * 100) / 100, verdict, say, r });
+  };
+  if (s.km && w.km > 0) amount("km", "Distance", s.km, w.km, "km");
+  if (s.mins && w.secs > 0) amount("mins", "Time", s.mins, Math.round(w.secs / 60), "min");
+  const pace = w.pace || (w.km > 0 && w.secs > 0 ? Math.round(w.secs / w.km) : null);
+  if (s.pace && pace) {
+    const off = pace - s.pace, wrong = easy ? -off : off; // >0 = the wrong way (too fast on an easy day, too slow on a hard one)
+    const verdict = wrong <= CHECK.PACE_OK ? "hit" : wrong <= CHECK.PACE_NEAR ? "close" : "miss";
+    const say = verdict === "hit" ? "on pace" : easy ? (verdict === "close" ? "a bit fast" : "too fast") : (verdict === "close" ? "a bit slow" : "slower");
+    items.push({ key: "pace", label: "Pace", want: `${easy ? "about or slower than" : "about or faster than"} ${mmss(s.pace)} /km`, got: `${mmss(pace)} /km`, verdict, say });
+  }
+  const zone = s.zone || t.zone;
+  if (zone && Array.isArray(w.zones) && w.zones.length === 5) {
+    const all = w.zones.reduce((a, b) => a + (b || 0), 0);
+    if (all > 0) {
+      const share = (easy ? w.zones.slice(0, zone) : w.zones.slice(zone - 1)).reduce((a, b) => a + (b || 0), 0) / all;
+      const top = w.zones.indexOf(Math.max(...w.zones)) + 1;
+      const [ok, near] = easy ? [CHECK.ZONE_OK, CHECK.ZONE_NEAR] : [CHECK.HARD_OK, CHECK.HARD_NEAR];
+      const verdict = share >= ok ? "hit" : share >= near ? "close" : "miss";
+      items.push({ key: "zone", label: `Zone ${zone}`, want: easy ? `mostly zone ${zone} or lower` : `time in zone ${zone} or higher`,
+        got: `${Math.round(share * 100)}% ${easy ? "at or under" : "at or over"}`, verdict, say: verdict === "hit" ? "in zone" : `mostly zone ${top}`, top });
+    }
+  }
+  if (!items.length) return null;
+  return { items, line: checkLine(items, easy), all: items.every((i) => i.verdict === "hit") };
+}
+// One plain sentence, from the goals in order of what matters most: how far, then how hard.
+function checkLine(items, easy) {
+  if (items.every((i) => i.verdict === "hit")) return "Right on plan.";
+  const by = Object.fromEntries(items.map((i) => [i.key, i])), far = by.km || by.mins;
+  const off = (k) => by[k] && by[k].verdict !== "hit";
+  const start = !far ? "" : far.r > CHECK.LONG ? "You went a lot further than planned"
+    : far.verdict === "hit" ? `You got the ${far.key === "km" ? "distance" : "time"} in` : `You did ${far.n} of ${far.want}`;
+  const then = easy && (off("pace") || off("zone")) ? "it was harder than easy: slow down so easy days stay easy"
+    : off("pace") ? "it was slower than the target pace"
+    : off("zone") ? `it had less time in ${by.zone.label.toLowerCase()} than planned` : "";
+  if (start && then) return `${start}, but ${then}.`;
+  if (start) return `${start}.${far.verdict === "miss" ? " That's fine: carry on with the next one." : ""}`;
+  return `${then[0].toUpperCase()}${then.slice(1)}.`;
 }
 
 // ---------- adding up ----------

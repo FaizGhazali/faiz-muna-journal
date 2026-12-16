@@ -165,6 +165,14 @@ export async function hold(kind, key, data, files) {
   try { await idb("readwrite", (s) => s.put({ id: `${kind}:${key}`, kind, data, files, at: Date.now() })); return true; }
   catch (e) { console.warn("Couldn't keep the picture on this phone", e); return false; }
 }
+// Forgets every job of a kind still waiting on this phone (run pictures, no longer kept since 16 Dec 2026).
+export async function dropHeld(kind) {
+  if (DEMO) return;
+  try {
+    const jobs = (await idb("readonly", (s) => s.getAll())) ?? [];
+    for (const j of jobs.filter((x) => x.kind === kind)) await idb("readwrite", (s) => s.delete(j.id));
+  } catch (_) { /* no IndexedDB: nothing waiting */ }
+}
 // fn(data, files) sends one waiting job (throws if it can't).
 export function onResume(kind, fn) { handlers[kind] = fn; }
 // Called by app.js once someone is signed in, so the links can be saved on their records.

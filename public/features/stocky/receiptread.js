@@ -4,9 +4,8 @@
 // picture back to the installed journal, which the service worker hands to #stocky/scan. Everyone else picks or
 // takes a photo with a file input. Plan: docs/receipt-scan-plan.md.
 
-// The address `modal deploy modal/receipt_reader.py` prints. Empty = scanning is hidden (the demo still has it).
-export const READER_URL = "https://faizghazali21--receipt-reader-web.us-east.modal.run";
-export const readerReady = () => /^(https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)?\.modal\.run|http:\/\/localhost:\d+)\/?$/.test(READER_URL);
+import { READER_URL, readerReady, shrinkTo, askReader } from "../../core/reader.js";
+export { READER_URL, readerReady }; // the shared reader client (core/reader.js), also used by Income and Running
 
 export const LONG_EDGE = 1600; // px; plenty for receipt text, a few hundred KB as JPEG
 export const QUALITY = 0.85;
@@ -15,18 +14,7 @@ export const INBOX_KEY = "/receipt-inbox/latest";
 const WIDGET_PKG = "com.faizmuna.journal.widget";
 
 // A picture (File / Blob) → a JPEG no longer than LONG_EDGE on its long side, as base64 (no data: prefix).
-export async function shrink(file) {
-  const bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
-  const k = Math.min(1, LONG_EDGE / Math.max(bmp.width, bmp.height));
-  const c = document.createElement("canvas");
-  c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
-  const g = c.getContext("2d");
-  g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
-  g.drawImage(bmp, 0, 0, c.width, c.height);
-  bmp.close?.();
-  const url = c.toDataURL("image/jpeg", QUALITY);
-  return url.slice(url.indexOf(",") + 1);
-}
+export const shrink = (file) => shrinkTo(file, { long: LONG_EDGE, quality: QUALITY });
 
 // Ask the reader. fallback = the stronger model, for a second try when the first answer doesn't add up.
 export async function readPicture(b64, token, fallback = false) {
@@ -43,16 +31,7 @@ export async function readPayslipPdf(file, token, signal) {
   return result.payslip;
 }
 
-async function readerRequest(path, body, token, signal) {
-  const r = await fetch(READER_URL.replace(/\/$/, "") + path, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-    body: JSON.stringify(body),
-    signal,
-  });
-  if (!r.ok) throw Object.assign(new Error(`reader-${r.status}`), { status: r.status });
-  return r.json(); // { model, receipt }
-}
+const readerRequest = askReader; // { model, receipt } / { model, payslip }
 
 export function readerErrorText(e) {
   const s = e?.status;

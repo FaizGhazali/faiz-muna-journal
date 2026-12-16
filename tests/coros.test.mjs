@@ -31,3 +31,27 @@ test("older layout: the lap table's Total row and a date", () => {
 test("nothing readable gives nothing, not guesses", () => {
   assert.deepEqual(parseCoros("hello\nworld"), {});
 });
+
+// Gemini's answer (modal/receipt_reader.py, /read-run) for the same picture as TILES, as printed text.
+test("Gemini's answer: times and paces as printed become seconds, the six COROS zones fold into five", async () => {
+  const { fromGemini } = await import("../public/logic/coros.js");
+  const r = fromGemini({
+    sport: "run", date: "2026-12-07", start: "06:42", km: 2.42, time: "28:09", pace: `11'39"`, effort_pace: `11'43"`, best_km: `11'19"`,
+    hr: 126, hr_max: 162, hrr: 32, kcal: 238, load: 30, power: 123,
+    laps: [{ km: 1, time: "11:19", pace: `11'19"`, hr: 120 }, { km: 1, time: "11:58", pace: `11'58"`, hr: 128 }, { km: 0.42, time: "4:52", hr: 131 }],
+    hr_zones: [{ zone: 1, time: "18:43" }, { zone: 2, time: "08:00" }, { zone: 3, time: "01:25" }, { zone: 4, time: "00.01" }, { zone: 5, time: "00:00" }, { zone: 6, time: "00:05" }],
+  });
+  assert.deepEqual(r, {
+    date: "2026-12-07", time: "06:42", sport: "run", km: 2.42, secs: 1689, pace: 699, effort: 703, best: 679,
+    hr: 126, hrMax: 162, hrr: 32, kcal: 238, load: 30, power: 123,
+    splits: [{ km: 1, secs: 679, pace: 679, hr: 120 }, { km: 1, secs: 718, pace: 718, hr: 128 }, { km: 0.42, secs: 292, hr: 131 }],
+    zones: [1123, 480, 85, 1, 5],
+  });
+});
+
+test("Gemini's answer: out-of-range numbers, bad dates and a half-read lap table are left out", async () => {
+  const { fromGemini } = await import("../public/logic/coros.js");
+  const r = fromGemini({ sport: "other", date: "7 Dec", start: "25:00", km: 0, time: "abc", hr: 300, cadence: 170, laps: [{ km: 1, time: "9:00" }, { km: 1 }], hr_zones: [{ zone: 9, time: "1:00" }] });
+  assert.deepEqual(r, { cadence: 170 });
+  assert.deepEqual(fromGemini(null), {});
+});

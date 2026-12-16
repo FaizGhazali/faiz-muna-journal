@@ -11,14 +11,12 @@
 import { collection, doc, getDoc, setDoc, deleteDoc, onSnapshot } from "../../core/fs.js";
 import {
   typeOf, checkType, checkSession, repeatDates, weekStart, weekday, findDuplicate, refillPlan, weekRows, checkWeeks, handEdited, doneMap, HALF_KM, mergeReads, checkRead, fromRead,
-  matchSession, advise, applyChanges, withEntryRuns, workoutKey, setupOf, KINDS, weekStats,
+  matchSession, advise, applyChanges, withEntryRuns, workoutKey, setupOf, KINDS, weekStats, planCheck,
 } from "../../logic/training.js";
-import { parseCoros } from "../../logic/coros.js";
 import { toSecs } from "../../logic/fitness.js";
 import { weightNear } from "../../logic/runweight.js";
-import { runPlan, runRecord } from "../../logic/docs.js";
-import { readCoros } from "../weight/coros.js"; // the same on-device reader as the weight entry form
-import { available, upload, onResume, sendOrHold } from "../../shell/onedrive.js";
+import { readRunPicture } from "../weight/coros.js"; // the same reader as the weight entry form: Gemini, else this phone
+import { dropHeld } from "../../shell/onedrive.js";
 import { ownPrefs } from "../../shell/prefs.js";
 import { confirmDelete } from "../../core/confirm.js";
 import { selfId } from "../../core/owner.js";
@@ -28,13 +26,13 @@ import { $, today, addDays, lastUsed, esc } from "../../core/util.js";
 import * as H from "./trainhtml.js";
 import { statsHtml } from "./trainstats.js";
 
-let db, commit, people = () => [], entries = () => [], onChange = () => {};
+let db, commit, people = () => [], entries = () => [], onChange = () => {}, token = null;
 const prefs = ownPrefs("training");
 let T = null;             // the person's training prefs (null until loaded)
 let all = [], unsub = null; // every workout (both people: the read-only pages use them too)
 let weekFrom = null, moving = false, typeDraft = null, starting = false;
-let draft = null;         // the workout in the log / review form: { w, flags, match, dup, pics, back, title, editId }
-let reading = null;       // { i, n, p } while pictures are being read
+let draft = null;         // the workout in the log / review form: { w, flags, match, dup, back, title, editId }
+let reading = null;       // { i, n, p } while pictures are being read (p null = Gemini is reading)
 let pendingSession = null;
 let sel = null;            // the day picked on the week strip
 let adding = null;         // the "Plan a session" form open under that day: what's typed so far
@@ -93,8 +91,8 @@ export function quickLog() { startLog(null, today()); }
 export function quickImport() { pendingSession = null; $("trFile")?.click(); }
 
 export function initTraining(o) {
-  ({ db, commit, people, entries, onChange = () => {} } = o);
-  onResume("workout", sendPictures); // workout pictures that waited for OneDrive (shell/onedrive.js)
+  ({ db, commit, people, entries, onChange = () => {}, token = null } = o);
+  dropHeld("workout"); // run pictures are no longer kept (16 Dec 2026): any still waiting on this phone go
   prefs.changed(() => {
     const got = prefs.get();
     if (got === undefined) return;
@@ -133,11 +131,20 @@ function pageHtml(page, id) {
   if (!T) return `<section class="panel"><p class="note">Loading your plan…</p></section>`;
   const t = today(), ss = sessions(), ws = mineAll();
   if (reading) return H.workoutFormHtml({ reading });
-  if ((page === "log" || page === "import") && draft) return H.workoutFormHtml(draft);
-  if (page === "s") { const s = ss.find((x) => x.id === id) || (T.sessions || []).find((x) => x.id === id); return s ? H.sessionHtml({ s, custom: custom(), workouts: ws, today: t, moving }) : gone(); }
+  if ((page === "log" || page === "import") && draft) {
+    const s = draft.w.session && (T.sessions || []).find((x) => x.id === draft.w.session);
+    return H.workoutFormHtml({ ...draft, check: s ? planCheck(s, draft.w, custom()) : null, checkName: s ? typeOf(s.type, custom()).name : "" });
+  }
+  if (page === "s") {
+    const s = ss.find((x) => x.id === id) || (T.sessions || []).find((x) => x.id === id), w = s && doneMap(ws)[s.id];
+    return s ? H.sessionHtml({ s, custom: custom(), workouts: ws, today: t, moving, check: w ? planCheck(s, w, custom()) : null }) : gone();
+  }
   if (page === "edit") { const s = (T.sessions || []).find((x) => x.id === id); return s ? H.editorHtml(s, custom(), false) : gone(); }
   if (page === "new") return H.editorHtml({ type: "runwalk", date: t, intensity: "easy" }, custom(), true);
-  if (page === "w") { const w = mine().find((x) => x.id === id); return w ? H.workoutHtml(w, (T.sessions || []).find((s) => s.id === w.session), custom(), weightNear(entries(), me(), w.date)) : gone(); }
+  if (page === "w") {
+    const w = mine().find((x) => x.id === id), s = w && (T.sessions || []).find((x) => x.id === w.session);
+    return w ? H.workoutHtml(w, s, custom(), weightNear(entries(), me(), w.date), planCheck(s, w, custom())) : gone();
+  }
   if (page === "history") return H.historyHtml(ws);
   if (page === "stats") return statsHtml({ workouts: ws, sessions: ss, custom: custom(), plan: plan(), today: t });
   if (page === "types") return H.typesHtml(custom(), typeDraft);
@@ -209,28 +216,14 @@ function refill(toastIt = false) {
   savePrefs({ plans: T.plans.map((x) => (x.id === p.id ? p2 : x)), sessions: [...others(), ...r.sessions] }, toastIt && text ? text : undefined);
 }
 
-async function saveWorkout(w, { id, ok, pics = [] } = {}) {
+async function saveWorkout(w, { id, ok } = {}) {
   const key = workoutKey(w), wid = id || (key ? `${me()}_${key}` : newId(me()));
   const was = all.find((x) => x.id === wid);
   // `entry` names that day's weight-log doc (entries/{person}_{date}), so the two can be joined later even
   // outside the app; the weight itself is never copied, so one logged later still counts (weightNear()).
   const body = clean({ ...w, id: undefined, person: me(), key, entry: `${me()}_${w.date}`, created: was?.created || w.created || now(), updated: now() });
   await commit(() => setDoc(doc(db, "workouts", wid), body), ok);
-  if (pics.length && available()) sendOrHold("workout", wid, { id: wid, w: body, who: people().find((p) => p.id === me())?.name || "", person: me() }, pics, "workout");
   return wid;
-}
-// The pictures go to OneDrive after the workout is saved (the same Runs folders as the weight form), and the
-// workout keeps links. If they can't go up now they wait on this phone and go up after Connect (sendOrHold).
-async function sendPictures({ id, w, who, person }, files) {
-  if (!(await getDoc(doc(db, "workouts", id))).exists()) throw Object.assign(new Error("The workout was deleted."), { gone: true });
-  const links = [];
-  for (const file of files) {
-    const plan = runPlan({ date: w.date, person: who, run: w, file }), item = await upload(file, plan.path);
-    if (!links.length) await upload(new Blob([JSON.stringify(runRecord({ date: w.date, person: who, personId: person, run: w, picture: item.name }), null, 2)], { type: "application/json" }), `${plan.folder}/${item.name.replace(/\.[^.]+$/, "")}.json`);
-    links.push({ id: item.id, name: item.name, path: item.path, folder: plan.folder, type: plan.type, size: item.size, url: item.url, at: now() });
-  }
-  const [pic, ...more] = links;
-  await commit(() => setDoc(doc(db, "workouts", id), clean({ pic, pics: more.length ? more : undefined, updated: now() }), { merge: true }), "Pictures kept in OneDrive.");
 }
 
 // ---------- the log / review form ----------
@@ -239,20 +232,21 @@ function sessionOptions(w) {
   const name = (s) => typeOf(s.type, custom()).name;
   return { ...m, options: m.options.map((s) => ({ id: s.id, date: s.date, name: name(s) })) };
 }
-function openForm({ w, flags = {}, pics = [], title, editId }) {
+function openForm({ w, flags = {}, title, editId }) {
   const match = sessionOptions(w);
   if (pendingSession && !match.options.some((o) => o.id === pendingSession)) {
     const s = sessions().find((x) => x.id === pendingSession);
     if (s) match.options.unshift({ id: s.id, date: s.date, name: typeOf(s.type, custom()).name });
   }
   const dup = editId ? null : findDuplicate({ ...w, person: me(), key: workoutKey(w) }, mine());
-  // The same run again: what was added by hand last time (feel, notes, session, pictures) is kept.
-  if (dup) for (const k of ["fatigue", "pain", "note", "session", "pic", "pics", "created"]) if (w[k] == null && dup[k] != null) w[k] = dup[k];
+  // The same run again: what was added by hand last time (feel, notes, session, an older picture link) is kept,
+  // and so are laps and zones a Gemini read found when this read has none.
+  if (dup) for (const k of ["fatigue", "pain", "note", "session", "pic", "pics", "splits", "zones", "created"]) if (w[k] == null && dup[k] != null) w[k] = dup[k];
   if (dup?.session && !match.options.some((o) => o.id === dup.session)) { const s = (T.sessions || []).find((x) => x.id === dup.session); if (s) match.options.unshift({ id: s.id, date: s.date, name: typeOf(s.type, custom()).name }); }
   w.session = editId || dup?.session ? w.session : pendingSession || match.pick || "";
   // Sessions always offered, whatever the day or kind becomes: the one it was opened from, and the one it ticked.
   const keep = [pendingSession, dup?.session, editId ? w.session : null].filter(Boolean);
-  draft = { w, flags, match, dup, pics, keep, chose: false, editId: editId || dup?.id, title, back: pendingSession ? `#train/s/${pendingSession}` : "#train" };
+  draft = { w, flags, match, dup, keep, chose: false, editId: editId || dup?.id, title, back: pendingSession ? `#train/s/${pendingSession}` : "#train" };
   pendingSession = null;
 }
 // The day or the kind changed: the sessions that fit are worked out again and the picker redrawn in place.
@@ -264,6 +258,13 @@ function repick() {
   w.session = still ? w.session : draft.chose && !w.session ? "" : match.pick || "";
   draft = { ...draft, w: { ...draft.w, date: w.date, kind: w.kind, session: w.session || undefined }, match };
   $("trPick").outerHTML = H.pickHtml(match, w);
+  recheck();
+}
+// "How it went against the plan" under the session picker, redrawn as the numbers or the picked session change.
+function recheck() {
+  const box = $("trCheck"); if (!box || !draft) return;
+  const w = readForm(), s = w.session && (T.sessions || []).find((x) => x.id === w.session);
+  box.outerHTML = H.checkBoxHtml(s ? planCheck(s, w, custom()) : null, s ? typeOf(s.type, custom()).name : "");
 }
 function startLog(sessionId, date) {
   pendingSession = sessionId || null;
@@ -276,11 +277,16 @@ async function readPictures(files) {
   location.hash = "#train/import";
   reading = { i: 1, n: files.length, p: 0 };
   refreshTraining(true);
-  const reads = [];
+  const reads = [], by = new Set();
+  let why = null;
   try {
     for (const [i, f] of files.entries()) {
       reading = { i: i + 1, n: files.length, p: 0 }; refreshTraining(true);
-      reads.push(parseCoros(await readCoros(f, (p) => { reading.p = p; const b = $("train").querySelector("progress"); if (b) b.value = p; })));
+      const r = await readRunPicture(f, { token, onProgress: (p) => {
+        if ((p === null) !== (reading.p === null)) { reading.p = p; refreshTraining(true); return; } // Gemini ↔ this phone
+        reading.p = p; const b = $("train").querySelector("progress"); if (b) b.value = p;
+      } });
+      reads.push(r.read); by.add(r.by); why ||= r.why;
     }
   } catch (e) {
     reading = null; draft = null; location.hash = "#train";
@@ -291,11 +297,18 @@ async function readPictures(files) {
   const { read, conflicts } = mergeReads(reads);
   if (!read.km && !read.secs && !read.hr) { draft = null; location.hash = "#train"; toast("That doesn't look like a COROS run picture. Share the run from the COROS app and try again.", { kind: "error" }); return; }
   const { workout, worked } = fromRead(read, { person: me(), date: today() }), chk = checkRead(read, today());
-  const flags = { _missing: chk.missing.map((k) => ({ date: "the day", km: "distance", secs: "time", pace: "pace", hr: "heart rate" }[k])), _conflicts: conflicts, _worked: worked, _kind: "Guessed from the pace: change it if it's wrong." };
+  const flags = { _missing: chk.missing.map((k) => ({ date: "the day", km: "distance", secs: "time", pace: "pace", hr: "heart rate" }[k])), _conflicts: conflicts, _worked: worked,
+    _kind: read.sport ? "From the picture: change it if it's wrong." : "Guessed from the pace: change it if it's wrong.", _by: by.has("phone") ? "phone" : "gemini", _why: why ? readerWhy(why) : "" };
   if (!read.date) flags.date = "Not in the picture: is it today?";
   chk.doubtful.forEach((d) => { flags[d.field] = d.why; });
-  openForm({ w: workout, flags, pics: files, title: "Check your run" });
+  openForm({ w: workout, flags, title: "Check your run" });
   refreshTraining(true);
+}
+// Why Gemini wasn't used, for the line on the review: it read on this phone instead.
+function readerWhy(e) {
+  const s = e?.status;
+  return s === 429 ? "The Gemini reader has had enough for today" : s === 401 || s === 403 ? "Gemini needs you signed in again"
+    : !navigator.onLine ? "You're offline" : s === "empty" ? "Gemini couldn't find the numbers" : "Gemini couldn't be reached";
 }
 function readForm() {
   const v = (k) => $(`tw-${k}`)?.value.trim(), n = (k) => (v(k) ? Number(v(k).replace(",", ".")) : undefined), s = (k) => (v(k) ? toSecs(v(k)) : undefined);
@@ -322,11 +335,11 @@ async function submitWorkout() {
   const w = readForm(), err = checkWorkout(w), msg = $("trWMsg");
   if (err) { msg.textContent = err; return; }
   const ok = draft.editId ? "Workout updated." : w.session ? "Saved, and that session is ticked off." : "Saved.";
-  const { pics, editId } = draft;
+  const { editId } = draft;
   // A typed workout keeps its own id; a COROS one is keyed by its numbers, so it can't be added twice.
   const id = editId || (w.source === "coros" ? undefined : newId(me()));
   logged = true;
-  try { const wid = await saveWorkout(w, { id, ok, pics }); draft = null; location.hash = takeReturn() || `#train/w/${wid}`; } catch (_) { /* the form stays as typed */ }
+  try { const wid = await saveWorkout(w, { id, ok }); draft = null; location.hash = takeReturn() || `#train/w/${wid}`; } catch (_) { /* the form stays as typed */ }
 }
 
 // ---------- taps ----------
@@ -629,10 +642,13 @@ function wire() {
     (ACTIONS[b.dataset.tr] || WEEKPLAN[b.dataset.tr])?.(b);
   });
   el.addEventListener("submit", (ev) => { ev.preventDefault(); if (T && me()) SUBMIT[ev.target.id]?.(); });
-  el.addEventListener("input", (ev) => { const f = ev.target.closest("form"); if (f) f.dataset.dirty = "1"; });
+  el.addEventListener("input", (ev) => {
+    const f = ev.target.closest("form"); if (f) f.dataset.dirty = "1";
+    if (draft && /^tw-(km|secs|pace)$/.test(ev.target.id)) recheck();
+  });
   el.addEventListener("change", (ev) => {
     if (!draft || !$("trPick")) return;
-    if (ev.target.name === "tw-session") draft.chose = true;
+    if (ev.target.name === "tw-session") { draft.chose = true; recheck(); }
     if (ev.target.id === "tw-kind" || ev.target.id === "tw-date") repick();
   });
 }

@@ -1,6 +1,10 @@
-// Reads the text out of a COROS run picture (the long image the COROS app shares), on this device.
-// The numbers are picked out by parseCoros() in logic/coros.js. The entry form may keep the picture in the
-// person's OneDrive (runPlan() in logic/docs.js); it never goes to Firestore.
+// Reads a COROS run picture (the long image the COROS app shares). readRunPicture() asks Gemini first, through the
+// family's reader on Modal (core/reader.js, /read-run: numbers, laps and heart-rate zones), and falls back to
+// reading it on this device (Tesseract + parseCoros() in logic/coros.js) when offline, in the demo, or when the
+// reader says no. The picture itself is never kept anywhere: only the numbers are saved.
+import { readerReady, shrinkTo, askReader } from "../../core/reader.js";
+import { fromGemini, parseCoros } from "../../logic/coros.js";
+import { checkRead } from "../../logic/training.js";
 
 const MIN_W = 240; // narrower can't be read (a 265 px wide share still reads: it's drawn up to 1200 px)
 // Text reader (Tesseract). Loaded only when a picture is added. The version is pinned so sw.js can keep it offline.
@@ -48,4 +52,28 @@ export async function readCoros(file, onProgress = () => {}) {
     img.close?.();
     await worker.terminate();
   }
+}
+
+// Sent to Gemini at most this wide (a COROS share is a tall screenshot: its height is left alone up to TALL).
+const WIDE = 1080, TALL = 12000;
+// file → { read, by: "gemini" | "phone", why? } (why = the reader's error when it fell back to the phone).
+// o.token() gives the Firebase ID token (null in the demo); o.onProgress(p) gets 0..1, or null while Gemini reads.
+export async function readRunPicture(file, { token, onProgress = () => {} } = {}) {
+  let why = null;
+  const t = readerReady() && navigator.onLine && token ? await Promise.resolve(token()).catch(() => null) : null;
+  if (t) {
+    try {
+      onProgress(null);
+      const image = await shrinkTo(file, { wide: WIDE, long: TALL, quality: 0.82 });
+      let read = fromGemini((await askReader("/read-run", { image }, t)).run);
+      // Numbers that don't agree (pace vs distance and time, average over max): once more with the stronger model.
+      if (checkRead(read).doubtful.length) {
+        const again = fromGemini((await askReader("/read-run", { image, fallback: true }, t).catch(() => ({}))).run);
+        if ((again.km || again.secs) && checkRead(again).doubtful.length < checkRead(read).doubtful.length) read = again;
+      }
+      if (read.km || read.secs || read.hr) return { read, by: "gemini" };
+      why = { status: "empty" };
+    } catch (e) { why = e; }
+  }
+  return { read: parseCoros(await readCoros(file, onProgress)), by: "phone", why };
 }

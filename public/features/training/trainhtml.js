@@ -259,7 +259,7 @@ function weekLine(row, note, from) {
 }
 
 // ---------- one session ----------
-export function sessionHtml({ s, custom, workouts, today, moving }) {
+export function sessionHtml({ s, custom, workouts, today, moving, check = null }) {
   const t = typeOf(s.type, custom), w = doneMap(workouts)[s.id];
   return `<div class="fdtop"><a class="btn" href="#train">← This week</a></div>
   <section class="panel tr-one" aria-labelledby="trOne">
@@ -270,6 +270,7 @@ export function sessionHtml({ s, custom, workouts, today, moving }) {
     ${s.intensity ? `<p class="note">Effort: ${esc(s.intensity)}.</p>` : ""}
     ${s.note ? `<p class="note">${esc(s.note)}</p>` : ""}
     ${w ? `<p class="tr-donebox">${ico("check")} Done: ${w.source === "entry" ? `${esc(workoutText(w))} (from your weight entry)` : `<a href="#train/w/${esc(w.id)}">${esc(workoutText(w))}</a>`}</p>`
+      + checkHtml(check)
       : `<div class="actions">${KINDS[t.kind]?.moves ? `<button type="button" class="primary" data-tr="import" data-session="${esc(s.id)}">${ico("camera")} Add the COROS run</button>` : ""}
         <button type="button"${KINDS[t.kind]?.moves ? "" : ` class="primary"`} data-tr="log" data-session="${esc(s.id)}">${KINDS[t.kind]?.moves ? "Log it by hand" : "Done"}</button>
         <button type="button" class="mini" data-tr="skip" data-id="${esc(s.id)}" aria-pressed="${!!s.skipped}">${s.skipped ? "Skipped (undo)" : "Skip it"}</button></div>`}
@@ -318,12 +319,14 @@ function editorForm(s, custom, isNew, cancel) {
 // ---------- the log / review form: one workout, by hand or from COROS pictures ----------
 const F = (k, label, val, o = {}) => `<label class="${o.flag ? "tr-flag" : ""}">${label}${o.flag ? ` <small class="tr-why">${esc(o.flag)}</small>` : o.hint ? ` <small>${o.hint}</small>` : ""}
   <input type="${o.type || "text"}" id="tw-${k}" ${o.num ? `inputmode="${o.num}"` : ""} value="${val == null ? "" : esc(val)}"${o.ph ? ` placeholder="${o.ph}"` : ""}></label>`;
-export function workoutFormHtml({ w, flags = {}, match, dup, reading, title, back, pics = [] }) {
+export function workoutFormHtml({ w, flags = {}, match, dup, reading, title, back, check = null, checkName = "" }) {
   if (reading) return `<section class="panel" aria-live="polite"><h2>Reading your COROS ${reading.n > 1 ? `pictures (${reading.i} of ${reading.n})` : "picture"}</h2>
-    <progress max="1" value="${reading.p}"></progress><p class="note">On this phone, nothing is sent anywhere. It can take a minute.</p></section>`;
+    ${reading.p === null ? `<progress max="1"></progress><p class="note">Gemini is reading it. The picture isn't kept anywhere, only the numbers you save.</p>`
+      : `<progress max="1" value="${reading.p}"></progress><p class="note">Reading it on this phone. It can take a minute.</p>`}</section>`;
   const fl = (k) => flags[k], t = (s) => (s ? clock(s) : "");
   return `<div class="fdtop"><a class="btn" href="${back}">← Back</a></div>
   <section class="panel" aria-labelledby="trWf"><h2 id="trWf">${title}</h2>
+  ${flags._by === "phone" && flags._why ? `<p class="viewonly" role="note">${ico("eye")} ${esc(flags._why)}, so it was read on this phone: check the numbers closely.</p>` : ""}
   ${flags._missing?.length ? `<p class="viewonly" role="note">${ico("eye")} Not in the picture: ${esc(flags._missing.join(", "))}. Fill them in if you know them, or leave them empty.</p>` : ""}
   ${flags._conflicts?.length ? `<p class="viewonly" role="note">${ico("alert")} The pictures disagree on ${esc(flags._conflicts.join(", "))}. The first picture's number is shown: check it.</p>` : ""}
   ${dup ? `<p class="viewonly" role="alert">${ico("alert")} This looks like a session already saved: <a href="#train/w/${esc(dup.id)}">${esc(day(dup.date))}, ${esc(workoutText(dup))}</a>. Saving again updates it rather than adding another.</p>` : ""}
@@ -337,11 +340,12 @@ export function workoutFormHtml({ w, flags = {}, match, dup, reading, title, bac
       ${F("best", "Best km", t(w.best), { num: "numeric", flag: fl("best") })}${F("effort", "Effort pace", t(w.effort), { num: "numeric" })}
       ${F("load", "Training load", w.load, { num: "numeric" })}${F("kcal", "Calories", w.kcal, { num: "numeric" })}
       ${F("power", "Running power, W", w.power, { num: "numeric" })}${F("cadence", "Cadence", w.cadence, { num: "numeric" })}</div></details>
+    ${readExtras(w)}
     ${pickHtml(match, w)}
+    ${checkBoxHtml(check, checkName)}
     <div class="lbl"><span>How did it feel?</span><div class="chips" role="group" aria-label="How it felt">${FEEL.slice(1).map((f, i) => `<button type="button" class="chip" data-tr="feel" data-v="${i + 1}" aria-pressed="${w.fatigue === i + 1}">${f}</button>`).join("")}</div></div>
     <label class="inline"><input type="checkbox" id="tw-pain"${w.pain ? " checked" : ""}><span>Something hurt</span></label>
     <label>Notes <small>how it went, what you noticed</small><textarea id="tw-note" maxlength="1000">${esc(w.note || "")}</textarea></label>
-    ${pics.length ? `<p class="note">${ico("image")} ${pics.length} picture${pics.length > 1 ? "s" : ""} ready to keep in OneDrive when you save.</p>` : ""}
     <div class="actions"><button type="submit" class="primary">${dup ? "Update it" : "Save"}</button><a class="btn" href="${back}">Cancel</a></div>
     <p class="msg" id="trWMsg" role="status"></p>
   </form></section>`;
@@ -355,9 +359,39 @@ export function pickHtml(match, w) {
       <label class="inline"><input type="radio" name="tw-session" value=""${!w.session ? " checked" : ""}><span>None, it was extra</span></label></div></div>`;
 }
 
+// ---------- how it went against the plan (planCheck() in logic/training.js) ----------
+const VERDICT = { hit: ["check", "Hit"], close: ["alert", "Close"], miss: ["alert", "Missed"] };
+export function checkHtml(chk, heading = "Against the plan") {
+  if (!chk) return "";
+  return `<div class="tr-check${chk.all ? " is-all" : ""}"><p class="tr-check-h">${esc(heading)}</p><ul>${chk.items.map((i) => `<li class="is-${i.verdict}">
+      <span>${ico(VERDICT[i.verdict][0])} ${esc(i.label)} <small>${esc(i.want)}</small></span><b>${esc(i.verdict === "hit" ? VERDICT.hit[1] : i.say[0].toUpperCase() + i.say.slice(1))}<small>${esc(i.got)}</small></b></li>`).join("")}</ul>
+    <p class="tr-check-line">${esc(chk.line)}</p></div>`;
+}
+// The review form's box (redrawn in place by trainui.js): empty when no session is picked or it sets no goals.
+export const checkBoxHtml = (chk, name) => `<div id="trCheck">${checkHtml(chk, name ? `Against the plan: ${name}` : undefined)}</div>`;
+// What Gemini read beyond the boxes, so the person knows it will be kept.
+function readExtras(w) {
+  const bits = [w.splits?.length ? `${w.splits.length} lap${w.splits.length > 1 ? "s" : ""}` : "", w.zones ? "time in each heart-rate zone" : ""].filter(Boolean);
+  return bits.length ? `<p class="note">${ico("check")} Also read and kept: ${esc(bits.join(" and "))}.</p>` : "";
+}
+function splitsHtml(splits) {
+  if (!splits?.length) return "";
+  const paces = splits.map((l) => l.pace || l.secs / l.km), lo = Math.min(...paces), hi = Math.max(...paces);
+  return `<details class="tr-laps"><summary>Laps (${splits.length})</summary><ol>${splits.map((l, i) => {
+    const p = paces[i], w = hi > lo ? 40 + 60 * (hi - p) / (hi - lo) : 100;
+    return `<li><span>${i + 1}</span><span class="tr-lapbar"><i style="width:${Math.round(w)}%"></i></span><b>${esc(paceText(Math.round(p)))}</b><small>${esc(kmText(l.km))}${l.hr ? ` · ${l.hr} bpm` : ""}</small></li>`;
+  }).join("")}</ol></details>`;
+}
+const ZONE_NAMES = ["Recovery", "Aerobic endurance", "Aerobic power", "Threshold", "Anaerobic"];
+function zonesHtml(z) {
+  const all = z?.reduce((a, b) => a + (b || 0), 0);
+  if (!all) return "";
+  return `<details class="tr-laps"><summary>Heart-rate zones</summary><ol class="tr-zones">${z.map((s, i) => `<li><span>${i + 1}</span><span class="tr-lapbar"><i style="width:${Math.round((s / all) * 100)}%"></i></span><b>${Math.round((s / all) * 100)}%</b><small>${esc(ZONE_NAMES[i])} · ${esc(clock(s))}</small></li>`).join("")}</ol></details>`;
+}
+
 // ---------- a saved workout ----------
 // `weight` = weightNear() for that day: shown so the run and the weight log read together.
-export function workoutHtml(w, session, custom, weight) {
+export function workoutHtml(w, session, custom, weight, check = null) {
   const t = (s) => (s ? clock(s) : null);
   const rows = [["Distance", w.km && kmText(w.km)], ["Time", t(w.secs)], ["Average pace", w.pace && paceText(w.pace)], ["Best km", w.best && paceText(w.best)],
     ["Average heart rate", w.hr && `${w.hr} bpm`], ["Max heart rate", w.hrMax && `${w.hrMax} bpm`], ["HR recovery", w.hrr && `${w.hrr} bpm`], ["Training load", w.load], ["Calories", w.kcal && `${w.kcal} kcal`], ["Power", w.power && `${w.power} W`]].filter((r) => r[1]);
@@ -366,6 +400,8 @@ export function workoutHtml(w, session, custom, weight) {
   <section class="panel tr-one" aria-labelledby="trW"><p class="eyebrow">${esc(day(w.date))}${w.source === "coros" ? " · from COROS" : ""}</p>
     <h2 id="trW">${esc(KINDS[w.kind]?.name || "Workout")}${session ? `: ${esc(typeOf(session.type, custom).name)}` : ""}</h2>
     <dl class="cr-facts tr-facts">${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>
+    ${checkHtml(check)}
+    ${splitsHtml(w.splits)}${zonesHtml(w.zones)}
     <p class="note tr-wweight">${weight ? `Your weight: <b>${esc(weight.kg)} kg</b>${weight.gap ? ` (weighed ${esc(day(weight.date))}, ${weight.gap} day${weight.gap > 1 ? "s" : ""} ${weight.date < w.date ? "before" : "after"})` : " that day"}` : "No weigh-in within a week of this. Log your weight for that day and it links up here."}</p>
     ${w.fatigue ? `<p>Felt: <b>${FEEL[w.fatigue]}</b>${w.pain ? " · something hurt" : ""}</p>` : ""}
     ${w.note ? `<p class="text">${esc(w.note)}</p>` : ""}

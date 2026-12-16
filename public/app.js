@@ -105,12 +105,13 @@ function render() { renderPeople(); renderFeed(); refreshFitDetail(); refreshMoo
 // ---------- wire the modules ----------
 const exercisedToday = (pid) => withTraining().some((e) => e.person === pid && e.date === today() && (e.minutes > 0 || e.run));
 initWeight({ people, entries: allEntries, exercise: withTraining });
-initEntryForm({ entriesCol, people, entries: allEntries, commit, onSaved: () => { const back = takeReturn(); if (back) location.hash = back; } }); // Grow's Quick log comes back to Today
+const readerToken = DEMO ? null : async () => (auth?.currentUser ? auth.currentUser.getIdToken() : null); // the Gemini reader (core/reader.js); the demo reads on the phone
+initEntryForm({ entriesCol, people, entries: allEntries, commit, token: readerToken, onSaved: () => { const back = takeReturn(); if (back) location.hash = back; } }); // Grow's Quick log comes back to Today
 initSetup({ db, entriesCol });
 // Grow's next move also offers today's planned run and a crochet design in progress (the signed-in person's own only).
 initActivities({ db, people, commit, exercisedToday, entries: withTraining, diary: () => diaryList(), onChange: () => { refreshMood(); refreshGrow(); refreshCalendar(); }, bills: { due: billsDue, pay: payBill, undo: undoPayBill }, plans: { run: trainToday, craft: crochetResume } });
 initBrainDump({ db, commit }); // ✎ above the wheel: a bug or idea straight into your Ideas, from any page
-initTraining({ db, commit, people, entries: allEntries, onChange: () => { render(); refreshMove(); } }); // render() also redraws the Calendar // Running plan, a section of Activities (#train)
+initTraining({ db, commit, people, entries: allEntries, token: readerToken, onChange: () => { render(); refreshMove(); } }); // render() also redraws the Calendar // Running plan, a section of Activities (#train)
 initCrochet({ peek: DEMO, signIn: (id) => exitDemo(`#crochet/${id}`), onChange: () => refreshMove() }); // a section of Activities (#crochet); the demo only gets a sneak peek
 initPeek(); // the same sneak peek on the landing page
 // Grow (the journal that was Weight): Today's intro, Quick log, the focus line and Health's summary cards.

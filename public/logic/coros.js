@@ -10,6 +10,7 @@
 // The reader often drops the minute mark in a small pace ("1143"" for 11'43"), so the tile line is read
 // with a looser pace pattern that still needs the seconds mark after it.
 import { pad } from "../core/util.js";
+import { toSecs } from "./fitness.js";
 
 const Q = "['’‘′`´°]"; // what the minute mark in 9'29" may be read as
 const PACE = new RegExp(`(\\d{1,2})\\s*${Q}\\s*(\\d{2})`);
@@ -66,6 +67,47 @@ export function parseCoros(text) {
   const load = above(/Training Load/i).replace(/\d+\s*%/g, "").match(/\d+/g);
   if (load) out.load = within(Number(load[load.length - 1]), 1, 2000);
 
+  Object.keys(out).forEach((k) => out[k] === undefined && delete out[k]);
+  return out;
+}
+
+// ---------- Gemini's answer (modal/receipt_reader.py, /read-run) ----------
+// Gemini copies the picture's numbers as printed (times and paces as text); this turns them into the same shape
+// parseCoros() gives, plus what the on-phone reader can't pick out:
+//   sport  "run" | "walk" (a hint for the kind; "other" is left out)
+//   time   "HH:MM" start, splits [{ km, secs, pace?, hr? }] per lap, zones [secs in zone 1..5]
+// Everything is range-checked like parseCoros(): a number out of range is left out, never kept as read.
+// COROS has six heart-rate zones; the plan uses five, so Anaerobic Power (6) is counted in zone 5.
+export const ZONES = 5;
+const secsOf = (t, lo, hi) => within(typeof t === "number" ? t : toSecs(t ?? ""), lo, hi);
+export function fromGemini(a) {
+  if (!a || typeof a !== "object") return {};
+  const n = (v, lo, hi, round = true) => { const x = within(Number(v), lo, hi); return x == null ? undefined : round ? Math.round(x) : x; };
+  const out = {
+    date: /^20\d{2}-\d{2}-\d{2}$/.test(a.date || "") ? a.date : undefined,
+    time: /^([01]\d|2[0-3]):[0-5]\d$/.test(a.start || "") ? a.start : undefined,
+    sport: a.sport === "run" || a.sport === "walk" ? a.sport : undefined,
+    km: (() => { const k = n(a.km, 0.1, 100, false); return k == null ? undefined : Math.round(k * 100) / 100; })(),
+    secs: secsOf(a.time, 60, 86400),
+    pace: secsOf(a.pace, 150, 1500),
+    effort: secsOf(a.effort_pace, 150, 1500),
+    best: secsOf(a.best_km, 150, 1500),
+    hr: n(a.hr, 40, 220), hrMax: n(a.hr_max, 60, 230), hrr: n(a.hrr, 1, 120),
+    kcal: n(a.kcal, 10, 9999), load: n(a.load, 1, 2000),
+    cadence: n(a.cadence, 60, 260), stride: n(a.stride, 20, 250), power: n(a.power, 20, 1000), ground: n(a.ground, 100, 600),
+  };
+  const laps = (Array.isArray(a.laps) ? a.laps : []).map((l) => {
+    const km = n(l?.km, 0.01, 100, false), secs = secsOf(l?.time, 1, 86400), pace = secsOf(l?.pace, 150, 1500), hr = n(l?.hr, 40, 220);
+    return km == null || secs == null ? null : Object.fromEntries(Object.entries({ km: Math.round(km * 100) / 100, secs, pace, hr }).filter(([, v]) => v != null));
+  });
+  if (laps.length && laps.every(Boolean)) out.splits = laps; // a lap that can't be read spoils the table: none kept
+  const zones = Array(ZONES).fill(0); let any = false;
+  for (const z of Array.isArray(a.hr_zones) ? a.hr_zones : []) {
+    const i = Number(z?.zone), s = secsOf(z?.time, 0, 86400);
+    if (!(i >= 1 && i <= 6) || s == null) continue;
+    zones[Math.min(i, ZONES) - 1] += s; any = true;
+  }
+  if (any && zones.some((s) => s > 0)) out.zones = zones;
   Object.keys(out).forEach((k) => out[k] === undefined && delete out[k]);
   return out;
 }

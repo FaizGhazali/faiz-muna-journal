@@ -2804,3 +2804,25 @@ button.sh-row:hover, button.sh-item:hover { background: var(--surface-2) }
 .act.is-focus { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: var(--r-sm) }
 @media (prefers-reduced-motion: reduce) { .cal-item.is-flash { animation: none; outline: 2px solid var(--accent) } }
 .cal-src[aria-pressed="true"] { background: var(--accent-soft); color: var(--ink); border-color: transparent }
+
+/* Running: a workout against its planned session (planCheck), laps and heart-rate zones read by Gemini */
+.tr-check { margin: 12px 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface) }
+.tr-check.is-all { background: var(--sage); border-color: transparent }
+.tr-check-h { margin: 0 0 6px; font-size: 13px; color: var(--muted) }
+.tr-check ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px }
+.tr-check li { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 14px }
+.tr-check li > span { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px }
+.tr-check li small { color: var(--muted); font-size: 12px }
+.tr-check li b { display: grid; justify-items: end; font-weight: 600; text-align: right; white-space: nowrap }
+.tr-check li svg { width: 16px; height: 16px }
+.tr-check .is-hit svg { color: var(--good) }
+.tr-check .is-close svg { color: var(--over) }
+.tr-check .is-miss svg { color: var(--obese) }
+.tr-check-line { margin: 10px 0 0; font-size: 14px; line-height: 1.45 }
+.tr-laps { margin: 10px 0 }
+.tr-laps summary { cursor: pointer; font-weight: 600; padding: 6px 0 }
+.tr-laps ol { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px }
+.tr-laps li { display: grid; grid-template-columns: 1.5em 1fr auto; align-items: center; gap: 2px 10px; font-size: 14px }
+.tr-laps li small { grid-column: 2 / 4; color: var(--muted); font-size: 12px }
+.tr-lapbar { height: 8px; border-radius: 4px; background: var(--surface-2); overflow: hidden }
+.tr-lapbar i { display: block; height: 100%; border-radius: 4px; background: var(--accent) }

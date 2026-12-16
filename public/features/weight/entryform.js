@@ -1,14 +1,12 @@
-// The "Write today's entry" form: weight, a COROS run picture (read on the device by coros.js), a note.
-// The run picture can be kept in the person's OneDrive (Runs/<person>/<year>/<month>, names from runPlan() in
-// logic/docs.js) with the numbers beside it as .json; the entry keeps a link in run.pic. Never in Firestore.
+// The "Write today's entry" form: weight, a COROS run picture (read by readRunPicture() in coros.js: Gemini, else this
+// phone), a note. Only the numbers are saved (with laps and heart-rate zones when Gemini read them); the picture
+// is never kept (decided 16 Dec 2026). Older entries may still link a picture in OneDrive (run.pic), kept on edit.
 // One entry per person per day (entries/{person}_{date}); saving again that day fills in only what was typed.
 // Also the Edit / Delete buttons in the feed (drawn by weightui.js).
-import { doc, getDoc, setDoc, updateDoc, deleteDoc } from "../../core/fs.js";
+import { doc, setDoc, deleteDoc } from "../../core/fs.js";
 import { clock, toSecs } from "../../logic/fitness.js";
-import { readCoros } from "./coros.js";
-import { parseCoros } from "../../logic/coros.js";
-import { runPlan, runRecord, RUNS_ROOT } from "../../logic/docs.js";
-import { available, connected, connect, upload, onResume, sendOrHold } from "../../shell/onedrive.js";
+import { readRunPicture } from "./coros.js";
+import { dropHeld } from "../../shell/onedrive.js";
 import { toast } from "../../core/toast.js";
 import { isMood } from "../../logic/mood.js";
 import { r1 } from "../../logic/bmi.js";
@@ -17,23 +15,20 @@ import { confirmDelete } from "../../core/confirm.js";
 import { canEdit } from "../../core/owner.js";
 import { $, esc, parse, today, fmt } from "../../core/util.js";
 
-let entriesCol, people = () => [], entries = () => [], commit, onSaved = () => {};
+let entriesCol, people = () => [], entries = () => [], commit, onSaved = () => {}, token = null;
 let editingId = null; // the entry being edited, or null for a new one
-let runExtra = null; // numbers from the picture that have no box in the form (cadence, power, ...)
-let runPic = null; // the picture just read, kept in memory until Save sends it to OneDrive
-let runLink = null; // run.pic of the entry being edited (its picture already in OneDrive)
+let runExtra = null; // numbers from the picture that have no box in the form (cadence, power, laps, zones, ...)
+let runLink = null; // run.pic of the entry being edited (an older entry whose picture is in OneDrive)
 
 export function initEntryForm(opts) {
-  ({ entriesCol, people, entries, commit, onSaved = () => {} } = opts);
+  ({ entriesCol, people, entries, commit, onSaved = () => {}, token = null } = opts);
   $("runPick").addEventListener("click", () => $("runFile").click());
   $("runRemove").addEventListener("click", () => { showRun(null); $("runMsg").textContent = ""; });
-  $("runCloud").addEventListener("click", (ev) => { if (ev.target.closest("[data-run=connect]")) connect(location.hash); });
   $("runFile").addEventListener("change", readPicture);
-  $("who").addEventListener("change", cloudLine);
   $("form").addEventListener("submit", save);
   $("cancelEdit").addEventListener("click", () => { resetForm(); $("formMsg").textContent = ""; });
   $("feed").addEventListener("click", feedClick);
-  onResume("run", sendPicture); // a picture that waited for OneDrive (shell/onedrive.js)
+  dropHeld("run"); // run pictures are no longer kept: any still waiting on this phone for OneDrive go
 }
 
 // The person radio buttons, once the people are known. Each person writes only their own entries, so once
@@ -50,23 +45,19 @@ const RUN_NUMS = ["km", "hr", "hrMax", "hrr", "load"], RUN_TIMES = ["secs", "pac
 function showRun(run) {
   $("runFields").hidden = !run;
   $("runPick").textContent = run ? "Use another picture" : "Add run picture";
-  runExtra = null; runPic = null; runLink = run?.pic ?? null;
+  runExtra = null; runLink = run?.pic ?? null;
   cloudLine();
   if (!run) return;
   RUN_NUMS.forEach((k) => { $("run-" + k).value = run[k] ?? ""; });
   RUN_TIMES.forEach((k) => { $("run-" + k).value = run[k] ? clock(run[k]) : ""; });
-  const { cadence, stride, power, ground, kcal, best } = run;
-  runExtra = { cadence, stride, power, ground, kcal, best };
+  const { cadence, stride, power, ground, kcal, best, splits, zones } = run;
+  runExtra = { cadence, stride, power, ground, kcal, best, splits, zones };
 }
-// The line under the picture button about OneDrive: where pictures go, or Connect.
+// An older entry's picture kept in OneDrive, linked under the picture button (new pictures aren't kept).
 function cloudLine() {
-  const el = $("runCloud"); el.hidden = !available(); if (el.hidden) return;
-  const who = people().find((p) => p.id === selectedPerson())?.name ?? "you";
-  const where = `OneDrive › Apps › Our Journal › ${RUNS_ROOT} › ${esc(who)}`;
-  el.innerHTML = runLink?.url ? `This run's picture is in your OneDrive: <a href="${esc(runLink.url)}" target="_blank" rel="noopener">${esc(runLink.name)}</a>${runPic ? ". Saving adds the new one." : ""}`
-    : connected() ? (runPic ? `Saving also keeps the picture in ${where}, by month.` : `Run pictures are kept in ${where}, by month.`)
-    : runPic ? "Save, then tap Connect OneDrive: the picture waits on this phone and goes up after."
-    : `Keep each run picture in your OneDrive, sorted by month. <button type="button" class="mini" data-run="connect">Connect OneDrive</button>`;
+  const el = $("runCloud");
+  el.hidden = !runLink?.url;
+  el.innerHTML = runLink?.url ? `This run's picture is in your OneDrive: <a href="${esc(runLink.url)}" target="_blank" rel="noopener">${esc(runLink.name)}</a>` : "";
 }
 // Returns { run } from the boxes, or { error } with what to fix.
 function readRun() {
@@ -84,28 +75,29 @@ function readRun() {
     run[k] = n;
   }
   if (!run.km || !run.secs || !run.hr) return { error: "The run needs a distance, a time and an average heart rate." };
-  Object.entries(runExtra || {}).forEach(([k, v]) => { if (typeof v === "number") run[k] = v; });
+  Object.entries(runExtra || {}).forEach(([k, v]) => { if (typeof v === "number" || (Array.isArray(v) && v.length)) run[k] = v; });
   return { run };
 }
 async function readPicture() {
   const file = $("runFile").files[0], msg = $("runMsg"), bar = $("runBar");
   if (!file) return;
-  msg.textContent = "Reading the picture. This can take a minute…";
-  bar.value = 0; bar.hidden = false; $("runPick").disabled = true;
+  msg.textContent = "Reading the picture…";
+  bar.hidden = false; bar.removeAttribute("value"); $("runPick").disabled = true;
   try {
-    const found = parseCoros(await readCoros(file, (v) => { bar.value = v; }));
-    if (!found.km && !found.secs && !found.hr) { msg.textContent = "That doesn't look like a COROS run picture. Share the run from the COROS app and try again."; return; }
-    const { date, ...run } = found;
-    const link = runLink;
-    showRun(run);
-    runPic = file; runLink = link; cloudLine();
+    const { read, by } = await readRunPicture(file, { token, onProgress: (v) => {
+      if (v === null) { bar.removeAttribute("value"); msg.textContent = "Gemini is reading the picture…"; }
+      else { bar.value = v; msg.textContent = "Reading the picture on this phone. This can take a minute…"; }
+    } });
+    if (!read.km && !read.secs && !read.hr) { msg.textContent = "That doesn't look like a COROS run picture. Share the run from the COROS app and try again."; return; }
+    const { date, sport, time, ...run } = read;
+    showRun(run); // a new picture: an older picture's OneDrive link no longer goes with these numbers
     if (date && date <= today() && !editingId) $("date").value = date;
     const missing = !run.km || !run.secs || !run.hr;
-    msg.textContent = `${missing ? "Some numbers couldn't be read. Fill them in below" : "Done. Check the numbers below"}, then save.${available() ? "" : " The picture isn't kept."}`;
+    msg.textContent = `${missing ? "Some numbers couldn't be read. Fill them in below" : "Done. Check the numbers below"}, then save.${by === "phone" ? " (Read on this phone: check them closely.)" : ""} The picture isn't kept.`;
   } catch (e) {
     msg.textContent = e.message === "small" ? "That picture is too small to read. Use the full picture shared from the COROS app."
       : navigator.onLine ? "That picture couldn't be read. Try again." : "The picture reader needs the internet the first time. Try again when you're online.";
-  } finally { $("runFile").value = ""; bar.hidden = true; $("runPick").disabled = false; } // only runPic (memory) holds it now
+  } finally { $("runFile").value = ""; bar.hidden = true; $("runPick").disabled = false; } // the picture is let go here
 }
 
 // ---------- new / edit ----------
@@ -151,7 +143,7 @@ async function save(ev) {
   // A new entry on a day that already has one fills in only what was typed, so nothing written earlier is lost;
   // the mood (rated on its own card) and anything else on the day always stay (entryBody in logic/grow.js).
   const was = wasEditing ? all.find((e) => e.id === wasEditing) || {} : existing || {};
-  if (typed.run && was.run?.pic && !runPic) typed.run.pic = was.run.pic; // the boxes don't hold the link, so carry it over
+  if (typed.run && was.run?.pic && runLink) typed.run.pic = was.run.pic; // an older picture link: the boxes don't hold it, so carry it over
   const body = entryBody({ person, date, was, typed: { weight: weight ?? undefined, run: typed.run, note }, editing: !!wasEditing, now: Date.now() });
   if (!body) { msg.textContent = "Add a weight, a run picture or a note first."; return; }
   if (body.mood != null && !isMood(body.mood)) delete body.mood;
@@ -161,25 +153,10 @@ async function save(ev) {
   try { await commit(() => setDoc(doc(entriesCol, id), body), done); } catch (_) { $("save").disabled = false; return; }
   if (wasEditing && wasEditing !== id) await commit(() => deleteDoc(doc(entriesCol, wasEditing)));
   try { localStorage.setItem("journal-person", person); } catch (_) {}
-  const pic = typed.run && runPic;
   resetForm();
-  if (pic && available()) sendOrHold("run", id, { id, date, person, who, run: body.run }, [pic], "run");
   msg.textContent = done;
   $("save").disabled = false;
   onSaved(); // Grow's Quick log: back to where it was opened from
-}
-
-// Sends the run picture and its numbers (.json) to OneDrive after the entry is saved, then links it on the entry.
-// The run is already safe in Firestore. If it can't go up now (the OneDrive connection ran out, no signal), the
-// picture waits on this phone and goes up by itself after Connect (sendOrHold / onResume in shell/onedrive.js).
-async function sendPicture({ id, date, person, who, run }, [file]) {
-  if (!(await getDoc(doc(entriesCol, id))).exists()) throw Object.assign(new Error("The entry was deleted."), { gone: true });
-  const plan = runPlan({ date, person: who, run, file });
-  const item = await upload(file, plan.path);
-  const record = `${plan.folder}/${item.name.replace(/\.[^.]+$/, "")}.json`; // same name, even if OneDrive added " 1"
-  await upload(new Blob([JSON.stringify(runRecord({ date, person: who, personId: person, run, picture: item.name }), null, 2)], { type: "application/json" }), record);
-  const pic = { id: item.id, name: item.name, path: item.path, folder: plan.folder, type: plan.type, size: item.size, url: item.url, at: Date.now() };
-  await commit(() => updateDoc(doc(entriesCol, id), { "run.pic": pic, updated: Date.now() }), `Run picture kept in OneDrive: ${item.name}`);
 }
 
 // ---------- Edit / Delete in the feed ----------

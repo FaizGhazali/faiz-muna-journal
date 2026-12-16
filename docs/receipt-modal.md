@@ -1,7 +1,7 @@
 # Receipt reader on Modal: setup
 
 Stocky's "Scan receipt" sends a shrunk JPEG of the receipt to `modal/receipt_reader.py`, which asks Google's Gemini to
-read it into JSON. Until the reader's address is in `READER_URL` (`public/features/stocky/receiptread.js`), scanning is
+read it into JSON. Until the reader's address is in `READER_URL` (`public/core/reader.js`), scanning is
 hidden for the family (the demo always has it, with a made-up receipt).
 
 ## Once, on the PC
@@ -25,7 +25,7 @@ hidden for the family (the demo always has it, with a made-up receipt).
    ```
 
    It prints an address like `https://<workspace>--receipt-reader-web.modal.run`.
-4. Paste that address into `READER_URL` in `public/features/stocky/receiptread.js`, then ship (push to `main`).
+4. Paste that address into `READER_URL` in `public/core/reader.js`, then ship (push to `main`).
 
 ## Payslip PDFs
 

@@ -5,7 +5,7 @@ import {
   BUILT_IN, typesOf, typeOf, pickable, checkType, checkSession, repeatDates, weekday, weekStart, moveSession,
   HALF_KM, weekRows, planWeeks, checkWeeks, setupOf, pickDays, refillPlan, FIRST_WEEKS, DEFAULT_DAYS, DEFAULT_LONG_DAY, DAYS_MAX, workoutKey, findDuplicate, guessKind, mergeReads, checkRead, fromRead,
   matchSession, dayTotals, weekStats, weekSeries, loadJump, finishEstimate, raceView, milestones, advise, applyChanges,
-  withEntryRuns, withWorkouts, hrrTrend, zoneMix, paceTrend,
+  withEntryRuns, withWorkouts, hrrTrend, zoneMix, paceTrend, planCheck,
 } from "../public/logic/training.js";
 import { parseCoros } from "../public/logic/coros.js";
 import { TILES } from "./fixtures/coros-2026-12.mjs";
@@ -326,4 +326,47 @@ test("a run from the weight form ticks off the one session it fits that day, and
   assert.equal(withEntryRuns([], entries, "p1")[0].session, undefined); // no sessions given: nothing ticked
   const two = [...sessions, { id: "s3", plan: "p", type: "easy", date: "2026-12-07" }];
   assert.equal(withEntryRuns([], entries.slice(0, 1), "p1", { sessions: two })[0].session, undefined); // two fit: ask
+});
+
+// ---------- a workout against its planned session ----------
+test("planCheck: distance, pace and zone each get hit / close / miss, with one plain sentence", () => {
+  const easy = { id: "s1", type: "easy", km: 5, pace: 540, zone: 2 };
+  const fast = planCheck(easy, { km: 5.12, secs: Math.round(5.12 * 522), zones: [100, 300, 500, 60, 0] });
+  assert.deepEqual(fast.items.map((i) => [i.key, i.verdict, i.say]), [["km", "hit", "done"], ["pace", "close", "a bit fast"], ["zone", "miss", "mostly zone 3"]]);
+  assert.equal(fast.line, "You got the distance in, but it was harder than easy: slow down so easy days stay easy.");
+  assert.equal(fast.all, false);
+  // Slower than an easy pace is fine; the zone needs most of the time at or under it.
+  const right = planCheck(easy, { km: 5, secs: 5 * 600, zones: [100, 900, 50, 0, 0] });
+  assert.equal(right.line, "Right on plan.");
+  assert.equal(right.all, true);
+  assert.equal(planCheck(easy, { km: 3, secs: 3 * 600 }).line, "You did 3 of 5 km. That's fine: carry on with the next one.");
+  assert.equal(planCheck(easy, { km: 4.2, secs: 4.2 * 600 }).items[0].verdict, "close");
+  assert.equal(planCheck(easy, { km: 7, secs: 7 * 600 }).line, "You went a lot further than planned.");
+});
+
+test("planCheck: hard sessions want the pace or faster; only goals the session sets, from numbers the workout has", () => {
+  const tempo = { id: "t", type: "tempo", km: 5, pace: 400 };
+  assert.equal(planCheck(tempo, { km: 5, secs: 5 * 460 }).line, "You got the distance in, but it was slower than the target pace.");
+  assert.equal(planCheck(tempo, { km: 5, secs: 5 * 380 }).all, true); // faster than a hard pace is fine
+  // Zone from the type (tempo = zone 4): judged only when the workout has zones.
+  assert.equal(planCheck(tempo, { km: 5, secs: 2000 }).items.some((i) => i.key === "zone"), false);
+  assert.equal(planCheck(tempo, { km: 5, secs: 2000, zones: [0, 0, 600, 1000, 400] }).items.find((i) => i.key === "zone").verdict, "hit");
+  // Time instead of distance, and nothing to judge.
+  assert.equal(planCheck({ id: "w", type: "walk", mins: 30 }, { secs: 31 * 60 }).line, "Right on plan.");
+  assert.equal(planCheck({ id: "w", type: "walk" }, { secs: 1800 }), null);
+  assert.equal(planCheck({ id: "r", type: "rest", mins: 20 }, { secs: 1800 }), null);
+  assert.equal(planCheck(null, { km: 1 }), null);
+});
+
+test("mergeReads compares laps and zones by value, not by list", () => {
+  const a = { km: 5, zones: [1, 2, 3, 4, 5] }, b = { km: 5, zones: [1, 2, 3, 4, 5] };
+  assert.deepEqual(mergeReads([a, b]).conflicts, []);
+  assert.deepEqual(mergeReads([a, { zones: [9, 2, 3, 4, 5] }]).conflicts, ["zones"]);
+});
+
+test("fromRead: Gemini's walk is a walk; a run is still checked against the pace", () => {
+  assert.equal(fromRead({ sport: "walk", km: 3, secs: 1800 }, { person: "p1", date: "2026-12-16" }).workout.kind, "walk");
+  const { workout } = fromRead({ sport: "run", km: 3, secs: 3 * 650 }, { person: "p1", date: "2026-12-16" });
+  assert.equal(workout.kind, "runwalk");
+  assert.equal(workout.sport, undefined);
 });
