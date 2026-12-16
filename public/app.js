@@ -44,6 +44,7 @@ import { initDiary, startDiary, stopDiary, refreshDiary, diaryList, seedDiaryDat
 import { initLedger, startLedger, stopLedger, refreshLedger, refreshLedgerParts, billsDue, billsRange, payBill, undoPayBill, ledgerShops, ledgerData, allSpending, loadSpending, editShop } from "./features/ledger/ledgerui.js";
 import { initShops, openStore, refreshShops } from "./features/shops/shopsui.js";
 import { setSelf, selfId } from "./core/owner.js";
+import { uploadsReady } from "./shell/onedrive.js";
 import { initPrefs, startPrefs, stopPrefs } from "./shell/prefs.js";
 import { initBrainDump } from "./shell/braindump.js";
 import { $, today } from "./core/util.js";
@@ -156,6 +157,7 @@ function startApp() {
     PEOPLE = snap.data().people;
     if (DEMO) setSelf(PEOPLE[0]?.id, nameOf); // the demo plays the first person, so the other one shows view-only
     startPrefs(selfId()); // the signed-in person's own settings (shell/prefs.js)
+    uploadsReady(); // run pictures that waited for OneDrive go up now (shell/onedrive.js)
     $("heading").textContent = `${PEOPLE.map((p) => p.name).join(" & ")}'s Journal`;
     document.title = DEMO ? "Demo – Our Journal" : $("heading").textContent;
     setPeople(PEOPLE);

@@ -3,12 +3,12 @@
 // logic/docs.js) with the numbers beside it as .json; the entry keeps a link in run.pic. Never in Firestore.
 // One entry per person per day (entries/{person}_{date}); saving again that day fills in only what was typed.
 // Also the Edit / Delete buttons in the feed (drawn by weightui.js).
-import { doc, setDoc, updateDoc, deleteDoc } from "../../core/fs.js";
+import { doc, getDoc, setDoc, updateDoc, deleteDoc } from "../../core/fs.js";
 import { clock, toSecs } from "../../logic/fitness.js";
 import { readCoros } from "./coros.js";
 import { parseCoros } from "../../logic/coros.js";
 import { runPlan, runRecord, RUNS_ROOT } from "../../logic/docs.js";
-import { available, connected, connect, upload } from "../../shell/onedrive.js";
+import { available, connected, connect, upload, onResume, sendOrHold } from "../../shell/onedrive.js";
 import { toast } from "../../core/toast.js";
 import { isMood } from "../../logic/mood.js";
 import { r1 } from "../../logic/bmi.js";
@@ -33,6 +33,7 @@ export function initEntryForm(opts) {
   $("form").addEventListener("submit", save);
   $("cancelEdit").addEventListener("click", () => { resetForm(); $("formMsg").textContent = ""; });
   $("feed").addEventListener("click", feedClick);
+  onResume("run", sendPicture); // a picture that waited for OneDrive (shell/onedrive.js)
 }
 
 // The person radio buttons, once the people are known. Each person writes only their own entries, so once
@@ -64,7 +65,7 @@ function cloudLine() {
   const where = `OneDrive › Apps › Our Journal › ${RUNS_ROOT} › ${esc(who)}`;
   el.innerHTML = runLink?.url ? `This run's picture is in your OneDrive: <a href="${esc(runLink.url)}" target="_blank" rel="noopener">${esc(runLink.name)}</a>${runPic ? ". Saving adds the new one." : ""}`
     : connected() ? (runPic ? `Saving also keeps the picture in ${where}, by month.` : `Run pictures are kept in ${where}, by month.`)
-    : runPic ? "Save this run first, then connect OneDrive to keep the next picture."
+    : runPic ? "Save, then tap Connect OneDrive: the picture waits on this phone and goes up after."
     : `Keep each run picture in your OneDrive, sorted by month. <button type="button" class="mini" data-run="connect">Connect OneDrive</button>`;
 }
 // Returns { run } from the boxes, or { error } with what to fix.
@@ -100,7 +101,7 @@ async function readPicture() {
     runPic = file; runLink = link; cloudLine();
     if (date && date <= today() && !editingId) $("date").value = date;
     const missing = !run.km || !run.secs || !run.hr;
-    msg.textContent = `${missing ? "Some numbers couldn't be read. Fill them in below" : "Done. Check the numbers below"}, then save.${available() && connected() ? "" : " The picture isn't kept."}`;
+    msg.textContent = `${missing ? "Some numbers couldn't be read. Fill them in below" : "Done. Check the numbers below"}, then save.${available() ? "" : " The picture isn't kept."}`;
   } catch (e) {
     msg.textContent = e.message === "small" ? "That picture is too small to read. Use the full picture shared from the COROS app."
       : navigator.onLine ? "That picture couldn't be read. Try again." : "The picture reader needs the internet the first time. Try again when you're online.";
@@ -162,26 +163,23 @@ async function save(ev) {
   try { localStorage.setItem("journal-person", person); } catch (_) {}
   const pic = typed.run && runPic;
   resetForm();
-  if (pic && available() && connected()) keepPicture({ id, date, person, who, run: body.run, file: pic });
+  if (pic && available()) sendOrHold("run", id, { id, date, person, who, run: body.run }, [pic], "run");
   msg.textContent = done;
   $("save").disabled = false;
   onSaved(); // Grow's Quick log: back to where it was opened from
 }
 
 // Sends the run picture and its numbers (.json) to OneDrive after the entry is saved, then links it on the entry.
-// The run is already safe in Firestore, so a failed upload only says so.
-async function keepPicture({ id, date, person, who, run, file }) {
+// The run is already safe in Firestore. If it can't go up now (the OneDrive connection ran out, no signal), the
+// picture waits on this phone and goes up by itself after Connect (sendOrHold / onResume in shell/onedrive.js).
+async function sendPicture({ id, date, person, who, run }, [file]) {
+  if (!(await getDoc(doc(entriesCol, id))).exists()) throw Object.assign(new Error("The entry was deleted."), { gone: true });
   const plan = runPlan({ date, person: who, run, file });
-  toast("Saving the run picture to OneDrive…");
-  try {
-    const item = await upload(file, plan.path);
-    const record = `${plan.folder}/${item.name.replace(/\.[^.]+$/, "")}.json`; // same name, even if OneDrive added " 1"
-    await upload(new Blob([JSON.stringify(runRecord({ date, person: who, personId: person, run, picture: item.name }), null, 2)], { type: "application/json" }), record);
-    const pic = { id: item.id, name: item.name, path: item.path, folder: plan.folder, type: plan.type, size: item.size, url: item.url, at: Date.now() };
-    await commit(() => updateDoc(doc(entriesCol, id), { "run.pic": pic, updated: Date.now() }), `Run picture kept in OneDrive: ${item.name}`);
-  } catch (e) {
-    toast(e.connect ? "The run is saved. OneDrive needs you to connect again, so the picture wasn't kept." : `The run is saved, but the picture didn't upload. ${e.message || ""}`, { kind: "error" });
-  }
+  const item = await upload(file, plan.path);
+  const record = `${plan.folder}/${item.name.replace(/\.[^.]+$/, "")}.json`; // same name, even if OneDrive added " 1"
+  await upload(new Blob([JSON.stringify(runRecord({ date, person: who, personId: person, run, picture: item.name }), null, 2)], { type: "application/json" }), record);
+  const pic = { id: item.id, name: item.name, path: item.path, folder: plan.folder, type: plan.type, size: item.size, url: item.url, at: Date.now() };
+  await commit(() => updateDoc(doc(entriesCol, id), { "run.pic": pic, updated: Date.now() }), `Run picture kept in OneDrive: ${item.name}`);
 }
 
 // ---------- Edit / Delete in the feed ----------

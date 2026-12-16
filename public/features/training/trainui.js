@@ -8,7 +8,7 @@
 // Pages: #train (this week), #train/s/<id>, #train/new, #train/edit/<id>, #train/w/<id>, #train/log,
 // #train/import, #train/weeks (long runs, week by week), #train/history, #train/stats, #train/types, #train/plan.
 // Smart weeks are re-filled (refillPlan in logic/training.js) whenever the plan or the workouts change.
-import { collection, doc, setDoc, deleteDoc, onSnapshot } from "../../core/fs.js";
+import { collection, doc, getDoc, setDoc, deleteDoc, onSnapshot } from "../../core/fs.js";
 import {
   typeOf, checkType, checkSession, repeatDates, weekStart, weekday, findDuplicate, refillPlan, weekRows, checkWeeks, handEdited, doneMap, HALF_KM, mergeReads, checkRead, fromRead,
   matchSession, advise, applyChanges, withEntryRuns, workoutKey, setupOf, KINDS, weekStats,
@@ -18,7 +18,7 @@ import { toSecs } from "../../logic/fitness.js";
 import { weightNear } from "../../logic/runweight.js";
 import { runPlan, runRecord } from "../../logic/docs.js";
 import { readCoros } from "../weight/coros.js"; // the same on-device reader as the weight entry form
-import { available, connected, upload } from "../../shell/onedrive.js";
+import { available, upload, onResume, sendOrHold } from "../../shell/onedrive.js";
 import { ownPrefs } from "../../shell/prefs.js";
 import { confirmDelete } from "../../core/confirm.js";
 import { selfId } from "../../core/owner.js";
@@ -94,6 +94,7 @@ export function quickImport() { pendingSession = null; $("trFile")?.click(); }
 
 export function initTraining(o) {
   ({ db, commit, people, entries, onChange = () => {} } = o);
+  onResume("workout", sendPictures); // workout pictures that waited for OneDrive (shell/onedrive.js)
   prefs.changed(() => {
     const got = prefs.get();
     if (got === undefined) return;
@@ -215,24 +216,21 @@ async function saveWorkout(w, { id, ok, pics = [] } = {}) {
   // outside the app; the weight itself is never copied, so one logged later still counts (weightNear()).
   const body = clean({ ...w, id: undefined, person: me(), key, entry: `${me()}_${w.date}`, created: was?.created || w.created || now(), updated: now() });
   await commit(() => setDoc(doc(db, "workouts", wid), body), ok);
-  if (pics.length && available() && connected()) keepPictures(wid, body, pics);
+  if (pics.length && available()) sendOrHold("workout", wid, { id: wid, w: body, who: people().find((p) => p.id === me())?.name || "", person: me() }, pics, "workout");
   return wid;
 }
 // The pictures go to OneDrive after the workout is saved (the same Runs folders as the weight form), and the
-// workout keeps links. A failed upload only says so: the numbers are already safe.
-async function keepPictures(id, w, files) {
-  const who = people().find((p) => p.id === me())?.name || "";
-  toast("Keeping the pictures in OneDrive…");
-  try {
-    const links = [];
-    for (const file of files) {
-      const plan = runPlan({ date: w.date, person: who, run: w, file }), item = await upload(file, plan.path);
-      if (!links.length) await upload(new Blob([JSON.stringify(runRecord({ date: w.date, person: who, personId: me(), run: w, picture: item.name }), null, 2)], { type: "application/json" }), `${plan.folder}/${item.name.replace(/\.[^.]+$/, "")}.json`);
-      links.push({ id: item.id, name: item.name, path: item.path, folder: plan.folder, type: plan.type, size: item.size, url: item.url, at: now() });
-    }
-    const [pic, ...more] = links;
-    await commit(() => setDoc(doc(db, "workouts", id), clean({ pic, pics: more.length ? more : undefined, updated: now() }), { merge: true }), "Pictures kept in OneDrive.");
-  } catch (e) { toast(e.connect ? "Saved. OneDrive needs you to connect again, so the pictures weren't kept." : `Saved, but the pictures didn't upload. ${e.message || ""}`, { kind: "error" }); }
+// workout keeps links. If they can't go up now they wait on this phone and go up after Connect (sendOrHold).
+async function sendPictures({ id, w, who, person }, files) {
+  if (!(await getDoc(doc(db, "workouts", id))).exists()) throw Object.assign(new Error("The workout was deleted."), { gone: true });
+  const links = [];
+  for (const file of files) {
+    const plan = runPlan({ date: w.date, person: who, run: w, file }), item = await upload(file, plan.path);
+    if (!links.length) await upload(new Blob([JSON.stringify(runRecord({ date: w.date, person: who, personId: person, run: w, picture: item.name }), null, 2)], { type: "application/json" }), `${plan.folder}/${item.name.replace(/\.[^.]+$/, "")}.json`);
+    links.push({ id: item.id, name: item.name, path: item.path, folder: plan.folder, type: plan.type, size: item.size, url: item.url, at: now() });
+  }
+  const [pic, ...more] = links;
+  await commit(() => setDoc(doc(db, "workouts", id), clean({ pic, pics: more.length ? more : undefined, updated: now() }), { merge: true }), "Pictures kept in OneDrive.");
 }
 
 // ---------- the log / review form ----------
