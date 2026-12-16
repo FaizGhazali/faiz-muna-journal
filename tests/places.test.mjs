@@ -18,3 +18,16 @@ test("an empty address is the dashboard, an unknown one is said plainly", () => 
   assert.equal(placeName("#"), "Dashboard");
   assert.equal(placeName("#nowhere"), "where you were");
 });
+
+test("pages belong to their journal", async () => {
+  const { areaOf } = await import("../public/logic/places.js");
+  assert.equal(areaOf("#baseline"), "grow");
+  assert.equal(areaOf("#train/s/x"), "grow");
+  assert.equal(areaOf("#health"), areaOf("#grow"));
+  assert.equal(areaOf("#mealsets"), areaOf("#meals"));
+  assert.equal(areaOf("#mood"), "diary");
+  assert.notEqual(areaOf("#baseline"), areaOf("#meals"));
+  assert.equal(areaOf("#stocky/add"), "stocky");
+  assert.equal(areaOf(""), "");
+  assert.equal(areaOf("#guide"), "#guide");
+});

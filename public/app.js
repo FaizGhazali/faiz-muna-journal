@@ -31,7 +31,8 @@ import { initBaselineData, startBaselineData, stopBaselineData, baselineChanged 
 import { initBaselineUI, openHealthCheckin } from "./features/grow/baselineui.js";
 import { initCheckin, closeCheckin } from "./features/grow/checkin.js";
 import { initReturn, handOff, backAction } from "./core/returnto.js";
-import { placeName } from "./logic/places.js";
+import { placeName, areaOf } from "./logic/places.js";
+import { journalView } from "./core/journal.js";
 import { withWorkouts } from "./logic/training.js";
 import { initPeek, showPeek } from "./features/crochet/peek.js";
 import { initBackup } from "./shell/backup.js";
@@ -140,7 +141,7 @@ initWheel();
 initCollapse();
 initZoom();
 initMotion();
-initReturn({ name: placeName }); // "← Back to Baseline": the way back after a hand-off, offered, never forced
+initReturn({ name: placeName, area: areaOf, home: () => "#" + journalView() }); // "← Back to Baseline": the way back after a hand-off, offered, never forced
 initGuides();
 initDiary({ db, people, me: currentPerson, commit, onChange: () => { refreshMood(); refreshCalendar(); }, demo: DEMO, token: async () => (auth?.currentUser ? auth.currentUser.getIdToken() : null) });
 initMood({ db, people, entries: withTraining, diary: diaryList, me: currentPerson, habitFacts, commit });

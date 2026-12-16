@@ -14,3 +14,18 @@ export function placeName(hash) {
   const hit = NAMES.find(([k]) => k === head);
   return hit ? hit[1] : "where you were";
 }
+
+// Which journal a page belongs to, so a tap that crosses from one to another hands off by itself (core/returnto.js),
+// while moves inside one journal (Health → Baseline, Meals → Meal sets and back) don't.
+const AREAS = {
+  grow: ["#grow", "#health", "#baseline", "#habits", "#activities", "#pursuits", "#train", "#crochet", "#fitness", "#next"],
+  meals: ["#meals", "#mealsets"], diary: ["#diary", "#mood"], stocky: ["#stocky"], ledger: ["#ledger"], calendar: ["#calendar"],
+};
+/** "#baseline" → "grow", "#mealsets" → "meals", "" → "" (the dashboard: whichever journal is picked), unknown → the page itself. */
+export function areaOf(hash) {
+  const h = String(hash || "").split("?")[0];
+  if (!h || h === "#") return "";
+  const head = h.split("/")[0];
+  for (const [area, heads] of Object.entries(AREAS)) if (heads.includes(head)) return area;
+  return head;
+}
