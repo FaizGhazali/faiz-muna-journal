@@ -2658,8 +2658,9 @@ button.sh-row:hover, button.sh-item:hover { background: var(--surface-2) }
 .g-switch button[aria-pressed="true"] { background: var(--surface); color: var(--accent); box-shadow: var(--shadow) }
 .g-spark { display: block; width: 100%; height: auto; overflow: visible }
 .g-spark .g-axis { stroke: var(--line); stroke-dasharray: 4 4 } .g-spark .g-ln { fill: none; stroke: var(--accent); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round }
-.g-spark .g-fill { fill: var(--accent); opacity: .1 } .g-spark .g-pt { fill: var(--accent); stroke: var(--surface); stroke-width: 1 }
+.g-spark .g-pt { fill: var(--accent); stroke: var(--surface); stroke-width: 1 }
 .g-spark text { fill: var(--muted); font: 11px var(--body) }
+.g-spark .g-val { fill: var(--ink); font-weight: 600 } .g-spark .g-val.now { fill: var(--accent); font-weight: 800 }
 .g-flat { padding: 8px 0 }
 .g-kv { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 12px 18px; margin: 4px 0 0; padding-top: 12px; border-top: 1px solid var(--line) }
 .g-kv dt { color: var(--muted); font-size: 12px } .g-kv dd { margin: 2px 0 0; font-weight: 700; overflow-wrap: anywhere }

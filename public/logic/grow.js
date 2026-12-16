@@ -54,6 +54,18 @@ export function weightTrend(entries, pid, days, today) {
   return { latest, points, change, from, ago: latest ? dayNum(today) - dayNum(latest.date) : null };
 }
 
+// The weight chart's side scale: whole-kg lines (every 2 kg past 6 kg), at least TREND_MIN_SPAN kg tall so a 0.5 kg
+// wobble doesn't fill the chart like a big swing (it used to be scaled to the period's own min / max ±0.2 kg).
+export const TREND_MIN_SPAN = 2;
+export function trendScale(weights) {
+  const top = Math.max(...weights), bot = Math.min(...weights);
+  const span = Math.max(top - bot, TREND_MIN_SPAN), mid = (top + bot) / 2, step = span > 6 ? 2 : 1;
+  const lo = Math.floor((mid - span / 2 - 0.3) / step) * step, hi = Math.ceil((mid + span / 2 + 0.3) / step) * step;
+  const ticks = [];
+  for (let v = lo; v <= hi + 1e-9; v += step) ticks.push(v);
+  return { lo, hi, ticks: ticks.length > 4 ? ticks.filter((_, i) => i % 2 === 0 || i === ticks.length - 1) : ticks };
+}
+
 // How a change reads, plainly: "−0.8 kg in 30 days", "No change in 7 days".
 export function changeText(change, days) {
   if (change == null) return "";

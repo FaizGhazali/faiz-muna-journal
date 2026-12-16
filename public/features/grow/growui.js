@@ -13,8 +13,8 @@ import { setReturn } from "../../core/returnto.js";
 import { toast } from "../../core/toast.js";
 import { ico } from "../../core/icons.js";
 import { bmiOf, statusOf, range, WEEKLY_MINUTES } from "../../logic/bmi.js";
-import { PERIODS, weightTrend, changeText, greeting, cleanFocus, FOCUS_MAX, minutesThisWeek } from "../../logic/grow.js";
-import { $, esc, fmt, today } from "../../core/util.js";
+import { PERIODS, weightTrend, trendScale, changeText, greeting, cleanFocus, FOCUS_MAX, minutesThisWeek } from "../../logic/grow.js";
+import { $, esc, fmt, today, dayNum } from "../../core/util.js";
 
 const focusPref = ownPrefs("focus");
 const PERIOD_KEY = "journal-grow-period";
@@ -137,16 +137,24 @@ function openEntryForm() {
 }
 
 // ---------- Health: weight first, then movement ----------
-function sparkline(points) {
+// Dots sit on their real day across the whole period (gaps between weigh-ins show), against a whole-kg scale
+// (`trendScale()`), with the first and latest weights written on.
+function sparkline(points, from, to) {
   if (points.length < 2) return `<p class="note g-flat">Two or more weigh-ins in this period draw your trend.</p>`;
-  const ws = points.map((p) => p.weight), hi = Math.max(...ws) + 0.2, lo = Math.min(...ws) - 0.2, n = points.length;
-  const xy = points.map((p, i) => [8 + (284 * i) / (n - 1), 8 + ((hi - p.weight) / (hi - lo)) * 64]);
+  const L = 6, R = 258, T = 12, B = 84, { lo, hi, ticks } = trendScale(points.map((p) => p.weight));
+  const d0 = dayNum(from), days = Math.max(1, dayNum(to) - d0), n = points.length;
+  const X = (date) => L + ((dayNum(date) - d0) / days) * (R - L), Y = (w) => T + ((hi - w) / (hi - lo)) * (B - T);
+  const xy = points.map((p) => [X(p.date), Y(p.weight)]);
   const line = xy.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)} ${y.toFixed(1)}`).join(" ");
-  const label = points.map((p) => `${fmt(p.date, { day: "numeric", month: "short" })} ${p.weight.toFixed(1)} kg`).join(", ");
-  return `<svg class="g-spark" viewBox="0 0 300 92" role="img" aria-label="Weigh-ins: ${esc(label)}">
-    <path d="M8 80H292" class="g-axis"/><path d="${line} V80 H8 Z" class="g-fill"/><path d="${line}" class="g-ln"/>
-    ${xy.map(([x, y], i) => `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${i === n - 1 ? 4.5 : n > 24 ? 1.5 : 2.6}" class="g-pt"/>`).join("")}
-    <text x="8" y="91">${esc(fmt(points[0].date, { day: "numeric", month: "short" }))}</text><text x="292" y="91" text-anchor="end">${esc(fmt(points[n - 1].date, { day: "numeric", month: "short" }))}</text></svg>`;
+  const day = (d) => fmt(d, { day: "numeric", month: "short" });
+  const label = points.map((p) => `${day(p.date)} ${p.weight.toFixed(1)} kg`).join(", ");
+  const tag = ([x, y], w, last) => `<text class="g-val${last ? " now" : ""}" x="${x.toFixed(1)}" y="${(y - 8).toFixed(1)}" text-anchor="${x < L + 20 ? "start" : x > R - 20 ? "end" : "middle"}">${w.toFixed(1)}</text>`;
+  return `<svg class="g-spark" viewBox="0 0 300 108" role="img" aria-label="Weigh-ins: ${esc(label)}">
+    ${ticks.map((t) => `<path d="M${L} ${Y(t).toFixed(1)}H${R}" class="g-axis"/><text x="${R + 8}" y="${(Y(t) + 4).toFixed(1)}">${t} kg</text>`).join("")}
+    <path d="${line}" class="g-ln"/>
+    ${xy.map(([x, y], i) => `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${i === n - 1 ? 4.5 : n > 24 ? 1.8 : 3}" class="g-pt"/>`).join("")}
+    ${tag(xy[0], points[0].weight, false)}${tag(xy[n - 1], points[n - 1].weight, true)}
+    <text x="${L}" y="104">${esc(day(from))}</text><text x="${R}" y="104" text-anchor="end">Today</text></svg>`;
 }
 function renderHealth() {
   const pid = me(), p = people().find((x) => x.id === pid);
@@ -162,7 +170,7 @@ function renderHealth() {
     <p class="g-big">${w.toFixed(1)} <span>kg</span></p>
     <p class="note">Last weighed ${esc(when)}${t.change != null ? ` · <b class="ink">${esc(changeText(t.change, days))}</b>` : ""}</p>
     <div class="g-switch" role="group" aria-label="Trend period">${PERIODS.map((d) => `<button type="button" data-period="${d}" aria-pressed="${d === days}">${d} days</button>`).join("")}</div>
-    ${sparkline(t.points)}
+    ${sparkline(t.points, t.from, today())}
     <dl class="g-kv"><div><dt>BMI</dt><dd>${b.toFixed(1)}${s ? ` <span class="pill" style="--c:var(${s.c})">${s.t}</span>` : ""}</dd></div><div><dt>Height</dt><dd>${esc(p.cm)} cm</dd></div><div><dt>Goal</dt><dd>${esc(goal)}</dd></div></dl>`}
     <p class="g-foot"><button type="button" class="link" data-g="detail">BMI scale, goal and longer charts ↓</button></p>`;
   renderRun(p);

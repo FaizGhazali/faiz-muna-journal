@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { viewOf, growTab, GROW_TABS, weightTrend, changeText, cleanFocus, FOCUS_MAX, entryBody, minutesThisWeek, greeting } from "../public/logic/grow.js";
+import { viewOf, growTab, GROW_TABS, weightTrend, trendScale, changeText, cleanFocus, FOCUS_MAX, entryBody, minutesThisWeek, greeting } from "../public/logic/grow.js";
 import { scoreOf, pickNext, describe } from "../public/logic/suggest.js";
 
 test("routes: old links land on the right Grow page", () => {
@@ -129,4 +129,11 @@ test("Not now for today: an item snoozed through today is hidden today, back tom
   const a = { id: "a", type: "task", status: "active", title: "Call", created: "2026-12-01", snoozed: "2026-12-15" };
   assert.equal(scoreOf(a, ctx), null);
   assert.ok(scoreOf(a, { ...ctx, today: "2026-12-16" }));
+});
+
+test("trendScale: whole-kg lines, never squashed to a small wobble", () => {
+  assert.deepEqual(trendScale([81, 81.1, 81.5, 80.8, 80.2]), { lo: 79, hi: 83, ticks: [79, 80, 81, 82, 83].filter((_, i, a) => i % 2 === 0 || i === a.length - 1) });
+  const flat = trendScale([70, 70]); assert.ok(flat.hi - flat.lo >= 2); // one weight all period still gets a scale
+  const big = trendScale([60, 75]); assert.equal(big.ticks.every((t) => t % 2 === 0), true); // every 2 kg past 6 kg
+  assert.ok(big.lo <= 60 && big.hi >= 75);
 });
