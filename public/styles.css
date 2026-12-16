@@ -3062,30 +3062,46 @@ header.top { padding-bottom: 16px; border-bottom: 1px solid var(--line) }
 @media (max-width: 420px) { .mtot > div { padding: 10px } }
 
 /* Data rows: one rhythm for every list of things (title, small detail, value or action on the right). */
-.act, .mlog, .mitem, .mdrow, .sk-row, .sk-shoprow, .rc-line, .lrrow, .lsshop, .lpb, .tr-day, .hb-row, .g-hrow, .bl-list li, .dy-bin li, .taxlines div, .sh-visits > div {
-  min-height: 52px; padding-top: 10px; padding-bottom: 10px; align-items: center }
+/* Only height and vertical padding: each list keeps its own columns and alignment. */
+.act, .mlog, .mitem, .mdrow, .sk-row, .sk-shoprow, .rc-line, .lrrow, .lsshop, .lpb, .tr-day, .hb-row, .g-hrow, .bl-list > li, .dy-bin > li, .taxlines > div, .sh-visits > div {
+  min-height: 52px; padding-top: 10px; padding-bottom: 10px }
 :is(.mlog, .mitem, .sk-row, .sk-shoprow, .lrrow, .lsshop, .hb-row, .bl-list li, .act) small { color: var(--muted); font-size: 13px }
 
 /* Section headers inside cards. */
 .panel > h2, .mhead > h2, .panel > header > h2 { font-size: 22px; font-weight: 550; letter-spacing: -.025em }
 
 /* Status chips: one shape for a state word (receipt state, data quality, Ledger and Stocky states). */
-.c-status, .rc-state, .bl-q, .pill {
-  display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 99px; font-size: 12px; font-weight: 650; line-height: 1.5; background: var(--surface-2); color: var(--ink) }
-.pill { margin-bottom: 3px }
+/* No display here: some of these are hidden per journal by their own rules (the BMI .pill in person cards). */
+.c-status { display: inline-flex; align-items: center; gap: 6px }
+.c-status, .rc-state, .bl-q { padding: 3px 10px; border-radius: 99px; font-size: 12px; font-weight: 650; line-height: 1.5 }
 
 /* Charts: every axis and label the same size and colour; values a step darker. */
 .chart text, .lpchart text, .calyear text, .g-spark text, .sk-history text { font: 11px var(--body); fill: var(--muted); font-variant-numeric: tabular-nums }
 .chart text.val { fill: var(--ink); font-weight: 650; font-size: 12px }
 .chart .grid, .lpchart .axis, .g-spark .g-axis { stroke: var(--line); stroke-width: 1 }
 
-/* Touch targets: small buttons keep their look, but the tappable area is at least 44 px (WCAG 2.5.5).
-   .dy-thumb's ✕ sits on a photo corner and keeps its own size. */
-:is(button.mini, a.btn.mini, .chip, .linkbtn):not(:where(.dy-thumb *)) { position: relative }
-:is(button.mini, a.btn.mini, .chip, .linkbtn):not(:where(.dy-thumb *))::after {
-  content: ""; position: absolute; left: min(0px, calc((100% - 44px) / 2)); right: min(0px, calc((100% - 44px) / 2));
-  top: min(0px, calc((100% - 44px) / 2)); bottom: min(0px, calc((100% - 44px) / 2)) }
-.act-menu button.mini { min-height: 44px }
+/* Touch targets (pass 3): real 44 px controls with their own gap, never invisible hit areas that overlap a neighbour.
+   Small buttons and chips are 44 px tall and at least 44 px wide; rows of them get 8 px between. Text links inside a
+   sentence are exempt (WCAG 2.5.8 inline exception). The ✕ on a Dearly photo corner keeps its size. */
+button.mini, a.btn.mini, .chip, a.chip { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding-top: 6px; padding-bottom: 6px }
+.dy-thumb .mini { min-height: 0; min-width: 0; display: inline-block; padding: 2px 6px }
+.chips, .actions { gap: 8px }
+button.linkbtn:not(p button), :is(li, div) > button.link, .rgo { min-height: 44px; display: inline-flex; align-items: center }
+/* Older, more specific rules that kept controls under 44 px (measured at 393 px, pass 3). */
+.hb-head .nav, .fu-nav .btn { width: 44px; height: 44px; min-width: 44px; min-height: 44px }
+.fu-tabs button, .cal-mode button, .dy-style .mini, .cal-month, .fit .more, .lbl.me .seg label { min-height: 44px }
+.seg label { min-height: 44px; display: flex; align-items: center; justify-content: center }
+.sk-row .sk-tick { width: 44px; margin-left: -4px }
+.sk-row .mini, .sk-pchips .chip, #stocky .chip { min-height: 44px; min-width: 44px }
+.g-skip { min-width: 44px }
+.act .mini, .g-dots, .act-more > .mini { min-width: 44px }
+.g-switch button, .sk-row .btns button, .mlib > button, .dy-addphoto, .dy-sugtag { min-height: 44px }
+.sk-row .btns button { min-width: 44px }
+.sk-row .btns { gap: 6px }
+/* Folds: height only (a summary that keeps the browser's ▸ marker must stay display: list-item). */
+details > summary, .dy-fail summary, .sk-part summary, .sh-fold summary, .cal-moreform summary { min-height: 44px }
+.act-menu button.mini { min-height: 44px; justify-content: flex-start; width: 100% }
+.cal a.btn.mini, .calsheet a.btn.mini { min-height: 44px }
 .wmenu button { min-height: 48px }
 
 /* Dearly: the writer's paper colour stays (a per-device choice); actions use the one action colour like every journal. */
