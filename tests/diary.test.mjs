@@ -315,3 +315,61 @@ test("compact prompt (phones) is shorter but keeps the rules that matter", () =>
   assert.match(small[0].content, /Never translate/);
   assert.doesNotMatch(small[0].content, /chatbot words|\n- \n/);
 });
+
+// ---------- public holiday tags (worked out from the holiday files, never saved on the entry) ----------
+import { holidayTags, hiddenHolidays, toggleHidden, holidayStats, filterEntries as filterE } from "../public/logic/diary.js";
+import { holidaysFor } from "../public/logic/holidays.js";
+const HOL = [{ schema: 1, year: 2026, rows: [
+  { id: "2026-federal-territory-day", date: "2026-02-01", title: "Federal Territory Day", scope: "states", states: ["KUL", "LBN", "PJY"], excludedStates: [], status: "provisional" },
+  { id: "2026-thaipusam", date: "2026-02-01", title: "Thaipusam", scope: "states", states: ["KUL", "SGR", "JHR"], excludedStates: [], status: "provisional" },
+  { id: "2026-day-off-for-thaipusam", date: "2026-02-02", title: "Day off for Thaipusam", scope: "states", states: ["KUL", "SGR"], excludedStates: [], kind: "observed", status: "provisional" },
+  { id: "2026-sultan-of-selangors-birthday", date: "2026-12-11", title: "Sultan of Selangor's Birthday", scope: "states", states: ["SGR"], excludedStates: [], status: "official" },
+  { id: "2026-christmas-day", date: "2026-12-25", title: "Christmas Day", scope: "national", states: [], excludedStates: [], status: "official" },
+] }, { schema: 1, year: 2027, rows: [
+  { id: "2027-christmas-day", date: "2027-12-25", title: "Christmas Day", scope: "national", states: [], excludedStates: [], status: "provisional" },
+] }];
+const REGION = { p1: "SGR", p2: "KUL" };
+const holsOf = (e) => holidaysFor(HOL, REGION[e.person] || "SGR", e.date, e.date);
+const ent = (id, person, date, extra = {}) => ({ id, person, date, body: "Dear Diary,\n\nHari ni.", tags: [], created: 1, ...extra });
+
+test("holiday tags: by the writer's region, several on one day, state holidays", () => {
+  assert.deepEqual(holidayTags(ent("a", "p2", "2026-02-01"), holsOf(ent("a", "p2", "2026-02-01"))).map((h) => h.tag), ["Federal Territory Day", "Thaipusam"]);
+  assert.deepEqual(holidayTags(ent("b", "p1", "2026-02-01"), holsOf(ent("b", "p1", "2026-02-01"))).map((h) => h.tag), ["Thaipusam"]);
+  const sultan = ent("c", "p1", "2026-12-11");
+  assert.deepEqual(holidayTags(sultan, holsOf(sultan)).map((h) => [h.tag, h.provisional]), [["Sultan of Selangor's Birthday", false]]);
+  assert.deepEqual(holidayTags({ ...sultan, person: "p2" }, holsOf({ ...sultan, person: "p2" })), []); // KL doesn't keep it
+  assert.deepEqual(holidayTags(ent("d", "p1", "2026-03-03"), holsOf(ent("d", "p1", "2026-03-03"))), []);
+});
+test("holiday tags: never twice beside a typed tag, dismissals by id, put back", () => {
+  const e = ent("a", "p2", "2026-02-01", { tags: ["thaipusam"] });
+  assert.deepEqual(holidayTags(e, holsOf(e)).map((h) => h.tag), ["Federal Territory Day"]);
+  const off = { ...e, tags: [], hideHol: toggleHidden([], "2026-federal-territory-day", true) };
+  assert.deepEqual(holidayTags(off, holsOf(off)).map((h) => h.tag), ["Thaipusam"]);
+  assert.deepEqual(hiddenHolidays(off, holsOf(off)).map((r) => r.id), ["2026-federal-territory-day"]);
+  assert.deepEqual(toggleHidden(off.hideHol, "2026-federal-territory-day", false), []);
+  assert.deepEqual(toggleHidden(["b", "a"], "a", true), ["a", "b"]); // each id once
+});
+test("holiday tags: a corrected date moves the tag; the dismissal follows the holiday, not the day", () => {
+  const e = ent("a", "p1", "2026-02-02", { hideHol: ["2026-day-off-for-thaipusam"] });
+  assert.deepEqual(holidayTags(e, holsOf(e)), []);
+  const moved = [{ ...HOL[0], rows: HOL[0].rows.map((r) => (r.id === "2026-day-off-for-thaipusam" ? { ...r, date: "2026-02-03" } : r)) }];
+  const on3 = ent("b", "p1", "2026-02-03");
+  assert.deepEqual(holidayTags(on3, holidaysFor(moved, "SGR", on3.date, on3.date)).map((h) => h.tag), ["Day off for Thaipusam"]);
+  assert.deepEqual(holidayTags(e, holidaysFor(moved, "SGR", e.date, e.date)), []); // gone from the old day
+  // Rows for another day are never shown on this one, whatever the caller passes.
+  assert.deepEqual(holidayTags(ent("c", "p1", "2026-02-01"), HOL[0].rows.filter((r) => r.id === "2026-christmas-day")), []);
+});
+test("holiday tags: searchable and filterable across years", () => {
+  const list = [
+    ent("x1", "p1", "2026-12-25", { body: "Makan besar." }), ent("x2", "p1", "2027-12-25"),
+    ent("x3", "p1", "2026-12-24"), ent("x4", "p1", "2026-02-01", { tags: ["Christmas Day"] }),
+    ent("x5", "p1", "2026-12-25", { hideHol: ["2026-christmas-day"] }), ent("x6", "p1", "2026-12-25", { deleted: 5 }),
+  ];
+  const stats = holidayStats(list, holsOf);
+  assert.deepEqual(stats.map((s) => [s.tag, s.n]), [["Christmas Day", 2], ["Thaipusam", 1]]);
+  const key = stats[0].key;
+  assert.deepEqual(filterE(list, { hol: key }, holsOf).map((e) => e.id).sort(), ["x1", "x2", "x4"]); // a typed tag of the same name too
+  assert.deepEqual(filterE(list, { q: "christmas" }, holsOf).map((e) => e.id).sort(), ["x1", "x2", "x4"]);
+  assert.deepEqual(filterE(list, { q: "thaipusam" }, holsOf).map((e) => e.id), ["x4"]);
+  assert.deepEqual(filterE(list, { q: "christmas" }).map((e) => e.id), ["x4"]); // no holiday files: only typed words
+});

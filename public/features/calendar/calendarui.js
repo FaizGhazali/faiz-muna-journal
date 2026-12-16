@@ -11,11 +11,12 @@ import { selfId } from "../../core/owner.js";
 import { confirmDelete } from "../../core/confirm.js";
 import { toast } from "../../core/toast.js";
 import { ownPrefs } from "../../shell/prefs.js";
+import { loadHolidays as fetchHolidays, onHolidays, holidayManifest, holidayFiles, holidayFile, holidayStale } from "../../shell/holidays.js";
 import {
   parseCalHash, calHash, isCalHash, isDate, shiftMonth, monthGrid, monthKey, eventItems, indexItems, agenda, mergeById,
   checkEvent, mayEdit, overlapsWith, repeatText, endFor, LINKS, SOURCES, MAX, DAYS, MONTHS, weekday, ownerText,
 } from "../../logic/calendar.js";
-import { REGIONS, DEFAULT_REGION, isRegion, regionName, holidaysFor, holidayItems, coverage, coverageText, checkFile, yearsIn, nextHoliday } from "../../logic/holidays.js";
+import { REGIONS, DEFAULT_REGION, isRegion, regionName, holidaysFor, holidayItems, coverage, coverageText, yearsIn, nextHoliday } from "../../logic/holidays.js";
 import { calScene, stampArt, crossArt } from "./calart.js";
 import { identityDay, dayKind, identityMonth, livedText, crossOf, KINDS, LABEL } from "../../logic/identity.js";
 import { handOff } from "../../core/returnto.js";
@@ -24,7 +25,6 @@ const SRC = { event: "Plans", holiday: "Holidays", grow: "Grow", ledger: "Ledger
 const SRC_ONE = { event: "Plan", holiday: "Holiday", running: "Running", pursuits: "Pursuits", ledger: "Bill", stocky: "Stocky" };
 const DOT = { event: "--s1", holiday: "--s4", grow: "--s2", ledger: "--s8", stocky: "--s3" };
 const HIDDEN_KEY = "journal-cal-hidden", MODE_KEY = "journal-cal-mode", REGION_KEY = "journal-cal-region", DRAFT_KEY = "journal-cal-draft";
-const HOL_BASE = "/data/holidays/";
 const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (_) { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} },
@@ -41,7 +41,6 @@ let H = null; // hooks from app.js
 let col, unsubs = [], gen = 0, events = [], eventsReady = false, subFrom = "";
 let sel = today(), manual = false, lastToday = today(), mode = store.get(MODE_KEY, "month"), hidden = store.get(HIDDEN_KEY, []);
 let region = store.get(REGION_KEY, DEFAULT_REGION), prefs = null;
-let manifest, holFiles = {}, holStale = {}; // manifest: undefined = loading, null = unavailable
 let sheet = null, sheetMode = null, draft = null, editingId = null, baseUpdated = 0, saving = false, opener = null, flashKey = "";
 let jumpOpen = false, regionOpen = false;
 
@@ -66,7 +65,8 @@ export function initCalendar(hooks) {
   // A new day: today moves on; a day picked by hand stays picked.
   const tick = () => { const t = today(); if (t !== lastToday) { if (!manual || sel === lastToday) sel = t; lastToday = t; if (shown()) render(); } };
   setInterval(tick, 60000);
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) { tick(); if (shown()) loadHolidays(); } });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) { tick(); if (shown()) loadHolidays(true); } });
+  onHolidays(() => { if (shown()) render(); });
   loadHolidays();
 }
 export function startCalendar() {
@@ -135,34 +135,12 @@ function pick(d, { focus = false } = {}) {
 }
 
 // ---------- holidays ----------
-async function getJson(path) {
-  const res = await fetch(path, { cache: "no-cache" });
-  if (!res.ok) throw new Error(String(res.status));
-  return res.json();
+// Holiday files are shared with Dearly (shell/holidays.js): the grid's years plus this year and next.
+async function loadHolidays(fresh = false) {
+  const g = monthGrid(monthKey(sel));
+  await fetchHolidays([...yearsIn(g.from, g.to), +today().slice(0, 4), +today().slice(0, 4) + 1], { fresh });
 }
-// The manifest says which years exist; each year's file is fetched once a session and kept as the last good copy on this
-// phone, which is used (marked stale) when the network or the file fails.
-async function loadHolidays() {
-  try { manifest = await getJson(`${HOL_BASE}index.json`); store.set("journal-hol-index", manifest); }
-  catch (_) { manifest = store.get("journal-hol-index", null); }
-  const g = monthGrid(monthKey(sel)), want = new Set([...yearsIn(g.from, g.to), +today().slice(0, 4), +today().slice(0, 4) + 1]);
-  await Promise.all([...want].map(loadYear));
-  if (shown()) render();
-}
-async function loadYear(y) {
-  if (holFiles[y] && !holStale[y]) return;
-  const m = manifest?.years?.[y];
-  if (!m) return;
-  try {
-    const f = await getJson(`${HOL_BASE}${m.file}`);
-    if (!checkFile(f, y)) throw new Error("bad file");
-    holFiles[y] = f; holStale[y] = false; store.set(`journal-hol-${y}`, f);
-  } catch (_) {
-    const last = store.get(`journal-hol-${y}`, null);
-    if (last && checkFile(last, y)) { holFiles[y] = last; holStale[y] = true; }
-  }
-}
-const files = () => Object.values(holFiles);
+const files = holidayFiles;
 
 // ---------- the projection ----------
 function buildIndex(from, to) {
@@ -203,7 +181,7 @@ function render() {
   const r = isCalHash(location.hash) ? parseCalHash(location.hash, today()) : null;
   if (r && r.date !== sel) { sel = r.date; manual = r.date !== today(); subscribe(); }
   const t = today(), month = monthKey(sel), g = monthGrid(month), idx = buildIndex(g.from, g.to);
-  const year = +sel.slice(0, 4), cov = coverage(manifest, holFiles[year], year);
+  const year = +sel.slice(0, 4), cov = coverage(holidayManifest(), holidayFile(year), year);
   host.innerHTML = `<div class="cal">
     ${barHtml(g, month, t)}
     ${legendHtml()}
@@ -292,7 +270,7 @@ function dayHtml(d, list, t, cov, year) {
   const vis = shownFor(list), off = hiddenFor(list);
   const rows = vis.map((it) => itemHtml(it)).join("");
   const covNote = cov === "missing" || cov === "partial" ? coverageText(cov, year, region) : cov === "loading" ? "Loading holidays…" : "";
-  const stale = holStale[year] ? " Holidays are from the last copy on this phone." : "";
+  const stale = holidayStale(year) ? " Holidays are from the last copy on this phone." : "";
   let empty = "";
   if (!vis.length) {
     if (!eventsReady) empty = `<p class="note" role="status">Loading this day…</p>`;
@@ -375,7 +353,7 @@ function nextHtml(t) {
     <p class="eyebrow">Next public holiday · ${esc(regionName(region))}</p>
     ${next ? `<h3 class="cal-hname">${esc(next.title)}</h3><p class="note">${esc(longDate(next.date))} · ${away === 0 ? "today" : away === 1 ? "tomorrow" : `in ${away} days`}${next.status === "provisional" ? " · not yet confirmed" : ""}</p>
       <button type="button" class="mini" data-c="day" data-d="${next.date}">See that day</button>`
-      : `<p class="note">${manifest === undefined ? "Loading holidays…" : manifest === null ? "Holiday data isn't available right now." : "No holiday data after this yet."}</p>`}
+      : `<p class="note">${holidayManifest() === undefined ? "Loading holidays…" : holidayManifest() === null ? "Holiday data isn't available right now." : "No holiday data after this yet."}</p>`}
     <div class="cal-region">
       <button type="button" class="link" data-c="region" aria-expanded="${regionOpen}" aria-controls="calRegionBox">Holidays for ${esc(regionName(region))} · Change</button>
       <div id="calRegionBox" ${regionOpen ? "" : "hidden"}><label>State or territory <select id="calRegion">${REGIONS.map((r) => `<option value="${r.code}"${r.code === region ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>

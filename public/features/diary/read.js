@@ -1,11 +1,15 @@
 // Dearly reading view (#diary/read/<id>): one entry with its photos, older / newer, favourite and delete.
 import { doc, updateDoc } from "../../core/fs.js";
-import { OPENING, words, bodyText, titleOf, tagStats, showTags, neighbours, prettyDate, KEEP_DELETED_DAYS } from "../../logic/diary.js";
+import { OPENING, words, bodyText, titleOf, tagStats, showTags, neighbours, prettyDate, KEEP_DELETED_DAYS, holidayTags, hiddenHolidays, toggleHidden } from "../../logic/diary.js";
 import { MOODS, isMood } from "../../logic/mood.js";
 import { face } from "../../core/face.js";
 import { confirmDelete } from "../../core/confirm.js";
 import { $, esc } from "../../core/util.js";
-import { S, mine, find, parseRoute } from "./state.js";
+import { S, mine, find, parseRoute, holsOf, wantHolidays } from "./state.js";
+import { toast } from "../../core/toast.js";
+import { ico } from "../../core/icons.js";
+import { regionName } from "../../logic/holidays.js";
+import { regionOf } from "../../shell/holidays.js";
 import { canEdit, viewOnly } from "../../core/owner.js";
 import { loadPhotos } from "./data.js";
 
@@ -21,6 +25,7 @@ export function renderRead(id) {
     return;
   }
   const pd = prettyDate(e.date), { older, newer } = neighbours(mine(), id), own = canEdit(e.person);
+  wantHolidays([e]);
   host.innerHTML = `<div class="fdtop dy-readtop"><a class="btn" href="#diary">← All memories</a>
       <span class="dy-pager">${newer ? `<a class="btn mini" href="#diary/read/${esc(newer.id)}" aria-label="Newer entry">← Newer</a>` : ""}${older ? `<a class="btn mini" href="#diary/read/${esc(older.id)}" aria-label="Older entry">Older →</a>` : ""}</span></div>
     <article class="panel paper dy-read" aria-labelledby="dyReadDate" data-title="Diary entry">
@@ -33,7 +38,7 @@ export function renderRead(id) {
       <p class="dy-dear">${esc(OPENING)}</p>
       <div class="dy-text">${paras(e.body)}</div>
       <div class="dy-photos" id="dyPhotos"></div>
-      ${(e.tags || []).length ? `<p class="dy-tags">${showTags(e.tags, tagStats(mine())).map((t) => `<button type="button" class="linkbtn" data-dy="tag" data-tag="${esc(t)}">#${esc(t)}</button>`).join("")}</p>` : ""}
+      ${tagsHtml(e, own)}
       <p class="dy-meta">${[e.ai ? "Written with Dearly's helper, from your notes" : "", e.noStyle ? "Not used to learn your style" : "", `${words(bodyText(e.body))} words`].filter(Boolean).map(esc).join(" · ")}</p>
       ${own ? `<div class="actions" id="dyReadActs"><a class="btn" href="#diary/edit/${esc(e.id)}">Edit</a><button type="button" data-dy="del">Delete</button></div>` : viewOnly(e.person, "diary")}
       ${S.flash?.id === id ? `<p class="note dy-flash" role="status">${esc(S.flash.text)}</p>` : ""}
@@ -46,6 +51,28 @@ export function renderRead(id) {
     const box = $("dyPhotos"); if (!box || parseRoute().id !== id) return;
     box.innerHTML = ph.map((p) => `<button type="button" class="dy-photo" data-dy="zoom" aria-label="Show photo bigger"><img src="${esc(p.data)}" alt="Photo from this day" loading="lazy"></button>`).join("");
   });
+}
+
+// The writer's tags, then that day's public holidays in their region: tap one to see every entry on it; the writer can take
+// one off (✕, with Undo) and put it back. Only the take-offs are saved (hideHol); the holidays themselves never are.
+function tagsHtml(e, own) {
+  const tags = (e.tags || []).length ? showTags(e.tags, tagStats(mine())) : [], rows = holsOf(e), hols = holidayTags(e, rows);
+  const hidden = own ? hiddenHolidays(e, rows) : [];
+  if (!tags.length && !hols.length && !hidden.length) return "";
+  const where = regionName(regionOf(e.person));
+  return `<p class="dy-tags">${tags.map((t) => `<button type="button" class="linkbtn" data-dy="tag" data-tag="${esc(t)}">#${esc(t)}</button>`).join("")}
+    ${hols.map((h) => `<span class="dy-hol${h.provisional ? " is-prov" : ""}">
+      <button type="button" class="linkbtn" data-dy="hol" data-hol="${esc(h.key)}" title="Public holiday in ${esc(where)}${h.provisional ? ", not yet confirmed" : ""}">${ico("calendar")}<span class="sr">Public holiday: </span>${esc(h.tag)}${h.provisional ? `<span class="sr"> (not yet confirmed)</span>` : ""}</button>
+      ${own ? `<button type="button" class="dy-holx" data-dy="holoff" data-id="${esc(h.id)}" aria-label="Take the ${esc(h.tag)} tag off this entry">✕</button>` : ""}</span>`).join("")}</p>
+    ${hidden.length ? `<p class="note dy-holback">Holiday tag taken off: ${hidden.map((r) => `<button type="button" class="linkbtn" data-dy="holon" data-id="${esc(r.id)}">Put ${esc(r.title)} back</button>`).join(" · ")}</p>` : ""}`;
+}
+async function setHidden(id, hide) {
+  const eid = parseRoute().id, e = find(eid); if (!e || !canEdit(e.person)) return;
+  const before = e.hideHol || [], next = toggleHidden(before, id, hide), title = holsOf(e).find((r) => r.id === id)?.title || "Holiday";
+  const write = (v) => S.commit(() => updateDoc(doc(S.diaryCol, eid), { hideHol: v, updated: Date.now() }));
+  e.hideHol = next; renderRead(eid);
+  await write(next);
+  toast(hide ? `${title} tag taken off.` : `${title} tag is back.`, { action: { label: "Undo", run: () => { const x = find(eid); if (x) { x.hideHol = before; if (parseRoute().id === eid) renderRead(eid); } write(before); } } });
 }
 
 // ---------- events (dispatched from diaryui.js) ----------
@@ -68,4 +95,6 @@ export const actions = {
     await S.commit(() => updateDoc(doc(S.diaryCol, id), { deleted: e.deleted }));
   },
   zoom(b) { b.classList.toggle("big"); },
+  holoff(b) { return setHidden(b.dataset.id, true); },
+  holon(b) { return setHidden(b.dataset.id, false); },
 };

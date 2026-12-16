@@ -53,6 +53,7 @@ import { initShops, openStore, refreshShops } from "./features/shops/shopsui.js"
 import { setSelf, selfId } from "./core/owner.js";
 import { uploadsReady } from "./shell/onedrive.js";
 import { initPrefs, startPrefs, stopPrefs } from "./shell/prefs.js";
+import { initHolidays, stopHolidays } from "./shell/holidays.js";
 import { initBrainDump } from "./shell/braindump.js";
 import { $, today } from "./core/util.js";
 import { toast } from "./core/toast.js";
@@ -133,6 +134,7 @@ initMeals({ db, people, me: currentPerson, entries: withTraining, commit, health
 // Shared journals stamp who did it (a buy, a bill ticked, new spending): the one signed in, not who "For" shows.
 const doer = () => selfId() ?? currentPerson();
 initStocky({ db, people, me: doer, commit, mealData, pricesChanged: () => { refreshMealCost(); refreshShops(); }, ledgerShops, demo: DEMO, token: async () => (auth?.currentUser ? auth.currentUser.getIdToken() : null) });
+initHolidays({ db }); // public holiday files and each person's region, for the Calendar and Dearly (shell/holidays.js)
 initPrefs({ db, commit, demo: DEMO }); // card layouts that follow each person (before the Ledger board uses it)
 initLedger({ db, people, me: doer, commit, token: DEMO ? null : () => auth?.currentUser?.getIdToken(), billsChanged: () => { refreshActivities(); refreshCalendar(); }, stocky: { shops: stockyShops, at: stockyAtShop, since: stockySince, rename: renameStockyShop, addFromLedger: openStockyAddFromLedger }, shopsChanged: () => refreshStocky(), openStore, changed: refreshShops });
 // Shops: one pop-up for a shop, the same from Stocky, Ledger and the wheel's ⋯ menu (features/shops/shopsui.js).
@@ -201,7 +203,7 @@ function startApp() {
   startCalendar();
   startBaselineData();
 }
-function stop() { unsubs.forEach((u) => u()); unsubs = []; entries = []; entriesReady = false; closeCheckin(); stopBaselineData(); stopPrefs(); stopActivities(); stopTraining(); stopMeals(); stopDiary(); stopStocky(); stopLedger(); stopCalendar(); }
+function stop() { unsubs.forEach((u) => u()); unsubs = []; entries = []; entriesReady = false; closeCheckin(); stopBaselineData(); stopPrefs(); stopHolidays(); stopActivities(); stopTraining(); stopMeals(); stopDiary(); stopStocky(); stopLedger(); stopCalendar(); }
 
 initDemo();
 if (DEMO) {

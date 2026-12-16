@@ -1,0 +1,331 @@
+{
+ "schema": 1,
+ "year": 2030,
+ "reviewedAt": null,
+ "sources": [],
+ "rows": [
+  {
+   "id": "2030-new-years-day",
+   "date": "2030-01-01",
+   "title": "New Year's Day",
+   "scope": "states",
+   "states": [
+    "KUL",
+    "LBN",
+    "MLK",
+    "NSN",
+    "PHG",
+    "PJY",
+    "PNG",
+    "PRK",
+    "SBH",
+    "SGR",
+    "SWK"
+   ],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20300101_5abt64hrsbbf6vjui87urmdpns@google.com",
+   "status": "provisional"
+  },
+  {
+   "id": "2030-nuzul-al-quran",
+   "date": "2030-01-22",
+   "title": "Nuzul Al-Quran",
+   "scope": "states",
+   "states": [
+    "KTN",
+    "KUL",
+    "LBN",
+    "PHG",
+    "PJY",
+    "PLS",
+    "PNG",
+    "PRK",
+    "SGR",
+    "TRG"
+   ],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20300122_j2glrndnc6685qaguvhrgh05nk@google.com",
+   "status": "provisional",
+   "tentative": true
+  },
+  {
+   "id": "2030-federal-territory-day",
+   "date": "2030-02-01",
+   "title": "Federal Territory Day",
+   "scope": "states",
+   "states": [
+    "KUL",
+    "LBN",
+    "PJY"
+   ],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20300201_av8fg7l1r8fns87nckdfkbebsc@google.com",
+   "status": "provisional"
+  },
+  {
+   "id": "2030-chinese-new-years-day",
+   "date": "2030-02-03",
+   "title": "Chinese New Year's Day",
+   "scope": "national",
+   "states": [],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20300203_9tmack1h67ac6ku6srf9mvjlg8@google.com",
+   "status": "provisional"
+  },
+  {
+   "id": "2030-chinese-new-year-holiday",
+   "date": "2030-02-04",
+   "title": "Chinese New Year Holiday",
+   "scope": "states",
+   "states": [
+    "KTN",
+    "TRG"
+   ],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20300204_79tc4uecuq9vbr2mg3meegp6n4@google.com",
+   "status": "provisional"
+  },
+  {
+   "id": "2030-second-day-of-chinese-new-year",
+   "date": "2030-02-04",
+   "title": "Second Day of Chinese New Year",
+   "scope": "states",
+   "states": [
+    "JHR",
+    "KDH",
+    "KUL",
+    "LBN",
+    "MLK",
+    "NSN",
+    "PHG",
+    "PJY",
+    "PLS",
+    "PNG",
+    "PRK",
+    "SBH",
+    "SGR",
+    "SWK"
+   ],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20300204_1htib0hiohbpuogtidcoe8pa5s@google.com",
+   "status": "provisional"
+  },
+  {
+   "id": "2030-hari-raya-puasa",
+   "date": "2030-02-05",
+   "title": "Hari Raya Puasa",
+   "scope": "national",
+   "states": [],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20300205_4km79qp3dtt1lbhqlt3d0hrnd0@google.com",
+   "status": "provisional",
+   "tentative": true
+  },
+  {
+   "id": "2030-hari-raya-puasa-holiday-day-2",
+   "date": "2030-02-06",
+   "title": "Hari Raya Puasa Holiday Day 2",
+   "scope": "national",
+   "states": [],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20300206_abi3167ck24g04ai6fnmjol8oc@google.com",
+   "status": "provisional",
+   "tentative": true
+  },
+  {
+   "id": "2030-day-of-arafat",
+   "date": "2030-04-13",
+   "title": "Day of Arafat",
+   "scope": "states",
+   "states": [
+    "KTN",
+    "TRG"
+   ],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20300413_qpqevfv1mgasb55g0jvljh513s@google.com",
+   "status": "provisional",
+   "tentative": true
+  },
+  {
+   "id": "2030-hari-raya-haji",
+   "date": "2030-04-14",
+   "title": "Hari Raya Haji",
+   "scope": "national",
+   "states": [],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20300414_n3qk95mf6uumn4jku1iea78r4o@google.com",
+   "status": "provisional",
+   "tentative": true
+  },
+  {
+   "id": "2030-hari-raya-haji-day-2",
+   "date": "2030-04-15",
+   "title": "Hari Raya Haji (Day 2)",
+   "scope": "states",
+   "states": [
+    "KTN",
+    "TRG"
+   ],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20300415_euhtehbgobu8fnhn0r1ngt6d98@google.com",
+   "status": "provisional",
+   "tentative": true
+  },
+  {
+   "id": "2030-good-friday",
+   "date": "2030-04-19",
+   "title": "Good Friday",
+   "scope": "states",
+   "states": [
+    "SBH",
+    "SWK"
+   ],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20300419_ll7tbbpf2ton6je1n4pbjat51c@google.com",
+   "status": "provisional"
+  },
+  {
+   "id": "2030-labour-day",
+   "date": "2030-05-01",
+   "title": "Labour Day",
+   "scope": "national",
+   "states": [],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20300501_qac10da0j4lu9nqug1ppqbm438@google.com",
+   "status": "provisional"
+  },
+  {
+   "id": "2030-muharram",
+   "date": "2030-05-04",
+   "title": "Muharram",
+   "scope": "national",
+   "states": [],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20300504_58tclqn23i4ho6dauvfc2r7ki4@google.com",
+   "status": "provisional",
+   "tentative": true
+  },
+  {
+   "id": "2030-second-day-of-harvest-festival",
+   "date": "2030-05-31",
+   "title": "Second Day of Harvest Festival",
+   "scope": "states",
+   "states": [
+    "LBN",
+    "SBH"
+   ],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20300531_dk57oio1i2daa3rmppo032rclg@google.com",
+   "status": "provisional"
+  },
+  {
+   "id": "2030-the-yang-di-pertuan-agongs-birthday",
+   "date": "2030-06-03",
+   "title": "The Yang di-Pertuan Agong's Birthday",
+   "scope": "national",
+   "states": [],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20300603_mdgnas9ml2ueiiincicsluua90@google.com",
+   "status": "provisional"
+  },
+  {
+   "id": "2030-the-prophet-muhammads-birthday",
+   "date": "2030-07-13",
+   "title": "The Prophet Muhammad's Birthday",
+   "scope": "national",
+   "states": [],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20300713_bm26t9g5s12rg7d1g32m7f66p0@google.com",
+   "status": "provisional",
+   "tentative": true
+  },
+  {
+   "id": "2030-malaysias-national-day",
+   "date": "2030-08-31",
+   "title": "Malaysia's National Day",
+   "scope": "national",
+   "states": [],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20300831_i02bdh36baa4oosd5nb4n6fhk0@google.com",
+   "status": "provisional"
+  },
+  {
+   "id": "2030-malaysia-day",
+   "date": "2030-09-16",
+   "title": "Malaysia Day",
+   "scope": "national",
+   "states": [],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20300916_gq7rc92pi0igmd9dv54p87nfgo@google.com",
+   "status": "provisional"
+  },
+  {
+   "id": "2030-isra-and-miraj",
+   "date": "2030-11-23",
+   "title": "Isra and Mi'raj",
+   "scope": "states",
+   "states": [
+    "KDH",
+    "NSN",
+    "PLS",
+    "TRG"
+   ],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20301123_89loiuhkp1v6r8dhsqlom7ddog@google.com",
+   "status": "provisional",
+   "tentative": true
+  },
+  {
+   "id": "2030-christmas-day",
+   "date": "2030-12-25",
+   "title": "Christmas Day",
+   "scope": "national",
+   "states": [],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20301225_oigr35md8carnertsl12l3n0m0@google.com",
+   "status": "provisional"
+  }
+ ]
+}

@@ -183,6 +183,7 @@ async function saveEntry() {
   if (isMood(ed.mood)) entry.mood = ed.mood;
   if (ed.ai) { entry.ai = true; if (ed.notes.trim()) entry.notes = ed.notes.trim(); }
   if (ed.noStyle) entry.noStyle = true;
+  if (old?.hideHol?.length) entry.hideHol = old.hideHol; // holiday tags taken off in the reading view stay off
   if (kept.length) { entry.photos = kept; if (cover) entry.cover = cover; }
   batch.set(ref, entry);
   $("dySave").disabled = true;

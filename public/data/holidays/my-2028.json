@@ -1,0 +1,331 @@
+{
+ "schema": 1,
+ "year": 2028,
+ "reviewedAt": null,
+ "sources": [],
+ "rows": [
+  {
+   "id": "2028-new-years-day",
+   "date": "2028-01-01",
+   "title": "New Year's Day",
+   "scope": "states",
+   "states": [
+    "KUL",
+    "LBN",
+    "MLK",
+    "NSN",
+    "PHG",
+    "PJY",
+    "PNG",
+    "PRK",
+    "SBH",
+    "SGR",
+    "SWK"
+   ],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20280101_gqn755401sic1vqddj88b5ltc8@google.com",
+   "status": "provisional"
+  },
+  {
+   "id": "2028-chinese-new-years-day",
+   "date": "2028-01-26",
+   "title": "Chinese New Year's Day",
+   "scope": "national",
+   "states": [],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20280126_9fvdkda26iliji3qvkfgetjf7s@google.com",
+   "status": "provisional"
+  },
+  {
+   "id": "2028-chinese-new-year-holiday",
+   "date": "2028-01-27",
+   "title": "Chinese New Year Holiday",
+   "scope": "states",
+   "states": [
+    "KTN",
+    "TRG"
+   ],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20280127_c94tnaqco2tqa460860tru52ug@google.com",
+   "status": "provisional"
+  },
+  {
+   "id": "2028-second-day-of-chinese-new-year",
+   "date": "2028-01-27",
+   "title": "Second Day of Chinese New Year",
+   "scope": "states",
+   "states": [
+    "JHR",
+    "KDH",
+    "KUL",
+    "LBN",
+    "MLK",
+    "NSN",
+    "PHG",
+    "PJY",
+    "PLS",
+    "PNG",
+    "PRK",
+    "SBH",
+    "SGR",
+    "SWK"
+   ],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20280127_40sth5kqhm9i5i1l514beumet8@google.com",
+   "status": "provisional"
+  },
+  {
+   "id": "2028-federal-territory-day",
+   "date": "2028-02-01",
+   "title": "Federal Territory Day",
+   "scope": "states",
+   "states": [
+    "KUL",
+    "LBN",
+    "PJY"
+   ],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20280201_rrlge72amaqm2fuumr1rjogljc@google.com",
+   "status": "provisional"
+  },
+  {
+   "id": "2028-nuzul-al-quran",
+   "date": "2028-02-13",
+   "title": "Nuzul Al-Quran",
+   "scope": "states",
+   "states": [
+    "KTN",
+    "KUL",
+    "LBN",
+    "PHG",
+    "PJY",
+    "PLS",
+    "PNG",
+    "PRK",
+    "SGR",
+    "TRG"
+   ],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20280213_sboftjjlbgengnarjdqtd41mbo@google.com",
+   "status": "provisional",
+   "tentative": true
+  },
+  {
+   "id": "2028-hari-raya-puasa",
+   "date": "2028-02-27",
+   "title": "Hari Raya Puasa",
+   "scope": "national",
+   "states": [],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20280227_c3kbuv3is42er83m941d09i8cc@google.com",
+   "status": "provisional",
+   "tentative": true
+  },
+  {
+   "id": "2028-hari-raya-puasa-holiday-day-2",
+   "date": "2028-02-28",
+   "title": "Hari Raya Puasa Holiday Day 2",
+   "scope": "national",
+   "states": [],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20280228_alruj9dojv6soe50kd1r6jrpko@google.com",
+   "status": "provisional",
+   "tentative": true
+  },
+  {
+   "id": "2028-good-friday",
+   "date": "2028-04-14",
+   "title": "Good Friday",
+   "scope": "states",
+   "states": [
+    "SBH",
+    "SWK"
+   ],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20280414_r6aa5nt75t3ikal5mr822lpo9c@google.com",
+   "status": "provisional"
+  },
+  {
+   "id": "2028-labour-day",
+   "date": "2028-05-01",
+   "title": "Labour Day",
+   "scope": "national",
+   "states": [],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20280501_97esstineppek4tksaibtglvbo@google.com",
+   "status": "provisional"
+  },
+  {
+   "id": "2028-day-of-arafat",
+   "date": "2028-05-04",
+   "title": "Day of Arafat",
+   "scope": "states",
+   "states": [
+    "KTN",
+    "TRG"
+   ],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20280504_aijj8hecojtkgqhqtg308aa6ao@google.com",
+   "status": "provisional",
+   "tentative": true
+  },
+  {
+   "id": "2028-hari-raya-haji",
+   "date": "2028-05-05",
+   "title": "Hari Raya Haji",
+   "scope": "national",
+   "states": [],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20280505_bohv9mqrva21ugbku41n4f2cqg@google.com",
+   "status": "provisional",
+   "tentative": true
+  },
+  {
+   "id": "2028-hari-raya-haji-day-2",
+   "date": "2028-05-06",
+   "title": "Hari Raya Haji (Day 2)",
+   "scope": "states",
+   "states": [
+    "KTN",
+    "TRG"
+   ],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20280506_khnv8lhpkmkihqc556v9uasink@google.com",
+   "status": "provisional",
+   "tentative": true
+  },
+  {
+   "id": "2028-muharram",
+   "date": "2028-05-25",
+   "title": "Muharram",
+   "scope": "national",
+   "states": [],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20280525_8td2jsd3j8oghimo2i1pl5ophs@google.com",
+   "status": "provisional",
+   "tentative": true
+  },
+  {
+   "id": "2028-second-day-of-harvest-festival",
+   "date": "2028-05-31",
+   "title": "Second Day of Harvest Festival",
+   "scope": "states",
+   "states": [
+    "LBN",
+    "SBH"
+   ],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20280531_9e61kib9kdt4iu1ib0ug7t6er4@google.com",
+   "status": "provisional"
+  },
+  {
+   "id": "2028-the-yang-di-pertuan-agongs-birthday",
+   "date": "2028-06-05",
+   "title": "The Yang di-Pertuan Agong's Birthday",
+   "scope": "national",
+   "states": [],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20280605_obpgip7h1s6gl99s6g5rj58pb0@google.com",
+   "status": "provisional"
+  },
+  {
+   "id": "2028-the-prophet-muhammads-birthday",
+   "date": "2028-08-03",
+   "title": "The Prophet Muhammad's Birthday",
+   "scope": "national",
+   "states": [],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20280803_6dn94tjffgjaf9p2ag6ne27hd0@google.com",
+   "status": "provisional",
+   "tentative": true
+  },
+  {
+   "id": "2028-malaysias-national-day",
+   "date": "2028-08-31",
+   "title": "Malaysia's National Day",
+   "scope": "national",
+   "states": [],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20280831_3hib559fifd1gf2k05oah3mq68@google.com",
+   "status": "provisional"
+  },
+  {
+   "id": "2028-malaysia-day",
+   "date": "2028-09-16",
+   "title": "Malaysia Day",
+   "scope": "national",
+   "states": [],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20280916_nica8op6gm4v4u9iorqdqiotas@google.com",
+   "status": "provisional"
+  },
+  {
+   "id": "2028-isra-and-miraj",
+   "date": "2028-12-14",
+   "title": "Isra and Mi'raj",
+   "scope": "states",
+   "states": [
+    "KDH",
+    "NSN",
+    "PLS",
+    "TRG"
+   ],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20281214_ij6cf01cis1mrkmnh44arf5fgo@google.com",
+   "status": "provisional",
+   "tentative": true
+  },
+  {
+   "id": "2028-christmas-day",
+   "date": "2028-12-25",
+   "title": "Christmas Day",
+   "scope": "national",
+   "states": [],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20281225_idie21idjtufr6qtk28spmlmog@google.com",
+   "status": "provisional"
+  }
+ ]
+}

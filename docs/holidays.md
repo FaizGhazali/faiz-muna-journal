@@ -7,8 +7,10 @@ How the holiday data is made, checked and published. The Calendar itself is desc
 1. **Automatic checking.** `tools/holidays.mjs` (`npm run holidays`) fetches Google's public Malaysia holiday calendar
    (iCal, no sign-in, no key, nothing about the family sent), parses it with the small tested reader in
    `tools/holidays/ics.mjs`, turns it into rows (`tools/holidays/normalize.mjs`) and merges them with the reviewed mapping
-   `tools/holidays/reviewed.json`. The GitHub workflow `.github/workflows/holidays.yml` runs the same thing on demand
-   (the weekly schedule is written but switched off).
+   `tools/holidays/reviewed.json`. The GitHub workflow `.github/workflows/holidays.yml` runs the same thing every Monday
+   (01:17 UTC, 09:17 Malaysia) and on demand. It keeps a **rolling window**: the current Malaysian year and the next five
+   (`WINDOW_AHEAD`), so on 1 January the next year arrives by itself; earlier years are never rewritten or removed. When the
+   same proposal is already waiting on an earlier `holidays/review-*` branch, the run doesn't open another one.
 2. **Publication after review.** A change never goes to `main` by itself. The workflow puts it on a branch
    `holidays/review-<run>` with the report (job summary + `holidays-report.md` artifact). A person checks it against the
    official schedule, edits `reviewed.json` if needed, runs `npm run holidays` again, and merges through the normal release
@@ -34,7 +36,15 @@ How the holiday data is made, checked and published. The Calendar itself is desc
   multi-day events go to the report, never into the files. Observances (Valentine's Day…) are left out.
 - Duplicate UIDs keep the newest revision; cancelled events are removed; HTML, empty, cut-off or oversized responses fail
   closed (exit 1, every file left as it was, the failure in the job summary).
-- A run that changes nothing writes nothing. The previous year's file is kept, never rewritten.
+- A run that changes nothing writes nothing. Years before the window are kept, never rewritten.
+- **Never a thinner answer** (`guardYear()` in `normalize.mjs`): a year the provider has nothing for keeps its published file;
+  an answer with fewer than `THIN_SHARE` (80%) of the published rows is held (the report says "Held"); a confirmed row the
+  provider no longer lists is kept from the published file (take it out of `confirm` if it was really revoked).
+- **Moved dates:** a `confirm` is `{ "ref": …, "date": "YYYY-MM-DD" }`. When the provider's date differs (a correction), the row
+  takes the new date but goes back to `provisional` ("Not yet confirmed") and the report says "Moved"; confirm the new date
+  to make it official again. A bare ref (the older form) is checked against the published file's date and reported.
+- Tested in `tests/holidays.test.mjs` (`planRun()` with made-up feeds: rollover, a missing / thin / broken answer,
+  corrections) without touching the real files; `--out`, `--review` and `--today` exist for that.
 - No Monday replacement is ever made up from a Sunday: replacement days come only from the provider or a reviewed `add`.
 
 ## What was checked on 16 Dec 2026
@@ -56,12 +66,18 @@ How the holiday data is made, checked and published. The Calendar itself is desc
 - **2027:** no official schedule was found at the expected address yet; all 25 rows are provisional and the rulers'
   birthdays are missing. The app says so for the year.
 
+## Who reads the files
+
+The Calendar and Dearly's holiday tags share one loader, `public/shell/holidays.js` (manifest, year files, last good copy
+per phone, each person's region from `prefs/{person}.calendar.region`).
+
 ## To publish a newly verified year
 
 1. When Bahagian Kabinet publishes `HKA-<year>.pdf`, read it (federal table and state table) and the state notices.
 2. Add a `<year>` block to `tools/holidays/reviewed.json` (`reviewedAt`, `sources`, `confirm`, `add`, `open`, `complete`).
 3. `npm run holidays` (or `--from saved.ics` offline), read the report, `npm test`.
-4. If the year is new, add `/data/holidays/my-<year>.json` to `SHELL` in `public/sw.js` and bump `CACHE`.
+4. A new year file (from the rolling window) works without touching `sw.js` (fetched network-first and kept on the phone);
+   add it to `SHELL` in `public/sw.js` and bump `CACHE` when convenient, so it is there offline from the first open.
 5. Commit and release as usual.
 
 ## An urgent amendment (a one-off holiday, a moved date)

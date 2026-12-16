@@ -1,0 +1,367 @@
+{
+ "schema": 1,
+ "year": 2031,
+ "reviewedAt": null,
+ "sources": [],
+ "rows": [
+  {
+   "id": "2031-new-years-day",
+   "date": "2031-01-01",
+   "title": "New Year's Day",
+   "scope": "states",
+   "states": [
+    "KUL",
+    "LBN",
+    "MLK",
+    "NSN",
+    "PHG",
+    "PJY",
+    "PNG",
+    "PRK",
+    "SBH",
+    "SGR",
+    "SWK"
+   ],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20310101_elh5ipm20ng41iml0kpopetbrg@google.com",
+   "status": "provisional"
+  },
+  {
+   "id": "2031-nuzul-al-quran",
+   "date": "2031-01-11",
+   "title": "Nuzul Al-Quran",
+   "scope": "states",
+   "states": [
+    "KTN",
+    "KUL",
+    "LBN",
+    "PHG",
+    "PJY",
+    "PLS",
+    "PNG",
+    "PRK",
+    "SGR",
+    "TRG"
+   ],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20310111_smdbo5l5lc637sa9q0fb59m660@google.com",
+   "status": "provisional",
+   "tentative": true
+  },
+  {
+   "id": "2031-chinese-new-years-day",
+   "date": "2031-01-23",
+   "title": "Chinese New Year's Day",
+   "scope": "national",
+   "states": [],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20310123_h674k58onnpok3n3gorvjmft9k@google.com",
+   "status": "provisional"
+  },
+  {
+   "id": "2031-chinese-new-year-holiday",
+   "date": "2031-01-24",
+   "title": "Chinese New Year Holiday",
+   "scope": "states",
+   "states": [
+    "KTN",
+    "TRG"
+   ],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20310124_i5v5d8u7if6dkvr45a15l00olg@google.com",
+   "status": "provisional"
+  },
+  {
+   "id": "2031-second-day-of-chinese-new-year",
+   "date": "2031-01-24",
+   "title": "Second Day of Chinese New Year",
+   "scope": "states",
+   "states": [
+    "JHR",
+    "KDH",
+    "KUL",
+    "LBN",
+    "MLK",
+    "NSN",
+    "PHG",
+    "PJY",
+    "PLS",
+    "PNG",
+    "PRK",
+    "SBH",
+    "SGR",
+    "SWK"
+   ],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20310124_l27g2jaed6rk6720m5etn29dcg@google.com",
+   "status": "provisional"
+  },
+  {
+   "id": "2031-hari-raya-puasa",
+   "date": "2031-01-25",
+   "title": "Hari Raya Puasa",
+   "scope": "national",
+   "states": [],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20310125_g7chb81ftb1p352n58pnmdtqms@google.com",
+   "status": "provisional",
+   "tentative": true
+  },
+  {
+   "id": "2031-hari-raya-puasa-holiday-day-2",
+   "date": "2031-01-26",
+   "title": "Hari Raya Puasa Holiday Day 2",
+   "scope": "national",
+   "states": [],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20310126_v0ettbbcmq7cjqu1dldp0eg2is@google.com",
+   "status": "provisional",
+   "tentative": true
+  },
+  {
+   "id": "2031-federal-territory-day",
+   "date": "2031-02-01",
+   "title": "Federal Territory Day",
+   "scope": "states",
+   "states": [
+    "KUL",
+    "LBN",
+    "PJY"
+   ],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20310201_sd79cuvsokvanjumbdi1qfdsbk@google.com",
+   "status": "provisional"
+  },
+  {
+   "id": "2031-day-of-arafat",
+   "date": "2031-04-02",
+   "title": "Day of Arafat",
+   "scope": "states",
+   "states": [
+    "KTN",
+    "TRG"
+   ],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20310402_kl4sqc46drga5hi23r0f5c2q3s@google.com",
+   "status": "provisional",
+   "tentative": true
+  },
+  {
+   "id": "2031-hari-raya-haji",
+   "date": "2031-04-03",
+   "title": "Hari Raya Haji",
+   "scope": "national",
+   "states": [],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20310403_udh0m8dsmem7p6vpneeot5h2q4@google.com",
+   "status": "provisional",
+   "tentative": true
+  },
+  {
+   "id": "2031-hari-raya-haji-day-2",
+   "date": "2031-04-04",
+   "title": "Hari Raya Haji (Day 2)",
+   "scope": "states",
+   "states": [
+    "KTN",
+    "TRG"
+   ],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20310404_mq9rta5g7k78o3qf3tmpmp6cu0@google.com",
+   "status": "provisional",
+   "tentative": true
+  },
+  {
+   "id": "2031-good-friday",
+   "date": "2031-04-11",
+   "title": "Good Friday",
+   "scope": "states",
+   "states": [
+    "SBH",
+    "SWK"
+   ],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20310411_v5gd69rto3qqsgdfv6c1usm864@google.com",
+   "status": "provisional"
+  },
+  {
+   "id": "2031-muharram",
+   "date": "2031-04-23",
+   "title": "Muharram",
+   "scope": "national",
+   "states": [],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20310423_713qtp3f211qf004ffd31jrn8k@google.com",
+   "status": "provisional",
+   "tentative": true
+  },
+  {
+   "id": "2031-labour-day",
+   "date": "2031-05-01",
+   "title": "Labour Day",
+   "scope": "national",
+   "states": [],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20310501_mkgtqg09eagiorcrubuu4bcn1g@google.com",
+   "status": "provisional"
+  },
+  {
+   "id": "2031-second-day-of-harvest-festival",
+   "date": "2031-05-31",
+   "title": "Second Day of Harvest Festival",
+   "scope": "states",
+   "states": [
+    "LBN",
+    "SBH"
+   ],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20310531_o2oagrlbkj2suinspjhr3m5sfk@google.com",
+   "status": "provisional"
+  },
+  {
+   "id": "2031-the-yang-di-pertuan-agongs-birthday",
+   "date": "2031-06-02",
+   "title": "The Yang di-Pertuan Agong's Birthday",
+   "scope": "national",
+   "states": [],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20310602_ra734s57a6r3qofjqi4toa0vu4@google.com",
+   "status": "provisional"
+  },
+  {
+   "id": "2031-the-prophet-muhammads-birthday",
+   "date": "2031-07-02",
+   "title": "The Prophet Muhammad's Birthday",
+   "scope": "national",
+   "states": [],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20310702_v0u15qgqa484chq66ca5j2qoic@google.com",
+   "status": "provisional",
+   "tentative": true
+  },
+  {
+   "id": "2031-malaysias-national-day",
+   "date": "2031-08-31",
+   "title": "Malaysia's National Day",
+   "scope": "national",
+   "states": [],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20310831_j99temkp6hhse8cbemch11oet8@google.com",
+   "status": "provisional"
+  },
+  {
+   "id": "2031-day-off-for-malaysias-national-day",
+   "date": "2031-09-01",
+   "title": "Day off for Malaysia's National Day",
+   "scope": "national",
+   "states": [],
+   "excludedStates": [],
+   "kind": "observed",
+   "observedFor": "Malaysia's National Day",
+   "sourceRef": "google:20310901_i5ukrvvmi814359ferg7bgci70@google.com",
+   "status": "provisional"
+  },
+  {
+   "id": "2031-malaysia-day",
+   "date": "2031-09-16",
+   "title": "Malaysia Day",
+   "scope": "national",
+   "states": [],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20310916_qkfib2afhhulc0lo2qdqm1ubgo@google.com",
+   "status": "provisional"
+  },
+  {
+   "id": "2031-isra-and-miraj",
+   "date": "2031-11-12",
+   "title": "Isra and Mi'raj",
+   "scope": "states",
+   "states": [
+    "KDH",
+    "NSN",
+    "PLS",
+    "TRG"
+   ],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20311112_troroh257npfbl20gngtaevsvc@google.com",
+   "status": "provisional",
+   "tentative": true
+  },
+  {
+   "id": "2031-christmas-day",
+   "date": "2031-12-25",
+   "title": "Christmas Day",
+   "scope": "national",
+   "states": [],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20311225_vsdqc0siq15cgaeb1bf413ksks@google.com",
+   "status": "provisional"
+  },
+  {
+   "id": "2031-nuzul-al-quran-12-31",
+   "date": "2031-12-31",
+   "title": "Nuzul Al-Quran",
+   "scope": "states",
+   "states": [
+    "KTN",
+    "KUL",
+    "LBN",
+    "PHG",
+    "PJY",
+    "PLS",
+    "PNG",
+    "PRK",
+    "SGR",
+    "TRG"
+   ],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20311231_o01frd8juktqoui3kj0om9v840@google.com",
+   "status": "provisional",
+   "tentative": true
+  }
+ ]
+}

@@ -9,6 +9,7 @@
 import { collection, onSnapshot } from "../../core/fs.js";
 import { $ } from "../../core/util.js";
 import { S, pid, ro, parseRoute } from "./state.js";
+import { onHolidays } from "../../shell/holidays.js";
 import { purge } from "./data.js";
 import * as dashboard from "./dashboard.js";
 import * as read from "./read.js";
@@ -34,6 +35,8 @@ export function initDiary(opts) {
   $("me").addEventListener("change", () => { S.painted = ""; S.ed = null; render(); });
   wire();
   settings.paper();
+  // Holiday files or someone's region arrived: the memories and the reading view show holiday tags.
+  onHolidays(() => { if (S.route === "dash" || S.route === "read") render(true); });
 }
 export function startDiary() {
   unsubs.push(onSnapshot(S.diaryCol, (s) => {

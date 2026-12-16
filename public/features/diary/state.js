@@ -2,6 +2,8 @@
 // ES module imports can't be reassigned, so anything a module changes lives on the one `S` object.
 import { PAGE } from "../../logic/diary.js";
 import { canEdit } from "../../core/owner.js";
+import { holidaysFor } from "../../logic/holidays.js";
+import { holidayFiles, regionOf, loadHolidays } from "../../shell/holidays.js";
 
 // Per-device settings, stored as JSON (journal-ai-*, journal-paper, drafts).
 export const store = {
@@ -17,7 +19,7 @@ export const S = {
   // Live data from Firestore: everyone's entries (deleted ones included, marked) and each person's style settings.
   list: [], styles: {}, ready: false,
   // Dashboard filters (kept while the app is open) and how many memories are showing.
-  filt: { q: "", month: "", tag: "", fav: false, sort: "new" },
+  filt: { q: "", month: "", tag: "", hol: "", fav: false, sort: "new" },
   shown: PAGE,
   route: "", painted: "", // the page drawn last, so the editor isn't redrawn under someone typing
   flash: null, // { id, text } shown on that entry until you leave it
@@ -40,3 +42,9 @@ export function parseRoute() {
   if (!m) return { page: "dash" };
   return { page: m[1], id: m[2] || null };
 }
+
+// The public holidays on an entry's day, in its writer's region (prefs/{person}.calendar.region, default Selangor).
+// Worked out from the shared holiday files (shell/holidays.js); nothing is copied into the diary.
+export const holsOf = (e) => holidaysFor(holidayFiles(), regionOf(e.person), e.date, e.date);
+// Fetch the holiday years these entries need (a redraw follows when something new arrives).
+export const wantHolidays = (list) => loadHolidays(list.map((e) => +e.date.slice(0, 4)));

@@ -1,6 +1,7 @@
 // Dearly, the diary journal: the pure parts (no Firebase, no DOM). Tests in tests/diary.test.mjs.
 // diary/{auto id} -> { person, date, title?, body, notes?, mood?, tags: [], fav?, cover?, photos?: [ids], ai?, noStyle?,
-//                      created, updated, deleted? }. Several entries a day are fine. "deleted" (ms) = in Recently deleted.
+//                      hideHol?: [holiday ids], created, updated, deleted? }. Several entries a day are fine.
+// "deleted" (ms) = in Recently deleted. "hideHol" = public holiday tags the writer took off (holidays aren't saved here).
 import { iso, parse, addDays, tagKey } from "../core/util.js";
 
 export const PAGE = 8; // memories shown at a time; "Show more" adds this many
@@ -132,15 +133,52 @@ export function onThisDay(list, today) {
 
 export function tagsOf(list) { return tagStats(list).map((s) => s.tag).sort(); }
 
-// Search words match the title, body and tags (every word must appear, any order, any case).
-export function filterEntries(list, { q = "", month = "", tag = "", fav = false, sort = "new" } = {}) {
+// ---------- public holiday tags (worked out when drawing, never saved on the entry) ----------
+// `rows` = public holidays in the writer's region (holidaysFor() from logic/holidays.js); only those on the entry's own
+// date count, so a corrected date moves the tag by itself. Each holiday is its own tag (two on one day = two tags).
+// Left out: the ones the writer took off (`hideHol`, by holiday id) and one whose name is already a tag the writer typed
+// (same tagKey(), so it never shows twice). A replacement day keeps its own name ("Day off for Thaipusam").
+export function holidayTags(e, rows = []) {
+  const own = new Set((e.tags || []).map(tagKey)), hide = new Set(e.hideHol || []), seen = new Set(), out = [];
+  for (const r of rows) {
+    const key = tagKey(r.title);
+    if (r.date !== e.date || !key || hide.has(r.id) || own.has(key) || seen.has(key)) continue;
+    seen.add(key);
+    out.push({ id: r.id, key, tag: r.title, provisional: r.status !== "official" });
+  }
+  return out;
+}
+// The holidays on that day the writer took off, so they can be put back.
+export const hiddenHolidays = (e, rows = []) => rows.filter((r) => r.date === e.date && (e.hideHol || []).includes(r.id));
+// hideHol after taking one off or putting it back (each id once, ids that aren't holidays any more are kept harmlessly).
+export function toggleHidden(hideHol = [], id, hide) {
+  const set = new Set(hideHol);
+  if (hide) set.add(id); else set.delete(id);
+  return [...set].sort();
+}
+// Each holiday tag once across the entries (same name in different years is one), with how many entries carry it.
+// holsOf(entry) = the holiday rows to check for that entry (its day, its writer's region).
+export function holidayStats(list, holsOf = () => []) {
+  const by = new Map();
+  for (const e of live(list)) for (const h of holidayTags(e, holsOf(e))) {
+    const g = by.get(h.key) || { key: h.key, tag: h.tag, n: 0 };
+    g.n++; by.set(h.key, g);
+  }
+  return [...by.values()].sort((a, b) => b.n - a.n || a.tag.localeCompare(b.tag));
+}
+
+// Search words match the title, body, tags and the day's public holidays (every word must appear, any order, any case).
+// `hol` = a holiday tag key: entries showing that holiday, or with a typed tag of the same name.
+export function filterEntries(list, { q = "", month = "", tag = "", hol = "", fav = false, sort = "new" } = {}, holsOf = () => []) {
   const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
   const out = live(list).filter((e) => {
     if (month && !e.date.startsWith(month)) return false;
     if (tag && !(e.tags || []).some((t) => tagKey(t) === tagKey(tag))) return false;
     if (fav && !e.fav) return false;
+    const hols = hol || terms.length ? holidayTags(e, holsOf(e)) : [];
+    if (hol && !hols.some((h) => h.key === hol) && !(e.tags || []).some((t) => tagKey(t) === hol)) return false;
     if (!terms.length) return true;
-    const hay = `${e.title || ""} ${e.body || ""} ${(e.tags || []).join(" ")}`.toLowerCase();
+    const hay = `${e.title || ""} ${e.body || ""} ${(e.tags || []).join(" ")} ${hols.map((h) => h.tag).join(" ")}`.toLowerCase();
     return terms.every((t) => hay.includes(t));
   }).sort(newestFirst);
   return sort === "old" ? out.reverse() : out;

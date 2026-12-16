@@ -1,11 +1,11 @@
 // Dearly dashboard (#diary): welcome and stats, On this day, and the memories list (search, month, tag,
 // favourites, order, "Show more").
-import { PAGE, words, bodyText, titleOf, preview, live, diaryStats, onThisDay, tagsOf, filterEntries, tagStats, showTags, looksLike,
+import { PAGE, words, bodyText, titleOf, preview, live, diaryStats, onThisDay, tagsOf, filterEntries, tagStats, showTags, looksLike, holidayTags, holidayStats,
   prettyDate, ago, lineFor, greeting } from "../../logic/diary.js";
 import { MOODS, isMood } from "../../logic/mood.js";
 import { face } from "../../core/face.js";
 import { $, esc, today, tagKey } from "../../core/util.js";
-import { S, store, person, mine, pid, ro } from "./state.js";
+import { S, store, person, mine, pid, ro, holsOf, wantHolidays } from "./state.js";
 import { viewOnly } from "../../core/owner.js";
 import { draftKey } from "./editor.js";
 import { suggestions } from "./settings.js";
@@ -64,9 +64,12 @@ function paintOtd() {
 
 function paintList() {
   const host = $("dyList"); if (!host) return;
-  const filt = S.filt, tags = tagsOf(mine());
-  $("dyTag").innerHTML = `<option value="">All tags</option>${tags.map((t) => `<option value="${esc(t)}"${filt.tag && tagKey(t) === tagKey(filt.tag) ? " selected" : ""}>#${esc(t)}</option>`).join("")}`;
-  $("dyTag").hidden = !tags.length;
+  const filt = S.filt, tags = tagsOf(mine()), hols = holidayStats(mine(), holsOf);
+  wantHolidays(mine());
+  // One picker for both: the writer's own tags, then the public holidays their entries fall on.
+  $("dyTag").innerHTML = `<option value="">All tags</option>${tags.map((t) => `<option value="${esc(t)}"${filt.tag && tagKey(t) === tagKey(filt.tag) ? " selected" : ""}>#${esc(t)}</option>`).join("")}
+    ${hols.length ? `<optgroup label="Public holidays">${hols.map((h) => `<option value="hol:${esc(h.key)}"${filt.hol === h.key ? " selected" : ""}>${esc(h.tag)} (${h.n})</option>`).join("")}</optgroup>` : ""}`;
+  $("dyTag").hidden = !tags.length && !hols.length;
   if (!S.ready) { host.innerHTML = `<p class="note">Opening your diary…</p>`; return; }
   if (!live(mine()).length) {
     $("dyTools").hidden = true;
@@ -77,8 +80,8 @@ function paintList() {
     return;
   }
   $("dyTools").hidden = false;
-  const found = filterEntries(mine(), filt), some = found.slice(0, S.shown), left = found.length - some.length;
-  const filtered = filt.q || filt.month || filt.tag || filt.fav;
+  const found = filterEntries(mine(), filt, holsOf), some = found.slice(0, S.shown), left = found.length - some.length;
+  const filtered = filt.q || filt.month || filt.tag || filt.hol || filt.fav;
   host.innerHTML = found.length ? `${filtered ? `<p class="note">${found.length} ${found.length === 1 ? "entry" : "entries"} found. <button type="button" class="linkbtn" data-dy="clear">Clear</button></p>` : ""}
     ${some.map(cardHtml).join("")}
     ${left > 0 ? `<button type="button" class="dy-more" data-dy="more">Show more (${left} left)</button>` : ""}`
@@ -98,11 +101,20 @@ function cardHtml(e) {
     <div class="dy-cdate"><b>${+e.date.slice(8)}</b><small>${esc(new Date(e.date + "T12:00").toLocaleDateString(undefined, { month: "short" }))}</small><small>${e.date.slice(0, 4)}</small></div>
     <div class="dy-cbody"><h3>${e.fav ? '<span class="dy-star" aria-label="Favourite">★</span> ' : ""}${esc(titleOf(e))}</h3>
       <p>${esc(preview(e))}</p>
-      ${(e.tags || []).length ? `<p class="dy-tags">${showTags(e.tags, tagStats(mine())).map((t) => `<span>#${esc(t)}</span>`).join("")}</p>` : ""}
+      ${tagsHtml(e)}
       <span class="sr">${esc(pd.day)}, ${esc(pd.date)}</span></div>
     ${e.cover ? `<img class="dy-cover" src="${esc(e.cover)}" alt="" loading="lazy">` : isMood(e.mood) ? `<span class="dy-cmood" title="${MOODS[e.mood].label}">${face(e.mood, 30)}</span>` : ""}
   </a>`;
 }
+
+// The writer's tags, then the day's public holidays (worked out, see holidayTags() in logic/diary.js).
+function tagsHtml(e) {
+  const own = (e.tags || []).length ? showTags(e.tags, tagStats(mine())) : [], hols = holidayTags(e, holsOf(e));
+  if (!own.length && !hols.length) return "";
+  return `<p class="dy-tags">${own.map((t) => `<span>#${esc(t)}</span>`).join("")}${hols.map((h) => holChip(h)).join("")}</p>`;
+}
+// A public holiday tag: a sky chip with the calendar icon; dashed while the date isn't confirmed yet.
+export const holChip = (h, inner = "") => `<span class="dy-hol${h.provisional ? " is-prov" : ""}" title="Public holiday${h.provisional ? ", not yet confirmed" : ""}">${ico("calendar")}<span class="sr">Public holiday: </span>${esc(h.tag)}${h.provisional ? `<span class="sr"> (not yet confirmed)</span>` : ""}${inner}</span>`;
 
 // ---------- events (dispatched from diaryui.js) ----------
 const refilter = () => { S.shown = PAGE; paintList(); };
@@ -116,9 +128,11 @@ export function click(ev) {
 
 export const actions = {
   more() { S.shown += PAGE; paintList(); },
-  clear() { Object.assign(S.filt, { q: "", month: "", tag: "", fav: false }); S.shown = PAGE; renderDash(true); },
+  clear() { Object.assign(S.filt, { q: "", month: "", tag: "", hol: "", fav: false }); S.shown = PAGE; renderDash(true); },
   // A tag tapped anywhere (reading view, "Did you mean") shows the memories with that tag.
-  tag(b) { Object.assign(S.filt, { q: "", month: "", fav: false, tag: b.dataset.tag }); S.shown = PAGE; location.hash = "#diary"; },
+  tag(b) { Object.assign(S.filt, { q: "", month: "", fav: false, hol: "", tag: b.dataset.tag }); S.shown = PAGE; location.hash = "#diary"; },
+  // A holiday tapped in the reading view: every entry on that holiday (any year).
+  hol(b) { Object.assign(S.filt, { q: "", month: "", fav: false, tag: "", hol: b.dataset.hol }); S.shown = PAGE; location.hash = "#diary"; },
 };
 
 export function input(t) {
@@ -127,6 +141,6 @@ export function input(t) {
 
 export function change(t) {
   if (t.id === "dyMonth") { S.filt.month = t.value; refilter(); }
-  if (t.id === "dyTag") { S.filt.tag = t.value; refilter(); }
+  if (t.id === "dyTag") { const hol = t.value.startsWith("hol:"); S.filt.tag = hol ? "" : t.value; S.filt.hol = hol ? t.value.slice(4) : ""; refilter(); }
   if (t.id === "dySort") { S.filt.sort = t.value; paintList(); }
 }

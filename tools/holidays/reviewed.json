@@ -15,16 +15,46 @@
    }
   ],
   "confirm": {
-   "2026-chinese-new-years-day": "official:HKA-2026 (kabinet.gov.my, federal table) #1",
-   "2026-labour-day": "official:HKA-2026 (kabinet.gov.my, federal table) #3",
-   "2026-hari-raya-haji": "official:HKA-2026 (kabinet.gov.my, federal table) #4",
-   "2026-wesak-day": "official:HKA-2026 (kabinet.gov.my, federal table) #5",
-   "2026-the-yang-di-pertuan-agongs-birthday": "official:HKA-2026 (kabinet.gov.my, federal table) #6",
-   "2026-muharram": "official:HKA-2026 (kabinet.gov.my, federal table) #7",
-   "2026-the-prophet-muhammads-birthday": "official:HKA-2026 (kabinet.gov.my, federal table) #8",
-   "2026-malaysias-national-day": "official:HKA-2026 (kabinet.gov.my, federal table) #9",
-   "2026-malaysia-day": "official:HKA-2026 (kabinet.gov.my, federal table) #10",
-   "2026-christmas-day": "official:HKA-2026 (kabinet.gov.my, federal table) #12"
+   "2026-chinese-new-years-day": {
+    "ref": "official:HKA-2026 (kabinet.gov.my, federal table) #1",
+    "date": "2026-02-17"
+   },
+   "2026-labour-day": {
+    "ref": "official:HKA-2026 (kabinet.gov.my, federal table) #3",
+    "date": "2026-05-01"
+   },
+   "2026-hari-raya-haji": {
+    "ref": "official:HKA-2026 (kabinet.gov.my, federal table) #4",
+    "date": "2026-05-27"
+   },
+   "2026-wesak-day": {
+    "ref": "official:HKA-2026 (kabinet.gov.my, federal table) #5",
+    "date": "2026-05-31"
+   },
+   "2026-the-yang-di-pertuan-agongs-birthday": {
+    "ref": "official:HKA-2026 (kabinet.gov.my, federal table) #6",
+    "date": "2026-06-01"
+   },
+   "2026-muharram": {
+    "ref": "official:HKA-2026 (kabinet.gov.my, federal table) #7",
+    "date": "2026-06-17"
+   },
+   "2026-the-prophet-muhammads-birthday": {
+    "ref": "official:HKA-2026 (kabinet.gov.my, federal table) #8",
+    "date": "2026-08-25"
+   },
+   "2026-malaysias-national-day": {
+    "ref": "official:HKA-2026 (kabinet.gov.my, federal table) #9",
+    "date": "2026-08-31"
+   },
+   "2026-malaysia-day": {
+    "ref": "official:HKA-2026 (kabinet.gov.my, federal table) #10",
+    "date": "2026-09-16"
+   },
+   "2026-christmas-day": {
+    "ref": "official:HKA-2026 (kabinet.gov.my, federal table) #12",
+    "date": "2026-12-25"
+   }
   },
   "add": [
    {
