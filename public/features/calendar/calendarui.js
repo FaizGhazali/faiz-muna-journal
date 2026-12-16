@@ -17,6 +17,7 @@ import {
 } from "../../logic/calendar.js";
 import { REGIONS, DEFAULT_REGION, isRegion, regionName, holidaysFor, holidayItems, coverage, coverageText, checkFile, yearsIn, nextHoliday } from "../../logic/holidays.js";
 import { calScene } from "./calart.js";
+import { handOff } from "../../core/returnto.js";
 
 const SRC = { event: "Plans", holiday: "Holidays", grow: "Grow", ledger: "Ledger", stocky: "Stocky" };
 const SRC_ONE = { event: "Plan", holiday: "Holiday", running: "Running", pursuits: "Pursuits", ledger: "Bill", stocky: "Stocky" };
@@ -361,7 +362,7 @@ function onClick(ev) {
   else if (c === "open") openDetail(b.dataset.id, b);
   else if (c === "pay" || c === "undo") payToggle(b.dataset.k, c === "pay");
   else if (c === "task") { if (!H.focusTask?.(b.dataset.id)) toast("That task isn't there any more.", { kind: "info" }); }
-  else if (c === "write") { H.forSelf?.(); H.seedDiary?.(b.dataset.d); location.hash = "#diary/write"; }
+  else if (c === "write") { H.forSelf?.(); H.seedDiary?.(b.dataset.d); handOff(); location.hash = "#diary/write"; }
   else if (c === "region") { regionOpen = !regionOpen; render(); if (regionOpen) $("calRegion")?.focus(); }
 }
 function onChange(ev) {
@@ -587,7 +588,7 @@ async function onSheetClick(ev) {
   else if (s === "edit") openEditor(editingId, null, opener);
   else if (s === "reload") { if (e) openEditor(e.id, null, opener); }
   else if (s === "asnew") { readForm(); const d = { ...draft }; editingId = null; baseUpdated = 0; draft = { ...d, owner: d.owner === "both" || d.owner === selfId() ? d.owner : "both" }; paintEditor(); sheet.querySelector("form").dataset.dirty = "1"; save({ asNew: true }); }
-  else if (s === "link") { const j = b.dataset.v; if (LINKS[j]) { closeSheet(); H.openLink?.(j, sel); location.hash = LINKS[j].hash; } }
+  else if (s === "link") { const j = b.dataset.v; if (LINKS[j]) { closeSheet(); H.openLink?.(j, sel); handOff(); location.hash = LINKS[j].hash; } }
   else if (s === "unlink" && e && mayEdit(e, selfId())) {
     const { errors, doc: body } = checkEvent({ ...e, multi: e.endDate !== e.date, allDay: !e.start, link: null }, { self: selfId(), old: e, now: Date.now() });
     if (!errors) { await H.commit(() => setDoc(doc(H.db, "calendarEvents", e.id), body), "Link removed. The plan stays."); openDetail(e.id, opener); }

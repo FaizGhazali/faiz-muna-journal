@@ -171,10 +171,10 @@ function dayHtml({ d, sessions, workouts, done, custom, today, adding, links }) 
   const name = fmt(d, { weekday: "long", day: "numeric", month: "short" }), short = fmt(d, { weekday: "long" });
   return `<div class="tr-dayview">
     <div class="pg-dayhead"><h3>${esc(name)}</h3><span class="note">${head}</span></div>
-    ${list ? `<ul class="tr-sessions">${list}</ul>` : ""}
-    ${tot.count > 1 ? `<p class="tr-daysum">${tot.count} sessions · ${kmText(tot.km)} in all · longest in one go ${kmText(tot.longest)}</p>` : ""}
     ${adding ? `<div class="tr-addbox" data-form><h4>Plan a session</h4>${editorForm(adding, custom, true, `<button type="button" data-tr="add-cancel">Cancel</button>`)}</div>`
       : `<div class="actions"><button type="button" class="primary" data-tr="add">${ico("plus")} Plan a session on ${esc(short)}</button>${d <= today ? `<button type="button" data-tr="log" data-date="${d}">Log a workout</button>` : ""}</div>`}
+    ${list ? `<ul class="tr-sessions">${list}</ul>` : ""}
+    ${tot.count > 1 ? `<p class="tr-daysum">${tot.count} sessions · ${kmText(tot.km)} in all · longest in one go ${kmText(tot.longest)}</p>` : ""}
   </div>`;
 }
 

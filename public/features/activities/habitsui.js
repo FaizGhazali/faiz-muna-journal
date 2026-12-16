@@ -169,8 +169,8 @@ function listCard(d, habits, colors) {
     <div class="hb-lhead"><h2 class="hb-wide">Today</h2><p class="hb-narrow hb-ltitle">Your habits (${going.length})</p>
       <button type="button" class="mini hb-manage" data-hb="manage" aria-expanded="${manage}">${manage ? "Done" : "Manage"}</button></div>
     <div class="hb-lbody">
-    ${going.length ? going.map(row).join("") : `<p class="note">Nothing going yet.</p>`}
     ${add}
+    ${going.length ? going.map(row).join("") : `<p class="note">Nothing going yet.</p>`}
     ${you.length ? `<h3 class="hb-you">Part of you now</h3><ul class="hb-kept">${you.map((h) => `<li style="--c:var(${colors[h.id]})"><span class="hb-dot" aria-hidden="true"></span><span>${esc(h.title)}<small>${h.doneOn ? ` since ${esc(fmt(h.doneOn, { day: "numeric", month: "short", year: "numeric" }))}` : ""}</small></span>${d.readOnly ? "" : b("again", h, "Track again")}</li>`).join("")}</ul>` : ""}
     ${viewNote(d)}
     </div>

@@ -14,7 +14,7 @@ import { toast } from "../../core/toast.js";
 import { canEdit, viewOnly } from "../../core/owner.js";
 import { $, esc, iso, parse, addDays, dayNum, today, lastUsed } from "../../core/util.js";
 import { currentJournal, setJournal } from "../../core/journal.js";
-import { setReturn, takeReturn } from "../../core/returnto.js";
+import { handOff } from "../../core/returnto.js";
 
 const num = (n) => (Math.round(n * 10) / 10).toLocaleString();
 
@@ -108,7 +108,7 @@ export function openMealsFor(pid, day, back) {
     if (who() !== pid) chooseMealPerson(pid);
     setDate(day);
   }
-  if (back) setReturn(back, "^#meals$");
+  if (back) handOff(back);
   location.hash = "#meals";
   setTimeout(() => {
     $("mealCard")?.scrollIntoView({ block: "start" });
@@ -308,7 +308,6 @@ async function logMeal() {
   renderPicker(); renderPlate();
   setMsg(`Added to ${where}${day}: ${kcal} kcal.`);
   try { await commit(() => setDoc(doc(mealsCol), body), `Added to ${where}${day}: ${kcal} kcal.`); } catch (_) { return; }
-  const back = takeReturn(); if (back) location.hash = back; // a directed log (Baseline's check-in): back where it came from
 }
 
 async function saveSetFromPlate() {
@@ -403,7 +402,7 @@ function setForm(s) {
 // Cooked: what goes in the whole pot, picked from the Price book, and how many plates it makes.
 function cookedHtml() {
   const items = stock.items();
-  if (!items.length) return `<p class="note">Nothing in the Price book yet. <a href="#stocky/add">Add the ingredients in Stocky</a> first, then pick them here.</p>`;
+  if (!items.length) return `<p class="note">Nothing in the Price book yet. <a href="#stocky/add" data-back-here>Add the ingredients in Stocky</a> first, then pick them here.</p>`;
   const unitOf = (id) => items.find((x) => x.id === id)?.unit || "g";
   return `<small class="note">What goes in the whole pot, from the Price book.</small>
     ${setIngr.map((r, i) => `<div class="srow">

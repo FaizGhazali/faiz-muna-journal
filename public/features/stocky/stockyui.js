@@ -194,7 +194,8 @@ function bestText(itemId, unit) {
 
 // The list: rows typed or planned, then everything running low that isn't on it yet.
 function listRows() {
-  const rows = toBuy().map((r) => ({ key: r.id, doc: r.id, ...r, item: r.item && pantry.some((p) => p.id === r.item) ? r.item : undefined }));
+  const rows = toBuy().map((r) => ({ key: r.id, doc: r.id, ...r, item: r.item && pantry.some((p) => p.id === r.item) ? r.item : undefined }))
+    .sort((a, b) => (b.created || 0) - (a.created || 0)); // newest first: what was just added sits right under the add box
   for (const p of lowItems(pantry, ests)) if (!rows.some((r) => r.item === p.id)) rows.push({ key: "low-" + p.id, name: p.name, item: p.id, qty: p.pack, unit: p.unit, from: "low" });
   return rows;
 }
@@ -327,11 +328,11 @@ function homePage() {
   return `${nav("home")}
   <section class="panel sk-list" aria-labelledby="skListTitle" data-title="Shopping list">
     <div class="mhead"><h2 id="skListTitle">Shopping list</h2>${rows.length ? `<button type="button" class="chip" data-sk="byshop" aria-pressed="${byShop}">By cheapest shop</button>` : ""}</div>
-    ${rows.length || !groups ? listHtml : ""}
-    ${groups}
     <form class="addrow1 sk-add" data-skform="row" novalidate><input type="text" name="name" maxlength="60" placeholder="Add something, like Susu" aria-label="Add to the list" list="skItems"><input type="number" name="qty" inputmode="decimal" min="0" placeholder="How much" aria-label="How much"><button type="submit">Add</button>
       <datalist id="skItems">${pantry.map((p) => `<option value="${esc(p.name)}">`).join("")}</datalist></form>
     ${say()}
+    ${rows.length || !groups ? listHtml : ""}
+    ${groups}
   </section>
   <section class="panel sk-home" aria-labelledby="skHomeTitle" data-title="At home">
     <div class="mhead"><h2 id="skHomeTitle">At home</h2><a class="btn mini" href="#stocky/add" data-sk="add">+ Add item</a></div>
@@ -626,7 +627,7 @@ function planPage() {
     <h2 id="skPlanTitle">What will you cook this week?</h2>
     <p class="note">Pick your meal sets and how many times. Stocky works out the food for both of you from your usual portions (a cooked set is one pot each time; bought ones need nothing), takes off what's at home, and adds the rest to the list.</p>
     ${sets.length ? `<div class="mlist">${sets.map((s) => `<div class="mitem sk-plan"><div><b>${esc(s.name)}</b></div><span class="grams"><button type="button" class="mini" data-sk="plan" data-id="${esc(s.id)}" data-step="-1" aria-label="Once less">−</button><b>${plan[s.id] || 0}×</b><button type="button" class="mini" data-sk="plan" data-id="${esc(s.id)}" data-step="1" aria-label="Once more">+</button></span></div>`).join("")}</div>`
-      : `<p class="note">No meal sets yet. Make some in <a href="#mealsets">Meal sets and foods</a>.</p>`}
+      : `<p class="note">No meal sets yet. Make some in <a href="#mealsets" data-back-here>Meal sets and foods</a>.</p>`}
     ${Object.values(plan).some((n) => n > 0) ? short.length ? `<h3>To buy</h3><ul class="sk-why">${short.map((r) => `<li><b>${esc(r.name)}</b> ${amount(r.qty, r.unit)}${r.item ? "" : " (new)"}</li>`).join("")}</ul>
       <div class="actions"><button type="button" class="primary" data-sk="plan-add">Add ${short.length} to the list</button></div>` : `<p class="note">You have enough at home for that, or it's already on the list.</p>` : ""}
     ${say()}

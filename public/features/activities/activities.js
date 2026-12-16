@@ -15,7 +15,7 @@ import { journalView, DASH, DASH_LINE } from "../../core/journal.js";
 import { confirmDelete } from "../../core/confirm.js";
 import { canEdit, viewOnly, selfId } from "../../core/owner.js";
 import { viewOf, growTab, GROW_TABS } from "../../logic/grow.js";
-import { setReturn, takeReturn } from "../../core/returnto.js";
+import { handOff } from "../../core/returnto.js";
 import { ico } from "../../core/icons.js";
 import { trailArt } from "../grow/growart.js";
 import { $, esc, iso, parse, dayNum, addDays, today, lastUsed } from "../../core/util.js";
@@ -668,7 +668,6 @@ async function addActivity(ev) {
   $("addMsg").textContent = `Saved "${title}" to Ideas. Start it when you're ready.`;
   tab = "inbox"; typeFilter = "";
   await commit(() => setDoc(ref, { owner: me, title, type, status: "inbox", created: today(), updated: Date.now() }), `Added "${title}" to Ideas.`);
-  const back = takeReturn(); if (back) location.hash = back; // Grow's Quick log: back to Today
 }
 
 async function listAction(act, id) {
@@ -740,7 +739,7 @@ function wire() {
     const b = ev.target.closest("[data-mv]"); if (!b) return;
     if (b.dataset.mv === "ideas") { tab = "inbox"; typeFilter = ""; return; }
     if (b.dataset.mv === "add") { setTimeout(() => $("addTitle").focus(), 0); return; }
-    if (b.dataset.mv === "go-run") { setReturn("#grow", "^#train"); return; } // saving the workout comes back to Today
+    if (b.dataset.mv === "go-run") { handOff("#grow"); return; } // the workout's save offers the way back to Today
     if (b.dataset.mv === "menu") { moveMenu = !moveMenu; renderMove(); if (moveMenu) $("next").querySelector(".g-menu button")?.focus(); return; }
     moveAction(b.dataset.mv);
   });

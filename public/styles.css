@@ -2946,3 +2946,14 @@ span.bl-cell { cursor: default; border-style: dashed; color: var(--muted) }
 .ci-foot .actions { display: flex; gap: 8px } .ci-foot .actions .primary { flex: 1 } .ci-foot button { min-height: 44px }
 .ci-clearall { justify-self: start; font-size: 13px; color: var(--muted) !important; min-height: 32px }
 @media (prefers-reduced-motion: reduce) { .ci-sheet[open] { animation: none } }
+
+/* ---------- the way back (core/returnto.js): "← Back to Baseline" after a hand-off, bottom left beside the wheel ---------- */
+.backpill { position: fixed; z-index: 30; left: max(14px, env(safe-area-inset-left, 0px)); bottom: max(22px, env(safe-area-inset-bottom, 0px));
+  max-width: calc(100% - 120px); display: flex; align-items: center; border-radius: var(--r-ctl); background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line), 0 1px 2px rgb(0 0 0 / .08); animation: backin .32s var(--ease) both }
+.backpill button { min-height: 44px; border: 0; background: none; box-shadow: none; color: var(--accent); font-weight: 700; padding: 8px 6px 8px 14px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0 }
+.backpill [data-back-x] { flex: none; color: var(--muted); font-weight: 600; padding: 8px 12px }
+.backpill.is-saved { background: var(--accent-soft) }
+@keyframes backin { from { opacity: 0; transform: translateY(10px) } to { opacity: 1; transform: none } }
+@media (prefers-reduced-motion: reduce) { .backpill { animation: none } }

@@ -9,7 +9,7 @@
 // The focus line follows the signed-in person: prefs/{person}.focus through ownPrefs (shell/prefs.js).
 import { ownPrefs } from "../../shell/prefs.js";
 import { canEdit, selfId, viewOnly } from "../../core/owner.js";
-import { setReturn } from "../../core/returnto.js";
+import { handOff } from "../../core/returnto.js";
 import { toast } from "../../core/toast.js";
 import { ico } from "../../core/icons.js";
 import { bmiOf, statusOf, range, WEEKLY_MINUTES } from "../../logic/bmi.js";
@@ -124,14 +124,14 @@ function sheetClick(ev) {
   d.close();
   if (b.dataset.g !== "close") quickAction(b.dataset.g, "#grow");
 }
-// Opens one of the app's own forms. `back` = where saving it returns to (Today), if anywhere.
+// Opens one of the app's own forms. `back` = the way back offered after saving (Today), if any.
 function quickAction(act, back) {
-  if (act === "weight") { if (back) setReturn(back, "^#health"); openEntryForm(); return; }
+  if (act === "weight") { if (back) handOff(back); openEntryForm(); return; }
   if (act === "health") { checkin?.($("growIntro").querySelector("[data-g=quick]")); return; } // Baseline's one check-in sheet
-  if (act === "workout") { if (back) setReturn(back, "^#train"); train.log?.(); return; }
-  if (act === "coros") { if (back) setReturn(back, "^#train"); train.import?.(); return; }
-  if (act === "habit") { location.hash = "#habits"; setTimeout(() => $("hbNew")?.focus(), 120); return; }
-  if (act === "idea") { if (back) setReturn(back, "^#activities"); location.hash = "#activities"; setTimeout(() => { $("addTitle")?.scrollIntoView({ block: "center" }); $("addTitle")?.focus(); }, 120); }
+  if (act === "workout") { if (back) handOff(back); train.log?.(); return; }
+  if (act === "coros") { if (back) handOff(back); train.import?.(); return; }
+  if (act === "habit") { if (back) handOff(back); location.hash = "#habits"; setTimeout(() => $("hbNew")?.focus(), 120); return; }
+  if (act === "idea") { if (back) handOff(back); location.hash = "#activities"; setTimeout(() => { $("addTitle")?.scrollIntoView({ block: "center" }); $("addTitle")?.focus(); }, 120); }
 }
 // The entry form on Health: go there, bring it into view and start on the weight box.
 function openEntryForm() {

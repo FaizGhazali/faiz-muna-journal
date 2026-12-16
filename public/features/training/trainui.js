@@ -21,7 +21,6 @@ import { ownPrefs } from "../../shell/prefs.js";
 import { confirmDelete } from "../../core/confirm.js";
 import { selfId } from "../../core/owner.js";
 import { toast } from "../../core/toast.js";
-import { takeReturn } from "../../core/returnto.js";
 import { $, today, addDays, lastUsed, esc } from "../../core/util.js";
 import * as H from "./trainhtml.js";
 import { statsHtml } from "./trainstats.js";
@@ -345,7 +344,7 @@ async function submitWorkout() {
   // A typed workout keeps its own id; a COROS one is keyed by its numbers, so it can't be added twice.
   const id = editId || (w.source === "coros" ? undefined : newId(me()));
   logged = true;
-  try { const wid = await saveWorkout(w, { id, ok }); draft = null; location.hash = takeReturn() || `#train/w/${wid}`; } catch (_) { /* the form stays as typed */ }
+  try { const wid = await saveWorkout(w, { id, ok }); draft = null; location.hash = `#train/w/${wid}`; /* the save toast offers the way back when another page sent them */ } catch (_) { /* the form stays as typed */ }
 }
 
 // ---------- taps ----------

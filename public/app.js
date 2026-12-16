@@ -30,7 +30,8 @@ import { initGrow, refreshGrow } from "./features/grow/growui.js";
 import { initBaselineData, startBaselineData, stopBaselineData, baselineChanged } from "./features/grow/baselinedata.js";
 import { initBaselineUI, openHealthCheckin } from "./features/grow/baselineui.js";
 import { initCheckin, closeCheckin } from "./features/grow/checkin.js";
-import { takeReturn, setReturn } from "./core/returnto.js";
+import { initReturn, handOff, backAction } from "./core/returnto.js";
+import { placeName } from "./logic/places.js";
 import { withWorkouts } from "./logic/training.js";
 import { initPeek, showPeek } from "./features/crochet/peek.js";
 import { initBackup } from "./shell/backup.js";
@@ -103,7 +104,7 @@ async function commit(write, ok) {
   try { done = Promise.resolve(write()); } catch (e) { done = Promise.reject(e); } // a bad field throws at once
   done.catch((e) => { console.error("Save failed", e); toast(FAILED, { kind: "error" }); });
   await Promise.race([done, new Promise((res) => setTimeout(res, 2500))]);
-  if (ok) toast(navigator.onLine ? ok : `${ok} It'll sync when you're back online.`);
+  if (ok) { const back = backAction(); toast(navigator.onLine ? ok : `${ok} It'll sync when you're back online.`, back ? { action: back } : undefined); } // a page that sent them here offers the way back, never jumps
 }
 function render() { renderPeople(); renderFeed(); refreshFitDetail(); refreshMood(); refreshCalories(); refreshLedgerParts(); refreshGrow(); refreshCalendar(); baselineChanged(); }
 
@@ -111,7 +112,7 @@ function render() { renderPeople(); renderFeed(); refreshFitDetail(); refreshMoo
 const exercisedToday = (pid) => withTraining().some((e) => e.person === pid && e.date === today() && (e.minutes > 0 || e.run));
 initWeight({ people, entries: allEntries, exercise: withTraining });
 const readerToken = DEMO ? null : async () => (auth?.currentUser ? auth.currentUser.getIdToken() : null); // the Gemini reader (core/reader.js); the demo reads on the phone
-initEntryForm({ entriesCol, people, entries: allEntries, commit, token: readerToken, onSaved: () => { const back = takeReturn(); if (back) location.hash = back; } }); // Grow's Quick log comes back to Today
+initEntryForm({ entriesCol, people, entries: allEntries, commit, token: readerToken, });
 initSetup({ db, entriesCol });
 // Grow's next move also offers today's planned run and a crochet design in progress (the signed-in person's own only).
 initActivities({ db, people, commit, exercisedToday, entries: withTraining, diary: () => diaryList(), onChange: () => { refreshMood(); refreshGrow(); refreshCalendar(); baselineChanged(); }, bills: { due: billsDue, pay: payBill, undo: undoPayBill }, plans: { run: trainToday, craft: crochetResume, rest: restCrochet } });
@@ -124,7 +125,7 @@ initGrow({ people, entries: allEntries, exercise: withTraining, me: currentPerso
 // Baseline (Grow → Health → Baseline): reads what the journals keep live, owns one bounded listener (healthDays) and one
 // check-in sheet. Weight, food and workouts open in their own forms on the same person and day, then come back.
 initBaselineData({ db, commit, sources: { people, entries: allEntries, entriesReady: () => entriesReady, workouts: workoutList, workoutsState, meals: healthSource, putBurn } });
-initCheckin({ people, handoffs: { weight: openEntryFor, meals: openMealsFor, workout: (date, back) => { setReturn(back, "^#train"); quickLog(date); } } });
+initCheckin({ people, handoffs: { weight: openEntryFor, meals: openMealsFor, workout: (date, back) => { handOff(back); quickLog(date); } } });
 initBaselineUI({ people, me: currentPerson });
 initBackup({ db });
 initMeals({ db, people, me: currentPerson, entries: withTraining, commit, healthChanged: () => baselineChanged(), stock: { addGroceries: addGuideGroceries, groceryState, of: stockOf, list: listFood, items: priceItems, cost: costOf, changed: () => refreshStocky() } });
@@ -139,6 +140,7 @@ initWheel();
 initCollapse();
 initZoom();
 initMotion();
+initReturn({ name: placeName }); // "← Back to Baseline": the way back after a hand-off, offered, never forced
 initGuides();
 initDiary({ db, people, me: currentPerson, commit, onChange: () => { refreshMood(); refreshCalendar(); }, demo: DEMO, token: async () => (auth?.currentUser ? auth.currentUser.getIdToken() : null) });
 initMood({ db, people, entries: withTraining, diary: diaryList, me: currentPerson, habitFacts, commit });

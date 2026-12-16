@@ -14,15 +14,15 @@ import { entryBody } from "../../logic/grow.js";
 import { confirmDelete } from "../../core/confirm.js";
 import { canEdit } from "../../core/owner.js";
 import { $, esc, parse, today, fmt } from "../../core/util.js";
-import { setReturn } from "../../core/returnto.js";
+import { handOff } from "../../core/returnto.js";
 
-let entriesCol, people = () => [], entries = () => [], commit, onSaved = () => {}, token = null;
+let entriesCol, people = () => [], entries = () => [], commit, token = null;
 let editingId = null; // the entry being edited, or null for a new one
 let runExtra = null; // numbers from the picture that have no box in the form (cadence, power, laps, zones, ...)
 let runLink = null; // run.pic of the entry being edited (an older entry whose picture is in OneDrive)
 
 export function initEntryForm(opts) {
-  ({ entriesCol, people, entries, commit, onSaved = () => {}, token = null } = opts);
+  ({ entriesCol, people, entries, commit, token = null } = opts);
   $("runPick").addEventListener("click", () => $("runFile").click());
   $("runRemove").addEventListener("click", () => { showRun(null); $("runMsg").textContent = ""; });
   $("runFile").addEventListener("change", readPicture);
@@ -157,7 +157,6 @@ async function save(ev) {
   resetForm();
   msg.textContent = done;
   $("save").disabled = false;
-  onSaved(); // Grow's Quick log: back to where it was opened from
 }
 
 // Opens the form on Health for one person's day (their own), coming back to `back` once saved (Baseline's check-in).
@@ -166,7 +165,7 @@ async function save(ev) {
 export function openEntryFor(person, date, back) {
   const busy = !!editingId || !!$("weight").value.trim() || !!$("note").value.trim() || !$("runFields").hidden;
   if (!busy && canEdit(person) && $("person-" + person)) { resetForm(); $("person-" + person).checked = true; $("date").value = date && date <= today() ? date : today(); }
-  if (back) setReturn(back, "^#health$");
+  if (back) handOff(back);
   const go = () => {
     $("formPanel").scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
     $("weight").focus({ preventScroll: true });
