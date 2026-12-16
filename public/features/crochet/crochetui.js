@@ -1,7 +1,8 @@
 // Crochet, a section of Activities: #crochet lists the designs, #crochet/<design id> is that design's tutorial.
 // The designs are data (designs.js); stitch counts and progress are worked out in logic/crochet.js, draw.js draws a round.
 // How far each person has got follows them to any phone: prefs/{person}.crochet[<design id>] →
-// { version, done: { <piece>: steps }, started, updated }. Always the signed-in person's own progress, not who "For" shows.
+// { version, done: { <piece>: steps }, started, updated, resting? }. `resting` = put away for now: it stops coming up on
+// Grow (next move, Pick up where you left off, Pursuits) until it's picked up again or a round is ticked. Always the signed-in person's own progress, not who "For" shows.
 // Only signed-in people get the whole tutorial: the demo shows a sneak peek (the first rounds), and nothing is drawn
 // at all while nobody is signed in (the landing page has its own sneak peek, peek.js).
 import { DESIGNS, drawing, family } from "./designs.js";
@@ -87,10 +88,21 @@ export function crochetResume() {
   if (prefs.get() === undefined) return null;
   return DESIGNS.map((d) => {
     const v = versionOf(d, versionId(d)), p = progress(d, v.id, mine(d).done);
-    if (!p.started || !p.next) return null;
+    if (!p.started || !p.next || mine(d).resting) return null;
     return { id: d.id, name: d.name, version: v.name, next: nextLabel(p.next), pct: p.pct, updated: mine(d).updated || 0,
       art: `<span class="cr-art" style="${yarnVars(d)}" aria-hidden="true">${drawing(d, "finished", { version: v.id, plain: true })}</span>` };
   }).filter(Boolean).sort((a, b) => b.updated - a.updated);
+}
+
+// Rest a design (decided 16 Dec 2026: an unfinished one kept coming up on Today with no way to put it away) or pick it
+// up again. Its ticks stay; only Grow stops offering it. From the tutorial, the next move's ⋯ and Grow's cards.
+export function restCrochet(id, on = true, quiet = false) {
+  const d = designOf(id);
+  if (!d || prefs.get() === undefined || !!mine(d).resting === on) return;
+  save(d, { resting: on });
+  refreshCrochet(); onChange();
+  if (!quiet) toast(on ? `${d.name} is resting. It won't come up on Today until you pick it up again.` : `${d.name} is back on Today.`,
+    { action: { label: "Undo", run: () => restCrochet(id, !on, true) } });
 }
 
 // ---------- the designs ----------
@@ -98,7 +110,7 @@ const NAV = `<nav class="chips sk-nav" aria-label="Pursuits pages"><a class="chi
 
 function cardHtml(d) {
   const p = progress(d, versionId(d), mine(d).done), v = versionOf(d, versionId(d));
-  const tag = peeking ? `${ico("lock")} Sneak peek` : !p.started ? "Not started" : p.next ? `${p.pct}% · ${v.name}` : "Finished";
+  const tag = peeking ? `${ico("lock")} Sneak peek` : !p.started ? "Not started" : !p.next ? "Finished" : `${mine(d).resting ? "Resting · " : ""}${p.pct}% · ${v.name}`;
   return `<li><a class="cr-card" href="#crochet/${d.id}" style="${yarnVars(d)}">
     <span class="cr-thumb" aria-hidden="true">${drawing(d, "finished", { version: v.id, plain: true })}</span>
     <span class="cr-txt"><b>${esc(d.name)}</b><span>${esc(d.blurb)}</span>
@@ -215,7 +227,9 @@ function paintHero(d) {
     <div class="actions"><button type="button" class="primary" data-cr="signin">Sign in</button></div>`
     : `<div class="cr-bar" role="img" aria-label="${p.pct}% done"><i style="width:${p.pct}%"></i></div>
     <p class="note">${!p.next ? "All done. It's finished!" : p.started ? `${p.pct}% done · next is ${esc(nextLabel(p.next))}` : "Not started yet."}</p>
-    ${p.next ? `<div class="actions"><button type="button" class="primary" data-cr="go">${p.started ? "Continue" : "Start with the first round"}</button></div>` : ""}`;
+    ${p.next && p.started && mine(d).resting ? `<p class="note">${ico("moon")} Resting. It won't come up on Today until you pick it up again.</p>` : ""}
+    ${p.next ? `<div class="actions"><button type="button" class="primary" data-cr="go">${p.started ? "Continue" : "Start with the first round"}</button>${
+      p.started ? (mine(d).resting ? `<button type="button" class="mini" data-cr="wake">Pick it up again</button>` : `<button type="button" class="mini" data-cr="rest">Rest it for now</button>`) : ""}</div>` : ""}`;
 }
 
 function paintPart(d, part) {
@@ -250,7 +264,9 @@ function setDone(d, part, copy, to, jump = "") {
   const was = doneIn(part, copy, mine(d).done), all = total(part), n = copies(part);
   if (to === was) return;
   const undo = { label: "Undo", run: () => setDone(d, part, copy, was) };
-  save(d, { version: versionId(d), done: { ...mine(d).done, [pieceKey(part, copy)]: to } });
+  const woke = !!mine(d).resting; // working on it = not resting any more
+  save(d, { version: versionId(d), done: { ...mine(d).done, [pieceKey(part, copy)]: to }, ...(woke ? { resting: false } : {}) });
+  if (woke) onChange();
   if (jump && to < all) toast(jump, { kind: "info", action: undo });
   if (to === all) {
     const left = Array.from({ length: n }, (_, i) => i + 1).find((c) => doneIn(part, c, mine(d).done) < all);
@@ -285,6 +301,8 @@ const ACTIONS = {
   version(d, b) { if (b.dataset.v !== versionId(d)) { save(d, { version: b.dataset.v }); refreshCrochet(); $("crochet").querySelector(`[data-v="${b.dataset.v}"]`)?.focus({ preventScroll: true }); } },
   look(d, b) { if (b.dataset.look !== d.id) location.replace(`#crochet/${b.dataset.look}`); }, // replace: Back still goes to the list
   go(d) { goNext(d); },
+  rest(d) { restCrochet(d.id, true); $("crochet").querySelector('[data-cr="wake"]')?.focus({ preventScroll: true }); },
+  wake(d) { restCrochet(d.id, false); $("crochet").querySelector('[data-cr="rest"]')?.focus({ preventScroll: true }); },
   piece(d, b) { piece[b.dataset.part] = Number(b.dataset.copy); paintPart(d, d.parts.find((p) => p.id === b.dataset.part)); refocus(b); },
   async reset(d) {
     const ok = await confirmDelete({ title: `Start ${d.name} over?`, yes: "Clear my ticks", body: `<p>Every round you ticked goes back to not done, in every ${(d.pick || "version").toLowerCase()}. The tutorial stays.</p>` });

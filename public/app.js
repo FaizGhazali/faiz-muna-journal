@@ -24,7 +24,7 @@ import { initTopBar } from "./shell/topbar.js";
 import { initInstall } from "./shell/install.js";
 import { initActivities, startActivities, stopActivities, refresh as refreshActivities, refreshMove, currentPerson, habitFacts, datedTasks, focusActivity } from "./features/activities/activities.js";
 import { initCalendar, startCalendar, stopCalendar, refreshCalendar, calendarNext } from "./features/calendar/calendarui.js";
-import { initCrochet, refreshCrochet, crochetResume } from "./features/crochet/crochetui.js";
+import { initCrochet, refreshCrochet, crochetResume, restCrochet } from "./features/crochet/crochetui.js";
 import { initTraining, startTraining, stopTraining, refreshTraining, workoutList, trainToday, trainWeek, trainRange, quickLog, quickImport } from "./features/training/trainui.js";
 import { initGrow, refreshGrow } from "./features/grow/growui.js";
 import { takeReturn } from "./core/returnto.js";
@@ -111,7 +111,7 @@ const readerToken = DEMO ? null : async () => (auth?.currentUser ? auth.currentU
 initEntryForm({ entriesCol, people, entries: allEntries, commit, token: readerToken, onSaved: () => { const back = takeReturn(); if (back) location.hash = back; } }); // Grow's Quick log comes back to Today
 initSetup({ db, entriesCol });
 // Grow's next move also offers today's planned run and a crochet design in progress (the signed-in person's own only).
-initActivities({ db, people, commit, exercisedToday, entries: withTraining, diary: () => diaryList(), onChange: () => { refreshMood(); refreshGrow(); refreshCalendar(); }, bills: { due: billsDue, pay: payBill, undo: undoPayBill }, plans: { run: trainToday, craft: crochetResume } });
+initActivities({ db, people, commit, exercisedToday, entries: withTraining, diary: () => diaryList(), onChange: () => { refreshMood(); refreshGrow(); refreshCalendar(); }, bills: { due: billsDue, pay: payBill, undo: undoPayBill }, plans: { run: trainToday, craft: crochetResume, rest: restCrochet } });
 initBrainDump({ db, commit }); // ✎ above the wheel: a bug or idea straight into your Ideas, from any page
 initTraining({ db, commit, people, entries: allEntries, token: readerToken, onChange: () => { render(); refreshMove(); } }); // render() also redraws the Calendar // Running plan, a section of Activities (#train)
 initCrochet({ peek: DEMO, signIn: (id) => exitDemo(`#crochet/${id}`), onChange: () => refreshMove() }); // a section of Activities (#crochet); the demo only gets a sneak peek

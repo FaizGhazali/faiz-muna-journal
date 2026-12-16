@@ -318,11 +318,11 @@ function heroArt(a) {
   return `<span class="g-artbox" aria-hidden="true">${art}</span>`; // clipped to the card, so the ⋯ menu isn't
 }
 // The card's ⋯ menu: Not now and Suggest another (extras stay out of the way, one main action shows).
-function moveMenuHtml(n) {
+function moveMenuHtml(n, a) {
   const item = (mv, icon, label, hint) => `<button type="button" role="menuitem" data-mv="${mv}">${ico(icon)}<span><b>${label}</b><small>${hint}</small></span></button>`;
   return `<span class="act-more g-more">
     <button type="button" class="mini g-dots" data-mv="menu" aria-haspopup="menu" aria-expanded="${moveMenu}" aria-label="Next move options">⋯</button>
-    ${moveMenu ? `<div class="act-menu g-menu" role="menu" aria-label="Next move options">${item("later", "clock", "Not now", "Put it aside for today.")}${n > 1 ? item("another", "repeat", "Suggest another", "Show something different.") : ""}</div>` : ""}
+    ${moveMenu ? `<div class="act-menu g-menu" role="menu" aria-label="Next move options">${item("later", "clock", "Not now", "Put it aside for today.")}${n > 1 ? item("another", "repeat", "Suggest another", "Show something different.") : ""}${a?.type === "craft" ? item("rest", "moon", "Rest this design", "Stop suggesting it until you pick it up again.") : ""}</div>` : ""}
   </span>`;
 }
 function renderMove() {
@@ -355,7 +355,7 @@ function renderMove() {
     <p class="detail">${esc(detail)}${url ? ` <a href="${esc(url)}" target="_blank" rel="noopener noreferrer">Recipe</a>` : ""}</p>
     ${a.type === "craft" ? `<div class="g-prog" role="img" aria-label="${a.design.pct}% made"><span style="width:${a.design.pct}%"></span></div>` : ""}
     <p class="meta">${[minutes ? `About ${minutes} min` : "", why].filter(Boolean).map(esc).join(" · ")}</p>
-    ${ro() ? "" : `<div class="actions">${main}${moveMenuHtml(others)}</div>`}
+    ${ro() ? "" : `<div class="actions">${main}${moveMenuHtml(others, a)}</div>`}
     ${msg}${widgetLink()}`;
 }
 function closeMoveMenu(focus) {
@@ -375,6 +375,7 @@ async function moveAction(act) {
   const { a } = m, before = strip(a);
   moveMenu = false;
   if (act === "done" && a.plan) return; // a run or a crochet step is done where it's recorded, never from here
+  if (act === "rest") { if (a.type === "craft") { moveMsg = ""; undoFn = null; clearCurrent(); plans?.rest?.(a.design.id, true); } return; } // crochet says so, with Undo
   moveMsg = ""; undoFn = null; undoId = a.id;
   if (act === "done") {
     const r = await markDone(a);
@@ -450,7 +451,7 @@ function renderResume() {
   const [href, icon, title, sub] = p.kind === "craft"
     ? [`#crochet/${encodeURIComponent(p.c.id)}`, "yarn", p.c.name, `Crochet · ${p.c.next}`]
     : ["#activities", "bulb", p.a.title, `Next step: ${firstOpenStep(p.a).text}`];
-  el.innerHTML = `<div class="hhead"><h2 class="g-h">Pick up where you left off</h2><a class="link" href="#activities">Pursuits</a></div>
+  el.innerHTML = `<div class="hhead"><h2 class="g-h">Pick up where you left off</h2><span class="g-links">${p.kind === "craft" ? `<button type="button" class="link" data-rest="${esc(p.c.id)}">Rest it</button>` : ""}<a class="link" href="#activities">Pursuits</a></span></div>
     <a class="g-row" href="${href}"><span class="g-chip${p.kind === "craft" ? " sage" : " butter"}" aria-hidden="true">${ico(icon)}</span>
       <span class="g-grow"><b>${esc(title)}</b><small>${esc(sub)}</small></span>${ico("next")}</a>`;
 }
@@ -463,7 +464,7 @@ function renderLead() {
     el.innerHTML = `<section class="panel next g-lead" data-kind="craft" aria-label="In progress"><span class="g-artbox" aria-hidden="true"><span class="g-art g-craft">${c.art}</span></span>
       <p class="eyebrow g-kicker">${ico("yarn")} Crochet in progress</p><h2>${esc(c.name)}</h2><p class="detail">${esc(c.version)} · next: ${esc(c.next)}</p>
       <div class="g-prog" role="img" aria-label="${c.pct}% made"><span style="width:${c.pct}%"></span></div>
-      <div class="actions"><a class="btn primary" href="#crochet/${encodeURIComponent(c.id)}">Continue ${ico("next")}</a></div></section>`;
+      <div class="actions"><a class="btn primary" href="#crochet/${encodeURIComponent(c.id)}">Continue ${ico("next")}</a><button type="button" class="mini" data-rest="${esc(c.id)}">Rest it for now</button></div></section>`;
     return;
   }
   const a = p.a, n = a.steps.length, k = a.steps.filter((x) => x.done).length;
@@ -750,6 +751,8 @@ function wire() {
     markHabit(h.id, skipped ? null : "skipped", today(), skipped ? `"${h.title}" is back on today's list.` : `"${h.title}" skipped today.`);
   });
   $("pursuitLead").addEventListener("click", (ev) => { const b = ev.target.closest("button[data-act]"); if (b) listAction(b.dataset.act, b.dataset.id); });
+  // Rest a crochet design from Today's "Pick up where you left off" or Pursuits' lead (Undo is on the toast).
+  for (const id of ["growResume", "pursuitLead"]) $(id)?.addEventListener("click", (ev) => { const b = ev.target.closest("[data-rest]"); if (b) plans?.rest?.(b.dataset.rest, true); });
   $("habits").addEventListener("change", (ev) => {
     const box = ev.target.closest("[data-habit]"); if (!box) return;
     const h = acts.find((x) => x.id === box.dataset.habit);
