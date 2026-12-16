@@ -2706,9 +2706,15 @@ button.sh-row:hover, button.sh-item:hover { background: var(--surface-2) }
 .g-run .actions > :is(a, button):hover { background: var(--accent-soft) }
 
 /* Dearly's check-in: yesterday's mood and a reflection, side by side on wide screens. */
-.dycheck { display: grid; gap: 16px }
-@media (min-width: 750px) { .dycheck { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start } }
-.dycheck .panel { padding: 18px }
+/* Dearly's daily check-in: one card, Yesterday's mood, the reflection and today's health as its parts. */
+.dycheck { display: grid; gap: 14px }
+.dycheck > h2 { margin: 0 }
+.dyck { display: grid; gap: 0 }
+.dyck > .ck { padding: 16px 0; border-top: 1px solid var(--line) }
+.dyck > .ck[hidden] { display: none }
+@media (min-width: 750px) {
+  .dyck { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 28px; align-items: start }
+  .dyck > .dyhealth { grid-column: 1 / -1 } }
 
 /* ---------- Calendar (#calendar, features/calendar/calendarui.js; built 16 Dec 2026) ----------
    Desktop: the month on the left, the picked day and the next holiday on the right. Under 950 px they stack; under 680 px
@@ -2925,7 +2931,7 @@ button.sh-row:hover, button.sh-item:hover { background: var(--surface-2) }
    always said in words or symbols as well as tint; 44 px targets; one column on phones, two from 750 px like the rest of Grow. */
 .g-base { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; padding-top: 10px; padding-bottom: 10px }
 .g-base .bl-link { flex: 1; min-width: 0; border-top: 0 }
-.dycheck .dyhealth { grid-column: 1 / -1; display: grid; gap: 4px }
+.dycheck .dyhealth { display: grid; gap: 4px }
 .dyh { display: flex; align-items: center; gap: 12px }
 .dyh-view { justify-self: start; font-size: 14px; font-weight: 700; color: var(--accent); min-height: 32px; display: inline-flex; align-items: center }
 .bl { display: grid; gap: 18px; max-width: 944px }
@@ -3036,39 +3042,61 @@ header.top { padding-bottom: 16px; border-bottom: 1px solid var(--line) }
 .c-eyebrow, .panel > .eyebrow:first-child, .jhead.eyebrow, .g-tag, .growhead .gh-sub {
   color: var(--chapter-ink) }
 .c-eyebrow { margin: 0 0 2px; font-size: 11px; font-weight: 750; letter-spacing: .12em; text-transform: uppercase }
-.eyebrow { font-size: 11px; font-weight: 750; letter-spacing: .12em }
+:where(.eyebrow) { font-size: 11px; font-weight: 750; letter-spacing: .12em }
 
 /* Chapter hero: the tinted lead card of a journal home (Grow's next move, Meals' day, Ledger's money plan,
    Stocky's At home, the Calendar's next holiday). Dearly's keeps the paper colour the writer picked. */
-.c-hero, #next, .g-lead, #mealDay, #ledgerPlan .lpsum, .cal-next {
+.c-hero, #next, .g-lead, #ledgerPlan .lpsum, .cal-next {
   background: var(--chapter-soft); border-color: transparent }
 #next[data-kind] , .g-lead[data-kind] { background: var(--chapter-soft) }
 .c-hero { display: grid; gap: 6px; padding: 24px 22px; min-height: 150px; align-content: center }
-.c-hero h2, #mealDay > h2, #ledgerPlan .lpsum h2, .dy-hero .dy-greet { font: 500 clamp(26px, 5vw, 34px)/1.12 var(--display); letter-spacing: -.035em }
+.c-hero h2, #ledgerPlan .lpsum h2, .dy-hero .dy-greet { font: 500 clamp(26px, 5vw, 34px)/1.12 var(--display); letter-spacing: -.035em }
 .c-hero-line { margin: 0; color: var(--muted); max-width: 52ch }
 .c-hero .actions { margin-top: 10px }
-:is(.c-hero, #mealDay, #ledgerPlan .lpsum) :is(.mtot > div, .tile) { background: var(--surface) }
+:is(.c-hero, #ledgerPlan .lpsum) :is(.mtot > div, .tile) { background: var(--surface) }
 @media (min-width: 700px) { .c-hero { padding: 28px } }
+/* Compact hero (Meals' day so far): a label, one line in the display face and a row of states. */
+.mealsum { min-height: 0; padding: 18px 20px; gap: 8px }
+.mealsum h2 { font-size: clamp(24px, 5vw, 28px); margin: 0 }
+.mslots { display: flex; flex-wrap: wrap; gap: 6px }
+.mslots .c-status { background: var(--surface); color: var(--muted) }
+.mslots .c-status.is-in { color: var(--ink) }
+.mslots .c-status .ico { width: 14px; height: 14px; color: var(--good) }
+/* Band: a one-line summary inside a card, in the chapter tint (Stocky's At home on the shopping list). */
+.c-band { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 0; padding: 10px 14px; border-radius: 12px;
+  background: var(--chapter-soft); font-size: 14px; color: var(--muted) }
+.c-band b { font: 500 18px/1.2 var(--display); color: var(--ink) }
+.c-band .c-eyebrow { margin: 0; flex-basis: 100% }
+/* Ledger's Add spending: what's left this month beside Save, from the money plan. */
+/* Ledger's tools (Shops, Analytics, Income Tax, Arrange) keep each name on one line and wrap as whole buttons. */
+.bd-bar > :is(button, a), .bd-bar .lbtnrow > :is(button, a) { white-space: nowrap }
+.bd-bar { gap: 8px }
+.lgleft { align-self: center; font-size: 14px; color: var(--muted) }
+.lgleft b { font: 500 17px var(--display); color: var(--ink); font-variant-numeric: tabular-nums }
+.lgleft b.over { color: var(--obese) }
 
 /* Metric tiles: label small and muted, number in the display face, on the page's paper inside a card. */
-.mtot > div, .hb-tile, .hb-tile.t1, .hb-tile.t2, .hb-tile.t3, .sh-tile, .fdtile, .caltiles .tile, .taxmetrics, .tiles > .tile {
+.mtot > div, .hb-tile, .hb-tile.t1, .hb-tile.t2, .hb-tile.t3, .sh-tile, .fdtile, .caltiles .tile, .taxmetrics > *, .tiles > .tile {
   background: var(--bg); border: 0; border-radius: 12px; padding: 12px 14px; text-align: left; min-width: 0 }
 .fdtile { border: 2px solid transparent }
 .fdtile.best { border-color: var(--accent) }
-.mtot > div b, .hb-tile b, .sh-tile b, .fdtile strong, .caltiles .tile b, .taxmetrics strong, .tiles > .tile b, .dy-stats dd {
+.mtot > div b, .hb-tile b, .sh-tile b, .fdtile strong, .caltiles .tile b, .taxmetrics > * strong, .tiles > .tile b, .dy-stats dd {
   font-family: var(--display); font-weight: 500; font-size: clamp(20px, 4.4vw, 25px); line-height: 1.15; letter-spacing: -.02em; font-variant-numeric: tabular-nums; color: var(--ink) }
 .mtot > div small, .hb-tile span, .sh-tile small, .caltiles .tile, .dy-stats dt { font-size: 12px; font-weight: 500; color: var(--muted) }
 .mtot { gap: 10px }
 @media (max-width: 420px) { .mtot > div { padding: 10px } }
+.taxmetrics { background: none; padding: 0; gap: 10px }
 
 /* Data rows: one rhythm for every list of things (title, small detail, value or action on the right). */
 /* Only height and vertical padding: each list keeps its own columns and alignment. */
 .act, .mlog, .mitem, .mdrow, .sk-row, .sk-shoprow, .rc-line, .lrrow, .lsshop, .lpb, .tr-day, .hb-row, .g-hrow, .bl-list > li, .dy-bin > li, .taxlines > div, .sh-visits > div {
   min-height: 52px; padding-top: 10px; padding-bottom: 10px }
-:is(.mlog, .mitem, .sk-row, .sk-shoprow, .lrrow, .lsshop, .hb-row, .bl-list li, .act) small { color: var(--muted); font-size: 13px }
+:where(.mlog, .mitem, .sk-row, .sk-shoprow, .lrrow, .lsshop, .hb-row, .bl-list li, .act) small { color: var(--muted); font-size: 13px }
 
 /* Section headers inside cards. */
-.panel > h2, .mhead > h2, .panel > header > h2 { font-size: 22px; font-weight: 550; letter-spacing: -.025em }
+/* :where() keeps this at the base h2's weight, so a card that sized its own heading (Add spending, Habits, On this
+   day, the shop quick tile) keeps it. */
+:where(.panel, .mhead, .panel > header) > h2 { font-size: 22px; font-weight: 550; letter-spacing: -.025em }
 
 /* Status chips: one shape for a state word (receipt state, data quality, Ledger and Stocky states). */
 /* No display here: some of these are hidden per journal by their own rules (the BMI .pill in person cards). */

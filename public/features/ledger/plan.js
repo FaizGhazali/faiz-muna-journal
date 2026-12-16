@@ -75,6 +75,14 @@ export function renderPlan() {
     ${plan ? `<section class="panel lpbills" data-card="bills" data-title="Bills this month" aria-labelledby="lpbTitle"${billOpen ? ` data-force="l"` : ""}>${bills(v, billOpen ? "l" : size("bills"))}</section>` : ""}`;
 }
 
+// What's left to spend this pay month and per day (the money plan's own numbers), for the Add spending card. Null
+// until there's a plan.
+export function spendLeft(day = ctx?.today()) {
+  if (!ctx || !plan) return null;
+  const v = planView({ plan, commitments, paid, txns: ctx.txns(), day, incomeSen: realIncome(day).totalSen });
+  return { freeSen: v.freeSen, perDaySen: v.perDaySen, to: v.to };
+}
+
 // The month's real income (logged salaries and extras; the plan's until a salary is logged), logic/income.js.
 export function realIncome(day = ctx.today()) {
   const pay = payOf(plan);

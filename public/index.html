@@ -675,6 +675,7 @@ try {
   <div class="view" id="meals" hidden>
     <button type="button" class="pg-entry" id="pgInvite" hidden><span><strong>Expecting?</strong><small>A Malaysian menu for every week, one tap to log</small></span><span aria-hidden="true">＋</span></button>
     <section class="panel pgcard" id="pgCard" aria-labelledby="pgTitle" hidden></section>
+    <section class="panel c-hero mealsum" id="mealSum" aria-label="The day so far" data-title="The day so far"></section>
     <section class="panel mcard" id="mealCard" aria-labelledby="mealTitle"></section>
     <section class="panel mealday" id="mealDay" aria-label="Meals logged"></section>
     <div class="jslot" data-slot="meals"><p class="eyebrow jhead">Meal history, each of you</p></div>
@@ -696,10 +697,14 @@ try {
     <section class="panel ltrends" id="ledgerTrends" data-card="trends" aria-labelledby="ltTitle" data-title="Spending trends"></section>
     <section class="panel lrecent" id="ledgerList" data-card="recent" aria-label="Recent spending" data-title="Recent"></section>
   </div>
-  <section class="dycheck" id="dyCheck" aria-label="Check in" hidden>
-    <div class="panel mood" id="moodCard" aria-label="Yesterday's mood" data-title="Yesterday"></div>
-    <div class="panel reflect" id="reflectCard" aria-label="Reflection" data-title="Reflect"></div>
-    <div class="panel dyhealth" id="dyHealth" aria-label="Today's health" data-title="Today's health"></div>
+  <!-- Dearly's daily check-in: one card under the writing hero (moved there by diaryui.js), three parts. -->
+  <section class="panel dycheck" id="dyCheck" aria-labelledby="dyCheckTitle" data-title="Daily check-in" hidden>
+    <h2 id="dyCheckTitle">Daily check-in</h2>
+    <div class="dyck">
+      <div class="ck mood" id="moodCard" aria-label="Yesterday's mood"></div>
+      <div class="ck reflect" id="reflectCard" aria-label="Reflection"></div>
+      <div class="ck dyhealth" id="dyHealth" aria-label="Today's health"></div>
+    </div>
   </section>
   <div class="view diary" id="diary" hidden aria-label="Dearly, your diary"></div>
   <div class="view stocky" id="stocky" hidden aria-label="Stocky, your groceries"></div>

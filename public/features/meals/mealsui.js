@@ -329,7 +329,8 @@ function renderDay() {
   const mine = meals.filter((m) => m.person === who() && m.date === date).sort((a, b) => (a.at || 0) - (b.at || 0));
   const t = dayTotal(mine), label = date === today() ? "Today" : parse(date).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "short" });
   const unweighed = mine.some((m) => m.pregnancyDish && !m.items?.length);
-  host.innerHTML = `<h2>${esc(label)}</h2>
+  renderSum(mine, t, label, unweighed);
+  host.innerHTML = `<h2>${esc(date === today() ? "Logged today" : `Logged on ${label}`)}</h2>
     ${unweighed ? '<p class="note">Totals leave out meals without grams.</p>' : ""}
     ${!unweighed || mine.some((m) => m.items?.length) ? `<div class="mtot">${totHtml(t)}</div>` : ""}
     ${mine.length ? Object.keys(SLOTS).map((k) => {
@@ -342,6 +343,17 @@ function renderDay() {
         ${canEdit(m.person) ? `<button type="button" class="mini" data-ask-meal="${esc(m.id)}">Delete</button>` : ""}
       </div>`).join("")}</div>`;
     }).join("") : `<p class="note">Nothing logged for this day yet.</p>`}`;
+}
+
+// The day so far, first on Meals: the totals and which meals are in, so logging (the card under it) answers it.
+function renderSum(mine, t, label, unweighed) {
+  const host = $("mealSum"); if (!host) return;
+  const p = people().find((x) => x.id === who());
+  const slots = Object.keys(SLOTS).map((k) => { const n = mine.filter((m) => m.slot === k).length;
+    return `<span class="c-status${n ? " is-in" : ""}">${n ? ico("check") : ""}${esc(SLOTS[k])}</span>`; }).join("");
+  host.innerHTML = `<p class="c-eyebrow">${esc(p ? `${p.name} · ${label}` : label)}</p>
+    <h2>${mine.length && (!unweighed || mine.some((m) => m.items?.length)) ? `${t.kcal} kcal so far` : "Nothing logged yet"}</h2>
+    <div class="mslots" aria-label="Meals logged">${slots}</div>`;
 }
 
 async function deleteMeal(m) {

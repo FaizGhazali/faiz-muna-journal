@@ -63,7 +63,12 @@ export function render(data = false) {
   if (data && (r.page === "write" || r.page === "edit") && S.painted === key && S.ed) return;
   if (S.painted !== key) { S.aboutMsg = ""; S.modelUi = ""; if (S.flash && S.flash.id !== r.id) S.flash = null; if (r.page !== "dash") scrollTo({ top: 0 }); }
   S.route = r.page;
+  // The daily check-in lives in index.html (mood, reflection and health draw into it) and sits under the hero on the
+  // dashboard; it steps out before any page redraw so innerHTML never takes it away.
+  const check = $("dyCheck");
+  if (check && view.contains(check) && (r.page !== "dash" || S.painted !== key)) view.before(check);
   if (r.page === "dash") dashboard.renderDash(S.painted !== key);
+  if (r.page === "dash" && check && $("dyHero") && $("dyHero").nextElementSibling !== check) $("dyHero").after(check);
   else if (r.page === "read") read.renderRead(r.id);
   else if (r.page === "write" || r.page === "edit") editor.renderEditor(r.page === "edit" ? r.id : null);
   else if (r.page === "ai") settings.renderSettings();

@@ -15,7 +15,7 @@ import { initImport, startImport, renderImport } from "./import.js";
 import { initTrends, renderTrends } from "./trends.js";
 import { initRules, startRules, renderRules } from "./rules.js";
 import { ensureSeeds, addAccount, saveCycle } from "./seeds.js";
-import { initPlan, planSubs, renderPlan, planState, billEntry } from "./plan.js";
+import { initPlan, planSubs, renderPlan, planState, billEntry, spendLeft } from "./plan.js";
 import { payOf, monthOf, monthRange, addMonths, bucketsOf, txnBucket, ownBucket } from "../../logic/moneyplan.js";
 import { initSpend, renderSpend, shopHtml } from "./spend.js";
 export { allSpending, loadSpending, editShop } from "./spend.js";
@@ -101,7 +101,7 @@ export function initLedger(opts) {
   const shared = { db: () => db, commit, people, today, accounts: () => live(), programs: () => programs, cycles: () => cycles, txns: () => txns, incomes: () => incomes, refresh: () => refreshLedger(), board };
   initTrends(shared);
   initRules(shared);
-  initPlan({ ...shared, me, planChanged: () => renderAnalytics(), billsChanged: opts.billsChanged });
+  initPlan({ ...shared, me, planChanged: () => { renderAnalytics(); paintLeft(); }, billsChanged: opts.billsChanged });
   initAnalytics(shared);
   initFuel(shared);
   initDocs({ db: () => db, commit, me });
@@ -163,6 +163,16 @@ const purchaseActions = `<div class="actions" id="lgAfterSave" hidden>
     <button type="button" id="lgStocky">Add item in Stocky</button>
     <button type="button" id="lgNextReceipt">Next receipt</button>
   </div>`;
+// Beside Save: what's left this pay month, so adding spending and the money plan answer each other (pass 3).
+function paintLeft() {
+  const v = f.type === "purchase" ? spendLeft() : null;
+  document.querySelectorAll("[data-lgleft]").forEach((el) => {
+    el.hidden = !v;
+    if (v) el.innerHTML = v.freeSen < 0 ? `<b class="over">${rm(-v.freeSen, { whole: true })}</b> over this month`
+      : `<b>${rm(v.freeSen, { whole: true })}</b> left · ${rm(v.perDaySen, { whole: true })} a day`;
+  });
+}
+
 function renderAdd() {
   const card = $("ledgerAdd"), a = acct();
   if (cardForm || !live().length) { if (sheetView) closeSheet(); card.dataset.force = "l"; card.dataset.why = "card"; return renderCardForm(card); }
@@ -194,7 +204,7 @@ function renderAdd() {
       <div class="two">${amount}${pay ? "" : `<div>${where}</div>`}</div>
       <p class="lgquick"><span id="lgQuick"></span> <button type="button" class="mini" id="lgAll">More options</button></p>
       <div class="lwarn" id="lgWarn" role="status" hidden></div>
-      <div class="actions"><button type="button" class="primary" id="lgSave">Save</button></div>
+      <div class="actions"><button type="button" class="primary" id="lgSave">Save</button><span class="lgleft" data-lgleft></span></div>
       <p class="msg" id="lgMsg" aria-live="polite"></p>` : `
       <div class="mhead"><h2 id="${tid}">${title}</h2>${close}
         <label class="mealdate">Day<input type="date" id="lgDate" value="${esc(f.date)}" max="${today()}"></label></div>
@@ -208,11 +218,12 @@ function renderAdd() {
       <label>Category <small id="lgWhy"></small><select id="lgCat">${CATS.map((c) => `<option value="${c.id}"${c.id === f.cat ? " selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label>
       <div id="lgBucket"></div>`}
       <div class="lwarn" id="lgWarn" role="status" hidden></div>
-      <div class="actions"><button type="button" class="primary" id="lgSave">Save</button>${fewer != null ? `<button type="button" class="mini" id="lgFew" data-to="${fewer}">Fewer options</button>` : ""}<button type="button" class="mini" id="lgCard">＋ Card or wallet</button></div>
+      <div class="actions"><button type="button" class="primary" id="lgSave">Save</button><span class="lgleft" data-lgleft></span>${fewer != null ? `<button type="button" class="mini" id="lgFew" data-to="${fewer}">Fewer options</button>` : ""}<button type="button" class="mini" id="lgCard">＋ Card or wallet</button></div>
       <p class="msg" id="lgMsg" aria-live="polite"></p>`;
     host.innerHTML = small ? `<div class="gsin ladd">${html}${purchaseActions}</div>` : html + purchaseActions;
   }
   if ($("lgSave")) $("lgSave").disabled = savingSpending;
+  paintLeft();
   if ($("lgAfterSave")) $("lgAfterSave").hidden = !savedPurchase;
   paintSug();
   paintWhy(); paintWarn(); paintQuick();
