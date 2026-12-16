@@ -116,6 +116,7 @@ function drawChart() {
       base = top;
     });
     if (r.totalSen > 0) svg += `<text class="val" x="${x + bw / 2}" y="${Y(r.totalSen) - 5}" text-anchor="middle">${rmShort(r.totalSen)}</text>`;
+    else svg += `<text x="${x + bw / 2}" y="${Y(0) - 5}" text-anchor="middle">–</text>`; // nothing logged that month: a dash, not RM0
     const [y, m] = r.ym.split("-").map(Number);
     svg += `<text x="${x + bw / 2}" y="${H - 6}" text-anchor="middle">${MON[m - 1]}${m === 1 ? ` ${String(y).slice(2)}` : ""}</text>`;
     svg += `<rect class="hit" data-i="${i}" x="${L + band * i}" y="${T}" width="${band}" height="${ph}" fill="transparent"/>`;

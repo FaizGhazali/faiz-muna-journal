@@ -1171,7 +1171,7 @@ a.btn.mini { font-size: 13px; font-weight: 400; padding: 4px 10px; color: var(--
 .dy-line { margin: 4px 0 8px; font: italic 16px/1.5 var(--serif) }
 .dy-go { font-size: 16px; padding: 12px 18px }
 #diary .btn.primary, #diary button.primary { background: var(--paper-accent); border-color: var(--paper-accent); color: #fff }
-#diary .chip[aria-pressed="true"] { background: var(--paper-accent); border-color: var(--paper-accent); color: #fff }
+#diary .dy-style .mini[aria-pressed="true"], #diary .chip[aria-pressed="true"] { background: var(--paper-accent); border-color: var(--paper-accent); color: #fff }
 .dy-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 12px 0 0; padding-top: 12px; border-top: 1px dashed var(--paper-line) }
 .dy-stats div { min-width: 0 }
 .dy-stats dt { font-size: 12px; color: var(--paper-muted) }
@@ -1863,7 +1863,7 @@ button.fu-line { background: none; border-left: 0; border-right: 0; border-botto
 .taxsheet nav [aria-pressed=true] { color: var(--on-accent); background: var(--accent); border-color: var(--accent) }
 .taxgroup { display: grid; gap: 10px; border-top: 1px solid var(--line); padding-top: 12px }
 .taxreview { display: grid; gap: 8px; list-style: none; padding: 0; margin: 0 }
-.taxreview li { background: var(--bg); border: 1px solid var(--line); border-inline-start: 3px solid var(--accent); padding: 10px 12px; border-radius: 10px }
+.taxreview li { background: var(--accent-soft); border: 0; padding: 12px 14px; border-radius: 12px }
 .taxreview li span, .taxlines small, .taxtable small { display: block; color: var(--muted) }
 .taxlines { margin: 0 }
 .taxlines div { display: flex; align-items: baseline; gap: 8px; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--line) }
@@ -3103,10 +3103,29 @@ header.top { padding-bottom: 16px; border-bottom: 1px solid var(--line) }
 .c-status { display: inline-flex; align-items: center; gap: 6px }
 .c-status, .rc-state, .bl-q { padding: 3px 10px; border-radius: 99px; font-size: 12px; font-weight: 650; line-height: 1.5 }
 
-/* Charts: every axis and label the same size and colour; values a step darker. */
-.chart text, .lpchart text, .calyear text, .g-spark text, .sk-history text { font: 11px var(--body); fill: var(--muted); font-variant-numeric: tabular-nums }
+/* Charts (pass 3): one look for every chart in the app, SVG or HTML bars.
+   - Axis and period labels: 11 px, muted, tabular figures. Values on or above a bar: 12 px, 650, ink.
+   - Grid lines: hairline --line; the zero / base line a step darker (--muted at 1 px).
+   - Legends: 12 px muted, 10 px rounded swatches, 6 × 14 px gaps, wrap under the chart.
+   - Tooltips: ink on paper reversed, 12 px, 8 px radius.
+   - No data is "–" or a dashed empty track, never a zero bar (Fuel's months, Running's weeks, Meals' unlogged days). */
+.chart text, .lpchart text, .calyear text, .g-spark text, .sk-history text, .ltchart text { font: 11px var(--body); fill: var(--muted); font-variant-numeric: tabular-nums }
 .chart text.val { fill: var(--ink); font-weight: 650; font-size: 12px }
-.chart .grid, .lpchart .axis, .g-spark .g-axis { stroke: var(--line); stroke-width: 1 }
+.chart .grid, .lpchart .axis, .g-spark .g-axis, .sk-history-grid { stroke: var(--line); stroke-width: 1 }
+.tr-bars small, .fu-bars button, .mmbars small, .hb-bars small { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums }
+.tr-bars b, .fu-bars button span { font-size: 12px; font-weight: 650; color: var(--ink); font-variant-numeric: tabular-nums }
+.legend, .mlegend, .callegend, .sk-history-legend, .tr-key, .fu-key, .lleg { font-size: 12px; color: var(--muted); gap: 6px 14px }
+:is(.mlegend, .tr-key, .fu-key) i, .fu-k, .lleg .sw, .sk-history-legend li span { width: 10px; height: 10px; border-radius: 3px }
+.tip { font-size: 12px; border-radius: 8px; font-variant-numeric: tabular-nums; box-shadow: var(--shadow) }
+.tr-bars li.is-none .tr-bar { background: none; border: 1px dashed var(--line) }
+.tr-bars li.is-none b { color: var(--muted); font-weight: 500 }
+/* Period selectors on charts (Health's 7 / 30 / 90 days, Meals' 14 days / Year, Fuel's RM / Litres / Routine, the
+   Calendar's Month / Agenda): one segmented control. Filters (who, card, category) stay chips. */
+.g-switch, .fu-tabs, .cal-mode, .calhead > .chips { display: inline-flex; gap: 3px; padding: 3px; border: 0; border-radius: var(--r-ctl); background: var(--surface-2) }
+.g-switch, .fu-tabs { display: flex }
+:is(.g-switch, .fu-tabs, .cal-mode, .calhead > .chips) button { flex: 1; min-height: 44px; padding: 6px 14px; border: 0; border-radius: 9px; background: none;
+  color: var(--muted); font: 600 13px var(--body); box-shadow: none }
+:is(.g-switch, .fu-tabs, .cal-mode, .calhead > .chips) button[aria-pressed="true"] { background: var(--surface); color: var(--ink); font-weight: 700; box-shadow: var(--shadow) }
 
 /* Touch targets (pass 3): real 44 px controls with their own gap, never invisible hit areas that overlap a neighbour.
    Small buttons and chips are 44 px tall and at least 44 px wide; rows of them get 8 px between. Text links inside a
@@ -3131,6 +3150,9 @@ details > summary, .dy-fail summary, .sk-part summary, .sh-fold summary, .cal-mo
 .act-menu button.mini { min-height: 44px; justify-content: flex-start; width: 100% }
 .cal a.btn.mini, .calsheet a.btn.mini { min-height: 44px }
 .wmenu button { min-height: 48px }
+/* A row's own buttons (Edit · Delete and the like) never touch: 8 px between, wherever .btns is used. */
+:where(.btns) { display: inline-flex; flex-wrap: wrap; gap: 8px; align-items: center }
+.entry .btns, .act .btns, .sk-row .btns, .dy-modelline .btns { gap: 8px }
 
 /* Dearly: the writer's paper colour stays (a per-device choice); actions use the one action colour like every journal. */
 #diary .btn.primary, #diary button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent) }
