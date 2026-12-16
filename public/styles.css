@@ -4,14 +4,19 @@
    text, no blur behind sheets, motion that eases out without bounce (--ease). Night is a deep ink, not navy glow.
    Chart (--s*), mood (--m*) and BMI colours are separate tokens and keep their checked values. */
 :root {
-  --bg: oklch(97.6% .006 80); --surface: oklch(99.4% .003 80); --surface-2: oklch(95.6% .007 80); --ink: oklch(23% .02 275); --muted: oklch(47% .018 275); --line: oklch(90.5% .009 80);
-  --accent: oklch(47% .15 275); --on-accent: #ffffff; --accent-soft: oklch(94.5% .028 275);
+  /* Design studio visual contract (16 Dec 2026): paper, surface, ink, muted, border, action, action soft. */
+  --bg: #f7f4ed; --surface: #fffcf7; --surface-2: oklch(95.2% .008 85); --ink: #27283a; --muted: #65666f; --line: #dedbd3;
+  --accent: #414475; --on-accent: #ffffff; --accent-soft: #eeedf7;
+  /* Chapter accents: decorative only (labels, hero tints), never actions or status. #app[data-chapter] picks one. */
+  --ch-dearly: #9a6273; --ch-dearly-soft: #f5e8eb; --ch-grow: #55765d; --ch-grow-soft: #e6eee4; --ch-ledger: #8b6b35; --ch-ledger-soft: #f3ecdc;
+  --ch-meals: #a46249; --ch-meals-soft: #f7e9df; --ch-stocky: #526d86; --ch-stocky-soft: #e6edf3;
+  --chapter: var(--accent); --chapter-soft: var(--accent-soft);
   --under: #4b86c4; --good: #2c9a68; --over: #d99a1c; --obese: #c9483f; --good-soft: #d8f0e4; --gold: oklch(80% .15 85); --on-gold: oklch(28% .06 70);
   --peach: oklch(93.5% .032 50); --sage: oklch(93.5% .03 140); --butter: oklch(95% .045 95); --sky: oklch(93.5% .028 240); --blush: oklch(93.5% .028 0);
   --shadow: 0 1px 2px oklch(30% .03 275 / .05);
   --shadow-lg: 0 2px 4px oklch(25% .03 275 / .06), 0 18px 40px -12px oklch(25% .03 275 / .28);
   --scrim: oklch(20% .02 275 / .55);
-  --r: 16px; --r-sm: 12px; --r-ctl: 12px;
+  --r: 18px; --r-sm: 10px; --r-ctl: 12px;
   --ease: cubic-bezier(.16, 1, .3, 1);
   --spot-ink: #353969;
   --display: "Fraunces", Georgia, serif;
@@ -36,6 +41,15 @@
   --shadow-lg: 0 2px 4px oklch(0% 0 0 / .3), 0 18px 40px -12px oklch(0% 0 0 / .7);
   --scrim: oklch(8% .01 275 / .7);
   color-scheme: dark }
+#app[data-chapter="dearly"] { --ch-base: var(--ch-dearly); --chapter: var(--ch-dearly); --chapter-soft: var(--ch-dearly-soft) }
+#app[data-chapter="grow"] { --ch-base: var(--ch-grow); --chapter: var(--ch-grow); --chapter-soft: var(--ch-grow-soft) }
+#app[data-chapter="ledger"] { --ch-base: var(--ch-ledger); --chapter: var(--ch-ledger); --chapter-soft: var(--ch-ledger-soft) }
+#app[data-chapter="meals"] { --ch-base: var(--ch-meals); --chapter: var(--ch-meals); --chapter-soft: var(--ch-meals-soft) }
+#app[data-chapter="stocky"] { --ch-base: var(--ch-stocky); --chapter: var(--ch-stocky); --chapter-soft: var(--ch-stocky-soft) }
+/* Night: chapter colours lifted and their tints mixed from the night surface, so text on them keeps the night contrast. */
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) #app[data-chapter] {
+  --chapter: color-mix(in oklch, var(--ch-base) 55%, white); --chapter-soft: color-mix(in oklch, var(--ch-base) 24%, var(--surface)) } }
+:root[data-theme="dark"] #app[data-chapter] { --chapter: color-mix(in oklch, var(--ch-base) 55%, white); --chapter-soft: color-mix(in oklch, var(--ch-base) 24%, var(--surface)) }
 * { box-sizing: border-box }
 body { background: var(--bg); color: var(--ink); font: 16px/1.55 var(--body); -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent }
 ::selection { background: var(--accent-soft) }
@@ -51,20 +65,20 @@ html { accent-color: var(--accent); caret-color: var(--accent) }
   display: grid; gap: 24px }
 header { display: grid; gap: 4px }
 h1, h2, h3 { font-family: var(--display); margin: 0; text-wrap: balance; line-height: 1.15; font-optical-sizing: auto; font-variation-settings: "SOFT" 0, "WONK" 0 }
-h1 { font-size: clamp(32px, 7.5vw, 48px); font-weight: 650; letter-spacing: -.025em }
-h2 { font-size: 23px; font-weight: 650; letter-spacing: -.015em }
+h1 { font-size: clamp(32px, 7.5vw, 48px); font-weight: 500; letter-spacing: -.035em }
+h2 { font-size: 23px; font-weight: 550; letter-spacing: -.025em }
 h3 { font-size: 15px; font-weight: 700; font-family: var(--body); letter-spacing: -.005em }
 header p { margin: 0; color: var(--muted) }
 .note { color: var(--muted); font-size: 14px; margin: 0 }
 .banner { background: var(--accent-soft); padding: 12px 16px; border-radius: var(--r-sm); font-size: 14px; margin: 0 }
 .people { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); gap: 16px }
-.person, .panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 22px 20px; min-width: 0; box-shadow: var(--shadow) }
+.person, .panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 20px; min-width: 0; box-shadow: var(--shadow) }
 .person { display: grid; gap: 16px; align-content: start }
 .who { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px }
 .who span { color: var(--muted); font-size: 14px }
 .stats { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 28px; font-variant-numeric: tabular-nums }
 .stat small { display: block; color: var(--muted); font-size: 13px }
-.stat b { font: 650 36px/1.05 var(--display); letter-spacing: -.02em; font-variation-settings: "SOFT" 0 }
+.stat b { font: 550 36px/1.05 var(--display); letter-spacing: -.02em; font-variation-settings: "SOFT" 0 }
 .stat i { font-style: normal; font-size: 15px; color: var(--muted); margin-left: 3px }
 .pill { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border: 0; background: var(--surface-2); border-radius: 99px; font-size: 14px; font-weight: 700; margin-bottom: 3px }
 .pill::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--c) }
@@ -173,10 +187,11 @@ body:has(#app:not([hidden])) .theme.corner { display: none }
 /* Pages: Dashboard and Activities, plus whose activities are shown. */
 .view { display: grid; gap: 24px; min-width: 0 }
 .navrow { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px }
-.tabs { display: flex; gap: 4px; border: 1px solid var(--line); border-radius: var(--r-ctl); padding: 4px; background: var(--surface); box-shadow: var(--shadow) }
-.tabs a { padding: 8px 16px; border-radius: 9px; color: var(--muted); text-decoration: none; font-weight: 700; font-size: 15px; transition: background-color .2s, color .2s }
-.tabs a { display: inline-flex; align-items: center; gap: 6px; min-height: 40px }
-.tabs a[aria-current] { color: var(--ink); background: var(--surface-2); box-shadow: inset 0 -2px 0 var(--accent) } /* the page you're on: underlined (decided 16 Dec 2026 with the Calendar) */
+.tabs { display: flex; gap: 22px; border-bottom: 1px solid var(--line) }
+.tabs a { position: relative; padding: 0 2px; color: var(--muted); text-decoration: none; font-weight: 600; font-size: 15px; transition: color .2s }
+.tabs a { display: inline-flex; align-items: center; gap: 6px; min-height: 44px }
+.tabs a:hover { color: var(--ink) }
+.tabs a[aria-current] { color: var(--accent); font-weight: 700; box-shadow: inset 0 -2px 0 var(--accent) } /* the page you're on: underlined (decided 16 Dec 2026 with the Calendar) */
 .lbl.me { display: flex; align-items: center; gap: 8px; font-weight: 400; color: var(--muted) }
 .lbl.me .seg { min-width: 170px }
 .lbl.me .seg label { padding: 6px 12px; font-size: 14px }
@@ -2566,7 +2581,7 @@ button.sh-row:hover, button.sh-item:hover { background: var(--surface-2) }
 .gh-brand { display: flex; align-items: center; gap: 10px; min-width: 0 }
 .gh-mark { flex: none }
 .gh-mark .spot { width: 64px; height: 48px }
-.gh-name { margin: 0; font: 700 32px/1 var(--display); letter-spacing: -.03em; font-variation-settings: "SOFT" 0, "WONK" 0 }
+.gh-name { margin: 0; font: 500 32px/1 var(--display); letter-spacing: -.035em; font-variation-settings: "SOFT" 0, "WONK" 0 }
 .gh-sub { margin: 3px 0 0; color: var(--muted); font-size: 13px }
 .gh-who .lbl.me { margin: 0 }
 .gh-who .lbl.me > span { display: none }
@@ -3003,3 +3018,10 @@ span.bl-cell { cursor: default; border-style: dashed; color: var(--muted) }
 .backpill.is-saved { background: var(--accent-soft) }
 @keyframes backin { from { opacity: 0; transform: translateY(10px) } to { opacity: 1; transform: none } }
 @media (prefers-reduced-motion: reduce) { .backpill { animation: none } }
+
+/* Design studio pass (16 Dec 2026, docs/design-coverage.md): page padding 16 px on a phone, 28 px from 700 px;
+   44 px targets on the buttons people act with; Grow's subtitle in its chapter colour (decorative). */
+@media (min-width: 700px) { #app.wrap { padding-left: max(28px, env(safe-area-inset-left, 0px)); padding-right: max(28px, env(safe-area-inset-right, 0px)) } }
+button.primary, .actions > button:not(.mini), form button[type="submit"] { min-height: 44px }
+header.top { padding-bottom: 16px; border-bottom: 1px solid var(--line) }
+.growhead .gh-sub { color: var(--chapter) }
