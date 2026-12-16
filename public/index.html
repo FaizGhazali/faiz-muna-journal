@@ -618,6 +618,7 @@ try {
     <div class="actions">
       <button type="button" class="theme"></button>
       <button type="button" id="install" hidden>Install app</button>
+      <button type="button" data-settings><svg class="ico" aria-hidden="true"><use href="#i-sliders"/></svg> Settings</button>
       <button type="button" id="signOut">Sign out</button>
     </div>
   </header>
@@ -699,6 +700,27 @@ try {
   <div class="view stocky" id="stocky" hidden aria-label="Stocky, your groceries"></div>
   <dialog class="gsheet sk-sheet" id="skSheet" aria-labelledby="skSheetTitle"></dialog>
   <dialog class="gsheet sh-sheet" id="shopSheet" aria-labelledby="shopSheetTitle"></dialog>
+  <dialog class="gsheet sh-sheet st-sheet" id="setSheet" aria-labelledby="setTitle"><div class="gsin">
+    <div id="setBody"></div>
+    <section class="st-sec data" aria-labelledby="dataTitle">
+      <h4 id="dataTitle">Backup</h4>
+      <p class="note">Save everything to a file on this phone, or load a backup file back in.</p>
+      <div class="actions">
+        <button type="button" id="exportBtn">Save backup</button>
+        <button type="button" id="importBtn">Load backup</button>
+        <input type="file" id="importFile" accept=".json,application/json" hidden>
+      </div>
+      <div id="importAsk" hidden>
+        <p id="importText"></p>
+        <div class="actions">
+          <button type="button" class="primary" id="importYes">Load it</button>
+          <button type="button" id="importNo">Cancel</button>
+        </div>
+      </div>
+      <p class="note" id="dataMsg" role="status"></p>
+    </section>
+    <div class="st-foot" id="setFoot"></div>
+  </div></dialog>
   <dialog class="gsheet" id="lsSheet" aria-labelledby="lsSheetTitle"></dialog>
   <dialog class="gsheet" id="lgSheet" aria-labelledby="lgSheetTitle"></dialog>
   <dialog class="gsheet" id="ldSheet" aria-labelledby="ldSheetTitle"></dialog>
@@ -787,23 +809,6 @@ try {
       <div class="feed" id="feed"></div>
     </div>
   </div>
-  <section class="panel data" aria-labelledby="dataTitle">
-    <h2 id="dataTitle">Backup</h2>
-    <p class="note">Save everything to a file on this phone, or load a backup file back in.</p>
-    <div class="actions">
-      <button type="button" id="exportBtn">Save backup</button>
-      <button type="button" id="importBtn">Load backup</button>
-      <input type="file" id="importFile" accept=".json,application/json" hidden>
-    </div>
-    <div id="importAsk" hidden>
-      <p id="importText"></p>
-      <div class="actions">
-        <button type="button" class="primary" id="importYes">Load it</button>
-        <button type="button" id="importNo">Cancel</button>
-      </div>
-    </div>
-    <p class="note" id="dataMsg" role="status"></p>
-  </section>
   <footer id="foot"></footer>
   </div>
   <div class="view" id="activities" hidden>
@@ -870,13 +875,13 @@ try {
       <button type="button" role="menuitem" data-go="guide"><span aria-hidden="true"><svg class="ico" aria-hidden="true"><use href="#i-help"/></svg></span>Show me how</button>
       <button type="button" role="menuitem" data-go="shops" data-shops><span aria-hidden="true"><svg class="ico" aria-hidden="true"><use href="#i-bag"/></svg></span>Shops</button>
       <button type="button" role="menuitem" data-go="mealsets"><span aria-hidden="true"><svg class="ico" aria-hidden="true"><use href="#i-plate"/></svg></span>Meal sets and foods</button>
-      <button type="button" role="menuitem" data-go="backup"><span aria-hidden="true"><svg class="ico" aria-hidden="true"><use href="#i-save"/></svg></span>Backup</button>
+      <button type="button" role="menuitem" data-go="settings" data-settings><span aria-hidden="true"><svg class="ico" aria-hidden="true"><use href="#i-sliders"/></svg></span>Settings and backup</button>
       <button type="button" role="menuitem" data-go="widget" hidden><span aria-hidden="true"><svg class="ico" aria-hidden="true"><use href="#i-phone"/></svg></span>Home-screen widget</button>
       <button type="button" role="menuitem" data-go="tips"><span aria-hidden="true"><svg class="ico" aria-hidden="true"><use href="#i-bulb"/></svg></span>Show tips again</button>
     </div>
     <div class="wtip" id="wheelTip" role="note" hidden>
       <div class="wtipin">
-        <p>More lives here: Show me how, shops, meal sets and backup.</p>
+        <p>More lives here: Show me how, shops, meal sets, settings and backup.</p>
         <div class="wtipfoot">
           <label><input type="checkbox" id="tipNever"> Don't show again</label>
           <button type="button" id="tipOk">Got it</button>

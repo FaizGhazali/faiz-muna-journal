@@ -809,12 +809,7 @@ export function initWheel() {
     hide();
     if (go === "widget") { offerWidget(); return; }
     if (go === "shops") return; // its [data-shops] opens the Shops pop-up (features/shops/shopsui.js)
-    if (go === "backup") {
-      // The backup card lives at the bottom of Grow's Health; open it first when another page is showing.
-      const go2 = () => document.querySelector("#app .data")?.scrollIntoView({ behavior: "smooth", block: "start" });
-      if ($("home").hidden) { location.hash = "#health"; setTimeout(go2, 120); } else go2();
-      return;
-    }
+    if (go === "settings") return; // its [data-settings] opens the Settings pop-up (shell/settings.js)
     location.hash = `#${go}`;
     scrollTo({ top: 0 });
   });

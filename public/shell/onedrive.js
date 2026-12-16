@@ -88,6 +88,12 @@ async function token() {
   catch (e) { throw Object.assign(e, { connect: true }); }
 }
 
+// For Settings: { on, until (ms when it stops, or null if unknown) }.
+export function connection() {
+  const t = store.get(KEY);
+  return { on: connected(), until: t?.since ? t.since + LIFE_MS : null };
+}
+
 // Forget OneDrive on this phone (the files stay in OneDrive).
 export const disconnect = () => store.set(KEY, null);
 

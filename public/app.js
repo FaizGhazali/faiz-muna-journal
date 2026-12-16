@@ -40,6 +40,8 @@ import { initZoom } from "./core/zoom.js";
 import { initMotion } from "./core/motion.js";
 import { initGuides } from "./shell/tour.js";
 import { initWidget } from "./shell/widget.js";
+import { initSettings } from "./shell/settings.js";
+import { passHtml, onPassClick } from "./features/ledger/setelpass.js";
 import { initDiary, startDiary, stopDiary, refreshDiary, diaryList, seedDiaryDate } from "./features/diary/diaryui.js";
 import { initLedger, startLedger, stopLedger, refreshLedger, refreshLedgerParts, billsDue, billsRange, payBill, undoPayBill, ledgerShops, ledgerData, allSpending, loadSpending, editShop } from "./features/ledger/ledgerui.js";
 import { initShops, openStore, refreshShops } from "./features/shops/shopsui.js";
@@ -243,4 +245,5 @@ initTopBar();
 initPassFields();
 initInstall();
 initWidget();
+initSettings({ name: () => nameOf(selfId()), setel: { html: passHtml, click: onPassClick } }); // the Settings pop-up (shell/settings.js)
 if ("serviceWorker" in navigator && !LOCAL) navigator.serviceWorker.register("/sw.js");

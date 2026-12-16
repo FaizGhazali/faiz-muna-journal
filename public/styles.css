@@ -2826,3 +2826,24 @@ button.sh-row:hover, button.sh-item:hover { background: var(--surface-2) }
 .tr-laps li small { grid-column: 2 / 4; color: var(--muted); font-size: 12px }
 .tr-lapbar { height: 8px; border-radius: 4px; background: var(--surface-2); overflow: hidden }
 .tr-lapbar i { display: block; height: 100%; border-radius: 4px; background: var(--accent) }
+
+/* Settings pop-up (shell/settings.js) */
+.st-sheet .gsin { gap: 0 }
+.st-sheet .mhead { align-items: center; margin-bottom: 4px }
+.st-sheet .mhead h3 { display: flex; align-items: center; gap: 8px; margin: 0 }
+.st-sheet .mhead .lsx { margin-left: auto }
+.st-sec { display: grid; gap: 10px; padding: 16px 0; border-top: 1px solid var(--line) }
+.st-sec:first-of-type { border-top: 0 }
+.st-sec h4 { margin: 0; font-size: 13px; letter-spacing: .04em; text-transform: uppercase; color: var(--muted) }
+.st-seg { display: flex; flex-wrap: wrap; gap: 6px }
+.st-status { display: flex; align-items: center; gap: 8px; font-weight: 600 }
+.st-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted) }
+.st-dot.is-on { background: var(--good) }
+.st-row { display: flex; align-items: center; justify-content: space-between; gap: 12px }
+.st-row b { display: block; font-weight: 600 }
+.st-row small { display: block; color: var(--muted); font-size: 13px }
+.st-row .mini { flex: none }
+.st-foot { padding-top: 16px; border-top: 1px solid var(--line) }
+.st-foot:empty { display: none }
+.st-foot button { width: 100% }
+.st-sheet .lsetelpw, .st-sheet .lsetelpw .spw { margin: 0; padding: 0; border: 0 }
