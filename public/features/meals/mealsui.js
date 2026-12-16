@@ -37,7 +37,7 @@ let burnEdit = null; // the person whose watch burn is being typed
 let date = today(), slot = slotAt(new Date().getHours()), picked = null, rows = [], naming = false, cardMsg = "";
 // Library editing: { kind: "food"|"set", id|null }. Deletes ask through confirmDelete().
 let moreSets = false; // showing other meals' sets on the card
-let editing = null, setRows = [], setSlots = [], libMsg = "";
+let editing = null, setRows = [], setSlots = [], libMsg = "", libAt = "food", fresh = null; // libAt: the list the last message is about; fresh: the item just added, lit up once
 // How the set being edited is made: "cooked" (ingredients from the Price book) or "bought" (a price per plate).
 let setMade = "", setIngr = [], setServes = "", setPrice = "";
 let setTitle = ""; // the name typed in the set form, kept when the form redraws
@@ -359,13 +359,15 @@ function renderLib() {
   const ed = (kind, id) => editing && editing.kind === kind && editing.id === id;
   host.innerHTML = `<h2>Your meal sets</h2>
     <p class="note">A set is a plate you eat often. The grams here are a starting point: after you weigh a food ${LEARN_AFTER} times, your usual amount is filled in for you.</p>
-    <div class="mlist">${sets.map((s) => ed("set", s.id) ? setForm(s) : `<div class="mitem"><div><b>${esc(s.name)}</b><small class="slottags">${(s.slots?.length ? s.slots.filter((k) => SLOTS[k]).map((k) => SLOTS[k]) : ["Any meal"]).map((t) => `<span>${esc(t)}</span>`).join("")}</small><small>${esc((s.items || []).filter((x) => fname(x.food)).map((x) => `${fname(x.food)} ${x.g} g`).join(" · ") || "No foods")}</small>${s.made ? `<small class="mcost">${costLine(s)}</small>` : ""}</div><span class="btns">${delBtns("set", s.id)}</span></div>`).join("")}</div>
     ${ed("set", null) ? setForm(null) : foods.length ? `<button type="button" data-act="new" data-kind="set">+ New meal set</button>` : ""}
+    ${!editing && libMsg && libAt === "set" ? `<p class="note" id="libMsg" role="status">${esc(libMsg)}</p>` : ""}
+    <div class="mlist">${sets.map((s) => ed("set", s.id) ? setForm(s) : `<div class="mitem${fresh === s.id ? " lflash" : ""}" data-mid="${esc(s.id)}"><div><b>${esc(s.name)}</b><small class="slottags">${(s.slots?.length ? s.slots.filter((k) => SLOTS[k]).map((k) => SLOTS[k]) : ["Any meal"]).map((t) => `<span>${esc(t)}</span>`).join("")}</small><small>${esc((s.items || []).filter((x) => fname(x.food)).map((x) => `${fname(x.food)} ${x.g} g`).join(" · ") || "No foods")}</small>${s.made ? `<small class="mcost">${costLine(s)}</small>` : ""}</div><span class="btns">${delBtns("set", s.id)}</span></div>`).join("")}</div>
     <h2 id="foodLib">Your foods <small>per 100 g</small></h2>
     <p class="note">Find the numbers on the pack or a nutrition website. They're for 100 g, so any portion works them out.</p>
-    <div class="mlist">${foods.map((f) => ed("food", f.id) ? foodForm(f) : `<div class="mitem"><div><b>${esc(f.name)}</b><small>${f.kcal} kcal · carbs ${num(f.carb || 0)} g · protein ${num(f.protein || 0)} g · fat ${num(f.fat || 0)} g</small></div><span class="btns">${delBtns("food", f.id)}</span></div>`).join("")}</div>
     ${ed("food", null) ? foodForm(null) : `<button type="button" data-act="new" data-kind="food">+ New food</button>`}
-    <p class="note" id="libMsg" role="status">${esc(libMsg)}</p>`;
+    ${!editing && libMsg && libAt === "food" ? `<p class="note" id="libMsg" role="status">${esc(libMsg)}</p>` : ""}
+    <div class="mlist">${foods.map((f) => ed("food", f.id) ? foodForm(f) : `<div class="mitem${fresh === f.id ? " lflash" : ""}" data-mid="${esc(f.id)}"><div><b>${esc(f.name)}</b><small>${f.kcal} kcal · carbs ${num(f.carb || 0)} g · protein ${num(f.protein || 0)} g · fat ${num(f.fat || 0)} g</small></div><span class="btns">${delBtns("food", f.id)}</span></div>`).join("")}</div>`;
+  if (fresh) { const el = host.querySelector(`[data-mid="${CSS.escape(fresh)}"]`); if (el) { fresh = null; el.scrollIntoView({ block: "nearest", behavior: "smooth" }); } } // waits until the saved item is in the list
 }
 function foodForm(f) {
   const v = (k) => (f && f[k] != null ? esc(f[k]) : "");
@@ -377,7 +379,7 @@ function foodForm(f) {
       <label>Protein g<input type="number" name="protein" inputmode="decimal" min="0" max="100" step="0.1" value="${v("protein")}"></label>
       <label>Fat g<input type="number" name="fat" inputmode="decimal" min="0" max="100" step="0.1" value="${v("fat")}"></label>
     </div>
-    <div class="actions"><button type="submit" class="primary">${f ? "Save changes" : "Add food"}</button><button type="button" data-act="cancel">Cancel</button></div>
+    <p class="note" id="libMsg" role="status">${esc(libMsg)}</p><div class="actions"><button type="submit" class="primary">${f ? "Save changes" : "Add food"}</button><button type="button" data-act="cancel">Cancel</button></div>
   </form>`;
 }
 function setForm(s) {
@@ -395,7 +397,7 @@ function setForm(s) {
       <div class="seg">${[["cooked", `${ico("cook")} Cooked`], ["bought", `${ico("bag")} Bought`]].map(([k, v]) => `<input type="radio" name="made" id="made-${k}" value="${k}"${setMade === k ? " checked" : ""}><label for="made-${k}">${v}</label>`).join("")}</div>
       ${setMade === "cooked" ? cookedHtml() : setMade === "bought" ? boughtHtml() : `<small class="note">Cooked at home or bought outside? Pick one to see what a plate costs.</small>`}
     </fieldset>
-    <div class="actions"><button type="submit" class="primary">${s ? "Save changes" : "Save set"}</button><button type="button" data-act="cancel">Cancel</button></div>
+    <p class="note" id="libMsg" role="status">${esc(libMsg)}</p><div class="actions"><button type="submit" class="primary">${s ? "Save changes" : "Save set"}</button><button type="button" data-act="cancel">Cancel</button></div>
   </form>`;
 }
 // Cooked: what goes in the whole pot, picked from the Price book, and how many plates it makes.
@@ -423,9 +425,10 @@ async function submitFood(form) {
   if (error) { libSay(error); return; }
   const id = editing.id;
   if (foods.some((f) => f.id !== id && f.name.toLowerCase() === food.name.toLowerCase())) { libSay("That food is already in the list."); return; }
-  editing = null; libMsg = id ? `Saved ${food.name}.` : `Added ${food.name}.`;
-  const now = Date.now(), was = id ? foods.find((f) => f.id === id) : null;
-  await commit(() => setDoc(id ? doc(foodsCol, id) : doc(foodsCol), { ...food, created: was?.created || now, updated: now }), libMsg);
+  editing = null; libAt = "food"; libMsg = id ? `Saved ${food.name}.` : `Added ${food.name}.`;
+  const now = Date.now(), was = id ? foods.find((f) => f.id === id) : null, ref = id ? doc(foodsCol, id) : doc(foodsCol);
+  fresh = ref.id;
+  await commit(() => setDoc(ref, { ...food, created: was?.created || now, updated: now }), libMsg);
   renderLib();
 }
 async function submitSet(form) {
@@ -439,9 +442,10 @@ async function submitSet(form) {
   const slots = Object.keys(SLOTS).filter((k) => setSlots.includes(k));
   const { made, error } = readMade();
   if (error) { libSay(error); return; }
-  editing = null; setRows = []; setSlots = []; setMade = ""; setIngr = []; setTitle = ""; libMsg = `Saved "${name}".`;
+  editing = null; setRows = []; setSlots = []; setMade = ""; setIngr = []; setTitle = ""; libAt = "set"; libMsg = `Saved "${name}".`;
   const now = Date.now(), times = { created: sets.find((s) => s.id === id)?.created || now, updated: now };
   const ref = id ? doc(setsCol, id) : doc(setsCol);
+  fresh = ref.id;
   await commit(() => setDoc(ref, { name, items, ...(slots.length ? { slots } : {}), ...(pregnancyDish ? { pregnancyDish } : {}), ...made, ...times }), libMsg);
   renderLib();
 }
@@ -536,7 +540,7 @@ function wire() {
           ? `<p>Meals already logged keep their numbers.${inSets.length ? ` It's in ${inSets.length} meal set${inSets.length === 1 ? "" : "s"} (${esc(inSets.map((s) => s.name).join(", "))}), which will skip it.` : ""}</p>`
           : `<p>Meals already logged from it stay.</p>` });
       if (!ok) return;
-      libMsg = kind === "food" ? `Deleted ${name}. Meals you already logged keep their numbers.` : `Deleted "${name}".`;
+      libAt = kind; libMsg = kind === "food" ? `Deleted ${name}. Meals you already logged keep their numbers.` : `Deleted "${name}".`;
       if (picked === id) { picked = null; rows = []; renderPlate(); }
       await commit(() => deleteDoc(doc(kind === "food" ? foodsCol : setsCol, id)));
       renderLib();

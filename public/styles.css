@@ -1935,9 +1935,9 @@ html.bd-locked { overflow: hidden }
 .ledform { display: grid; gap: 12px }
 .ledform .ledtop { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px }
 .ledform .msg:empty { display: none }
-.lrow.lflash, .lpb.lflash { animation: lflash 1.8s ease-out }
+.lrow.lflash, .lpb.lflash, .mitem.lflash { animation: lflash 1.8s ease-out }
 @keyframes lflash { 0%, 35% { background: var(--good-soft); box-shadow: inset 3px 0 0 var(--good) } 100% { background: transparent; box-shadow: inset 3px 0 0 transparent } }
-@media (prefers-reduced-motion: reduce) { .lrow.lflash, .lpb.lflash { animation: none; background: var(--good-soft) } }
+@media (prefers-reduced-motion: reduce) { .lrow.lflash, .lpb.lflash, .mitem.lflash { animation: none; background: var(--good-soft) } }
 
 /* ---------- Cozy finish ---------- */
 /* Cards drift up softly when a page opens (the view switching from hidden restarts it). */
