@@ -55,3 +55,10 @@ test("Gemini's answer: out-of-range numbers, bad dates and a half-read lap table
   assert.deepEqual(r, { cadence: 170 });
   assert.deepEqual(fromGemini(null), {});
 });
+
+test("Gemini's answer: hundredths after the activity time are dropped, never read as hours", async () => {
+  const { fromGemini } = await import("../public/logic/coros.js");
+  assert.equal(fromGemini({ time: "8:33·57" }).secs, 513);
+  assert.equal(fromGemini({ time: "8:33 57" }).secs, 513);
+  assert.equal(fromGemini({ time: "1:02:15" }).secs, 3735);
+});

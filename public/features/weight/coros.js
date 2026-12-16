@@ -66,8 +66,11 @@ export async function readRunPicture(file, { token, onProgress = () => {} } = {}
       onProgress(null);
       const image = await shrinkTo(file, { wide: WIDE, long: TALL, quality: 0.82 });
       let read = fromGemini((await askReader("/read-run", { image }, t)).run);
-      // Numbers that don't agree (pace vs distance and time, average over max): once more with the stronger model.
-      if (checkRead(read).doubtful.length) {
+      const empty = (r) => !r.km && !r.secs && !r.hr;
+      // Nothing found, or numbers that don't agree (pace vs distance and time, average over max): once more
+      // with the stronger model.
+      if (empty(read)) read = fromGemini((await askReader("/read-run", { image, fallback: true }, t)).run);
+      else if (checkRead(read).doubtful.length) {
         const again = fromGemini((await askReader("/read-run", { image, fallback: true }, t).catch(() => ({}))).run);
         if ((again.km || again.secs) && checkRead(again).doubtful.length < checkRead(read).doubtful.length) read = again;
       }

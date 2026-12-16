@@ -80,6 +80,8 @@ export function parseCoros(text) {
 // COROS has six heart-rate zones; the plan uses five, so Anaerobic Power (6) is counted in zone 5.
 export const ZONES = 5;
 const secsOf = (t, lo, hi) => within(typeof t === "number" ? t : toSecs(t ?? ""), lo, hi);
+// The activity time as printed: only the clock part, so trailing hundredths ("8:33·57") never become hours.
+const clockOf = (t) => (typeof t === "string" ? t.match(/\d{1,2}(?::\d{2}){1,2}/)?.[0] : t);
 export function fromGemini(a) {
   if (!a || typeof a !== "object") return {};
   const n = (v, lo, hi, round = true) => { const x = within(Number(v), lo, hi); return x == null ? undefined : round ? Math.round(x) : x; };
@@ -88,7 +90,7 @@ export function fromGemini(a) {
     time: /^([01]\d|2[0-3]):[0-5]\d$/.test(a.start || "") ? a.start : undefined,
     sport: a.sport === "run" || a.sport === "walk" ? a.sport : undefined,
     km: (() => { const k = n(a.km, 0.1, 100, false); return k == null ? undefined : Math.round(k * 100) / 100; })(),
-    secs: secsOf(a.time, 60, 86400),
+    secs: secsOf(clockOf(a.time), 60, 86400),
     pace: secsOf(a.pace, 150, 1500),
     effort: secsOf(a.effort_pace, 150, 1500),
     best: secsOf(a.best_km, 150, 1500),
