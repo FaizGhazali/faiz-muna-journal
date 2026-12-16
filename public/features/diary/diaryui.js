@@ -22,6 +22,7 @@ let unsubs = [], onChange = () => {};
 
 // Everyone's diary entries (deleted ones included, marked). The Mood page and reflections read moods from these.
 export const diaryList = () => S.list;
+export { seedDiaryDate } from "./editor.js";
 
 export function initDiary(opts) {
   Object.assign(S, { db: opts.db, commit: opts.commit, people: opts.people, me: opts.me, getToken: opts.token || (async () => null), demo: !!opts.demo });

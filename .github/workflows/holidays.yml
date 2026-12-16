@@ -1,0 +1,43 @@
+# Malaysian public holidays: check Google's public feed against the reviewed snapshot (tools/holidays.mjs).
+# Manual for now: run it from the Actions tab ("Run workflow"). The weekly schedule is written but switched off;
+# turn it on only after reading docs/holidays.md. It never pushes main and never deploys: a change goes to a
+# review branch (holidays/review-<run>) plus a downloadable report, and is published through the normal release.
+name: Holiday check
+on:
+  workflow_dispatch:
+  # schedule:
+  #   - cron: "17 1 * * 1"   # Mondays 01:17 UTC (09:17 in Malaysia)
+permissions:
+  contents: write
+concurrency: { group: holidays, cancel-in-progress: false }
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Check the feed and write any changes
+        id: run
+        run: |
+          set +e
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tools/holidays.mjs --report holidays-report.md
+          code=$?
+          cat holidays-report.md >> "$GITHUB_STEP_SUMMARY"
+          if [ $code -ne 0 ]; then echo "::error::Holiday check failed. The last good files are unchanged."; exit $code; fi
+          if git diff --quiet -- public/data/holidays; then echo "changed=no" >> "$GITHUB_OUTPUT"; else echo "changed=yes" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: holidays-report, path: holidays-report.md, if-no-files-found: ignore }
+      - name: Put proposed changes on a review branch (never main)
+        if: steps.run.outputs.changed == 'yes'
+        run: |
+          branch="holidays/review-${{ github.run_id }}"
+          git config user.name "holiday-check"
+          git config user.email "holiday-check@users.noreply.github.com"
+          git switch -c "$branch"
+          git add public/data/holidays
+          git commit -m "Calendar: holiday data from the provider, to review" -m "Dev: skip"
+          git push origin "$branch"
+          echo "Proposed changes are on **$branch**. Review them against the official schedule before merging." >> "$GITHUB_STEP_SUMMARY"

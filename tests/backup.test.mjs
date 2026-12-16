@@ -21,5 +21,7 @@ test("every collection the app uses is backed up or skipped on purpose", () => {
   const covered = new Set([...list("COLS"), ...list("COLS_SKIPPED")]);
   const missing = [...used].filter((c) => !covered.has(c));
   assert.deepEqual(missing, []);
-  for (const c of ["pantry", "buys", "prices", "shopList", "kinds", "meals", "diary", "diaryPhotos"]) assert.ok(list("COLS").includes(c), c);
+  for (const c of ["pantry", "buys", "prices", "shopList", "kinds", "meals", "diary", "diaryPhotos", "calendarEvents"]) assert.ok(list("COLS").includes(c), c);
+  // calendar plans are restored only through restoreEvent (shared-or-owner, checked against the saved copy)
+  assert.match(src, /name === "calendarEvents"[\s\S]*restoreEvent\(body, existing, selfId\(\)\)/);
 });

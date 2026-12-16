@@ -17,8 +17,13 @@ export const canEdit = (pid) => !self || pid === self;
 export const OWNED = { ledgerIncome: "person", entries: "person", activities: "owner", habitDays: "owner", moves: "owner", meals: "person", burns: "person",
   diary: "person", diaryPhotos: "person", ledgerTxns: "spentBy", workouts: "person" };
 const BY_ID = ["diaryStyle", "nextMove", "accounts", "prefs"];
+// Calendar plans (calendarEvents) are shared-or-owner: owner "both" = either of you, "p1" / "p2" = only that person.
+// A plain OWNED entry would refuse "both", so they're handled here; backup restore also checks the saved copy first
+// (restoreEvent in logic/calendar.js). firestore.rules enforces the same.
+export const SHARED_OR_OWNER = { calendarEvents: "owner" };
 export function mayWrite(col, id, body) {
   if (BY_ID.includes(col)) return canEdit(id);
+  if (SHARED_OR_OWNER[col]) { const v = body?.[SHARED_OR_OWNER[col]]; return !!self && (v === "both" || v === self); }
   const f = OWNED[col], v = f && body?.[f];
   return !f || (f === "spentBy" && !v) || canEdit(v);
 }

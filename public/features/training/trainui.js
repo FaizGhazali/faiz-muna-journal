@@ -68,6 +68,15 @@ export function trainToday() {
   return sessions().filter((s) => s.date === t && !s.skipped && !done[s.id] && typeOf(s.type, custom()).kind !== "rest")
     .map((s) => ({ id: s.id, title: typeOf(s.type, custom()).name, detail: H.targetText(s), mins: s.mins || null, optional: !!s.optional }));
 }
+// The Calendar's view of the plan (the signed-in person's own only, never "For"): every planned session in [from, to]
+// that isn't rest or skipped, with done = ticked off by its matched workout (the same doneMap as trainToday). null while loading.
+export function trainRange(from, to) {
+  if (!me()) return [];
+  if (!T || !loaded) return null;
+  const done = doneMap(mineAll());
+  return sessions().filter((s) => s.date >= from && s.date <= to && !s.skipped && typeOf(s.type, custom()).kind !== "rest")
+    .map((s) => ({ id: s.id, date: s.date, time: s.time || "", title: typeOf(s.type, custom()).name, detail: H.targetText(s), done: !!done[s.id], optional: !!s.optional }));
+}
 // This week so far and the next open session, for Health: { week, next, plan } or null before the plan loads.
 export function trainWeek() {
   if (!T || !me()) return null;

@@ -3,7 +3,7 @@
 // Nothing here ever talks to the network, so demo visitors cost the real database nothing.
 const KEY = "journal-demo-db";
 const UNION = Symbol("union"), REMOVE = Symbol("remove"), ADD = Symbol("add");
-const OPS = { "==": (a, b) => a === b, ">=": (a, b) => a >= b, "<=": (a, b) => a <= b, ">": (a, b) => a > b, "<": (a, b) => a < b };
+const OPS = { in: (a, b) => b.includes(a), "==": (a, b) => a === b, ">=": (a, b) => a >= b, "<=": (a, b) => a <= b, ">": (a, b) => a > b, "<": (a, b) => a < b };
 
 let data = {}; // { collection: { docId: fields } }
 const listeners = new Set(), dirty = new Set();

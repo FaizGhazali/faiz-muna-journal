@@ -107,6 +107,21 @@ export function monthBills(commitments, paid, m, pay = 1) {
     ...rows.filter((r) => r.paid).sort((a, b) => (b.paid.date || "").localeCompare(a.paid.date || ""))];
 }
 
+// Every bill due inside [from, to] (the Calendar's month view, spill-over days included), on its real due date, keeping
+// its pay-month key so Paid / Undo tick the same ledgerPaid doc Ledger uses. Each pay month touching the window is
+// walked, plus the next one (a bill due on or after payday is paid from the next pay month).
+export function billsBetween(commitments, paid, from, to, pay = 1) {
+  const out = [], seen = new Set();
+  for (let m = monthOf(from, pay), last = addMonths(monthOf(to, pay), 1); m <= last; m = addMonths(m, 1)) {
+    for (const r of monthBills(commitments, paid, m, pay)) {
+      const k = paidKey(r.c.id, m);
+      if (r.due < from || r.due > to || seen.has(k)) continue;
+      seen.add(k); out.push({ ...r, month: m, key: k });
+    }
+  }
+  return out.sort((a, b) => a.due.localeCompare(b.due) || a.c.name.localeCompare(b.c.name));
+}
+
 // Debt bills that belong in "Your next move" (decided 24 Nov 2026): unpaid, in the debt bucket, from LEAD_DAYS
 // before the due date until it's ticked (overdue ones stay while their pay month lasts). Worked out, never stored,
 // so nothing piles up in the Activities list. who = whoever ticked it last (they usually pay it), null = both.

@@ -16,7 +16,15 @@ const MAX_PHOTOS = 4;
 let saveTimer = 0;
 
 export const draftKey = (id) => (id ? `journal-diary-edit-${id}` : `journal-diary-draft-${pid()}`);
-function blank() { return { id: null, date: today(), title: "", notes: "", body: `${OPENING}\n\n`, mood: null, tags: "", noStyle: false, ai: false, mode: "ai", photos: [], removed: [] }; }
+// The Calendar's "Write in Dearly" asks for a day; it's used only when a new, genuinely blank page is started
+// (a restored draft keeps its own day), never a day after today, and only once.
+let seed = null;
+export function seedDiaryDate(date) {
+  seed = /^\d{4}-\d{2}-\d{2}$/.test(date || "") && date <= today() ? date : null;
+  const ed = S.ed; // a new page already open but still untouched takes the day too
+  if (seed && ed && !ed.id && !ed.title && !ed.notes && ed.body === `${OPENING}\n\n` && !store.get(draftKey(null), null)) { ed.date = seed; seed = null; }
+}
+function blank() { const d = seed || today(); seed = null; return { id: null, date: d, title: "", notes: "", body: `${OPENING}\n\n`, mood: null, tags: "", noStyle: false, ai: false, mode: "ai", photos: [], removed: [] }; }
 function fromEntry(e) {
   return { id: e.id, date: e.date, title: e.title || "", notes: e.notes || "", body: e.body || "", mood: isMood(e.mood) ? e.mood : null, tags: (e.tags || []).join(", "),
     noStyle: !!e.noStyle, ai: !!e.ai, mode: "self", photos: [], removed: [] };

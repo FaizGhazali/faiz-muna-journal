@@ -1,0 +1,17 @@
+{
+ "schema": 1,
+ "years": {
+  "2026": {
+   "file": "my-2026.json",
+   "coverage": "partial",
+   "reviewedAt": "2026-12-16",
+   "rows": 48
+  },
+  "2027": {
+   "file": "my-2027.json",
+   "coverage": "partial",
+   "reviewedAt": null,
+   "rows": 25
+  }
+ }
+}

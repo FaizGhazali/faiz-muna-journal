@@ -89,6 +89,32 @@ export function refresh() {
   onChange?.();
 }
 
+// For the Calendar (through app.js): dated tasks, both people's (tasks are visible to both, editable by their owner).
+// Only tasks with a due date; no ideas without one, habits, archived items or bills (worked out, never activities).
+export const datedTasks = (from, to) => acts.filter((a) => a.type === "task" && a.status !== "archived" && a.due && a.due >= from && a.due <= to)
+  .map((a) => ({ id: a.id, owner: a.owner, title: a.title, due: a.due, status: a.status }));
+// Open the exact activity in Pursuits: "For" switches to its owner (view only if it's the other person's), the list
+// opens on its tab, and the row is scrolled to and outlined. False when it's gone.
+export function focusActivity(id) {
+  const a = acts.find((x) => x.id === id);
+  if (!a) return false;
+  if (a.owner !== me && people().some((p) => p.id === a.owner)) { me = a.owner; store.set("journal-me", me); }
+  tab = bucket(a); typeFilter = ""; editing = draft = null;
+  if (location.hash !== "#activities") location.hash = "#activities";
+  refresh();
+  // The list may be drawn again as the page switches (live data, the For switch): mark the row once it has settled.
+  let tries = 0;
+  const mark = () => {
+    const row = document.querySelector(`#list .act[data-aid="${CSS.escape(id)}"]`);
+    if (!row || row.dataset.focused !== "1") { if (row) row.dataset.focused = "1"; if (tries++ < 6) { setTimeout(mark, 120); return; } }
+    if (!row) return;
+    row.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    row.classList.add("is-focus"); row.setAttribute("tabindex", "-1"); row.focus({ preventScroll: true });
+    setTimeout(() => row.classList.remove("is-focus"), 2400);
+  };
+  setTimeout(mark, 60);
+  return true;
+}
 // The person picked with "For" at the top (the mood card and page follow it too).
 export const currentPerson = () => me;
 // True while "For" is the other person: their next move, habits and list show, but only they can change them.
@@ -108,9 +134,9 @@ export function habitFacts(pid) {
   return out;
 }
 
-const RESUME = /^#(grow|health|activities|habits|train(?:\/(?:history|stats|types|plan|s\/[\w.-]+|w\/[\w.-]+))?|crochet(?:\/[\w-]+)?|mood|mealsets|fitness\/[\w-]+|diary(?:\/(?:write|ai|(?:edit|read)\/[\w-]+))?|stocky(?:\/(?:add|prices|plan|receipts|(?:item|receipt)\/[\w-]+))?|ledger(?:\/spend\/[\w-]+|\/analytics)?)$/;
+const RESUME = /^#(grow|health|activities|habits|train(?:\/(?:history|stats|types|plan|s\/[\w.-]+|w\/[\w.-]+))?|crochet(?:\/[\w-]+)?|mood|mealsets|fitness\/[\w-]+|diary(?:\/(?:write|ai|(?:edit|read)\/[\w-]+))?|stocky(?:\/(?:add|prices|plan|receipts|(?:item|receipt)\/[\w-]+))?|ledger(?:\/spend\/[\w-]+|\/analytics)?|calendar)$/;
 const SPOT_OF = { meals: "meals", mealsets: "meals", diary: "diary", stocky: "stocky", ledger: "ledger" };
-const VIEWS = ["grow", "home", "meals", "mealsets", "soon", "guide", "diary", "stocky", "ledger", "activities", "hbview", "crochet", "train", "fitness", "mood"];
+const VIEWS = ["grow", "home", "meals", "mealsets", "soon", "guide", "diary", "stocky", "ledger", "activities", "hbview", "crochet", "train", "fitness", "mood", "calendar"];
 function showView() {
   const h = location.hash;
   store.set("journal-page", RESUME.test(h) ? h : "");
@@ -140,9 +166,9 @@ function showView() {
   $("growNav").querySelectorAll("a").forEach((a) => (a.dataset.tab === gt ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
   const boxHome = gt ? $("growWho") : $("nav").parentNode;
   if (box.parentNode !== boxHome) boxHome.append(box);
-  box.hidden = ["fitness", "mealsets", "guide", "stocky", "crochet", "train"].includes(view); // the fitness page has its own person switch; sets and groceries are shared; crochet and the running plan are always your own
+  box.hidden = ["fitness", "mealsets", "guide", "stocky", "crochet", "train", "calendar"].includes(view); // the calendar is shared: no For // the fitness page has its own person switch; sets and groceries are shared; crochet and the running plan are always your own
   const tab = ["grow", "home", "meals", "mealsets", "soon", "guide", "diary", "stocky", "ledger"].includes(view) || gt ? "home" : view;
-  document.querySelectorAll("#nav a").forEach((a) => a.toggleAttribute("aria-current", a.dataset.view === tab));
+  document.querySelectorAll("#nav a").forEach((a) => (a.dataset.view === tab ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
 }
 
 // ---------- data ----------
@@ -540,7 +566,7 @@ function rowHtml(a) {
   else if (a.status === "paused") list = [b("resume", "Resume", "go"), b("edit", "Edit")];
   else list = [b(a.status === "archived" ? "restore-idea" : "resume", a.status === "archived" ? "Back to ideas" : a.type === "habit" ? "Track again" : "Do again"), b("del", "Delete")];
   const btns = moreHtml(list, a.id), url = safeUrl(a.url), meta = metaOf(a);
-  return `<div class="act">
+  return `<div class="act" data-aid="${id}">
     <div class="act-main">
       <span class="tag" style="--c:var(${t.color})">${t.label}</span>
       <div class="act-title">${esc(a.title)}${url ? ` <a href="${esc(url)}" target="_blank" rel="noopener noreferrer">Recipe</a>` : ""}</div>

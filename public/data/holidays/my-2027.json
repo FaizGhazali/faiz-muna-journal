@@ -1,0 +1,414 @@
+{
+ "schema": 1,
+ "year": 2027,
+ "reviewedAt": null,
+ "sources": [
+  {
+   "id": "google",
+   "what": "Google public Malaysia holiday calendar (iCal, no sign-in)"
+  }
+ ],
+ "rows": [
+  {
+   "id": "2027-new-years-day",
+   "date": "2027-01-01",
+   "title": "New Year's Day",
+   "scope": "states",
+   "states": [
+    "KUL",
+    "LBN",
+    "MLK",
+    "NSN",
+    "PHG",
+    "PJY",
+    "PNG",
+    "PRK",
+    "SBH",
+    "SGR",
+    "SWK"
+   ],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20270101_ii9fome8j3meqk6sstuifs30i0@google.com",
+   "status": "provisional"
+  },
+  {
+   "id": "2027-isra-and-miraj",
+   "date": "2027-01-06",
+   "title": "Isra and Mi'raj",
+   "scope": "states",
+   "states": [
+    "KDH",
+    "NSN",
+    "PLS",
+    "TRG"
+   ],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20270106_7acgnb4irjcm7lh829b5k4k7es@google.com",
+   "status": "provisional",
+   "tentative": true
+  },
+  {
+   "id": "2027-thaipusam",
+   "date": "2027-01-22",
+   "title": "Thaipusam",
+   "scope": "states",
+   "states": [
+    "JHR",
+    "KUL",
+    "NSN",
+    "PJY",
+    "PNG",
+    "PRK",
+    "SGR"
+   ],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20270122_upvt87kmu2tt1etq93em95qkh8@google.com",
+   "status": "provisional"
+  },
+  {
+   "id": "2027-federal-territory-day",
+   "date": "2027-02-01",
+   "title": "Federal Territory Day",
+   "scope": "states",
+   "states": [
+    "KUL",
+    "LBN",
+    "PJY"
+   ],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20270201_dhvkqgt8ekseftbk01bis553fg@google.com",
+   "status": "provisional"
+  },
+  {
+   "id": "2027-chinese-new-years-day",
+   "date": "2027-02-06",
+   "title": "Chinese New Year's Day",
+   "scope": "national",
+   "states": [],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20270206_u466q5vensk677bt45sjsovea4@google.com",
+   "status": "provisional"
+  },
+  {
+   "id": "2027-chinese-new-year-holiday",
+   "date": "2027-02-07",
+   "title": "Chinese New Year Holiday",
+   "scope": "states",
+   "states": [
+    "KTN",
+    "TRG"
+   ],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20270207_eo2hinb1ttctclevmanhhnoklk@google.com",
+   "status": "provisional"
+  },
+  {
+   "id": "2027-second-day-of-chinese-new-year",
+   "date": "2027-02-07",
+   "title": "Second Day of Chinese New Year",
+   "scope": "states",
+   "states": [
+    "JHR",
+    "KDH",
+    "KUL",
+    "LBN",
+    "MLK",
+    "NSN",
+    "PHG",
+    "PJY",
+    "PLS",
+    "PNG",
+    "PRK",
+    "SBH",
+    "SGR",
+    "SWK"
+   ],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20270207_i1e9p5phuekcnhibtm2aiehdu4@google.com",
+   "status": "provisional"
+  },
+  {
+   "id": "2027-nuzul-al-quran",
+   "date": "2027-02-24",
+   "title": "Nuzul Al-Quran",
+   "scope": "states",
+   "states": [
+    "KTN",
+    "KUL",
+    "LBN",
+    "PHG",
+    "PJY",
+    "PLS",
+    "PNG",
+    "PRK",
+    "SGR",
+    "TRG"
+   ],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20270224_3psi8f7ga7to5m6kh6sh674m78@google.com",
+   "status": "provisional",
+   "tentative": true
+  },
+  {
+   "id": "2027-hari-raya-puasa",
+   "date": "2027-03-10",
+   "title": "Hari Raya Puasa",
+   "scope": "national",
+   "states": [],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20270310_85m3b2en6tehm7a38gfti92tks@google.com",
+   "status": "provisional",
+   "tentative": true
+  },
+  {
+   "id": "2027-hari-raya-puasa-holiday-day-2",
+   "date": "2027-03-11",
+   "title": "Hari Raya Puasa Holiday Day 2",
+   "scope": "national",
+   "states": [],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20270311_hraaj1emgl2ami5csggttm2c18@google.com",
+   "status": "provisional",
+   "tentative": true
+  },
+  {
+   "id": "2027-good-friday",
+   "date": "2027-03-26",
+   "title": "Good Friday",
+   "scope": "states",
+   "states": [
+    "SBH",
+    "SWK"
+   ],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20270326_utn5fdba2efvrjisafh2a2qio0@google.com",
+   "status": "provisional"
+  },
+  {
+   "id": "2027-labour-day",
+   "date": "2027-05-01",
+   "title": "Labour Day",
+   "scope": "national",
+   "states": [],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20270501_69uj22kclt4cmdu5nerte3n9u4@google.com",
+   "status": "provisional"
+  },
+  {
+   "id": "2027-day-of-arafat",
+   "date": "2027-05-16",
+   "title": "Day of Arafat",
+   "scope": "states",
+   "states": [
+    "KTN",
+    "TRG"
+   ],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20270516_s8gnumgt06bdkti8p0jefdncd0@google.com",
+   "status": "provisional",
+   "tentative": true
+  },
+  {
+   "id": "2027-hari-raya-haji",
+   "date": "2027-05-17",
+   "title": "Hari Raya Haji",
+   "scope": "national",
+   "states": [],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20270517_ogjdnqd15juaa0mb78eh46c3g0@google.com",
+   "status": "provisional",
+   "tentative": true
+  },
+  {
+   "id": "2027-hari-raya-haji-day-2",
+   "date": "2027-05-18",
+   "title": "Hari Raya Haji (Day 2)",
+   "scope": "states",
+   "states": [
+    "KTN",
+    "TRG"
+   ],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20270518_8qisoj32aljiob9a70bc1qjkn8@google.com",
+   "status": "provisional",
+   "tentative": true
+  },
+  {
+   "id": "2027-wesak-day",
+   "date": "2027-05-20",
+   "title": "Wesak Day",
+   "scope": "national",
+   "states": [],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20270520_n80fm3jlahhe0lf7s1a0sqgmis@google.com",
+   "status": "provisional"
+  },
+  {
+   "id": "2027-second-day-of-harvest-festival",
+   "date": "2027-05-31",
+   "title": "Second Day of Harvest Festival",
+   "scope": "states",
+   "states": [
+    "LBN",
+    "SBH"
+   ],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20270531_3dg2rl8ls5vh4sn2flb1qh0cb8@google.com",
+   "status": "provisional"
+  },
+  {
+   "id": "2027-muharram",
+   "date": "2027-06-06",
+   "title": "Muharram",
+   "scope": "national",
+   "states": [],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20270606_8gv8l23l0g8jfm4h49ep0q1ge0@google.com",
+   "status": "provisional",
+   "tentative": true
+  },
+  {
+   "id": "2027-the-yang-di-pertuan-agongs-birthday",
+   "date": "2027-06-07",
+   "title": "The Yang di-Pertuan Agong's Birthday",
+   "scope": "national",
+   "states": [],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20270607_lv4shqpparl9tk4hmqpuep3qf4@google.com",
+   "status": "provisional"
+  },
+  {
+   "id": "2027-the-prophet-muhammads-birthday",
+   "date": "2027-08-15",
+   "title": "The Prophet Muhammad's Birthday",
+   "scope": "national",
+   "states": [],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20270815_2qtgtgb7ahu5g8s769v5o7iu70@google.com",
+   "status": "provisional",
+   "tentative": true
+  },
+  {
+   "id": "2027-malaysias-national-day",
+   "date": "2027-08-31",
+   "title": "Malaysia's National Day",
+   "scope": "national",
+   "states": [],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20270831_7fm1os7li0de9k8m5pkjnat2h8@google.com",
+   "status": "provisional"
+  },
+  {
+   "id": "2027-malaysia-day",
+   "date": "2027-09-16",
+   "title": "Malaysia Day",
+   "scope": "national",
+   "states": [],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20270916_2lu1pdqjkirqarmrr1qb6a206k@google.com",
+   "status": "provisional"
+  },
+  {
+   "id": "2027-diwali",
+   "date": "2027-10-28",
+   "title": "Diwali",
+   "scope": "states",
+   "states": [
+    "JHR",
+    "KDH",
+    "KTN",
+    "KUL",
+    "LBN",
+    "MLK",
+    "NSN",
+    "PHG",
+    "PJY",
+    "PLS",
+    "PNG",
+    "PRK",
+    "SBH",
+    "SGR",
+    "TRG"
+   ],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20271028_5i5h3jjmq654s2rdaftum8ut00@google.com",
+   "status": "provisional"
+  },
+  {
+   "id": "2027-christmas-day",
+   "date": "2027-12-25",
+   "title": "Christmas Day",
+   "scope": "national",
+   "states": [],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20271225_3r5b20j7brfptm680kes8h4luk@google.com",
+   "status": "provisional"
+  },
+  {
+   "id": "2027-isra-and-miraj-12-26",
+   "date": "2027-12-26",
+   "title": "Isra and Mi'raj",
+   "scope": "states",
+   "states": [
+    "KDH",
+    "NSN",
+    "PLS",
+    "TRG"
+   ],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20271226_ts7jags5jha360sut6ielokab0@google.com",
+   "status": "provisional",
+   "tentative": true
+  }
+ ]
+}

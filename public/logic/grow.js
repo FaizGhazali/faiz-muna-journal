@@ -25,6 +25,7 @@ export function viewOf(hash, home) {
   if (/^#crochet(\/|$)/.test(h)) return "crochet";
   if (/^#train(\/|$)/.test(h)) return "train";
   if (h.startsWith("#fitness")) return "fitness";
+  if (/^#calendar(\/|$)/.test(h)) return "calendar";
   if (h === "#mood") return "mood";
   if (h === "#soon") return "soon";
   if (h === "#guide") return "guide";

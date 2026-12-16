@@ -30,5 +30,6 @@ export const DASH = {
   mood: { line: "How our days felt, and what goes with the good ones." },
   fitness: { line: "How each run went, and how it's changing." },
   mealsets: { line: "Our foods and the meals we make often." },
+  calendar: { line: "What's on this day, for both of us." },
 };
 export const DASH_LINE = "One journal for the two of us.";

@@ -22,9 +22,10 @@ import { visitors } from "./shell/visitors.js";
 import { initTheme } from "./shell/theme.js";
 import { initTopBar } from "./shell/topbar.js";
 import { initInstall } from "./shell/install.js";
-import { initActivities, startActivities, stopActivities, refresh as refreshActivities, refreshMove, currentPerson, habitFacts } from "./features/activities/activities.js";
+import { initActivities, startActivities, stopActivities, refresh as refreshActivities, refreshMove, currentPerson, habitFacts, datedTasks, focusActivity } from "./features/activities/activities.js";
+import { initCalendar, startCalendar, stopCalendar, refreshCalendar, calendarNext } from "./features/calendar/calendarui.js";
 import { initCrochet, refreshCrochet, crochetResume } from "./features/crochet/crochetui.js";
-import { initTraining, startTraining, stopTraining, refreshTraining, workoutList, trainToday, trainWeek, quickLog, quickImport } from "./features/training/trainui.js";
+import { initTraining, startTraining, stopTraining, refreshTraining, workoutList, trainToday, trainWeek, trainRange, quickLog, quickImport } from "./features/training/trainui.js";
 import { initGrow, refreshGrow } from "./features/grow/growui.js";
 import { takeReturn } from "./core/returnto.js";
 import { withWorkouts } from "./logic/training.js";
@@ -39,8 +40,8 @@ import { initZoom } from "./core/zoom.js";
 import { initMotion } from "./core/motion.js";
 import { initGuides } from "./shell/tour.js";
 import { initWidget } from "./shell/widget.js";
-import { initDiary, startDiary, stopDiary, refreshDiary, diaryList } from "./features/diary/diaryui.js";
-import { initLedger, startLedger, stopLedger, refreshLedger, refreshLedgerParts, billsDue, payBill, undoPayBill, ledgerShops, ledgerData, allSpending, loadSpending, editShop } from "./features/ledger/ledgerui.js";
+import { initDiary, startDiary, stopDiary, refreshDiary, diaryList, seedDiaryDate } from "./features/diary/diaryui.js";
+import { initLedger, startLedger, stopLedger, refreshLedger, refreshLedgerParts, billsDue, billsRange, payBill, undoPayBill, ledgerShops, ledgerData, allSpending, loadSpending, editShop } from "./features/ledger/ledgerui.js";
 import { initShops, openStore, refreshShops } from "./features/shops/shopsui.js";
 import { setSelf, selfId } from "./core/owner.js";
 import { initPrefs, startPrefs, stopPrefs } from "./shell/prefs.js";
@@ -98,7 +99,7 @@ async function commit(write, ok) {
   await Promise.race([done, new Promise((res) => setTimeout(res, 2500))]);
   if (ok) toast(navigator.onLine ? ok : `${ok} It'll sync when you're back online.`);
 }
-function render() { renderPeople(); renderFeed(); refreshFitDetail(); refreshMood(); refreshCalories(); refreshLedgerParts(); refreshGrow(); }
+function render() { renderPeople(); renderFeed(); refreshFitDetail(); refreshMood(); refreshCalories(); refreshLedgerParts(); refreshGrow(); refreshCalendar(); }
 
 // ---------- wire the modules ----------
 const exercisedToday = (pid) => withTraining().some((e) => e.person === pid && e.date === today() && (e.minutes > 0 || e.run));
@@ -106,20 +107,20 @@ initWeight({ people, entries: allEntries, exercise: withTraining });
 initEntryForm({ entriesCol, people, entries: allEntries, commit, onSaved: () => { const back = takeReturn(); if (back) location.hash = back; } }); // Grow's Quick log comes back to Today
 initSetup({ db, entriesCol });
 // Grow's next move also offers today's planned run and a crochet design in progress (the signed-in person's own only).
-initActivities({ db, people, commit, exercisedToday, entries: withTraining, diary: () => diaryList(), onChange: () => { refreshMood(); refreshGrow(); }, bills: { due: billsDue, pay: payBill, undo: undoPayBill }, plans: { run: trainToday, craft: crochetResume } });
+initActivities({ db, people, commit, exercisedToday, entries: withTraining, diary: () => diaryList(), onChange: () => { refreshMood(); refreshGrow(); refreshCalendar(); }, bills: { due: billsDue, pay: payBill, undo: undoPayBill }, plans: { run: trainToday, craft: crochetResume } });
 initBrainDump({ db, commit }); // ✎ above the wheel: a bug or idea straight into your Ideas, from any page
-initTraining({ db, commit, people, entries: allEntries, onChange: () => { render(); refreshMove(); } }); // Running plan, a section of Activities (#train)
+initTraining({ db, commit, people, entries: allEntries, onChange: () => { render(); refreshMove(); } }); // render() also redraws the Calendar // Running plan, a section of Activities (#train)
 initCrochet({ peek: DEMO, signIn: (id) => exitDemo(`#crochet/${id}`), onChange: () => refreshMove() }); // a section of Activities (#crochet); the demo only gets a sneak peek
 initPeek(); // the same sneak peek on the landing page
 // Grow (the journal that was Weight): Today's intro, Quick log, the focus line and Health's summary cards.
-initGrow({ people, entries: allEntries, exercise: withTraining, me: currentPerson, train: { week: trainWeek, log: quickLog, import: quickImport } });
+initGrow({ people, entries: allEntries, exercise: withTraining, me: currentPerson, train: { week: trainWeek, log: quickLog, import: quickImport }, calendar: calendarNext });
 initBackup({ db });
 initMeals({ db, people, me: currentPerson, entries: withTraining, commit, stock: { addGroceries: addGuideGroceries, groceryState, of: stockOf, list: listFood, items: priceItems, cost: costOf, changed: () => refreshStocky() } });
 // Shared journals stamp who did it (a buy, a bill ticked, new spending): the one signed in, not who "For" shows.
 const doer = () => selfId() ?? currentPerson();
 initStocky({ db, people, me: doer, commit, mealData, pricesChanged: () => { refreshMealCost(); refreshShops(); }, ledgerShops, demo: DEMO, token: async () => (auth?.currentUser ? auth.currentUser.getIdToken() : null) });
 initPrefs({ db, commit, demo: DEMO }); // card layouts that follow each person (before the Ledger board uses it)
-initLedger({ db, people, me: doer, commit, token: DEMO ? null : () => auth?.currentUser?.getIdToken(), billsChanged: refreshActivities, stocky: { shops: stockyShops, at: stockyAtShop, since: stockySince, rename: renameStockyShop, addFromLedger: openStockyAddFromLedger }, shopsChanged: () => refreshStocky(), openStore, changed: refreshShops });
+initLedger({ db, people, me: doer, commit, token: DEMO ? null : () => auth?.currentUser?.getIdToken(), billsChanged: () => { refreshActivities(); refreshCalendar(); }, stocky: { shops: stockyShops, at: stockyAtShop, since: stockySince, rename: renameStockyShop, addFromLedger: openStockyAddFromLedger }, shopsChanged: () => refreshStocky(), openStore, changed: refreshShops });
 // Shops: one pop-up for a shop, the same from Stocky, Ledger and the wheel's ⋯ menu (features/shops/shopsui.js).
 initShops({ people, stocky: stockyData, ledger: ledgerData, spending: allSpending, loadSpending, editShop, openPrices: openStockyPrices, priceBook: openPriceBookAt });
 initWheel();
@@ -127,8 +128,16 @@ initCollapse();
 initZoom();
 initMotion();
 initGuides();
-initDiary({ db, people, me: currentPerson, commit, onChange: () => refreshMood(), demo: DEMO, token: async () => (auth?.currentUser ? auth.currentUser.getIdToken() : null) });
+initDiary({ db, people, me: currentPerson, commit, onChange: () => { refreshMood(); refreshCalendar(); }, demo: DEMO, token: async () => (auth?.currentUser ? auth.currentUser.getIdToken() : null) });
 initMood({ db, people, entries: withTraining, diary: diaryList, me: currentPerson, habitFacts, commit });
+// Calendar (#calendar): a shared view beside Dashboard. It writes only its own plans; every other journal's dates come
+// through these narrow getters and open in that journal (Ledger's Paid / Undo are Ledger's own).
+initCalendar({
+  db, commit, changed: refreshGrow, nameOf,
+  bills: billsRange, payBill, undoPayBill, runs: trainRange, tasks: datedTasks, focusTask: focusActivity,
+  diary: diaryList, seedDiary: seedDiaryDate,
+  forSelf: () => { const r = $(`me-${selfId()}`); if (r && !r.checked) r.click(); }, // Dearly writes for whoever "For" shows: make it you
+});
 initFitDetail({
   people, entries: withTraining,
   saveBorn: (pid, born) => commit(() => setDoc(doc(db, "config", "people"), { people: PEOPLE.map((p) => (p.id === pid ? { ...p, born } : p)), updated: Date.now() }, { merge: true })),
@@ -160,6 +169,7 @@ function startApp() {
     refreshDiary();
     refreshStocky();
     refreshLedger();
+    refreshCalendar();
   }, denied));
   unsubs.push(onSnapshot(entriesCol, (snap) => {
     entries = snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((e) => /^\d{4}-\d{2}-\d{2}$/.test(e.date || ""));
@@ -171,8 +181,9 @@ function startApp() {
   startDiary();
   startStocky();
   startLedger();
+  startCalendar();
 }
-function stop() { unsubs.forEach((u) => u()); unsubs = []; stopPrefs(); stopActivities(); stopTraining(); stopMeals(); stopDiary(); stopStocky(); stopLedger(); }
+function stop() { unsubs.forEach((u) => u()); unsubs = []; stopPrefs(); stopActivities(); stopTraining(); stopMeals(); stopDiary(); stopStocky(); stopLedger(); stopCalendar(); }
 
 initDemo();
 if (DEMO) {

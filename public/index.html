@@ -469,6 +469,7 @@ try {
   <section class="info" aria-labelledby="l-new">
     <h2 id="l-new">What's new</h2>
     <ol class="changes">
+      <li><time datetime="2026-12-16">16 Dec 2026</time> A shared Calendar beside Dashboard answers "What's on this day?": your plans (just a name and Save), bills on their due dates with Mark paid, planned runs, dated tasks, and Malaysian public holidays for your state. Tap a day to see it all; nothing is copied, each thing opens in its own journal.</li>
       <li><time datetime="2026-12-15">15 Dec 2026</time> Weight is now Grow: health, habits and hobbies in one journal, with Today, Health, Habits and Pursuits along the top. Today shows one next move (today's planned run or the crochet doll you're making can be it), your habits for the day and Quick log; Health leads with your weight over 7, 30 or 90 days, then movement and your running plan. Yesterday's mood and reflections now live in Dearly.</li>
       <li><time datetime="2026-12-15">15 Dec 2026</time> Shops: one pop-up for every shop you use, from Stocky, Ledger or ⋯ on the round button. Pick a shop to see what you buy there (cheapest here, cheaper elsewhere, on sale), its spending and visits; a petrol station shows its fuel.</li>
       <li><time datetime="2026-12-15">15 Dec 2026</time> Fuel, in Ledger's Analytics: each Setel fill keeps its station, time and litres, and the month splits into your routine and possible trips, with the motorcycle on its own and a tap to fix any guess. Import a Setel zip you've already imported and its fills get their stations too.</li>
@@ -623,6 +624,7 @@ try {
   <div class="navrow">
     <nav class="tabs" id="nav" aria-label="Pages">
       <a href="#" data-view="home">Dashboard</a>
+      <a href="#calendar" data-view="calendar"><svg class="ico" aria-hidden="true"><use href="#i-calendar"/></svg> Calendar</a>
     </nav>
     <div class="lbl me" id="meBox"><span>For</span><div class="seg" id="me"></div><small class="rotag" id="meRo" hidden><svg class="ico" aria-hidden="true"><use href="#i-eye"/></svg> View only</small></div>
   </div>
@@ -704,6 +706,8 @@ try {
     <div class="fdtop"><button type="button" id="setsBack">← Back</button></div>
     <section class="panel mlib" id="mealLib" aria-label="Meal sets and foods"></section>
   </div>
+  <div class="view" id="calendar" hidden aria-label="Calendar"></div>
+  <dialog class="gsheet calsheet" id="calSheet" aria-labelledby="calSheetTitle"></dialog>
   <div class="view" id="soon" hidden>
     <section class="panel soon">
       <p class="soonicon" aria-hidden="true">＋</p>

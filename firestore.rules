@@ -30,7 +30,7 @@ service cloud.firestore {
     match /{coll}/{rest=**} {
       allow read: if family();
       allow write: if person() && !(coll in ['entries', 'activities', 'habitDays', 'moves', 'meals', 'burns', 'diary',
-        'diaryPhotos', 'diaryStyle', 'nextMove', 'accounts', 'ledgerTxns', 'ledgerIncome', 'prefs', 'workouts']);
+        'diaryPhotos', 'diaryStyle', 'nextMove', 'accounts', 'ledgerTxns', 'ledgerIncome', 'prefs', 'workouts', 'calendarEvents']);
     }
 
     // ---------- one person's own ----------
@@ -62,6 +62,35 @@ service cloud.firestore {
       allow update: if person() && ((mine(resource.data) && mine(request.resource.data))
         || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cat', 'bucket', 'updated', 'posted', 'postedGuess', 'raw', 'reconciled', 'stmt', 'batch', 'cycle', 'amountSen']));
       allow delete: if person() && mine(resource.data);
+    }
+
+    // Calendar plans (features/calendar/, logic/calendar.js checkEvent): owner "both" = either person may change it,
+    // "p1" / "p2" = both see it, only that person changes it. Owner, creator and created never change; `by` is always
+    // the person saving; only these fields, with these types and sizes. Mirrors SHARED_OR_OWNER in core/owner.js.
+    match /calendarEvents/{id} {
+      function day(s) { return s is string && s.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'); }
+      function hm(s) { return s is string && (s == '' || s.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')); }
+      function shape(d) {
+        return d.keys().hasOnly(['title', 'date', 'endDate', 'start', 'end', 'zone', 'repeat', 'owner', 'createdBy', 'by', 'place', 'note', 'link', 'created', 'updated'])
+          && d.keys().hasAll(['title', 'date', 'endDate', 'start', 'end', 'zone', 'repeat', 'owner', 'createdBy', 'by', 'place', 'note', 'link', 'created', 'updated'])
+          && d.title is string && d.title.size() > 0 && d.title.size() <= 100
+          && day(d.date) && day(d.endDate) && d.endDate >= d.date
+          && hm(d.start) && hm(d.end)
+          && ((d.start == '' && d.end == '') || (d.start != '' && d.end != '' && d.end > d.start && d.endDate == d.date))
+          && d.zone == 'Asia/Kuala_Lumpur'
+          && d.repeat in ['none', 'weekly', 'monthly', 'yearly'] && (d.repeat == 'none' || d.endDate == d.date)
+          && d.owner in ['both', 'p1', 'p2'] && d.createdBy in ['p1', 'p2'] && d.by == me()
+          && d.place is string && d.place.size() <= 140 && d.note is string && d.note.size() <= 1000
+          && (d.link == null || (d.link is map && d.link.keys().hasOnly(['journal'])
+            && d.link.journal in ['meals', 'stocky', 'ledger', 'diary', 'grow', 'pursuits', 'running']))
+          && d.created is int && d.updated is int;
+      }
+      function editable(d) { return d.owner == 'both' || d.owner == me(); }
+      allow create: if person() && shape(request.resource.data) && request.resource.data.createdBy == me() && editable(request.resource.data);
+      allow update: if person() && editable(resource.data) && shape(request.resource.data)
+        && request.resource.data.owner == resource.data.owner && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.created == resource.data.created;
+      allow delete: if person() && editable(resource.data);
     }
 
     // Visitor counts for the landing page: visits/{country code} -> { n }. Anyone may read them,

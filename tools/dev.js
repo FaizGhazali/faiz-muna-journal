@@ -11,6 +11,9 @@ if (process.platform === "win32") {
   env.JAVA_TOOL_OPTIONS = `${env.JAVA_TOOL_OPTIONS || ""} -Djdk.net.unixdomain.tmpdir=${dir}`.trim();
 }
 const cli = path.join(__dirname, "..", "node_modules", "firebase-tools", "lib", "bin", "firebase.js");
-const args = ["emulators:start", "--config", "firebase.dev.json", "--project", "demo-journal", "--only", "auth,firestore,hosting"];
+// --rules-test: the real firestore.rules (not the dev ones) on a throwaway emulator, checked by tools/rulestest.mjs.
+const args = process.argv.includes("--rules-test")
+  ? ["emulators:exec", "--config", "firebase.rulestest.json", "--project", "demo-rules", "--only", "firestore", `"${process.execPath}" tools/rulestest.mjs`]
+  : ["emulators:start", "--config", "firebase.dev.json", "--project", "demo-journal", "--only", "auth,firestore,hosting"];
 spawn(process.execPath, [cli, ...args], { cwd: path.join(__dirname, ".."), env, stdio: "inherit" })
   .on("exit", (code) => process.exit(code ?? 0));

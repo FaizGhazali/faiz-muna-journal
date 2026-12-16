@@ -1,0 +1,64 @@
+// Made-up iCalendar snippets in the shape Google's public holiday feed uses (tests/holidays.test.mjs).
+const wrap = (body) => `BEGIN:VCALENDAR\r\nVERSION:2.0\r\n${body}END:VCALENDAR\r\n`;
+
+export const ICS_FOLDED = wrap(`BEGIN:VEVENT\r
+DTSTART;VALUE=DATE:20260201\r
+DTEND;VALUE=DATE:20260202\r
+UID:20260201_ft@google.com\r
+DESCRIPTION:Public holiday in Kuala Lumpur\\, Labuan\\, Putra\r
+ jaya\r
+SUMMARY:Federal Territory Day (regional holiday)\r
+END:VEVENT\r
+BEGIN:VEVENT\r
+DTSTART;VALUE=DATE:20260214\r
+DTEND;VALUE=DATE:20260215\r
+UID:20260214_v@google.com\r
+DESCRIPTION:Observance\\nTo hide observances\\, go to Google Calendar Setting\r
+ s > Holidays in Malaysia\r
+SUMMARY:Valentine's Day\r
+END:VEVENT\r
+`);
+
+export const ICS_REVISIONS = wrap(`BEGIN:VEVENT
+DTSTART;VALUE=DATE:20260320
+DTEND;VALUE=DATE:20260321
+UID:a@x
+SEQUENCE:0
+SUMMARY:Hari Raya Puasa
+DESCRIPTION:Public holiday
+END:VEVENT
+BEGIN:VEVENT
+DTSTART;VALUE=DATE:20260321
+DTEND;VALUE=DATE:20260322
+UID:a@x
+SEQUENCE:1
+SUMMARY:Hari Raya Puasa
+DESCRIPTION:Public holiday
+END:VEVENT
+BEGIN:VEVENT
+DTSTART;VALUE=DATE:20260401
+DTEND;VALUE=DATE:20260402
+UID:b@x
+STATUS:CANCELLED
+SUMMARY:Withdrawn day
+END:VEVENT
+`);
+
+export const ICS_UNSUPPORTED = wrap(`BEGIN:VEVENT
+DTSTART;VALUE=DATE:20260101
+RRULE:FREQ=YEARLY
+UID:r@x
+SUMMARY:Every year
+END:VEVENT
+BEGIN:VEVENT
+DTSTART:20260101T000000Z
+UID:t@x
+SUMMARY:Timed
+END:VEVENT
+BEGIN:VEVENT
+DTSTART;VALUE=DATE:20260101
+DTEND;VALUE=DATE:20260103
+UID:m@x
+SUMMARY:Two days
+END:VEVENT
+`);

@@ -77,7 +77,7 @@ const live = () => accounts.filter((a) => a.active !== false).sort((a, b) => (a.
 const acct = () => live().find((a) => a.id === f.account) ?? live().find((a) => a.id === store.get(ACCT_KEY, "")) ?? live()[0] ?? null;
 const personName = (id) => people().find((p) => p.id === id)?.name ?? "";
 
-export { billsDue, payBill, undoPayBill } from "./plan.js";
+export { billsDue, billsRange, payBill, undoPayBill } from "./plan.js";
 // Stocky's side of the one shop list (from app.js): its shop names, what it bought at a shop, renaming its rows.
 let stocky = { shops: () => [], at: () => null, since: () => null, rename: async () => 0 };
 // For Stocky (through app.js): every shop Ledger has spending at, so one shop list serves both journals.

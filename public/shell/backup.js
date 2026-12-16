@@ -1,12 +1,13 @@
 // Save the whole journal to a file, and load such a file back in.
 // Loading adds or replaces items with the same id. It never deletes anything.
-import { collection, doc, getDocs, writeBatch } from "../core/fs.js";
-import { mayWrite } from "../core/owner.js";
+import { collection, doc, getDoc, getDocs, writeBatch } from "../core/fs.js";
+import { mayWrite, selfId } from "../core/owner.js";
+import { restoreEvent } from "../logic/calendar.js";
 import { $, today } from "../core/util.js";
 
 const APP = "our-journal";
 const VERSION = 1;
-export const COLS = ["config", "entries", "activities", "habitDays", "moves", "foods", "mealSets", "meals", "burns", "diary", "diaryPhotos", "diaryStyle", "pantry", "buys", "prices", "shopList", "kinds", "receipts", "receiptAliases", "ledgerAccounts", "ledgerAliases", "ledgerCycles", "ledgerTxns", "ledgerPrograms", "ledgerRebates", "ledgerPlan", "ledgerCommitments", "ledgerPaid", "ledgerShops", "ledgerIncome", "workouts", "prefs"];
+export const COLS = ["config", "entries", "activities", "habitDays", "moves", "foods", "mealSets", "meals", "burns", "diary", "diaryPhotos", "diaryStyle", "pantry", "buys", "prices", "shopList", "kinds", "receipts", "receiptAliases", "ledgerAccounts", "ledgerAliases", "ledgerCycles", "ledgerTxns", "ledgerPrograms", "ledgerRebates", "ledgerPlan", "ledgerCommitments", "ledgerPaid", "ledgerShops", "ledgerIncome", "workouts", "prefs", "calendarEvents"];
 // Not backed up on purpose: nextMove (rebuilt by the app), visits (public visitor count) and accounts (who has
 // chosen their own password; restoring it could skip that step).
 export const COLS_SKIPPED = ["nextMove", "visits", "accounts"];
@@ -15,7 +16,7 @@ const LABELS = {
   diary: "diary entries", diaryPhotos: "diary photos", diaryStyle: "diary settings",
   activities: "activities", habitDays: "habit days", moves: "history items",
   pantry: "Stocky items", buys: "buys", prices: "prices", shopList: "shopping list items", kinds: "kinds", receipts: "receipts", receiptAliases: "receipt names",
-  ledgerTxns: "spending items", ledgerAccounts: "cards and wallets", ledgerCommitments: "bills", ledgerShops: "shop names", ledgerIncome: "income",
+  ledgerTxns: "spending items", ledgerAccounts: "cards and wallets", ledgerCommitments: "bills", ledgerShops: "shop names", ledgerIncome: "income", calendarEvents: "calendar plans",
 };
 const summary = (counts) => Object.keys(LABELS).filter((k) => counts[k]).map((k) => `${counts[k]} ${counts[k] === 1 ? one(LABELS[k]) : LABELS[k]}`);
 function one(label) { return label.replace(/ies$/, "y").replace(/s$/, ""); } // "diary entries" → "diary entry"
@@ -84,6 +85,13 @@ async function readFile(file) {
       if (!okId(id) || !isObj(body)) continue;
       if (name === "config" && (id !== "people" || !Array.isArray(body.people))) continue;
       if (!mayWrite(name, id, body)) { theirs++; continue; } // only its owner can load the other person's (firestore.rules)
+      if (name === "calendarEvents") { // check the saved copy first: never replace the other person's plan or change who made it
+        let existing = null;
+        try { const s = await getDoc(doc(db, name, id)); existing = s.exists() ? s.data() : null; } catch (_) {}
+        const ok = restoreEvent(body, existing, selfId());
+        if (!ok) { theirs++; continue; }
+        writes.push({ name, id, body: ok }); continue;
+      }
       writes.push({ name, id, body });
     }
   }

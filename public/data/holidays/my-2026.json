@@ -1,0 +1,742 @@
+{
+ "schema": 1,
+ "year": 2026,
+ "reviewedAt": "2026-12-16",
+ "sources": [
+  {
+   "id": "google",
+   "what": "Google public Malaysia holiday calendar (iCal, no sign-in)",
+   "url": "https://calendar.google.com/calendar/ical/en.malaysia%23holiday%40group.v.calendar.google.com/public/basic.ics"
+  },
+  {
+   "id": "HKA-2026",
+   "what": "Jadual Hari Kelepasan Am Persekutuan dan Negeri 2026, Bahagian Kabinet",
+   "url": "https://www.kabinet.gov.my/storage/2025/08/HKA-2026.pdf"
+  }
+ ],
+ "rows": [
+  {
+   "id": "2026-new-years-day",
+   "date": "2026-01-01",
+   "title": "New Year's Day",
+   "scope": "states",
+   "states": [
+    "KUL",
+    "LBN",
+    "MLK",
+    "NSN",
+    "PHG",
+    "PJY",
+    "PNG",
+    "PRK",
+    "SBH",
+    "SGR",
+    "SWK"
+   ],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20260101_l9ij8faivou0eq4fgj8b8vvhmg@google.com",
+   "status": "provisional"
+  },
+  {
+   "scope": "states",
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "status": "official",
+   "date": "2026-01-14",
+   "title": "Negeri Sembilan Ruler's Birthday",
+   "states": [
+    "NSN"
+   ],
+   "sourceRef": "official:HKA-2026 state table #2",
+   "id": "2026-negeri-sembilan-rulers-birthday"
+  },
+  {
+   "id": "2026-isra-and-miraj",
+   "date": "2026-01-17",
+   "title": "Isra and Mi'raj",
+   "scope": "states",
+   "states": [
+    "KDH",
+    "NSN",
+    "PLS",
+    "TRG"
+   ],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20260117_513rmi9ji0tp64s92mj8v570ic@google.com",
+   "status": "provisional"
+  },
+  {
+   "id": "2026-federal-territory-day",
+   "date": "2026-02-01",
+   "title": "Federal Territory Day",
+   "scope": "states",
+   "states": [
+    "KUL",
+    "LBN",
+    "PJY"
+   ],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20260201_hd80brer09t268me1a67n1vc90@google.com",
+   "status": "provisional"
+  },
+  {
+   "id": "2026-thaipusam",
+   "date": "2026-02-01",
+   "title": "Thaipusam",
+   "scope": "states",
+   "states": [
+    "JHR",
+    "KDH",
+    "KUL",
+    "NSN",
+    "PJY",
+    "PNG",
+    "PRK",
+    "SGR"
+   ],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20260201_ko1g07qobtuv07gjbbmn0u7s08@google.com",
+   "status": "provisional"
+  },
+  {
+   "id": "2026-day-off-for-thaipusam",
+   "date": "2026-02-02",
+   "title": "Day off for Thaipusam",
+   "scope": "states",
+   "states": [
+    "JHR",
+    "KDH",
+    "KUL",
+    "NSN",
+    "PJY",
+    "PNG",
+    "PRK",
+    "SGR"
+   ],
+   "excludedStates": [],
+   "kind": "observed",
+   "observedFor": "Thaipusam",
+   "sourceRef": "google:20260202_p13bst70cf1033oi41qhcllqs4@google.com",
+   "status": "provisional"
+  },
+  {
+   "id": "2026-federal-territory-day-observed",
+   "date": "2026-02-02",
+   "title": "Federal Territory Day observed",
+   "scope": "states",
+   "states": [
+    "KUL",
+    "LBN",
+    "PJY"
+   ],
+   "excludedStates": [],
+   "kind": "observed",
+   "observedFor": "Federal Territory Day",
+   "sourceRef": "google:20260202_3l6kbk9rmjjpqt04j5jfloke90@google.com",
+   "status": "provisional"
+  },
+  {
+   "id": "2026-chinese-new-years-day",
+   "date": "2026-02-17",
+   "title": "Chinese New Year's Day",
+   "scope": "national",
+   "states": [],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20260217_3769810jdbijo4uhcm1msg61l0@google.com official:HKA-2026 (kabinet.gov.my, federal table) #1",
+   "status": "official"
+  },
+  {
+   "id": "2026-chinese-new-year-holiday",
+   "date": "2026-02-18",
+   "title": "Chinese New Year Holiday",
+   "scope": "states",
+   "states": [
+    "KTN",
+    "TRG"
+   ],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20260218_f8sce8j5ccpueklrb621bs3aog@google.com",
+   "status": "provisional"
+  },
+  {
+   "id": "2026-second-day-of-chinese-new-year",
+   "date": "2026-02-18",
+   "title": "Second Day of Chinese New Year",
+   "scope": "states",
+   "states": [
+    "JHR",
+    "KDH",
+    "KUL",
+    "LBN",
+    "MLK",
+    "NSN",
+    "PHG",
+    "PJY",
+    "PLS",
+    "PNG",
+    "PRK",
+    "SBH",
+    "SGR",
+    "SWK"
+   ],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20260218_hfhcghcbim3chh7ueps5h89g1k@google.com",
+   "status": "provisional"
+  },
+  {
+   "scope": "states",
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "status": "official",
+   "date": "2026-03-04",
+   "title": "Sultan of Terengganu's Installation Anniversary",
+   "states": [
+    "TRG"
+   ],
+   "sourceRef": "official:HKA-2026 state table #9",
+   "id": "2026-sultan-of-terengganus-installation-anniversary"
+  },
+  {
+   "id": "2026-nuzul-al-quran",
+   "date": "2026-03-07",
+   "title": "Nuzul Al-Quran",
+   "scope": "states",
+   "states": [
+    "KTN",
+    "KUL",
+    "LBN",
+    "PHG",
+    "PJY",
+    "PLS",
+    "PNG",
+    "PRK",
+    "SGR",
+    "TRG"
+   ],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20260307_ete72pqm649gtd7ju7lc54eumc@google.com",
+   "status": "provisional"
+  },
+  {
+   "id": "2026-hari-raya-puasa-holiday",
+   "date": "2026-03-20",
+   "title": "Hari Raya Puasa Holiday",
+   "scope": "national",
+   "states": [],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20260320_pg10bj6qs2btptslvcueoapm68@google.com",
+   "status": "provisional"
+  },
+  {
+   "id": "2026-hari-raya-puasa",
+   "date": "2026-03-21",
+   "title": "Hari Raya Puasa",
+   "scope": "national",
+   "states": [],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20260321_fnsf965m5pfg8o68sc3d26nhlg@google.com",
+   "status": "provisional"
+  },
+  {
+   "scope": "states",
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "status": "official",
+   "date": "2026-03-23",
+   "title": "Sultan of Johor's Birthday",
+   "states": [
+    "JHR"
+   ],
+   "sourceRef": "official:HKA-2026 state table #11",
+   "id": "2026-sultan-of-johors-birthday"
+  },
+  {
+   "scope": "states",
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "status": "official",
+   "date": "2026-03-30",
+   "title": "Sabah Governor's Birthday",
+   "states": [
+    "SBH"
+   ],
+   "sourceRef": "official:HKA-2026 state table #13",
+   "id": "2026-sabah-governors-birthday"
+  },
+  {
+   "id": "2026-good-friday",
+   "date": "2026-04-03",
+   "title": "Good Friday",
+   "scope": "states",
+   "states": [
+    "SBH",
+    "SWK"
+   ],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20260403_b4896f7v8k2ln2qctqd6o2eqvg@google.com",
+   "status": "provisional"
+  },
+  {
+   "scope": "states",
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "status": "official",
+   "date": "2026-04-26",
+   "title": "Sultan of Terengganu's Birthday",
+   "states": [
+    "TRG"
+   ],
+   "sourceRef": "official:HKA-2026 state table #15",
+   "id": "2026-sultan-of-terengganus-birthday"
+  },
+  {
+   "id": "2026-labour-day",
+   "date": "2026-05-01",
+   "title": "Labour Day",
+   "scope": "national",
+   "states": [],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20260501_cefbnrf21ragtl9t7jmq0akfmk@google.com official:HKA-2026 (kabinet.gov.my, federal table) #3",
+   "status": "official"
+  },
+  {
+   "scope": "states",
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "status": "official",
+   "date": "2026-05-17",
+   "title": "Raja of Perlis's Birthday",
+   "states": [
+    "PLS"
+   ],
+   "sourceRef": "official:HKA-2026 state table #16",
+   "id": "2026-raja-of-perliss-birthday"
+  },
+  {
+   "scope": "states",
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "status": "official",
+   "date": "2026-05-22",
+   "title": "Hol of the late Sultan Ahmad Shah",
+   "states": [
+    "PHG"
+   ],
+   "sourceRef": "official:HKA-2026 state table #17",
+   "id": "2026-hol-of-the-late-sultan-ahmad-shah"
+  },
+  {
+   "id": "2026-day-of-arafat",
+   "date": "2026-05-26",
+   "title": "Day of Arafat",
+   "scope": "states",
+   "states": [
+    "KTN",
+    "TRG"
+   ],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20260526_eegh4hej6h93uj7qmsvp3apm2c@google.com",
+   "status": "provisional"
+  },
+  {
+   "id": "2026-hari-raya-haji",
+   "date": "2026-05-27",
+   "title": "Hari Raya Haji",
+   "scope": "national",
+   "states": [],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20260527_r9v0b36flbpr8civ5lt2ff82qo@google.com official:HKA-2026 (kabinet.gov.my, federal table) #4",
+   "status": "official"
+  },
+  {
+   "id": "2026-hari-raya-haji-day-2",
+   "date": "2026-05-28",
+   "title": "Hari Raya Haji (Day 2)",
+   "scope": "states",
+   "states": [
+    "KTN",
+    "TRG"
+   ],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20260528_uoh7vtpmbkk999ad2ooqg6fld4@google.com",
+   "status": "provisional"
+  },
+  {
+   "scope": "states",
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "status": "official",
+   "date": "2026-05-30",
+   "title": "Harvest Festival",
+   "states": [
+    "LBN",
+    "SBH"
+   ],
+   "sourceRef": "official:HKA-2026 state table #20",
+   "note": "states as the provider gives for day 2",
+   "id": "2026-harvest-festival"
+  },
+  {
+   "id": "2026-second-day-of-harvest-festival",
+   "date": "2026-05-31",
+   "title": "Second Day of Harvest Festival",
+   "scope": "states",
+   "states": [
+    "LBN",
+    "SBH"
+   ],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20260531_3m6b229715fur04800v3eb7l1k@google.com",
+   "status": "provisional"
+  },
+  {
+   "id": "2026-wesak-day",
+   "date": "2026-05-31",
+   "title": "Wesak Day",
+   "scope": "national",
+   "states": [],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20260531_vjqaoecn89fmqtld1iv3u8pvt0@google.com official:HKA-2026 (kabinet.gov.my, federal table) #5",
+   "status": "official"
+  },
+  {
+   "scope": "states",
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "status": "official",
+   "date": "2026-06-01",
+   "title": "Gawai Dayak",
+   "states": [
+    "SWK"
+   ],
+   "sourceRef": "official:HKA-2026 state table #21",
+   "id": "2026-gawai-dayak"
+  },
+  {
+   "id": "2026-second-day-of-harvest-festival-observed",
+   "date": "2026-06-01",
+   "title": "Second Day of Harvest Festival observed",
+   "scope": "states",
+   "states": [
+    "LBN",
+    "SBH"
+   ],
+   "excludedStates": [],
+   "kind": "observed",
+   "observedFor": "Second Day of Harvest Festival",
+   "sourceRef": "google:20260601_sjbbq3bgm8umild3m575t76fhc@google.com",
+   "status": "provisional"
+  },
+  {
+   "id": "2026-the-yang-di-pertuan-agongs-birthday",
+   "date": "2026-06-01",
+   "title": "The Yang di-Pertuan Agong's Birthday",
+   "scope": "national",
+   "states": [],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20260601_rbett9uat5c01lk6abjk9cvb40@google.com official:HKA-2026 (kabinet.gov.my, federal table) #6",
+   "status": "official"
+  },
+  {
+   "scope": "states",
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "status": "official",
+   "date": "2026-06-02",
+   "title": "Gawai Dayak (Day 2)",
+   "states": [
+    "SWK"
+   ],
+   "sourceRef": "official:HKA-2026 state table #21",
+   "id": "2026-gawai-dayak-day-2"
+  },
+  {
+   "id": "2026-muharram",
+   "date": "2026-06-17",
+   "title": "Muharram",
+   "scope": "national",
+   "states": [],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20260617_pdvba3au1sv27gl2coo7bv84u8@google.com official:HKA-2026 (kabinet.gov.my, federal table) #7",
+   "status": "official"
+  },
+  {
+   "scope": "states",
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "status": "official",
+   "date": "2026-06-21",
+   "title": "Sultan of Kedah's Birthday",
+   "states": [
+    "KDH"
+   ],
+   "sourceRef": "official:HKA-2026 state table #22",
+   "id": "2026-sultan-of-kedahs-birthday"
+  },
+  {
+   "scope": "states",
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "status": "official",
+   "date": "2026-07-11",
+   "title": "Penang Governor's Birthday",
+   "states": [
+    "PNG"
+   ],
+   "sourceRef": "official:HKA-2026 state table #24",
+   "id": "2026-penang-governors-birthday"
+  },
+  {
+   "scope": "states",
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "status": "official",
+   "date": "2026-07-21",
+   "title": "Hol of the late Sultan Iskandar",
+   "states": [
+    "JHR"
+   ],
+   "sourceRef": "official:HKA-2026 state table #25",
+   "id": "2026-hol-of-the-late-sultan-iskandar"
+  },
+  {
+   "scope": "states",
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "status": "official",
+   "date": "2026-07-22",
+   "title": "Sarawak Independence Day",
+   "states": [
+    "SWK"
+   ],
+   "sourceRef": "official:HKA-2026 state table #26",
+   "id": "2026-sarawak-independence-day"
+  },
+  {
+   "scope": "states",
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "status": "official",
+   "date": "2026-07-31",
+   "title": "Sultan of Pahang's Birthday",
+   "states": [
+    "PHG"
+   ],
+   "sourceRef": "official:HKA-2026 state table #27",
+   "id": "2026-sultan-of-pahangs-birthday"
+  },
+  {
+   "scope": "states",
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "status": "official",
+   "date": "2026-08-24",
+   "title": "Melaka Governor's Birthday",
+   "states": [
+    "MLK"
+   ],
+   "sourceRef": "official:HKA-2026 state table #28",
+   "id": "2026-melaka-governors-birthday"
+  },
+  {
+   "id": "2026-the-prophet-muhammads-birthday",
+   "date": "2026-08-25",
+   "title": "The Prophet Muhammad's Birthday",
+   "scope": "national",
+   "states": [],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20260825_bji13473l3od5d51ug5mi1bqq8@google.com official:HKA-2026 (kabinet.gov.my, federal table) #8",
+   "status": "official"
+  },
+  {
+   "id": "2026-malaysias-national-day",
+   "date": "2026-08-31",
+   "title": "Malaysia's National Day",
+   "scope": "national",
+   "states": [],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20260831_8qdum6hb5crpfguv41jf69d7qk@google.com official:HKA-2026 (kabinet.gov.my, federal table) #9",
+   "status": "official"
+  },
+  {
+   "id": "2026-malaysia-day",
+   "date": "2026-09-16",
+   "title": "Malaysia Day",
+   "scope": "national",
+   "states": [],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20260916_kcjjikeggvthal0d50vpp2s0js@google.com official:HKA-2026 (kabinet.gov.my, federal table) #10",
+   "status": "official"
+  },
+  {
+   "scope": "states",
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "status": "official",
+   "date": "2026-09-29",
+   "title": "Sultan of Kelantan's Birthday",
+   "states": [
+    "KTN"
+   ],
+   "sourceRef": "official:HKA-2026 state table #29",
+   "id": "2026-sultan-of-kelantans-birthday"
+  },
+  {
+   "scope": "states",
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "status": "official",
+   "date": "2026-09-30",
+   "title": "Sultan of Kelantan's Birthday (Day 2)",
+   "states": [
+    "KTN"
+   ],
+   "sourceRef": "official:HKA-2026 state table #29",
+   "id": "2026-sultan-of-kelantans-birthday-day-2"
+  },
+  {
+   "scope": "states",
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "status": "official",
+   "date": "2026-10-10",
+   "title": "Sarawak Governor's Birthday",
+   "states": [
+    "SWK"
+   ],
+   "sourceRef": "official:HKA-2026 state table #30",
+   "id": "2026-sarawak-governors-birthday"
+  },
+  {
+   "scope": "states",
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "status": "official",
+   "date": "2026-11-06",
+   "title": "Sultan of Perak's Birthday",
+   "states": [
+    "PRK"
+   ],
+   "sourceRef": "official:HKA-2026 state table #31",
+   "id": "2026-sultan-of-peraks-birthday"
+  },
+  {
+   "id": "2026-diwali",
+   "date": "2026-11-08",
+   "title": "Diwali",
+   "scope": "states",
+   "states": [
+    "JHR",
+    "KDH",
+    "KTN",
+    "KUL",
+    "LBN",
+    "MLK",
+    "NSN",
+    "PHG",
+    "PJY",
+    "PLS",
+    "PNG",
+    "PRK",
+    "SBH",
+    "SGR",
+    "TRG"
+   ],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20261108_51tcuir451ik7b73ubj3t24fa8@google.com",
+   "status": "provisional"
+  },
+  {
+   "scope": "states",
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "status": "official",
+   "date": "2026-12-11",
+   "title": "Sultan of Selangor's Birthday",
+   "states": [
+    "SGR"
+   ],
+   "sourceRef": "official:HKA-2026 state table #32",
+   "id": "2026-sultan-of-selangors-birthday"
+  },
+  {
+   "id": "2026-christmas-day",
+   "date": "2026-12-25",
+   "title": "Christmas Day",
+   "scope": "national",
+   "states": [],
+   "excludedStates": [],
+   "kind": "holiday",
+   "observedFor": null,
+   "sourceRef": "google:20261225_dv6p91214rrgesb0bikgq1tqn0@google.com official:HKA-2026 (kabinet.gov.my, federal table) #12",
+   "status": "official"
+  }
+ ]
+}

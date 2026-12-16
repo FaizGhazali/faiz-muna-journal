@@ -278,5 +278,15 @@ export function sampleData(now = new Date()) {
   income("d-i-side", "p1", ago(9), "side", "Sold old phone", 35000);
   income("d-i-pt", "p2", ago(4), "parttime", "Weekend tuition", 20000);
 
-  return { config: { people: { people } }, entries, activities, habitDays, moves, foods, mealSets, meals, burns, diary, pantry, buys, prices, shopList, kinds, ledgerAccounts, ledgerPrograms, ledgerTxns, ledgerPlan, ledgerCommitments, ledgerPaid, ledgerIncome, ledgerShops };
+  // Calendar plans, all made up and relative to today: a shared dinner, a trip over a few days, a weekly grocery run
+  // linked to Stocky's list, and one of Lina's own (view only for Amir, who the demo plays).
+  const calAt = now.getTime(), ev = (o) => ({ endDate: o.date, start: "", end: "", zone: "Asia/Kuala_Lumpur", repeat: "none", owner: "both",
+    createdBy: "p1", by: "p1", place: "", note: "", link: null, created: calAt, updated: calAt, ...o });
+  const calendarEvents = {
+    "cal-dinner": ev({ title: "Dinner for two", date: addDays(T, 2), start: "19:30", end: "21:00", place: "Setia Alam" }),
+    "cal-trip": ev({ title: "Trip to Melaka", date: addDays(T, 9), endDate: addDays(T, 11) }),
+    "cal-grocery": ev({ title: "Grocery run", date: addDays(T, -2), repeat: "weekly", start: "10:00", end: "11:00", link: { journal: "stocky" } }),
+    "cal-lina": ev({ title: "Lina's yoga class", date: addDays(T, 1), start: "18:00", end: "19:00", owner: "p2", createdBy: "p2", by: "p2" }),
+  };
+  return { config: { people: { people } }, calendarEvents, entries, activities, habitDays, moves, foods, mealSets, meals, burns, diary, pantry, buys, prices, shopList, kinds, ledgerAccounts, ledgerPrograms, ledgerTxns, ledgerPlan, ledgerCommitments, ledgerPaid, ledgerIncome, ledgerShops };
 }

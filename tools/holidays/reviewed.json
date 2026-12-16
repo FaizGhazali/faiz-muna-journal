@@ -1,0 +1,229 @@
+{
+ "2026": {
+  "reviewedAt": "2026-12-16",
+  "complete": false,
+  "sources": [
+   {
+    "id": "google",
+    "what": "Google public Malaysia holiday calendar (iCal, no sign-in)",
+    "url": "https://calendar.google.com/calendar/ical/en.malaysia%23holiday%40group.v.calendar.google.com/public/basic.ics"
+   },
+   {
+    "id": "HKA-2026",
+    "what": "Jadual Hari Kelepasan Am Persekutuan dan Negeri 2026, Bahagian Kabinet",
+    "url": "https://www.kabinet.gov.my/storage/2025/08/HKA-2026.pdf"
+   }
+  ],
+  "confirm": {
+   "2026-chinese-new-years-day": "official:HKA-2026 (kabinet.gov.my, federal table) #1",
+   "2026-labour-day": "official:HKA-2026 (kabinet.gov.my, federal table) #3",
+   "2026-hari-raya-haji": "official:HKA-2026 (kabinet.gov.my, federal table) #4",
+   "2026-wesak-day": "official:HKA-2026 (kabinet.gov.my, federal table) #5",
+   "2026-the-yang-di-pertuan-agongs-birthday": "official:HKA-2026 (kabinet.gov.my, federal table) #6",
+   "2026-muharram": "official:HKA-2026 (kabinet.gov.my, federal table) #7",
+   "2026-the-prophet-muhammads-birthday": "official:HKA-2026 (kabinet.gov.my, federal table) #8",
+   "2026-malaysias-national-day": "official:HKA-2026 (kabinet.gov.my, federal table) #9",
+   "2026-malaysia-day": "official:HKA-2026 (kabinet.gov.my, federal table) #10",
+   "2026-christmas-day": "official:HKA-2026 (kabinet.gov.my, federal table) #12"
+  },
+  "add": [
+   {
+    "date": "2026-01-14",
+    "title": "Negeri Sembilan Ruler's Birthday",
+    "states": [
+     "NSN"
+    ],
+    "sourceRef": "official:HKA-2026 state table #2"
+   },
+   {
+    "date": "2026-03-04",
+    "title": "Sultan of Terengganu's Installation Anniversary",
+    "states": [
+     "TRG"
+    ],
+    "sourceRef": "official:HKA-2026 state table #9"
+   },
+   {
+    "date": "2026-03-23",
+    "title": "Sultan of Johor's Birthday",
+    "states": [
+     "JHR"
+    ],
+    "sourceRef": "official:HKA-2026 state table #11"
+   },
+   {
+    "date": "2026-03-30",
+    "title": "Sabah Governor's Birthday",
+    "states": [
+     "SBH"
+    ],
+    "sourceRef": "official:HKA-2026 state table #13"
+   },
+   {
+    "date": "2026-04-26",
+    "title": "Sultan of Terengganu's Birthday",
+    "states": [
+     "TRG"
+    ],
+    "sourceRef": "official:HKA-2026 state table #15"
+   },
+   {
+    "date": "2026-05-17",
+    "title": "Raja of Perlis's Birthday",
+    "states": [
+     "PLS"
+    ],
+    "sourceRef": "official:HKA-2026 state table #16"
+   },
+   {
+    "date": "2026-05-22",
+    "title": "Hol of the late Sultan Ahmad Shah",
+    "states": [
+     "PHG"
+    ],
+    "sourceRef": "official:HKA-2026 state table #17"
+   },
+   {
+    "date": "2026-05-30",
+    "title": "Harvest Festival",
+    "states": [
+     "LBN",
+     "SBH"
+    ],
+    "sourceRef": "official:HKA-2026 state table #20",
+    "note": "states as the provider gives for day 2"
+   },
+   {
+    "date": "2026-06-01",
+    "title": "Gawai Dayak",
+    "states": [
+     "SWK"
+    ],
+    "sourceRef": "official:HKA-2026 state table #21"
+   },
+   {
+    "date": "2026-06-02",
+    "title": "Gawai Dayak (Day 2)",
+    "states": [
+     "SWK"
+    ],
+    "sourceRef": "official:HKA-2026 state table #21"
+   },
+   {
+    "date": "2026-06-21",
+    "title": "Sultan of Kedah's Birthday",
+    "states": [
+     "KDH"
+    ],
+    "sourceRef": "official:HKA-2026 state table #22"
+   },
+   {
+    "date": "2026-07-11",
+    "title": "Penang Governor's Birthday",
+    "states": [
+     "PNG"
+    ],
+    "sourceRef": "official:HKA-2026 state table #24"
+   },
+   {
+    "date": "2026-07-21",
+    "title": "Hol of the late Sultan Iskandar",
+    "states": [
+     "JHR"
+    ],
+    "sourceRef": "official:HKA-2026 state table #25"
+   },
+   {
+    "date": "2026-07-22",
+    "title": "Sarawak Independence Day",
+    "states": [
+     "SWK"
+    ],
+    "sourceRef": "official:HKA-2026 state table #26"
+   },
+   {
+    "date": "2026-07-31",
+    "title": "Sultan of Pahang's Birthday",
+    "states": [
+     "PHG"
+    ],
+    "sourceRef": "official:HKA-2026 state table #27"
+   },
+   {
+    "date": "2026-08-24",
+    "title": "Melaka Governor's Birthday",
+    "states": [
+     "MLK"
+    ],
+    "sourceRef": "official:HKA-2026 state table #28"
+   },
+   {
+    "date": "2026-09-29",
+    "title": "Sultan of Kelantan's Birthday",
+    "states": [
+     "KTN"
+    ],
+    "sourceRef": "official:HKA-2026 state table #29"
+   },
+   {
+    "date": "2026-09-30",
+    "title": "Sultan of Kelantan's Birthday (Day 2)",
+    "states": [
+     "KTN"
+    ],
+    "sourceRef": "official:HKA-2026 state table #29"
+   },
+   {
+    "date": "2026-10-10",
+    "title": "Sarawak Governor's Birthday",
+    "states": [
+     "SWK"
+    ],
+    "sourceRef": "official:HKA-2026 state table #30"
+   },
+   {
+    "date": "2026-11-06",
+    "title": "Sultan of Perak's Birthday",
+    "states": [
+     "PRK"
+    ],
+    "sourceRef": "official:HKA-2026 state table #31"
+   },
+   {
+    "date": "2026-12-11",
+    "title": "Sultan of Selangor's Birthday",
+    "states": [
+     "SGR"
+    ],
+    "sourceRef": "official:HKA-2026 state table #32"
+   }
+  ],
+  "drop": {},
+  "open": [
+   "HKA-2026 marks which states keep each holiday with drawn ticks, not text: every state list taken from the provider is still unconfirmed (rows stay provisional).",
+   "Hari Raya Puasa: the official table (Aug 2025) gives 21-22 Mar; the provider gives 20-21 Mar. Check the later announcement before confirming either.",
+   "Awal Ramadan 19 Feb (state table #7): which states keep it isn't readable; not published.",
+   "Melaka independence declaration day 20 Feb (#8): states not readable; not published.",
+   "Hari Raya Puasa day 3, 23 Mar (#12): states not readable; not published.",
+   "World Heritage listing anniversary 7 Jul (#23): Melaka and/or Penang, not readable; not published.",
+   "Christmas Eve 24 Dec (#33): states not readable (expected Sabah); not published until the state notice is checked.",
+   "Selangor Silver Jubilee holiday and its announced replacement day: no state notice read yet; not published.",
+   "Replacement days from the provider (2 Feb Thaipusam and Federal Territory Day, 1 Jun Harvest Festival): check each against its notice.",
+   "Dates of the added rows were read from the PDF's text by column order and checked against its weekday column."
+  ]
+ },
+ "2027": {
+  "reviewedAt": null,
+  "complete": false,
+  "sources": [
+   {
+    "id": "google",
+    "what": "Google public Malaysia holiday calendar (iCal, no sign-in)"
+   }
+  ],
+  "open": [
+   "No official 2027 schedule found yet (the expected kabinet.gov.my address redirects). Every row is provisional; rulers' and governors' birthdays are missing until it is published.",
+   "Several 2027 dates are marked tentative by the provider (Islamic calendar)."
+  ]
+ }
+}

@@ -12,7 +12,7 @@ import { rm, toSen, shortDate } from "../../logic/ledger.js";
 import { ico } from "../../core/icons.js";
 import {
   DEFAULT_BUCKETS, DEFAULT_PAY_DAY, PAY_DAY_MAX, bucketsOf, checkPlan, planView, checkCommitment, paidRecord, paidKey,
-  monthOf, monthName, liveIn, payOf, billTasks,
+  monthOf, monthName, liveIn, payOf, billTasks, billsBetween,
 } from "../../logic/moneyplan.js";
 
 // Each default bucket keeps one colour slot from the chart palette (--s1…--s8); added buckets take the free ones.
@@ -38,6 +38,8 @@ export const bucketColours = () => colourOf(bucketsOf(plan));
 
 // For "Your next move" (activities.js, through app.js): debt bills due soon, and ticking one from there.
 export const billsDue = (day = ctx?.today()) => (ctx ? billTasks(commitments, paid, day, payOf(plan)) : []);
+// For the Calendar (through app.js): every bill due in [from, to] on its real due date, keeping its pay-month key.
+export const billsRange = (from, to) => (ctx ? billsBetween(commitments, paid, from, to, payOf(plan)) : []);
 export async function payBill(id, month, ok) {
   const c = commitments.find((x) => x.id === id); if (!c) return;
   await ctx.commit(() => setDoc(doc(ctx.db(), "ledgerPaid", paidKey(id, month)), paidRecord(c, { month, date: ctx.today(), by: ctx.me(), at: Date.now() })), ok);

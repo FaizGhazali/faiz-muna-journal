@@ -8,12 +8,18 @@ import { spot } from "../core/spots.js";
 const SPOT_OF = { grow: "weight", home: "weight", activities: "weight", hbview: "weight", train: "weight", crochet: "weight", fitness: "weight",
   meals: "meals", mealsets: "meals", diary: "diary", stocky: "stocky", ledger: "ledger" };
 const PAGES = { grow: "Today", home: "Health", meals: "Meals", ledger: "Ledger", diary: "Dearly", stocky: "Stocky", mealsets: "Meal sets", soon: "Coming soon",
-  guide: "Show me how", activities: "Pursuits", hbview: "Habits", train: "Running", crochet: "Crochet", fitness: "Fitness", mood: "Mood" };
+  guide: "Show me how", calendar: "Calendar", activities: "Pursuits", hbview: "Habits", train: "Running", crochet: "Crochet", fitness: "Fitness", mood: "Mood" };
 
 export function initTopBar() {
   const app = $("app"), bar = document.createElement("button");
   bar.type = "button"; bar.id = "topBar"; bar.className = "topbar"; bar.setAttribute("aria-expanded", "false"); bar.setAttribute("aria-controls", "topPanel");
-  app.querySelector("header.top").before(bar);
+  // The phone's date shortcut sits beside the bar, even while it's folded: today's day number, opening the Calendar.
+  const line = document.createElement("div"), cal = document.createElement("a");
+  line.className = "topline";
+  cal.id = "calShort"; cal.className = "calshort"; cal.href = "#calendar"; cal.setAttribute("aria-label", "Calendar, today");
+  cal.innerHTML = `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-calendar"/></svg><b>${new Date().getDate()}</b>`;
+  line.append(bar, cal);
+  app.querySelector("header.top").before(line);
   const set = (open) => { app.classList.toggle("top-open", open); bar.setAttribute("aria-expanded", String(open)); };
   bar.addEventListener("click", () => set(!app.classList.contains("top-open")));
   const paint = () => {

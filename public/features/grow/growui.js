@@ -18,7 +18,7 @@ import { $, esc, fmt, today, dayNum } from "../../core/util.js";
 
 const focusPref = ownPrefs("focus");
 const PERIOD_KEY = "journal-grow-period";
-let people = () => [], entries = () => [], exercise = () => [], me = () => null, train = {};
+let people = () => [], entries = () => [], exercise = () => [], me = () => null, train = {}, calendar = () => null;
 let editingFocus = false;
 
 const store = {
@@ -30,7 +30,7 @@ const own = () => !!me() && me() === selfId(); // looking at your own Grow (the 
 const nameOf = (pid) => people().find((p) => p.id === pid)?.name || "";
 
 export function initGrow(o) {
-  ({ people, entries, exercise = entries, me, train = {} } = o);
+  ({ people, entries, exercise = entries, me, train = {}, calendar = () => null } = o);
   focusPref.changed(() => {
     if (editingFocus) return;
     const had = $("growFocus").contains(document.activeElement); // keep the keyboard where it was
@@ -59,8 +59,9 @@ export function refreshGrow() {
 // ---------- Today ----------
 function renderIntro() {
   const d = today(), name = nameOf(me());
-  $("growIntro").innerHTML = `<div><p class="eyebrow">${esc(fmt(d, { weekday: "long", day: "numeric", month: "long" }))}</p>
-      <h2 class="g-hi">${own() ? `${greeting(new Date().getHours())}, ${esc(name)}.` : `${esc(name)}'s day`}</h2></div>
+  const next = calendar(), nextLine = next ? `<a class="g-next" href="#calendar/${esc(next.date)}">${next.date === d ? "Today" : "Next"}: ${esc(next.title)}${next.date === d ? "" : ` · ${esc(fmt(next.date, { weekday: "short", day: "numeric", month: "short" }))}`}</a>` : "";
+  $("growIntro").innerHTML = `<div><p class="eyebrow"><a class="g-date" href="#calendar/${esc(d)}" aria-label="${esc(fmt(d, { weekday: "long", day: "numeric", month: "long" }))}: open the calendar">${esc(fmt(d, { weekday: "long", day: "numeric", month: "long" }))} ${ico("calendar")}</a></p>
+      <h2 class="g-hi">${own() ? `${greeting(new Date().getHours())}, ${esc(name)}.` : `${esc(name)}'s day`}</h2>${nextLine}</div>
     ${canEdit(me()) ? `<button type="button" class="g-pill" data-g="quick" aria-haspopup="dialog">${ico("plus")} Quick log</button>` : ""}`;
 }
 
