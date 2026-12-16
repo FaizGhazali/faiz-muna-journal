@@ -14,6 +14,7 @@ import { entryBody } from "../../logic/grow.js";
 import { confirmDelete } from "../../core/confirm.js";
 import { canEdit } from "../../core/owner.js";
 import { $, esc, parse, today, fmt } from "../../core/util.js";
+import { setReturn } from "../../core/returnto.js";
 
 let entriesCol, people = () => [], entries = () => [], commit, onSaved = () => {}, token = null;
 let editingId = null; // the entry being edited, or null for a new one
@@ -157,6 +158,22 @@ async function save(ev) {
   msg.textContent = done;
   $("save").disabled = false;
   onSaved(); // Grow's Quick log: back to where it was opened from
+}
+
+// Opens the form on Health for one person's day (their own), coming back to `back` once saved (Baseline's check-in).
+// An entry already being typed or edited is never replaced: the form just comes into view and says so. Saving a new
+// entry on a day that has one fills in only what was typed (entryBody), so the day's mood and the rest stay.
+export function openEntryFor(person, date, back) {
+  const busy = !!editingId || !!$("weight").value.trim() || !!$("note").value.trim() || !$("runFields").hidden;
+  if (!busy && canEdit(person) && $("person-" + person)) { resetForm(); $("person-" + person).checked = true; $("date").value = date && date <= today() ? date : today(); }
+  if (back) setReturn(back, "^#health$");
+  const go = () => {
+    $("formPanel").scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    $("weight").focus({ preventScroll: true });
+    if (busy) $("formMsg").textContent = "Finish or cancel the entry you started, then add this one.";
+  };
+  if (location.hash === "#health") go(); else { location.hash = "#health"; setTimeout(go, 120); }
+  return !busy;
 }
 
 // ---------- Edit / Delete in the feed ----------

@@ -19,6 +19,8 @@ test("routes: old links land on the right Grow page", () => {
   assert.equal(viewOf("#diary/read/x1", "grow"), "diary");
   assert.equal(viewOf("#ledger/spend/fun", "grow"), "ledger");
   assert.equal(viewOf("#meals/pregnancy", "grow"), "meals");
+  assert.equal(viewOf("#baseline", "meals"), "baseline"); // Health's Baseline page
+  assert.equal(viewOf("#baseline/x", "meals"), "meals"); // exact only
 });
 
 test("tabs: four, in order, and each page lights the right one", () => {
@@ -27,6 +29,7 @@ test("tabs: four, in order, and each page lights the right one", () => {
   assert.equal(growTab("home"), "health");
   assert.equal(growTab("train"), "health");
   assert.equal(growTab("fitness"), "health");
+  assert.equal(growTab("baseline"), "health");
   assert.equal(growTab("hbview"), "habits");
   assert.equal(growTab("activities"), "pursuits");
   assert.equal(growTab("crochet"), "pursuits");

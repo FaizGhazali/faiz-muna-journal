@@ -18,6 +18,7 @@ export function journalView() {
 // person cards shows. Grow's pages (grow, home = Health, hbview, activities, crochet, train, fitness) have Grow's header.
 export const DASH = {
   grow: { line: "What small step can we take today?" },
+  baseline: { line: "What we know about each of us so far, and what's missing." },
   home: { people: "weight", line: "Our goal: both of us in the normal BMI range, 18.5 to 24.9." },
   meals: { people: "meals", line: "What we eat each day, and how it fits what we burn." },
   ledger: { people: "ledger", line: "Where our money goes, and what's left this month." },

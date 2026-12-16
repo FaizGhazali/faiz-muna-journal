@@ -38,7 +38,7 @@ let sel = null;            // the day picked on the week strip
 let adding = null;         // the "Plan a session" form open under that day: what's typed so far
 let calOpen = false, calMonth = null; // the calendar dropped down from the week card, and the month it shows
 let wp = null, wpDrafts = {}; // the "Plan the week" page: what's typed, and other weeks' typing while switching weeks
-let loaded = false, logged = false; // workouts arrived once; a workout was just saved or deleted here
+let loaded = false, logged = false, failedLoad = false; // workouts arrived once; a workout was just saved or deleted here; the listener failed
 
 const route = () => /^#train(?:\/(\w+)(?:\/([\w.-]+))?)?$/.exec(location.hash);
 const me = () => selfId();
@@ -54,6 +54,8 @@ const newId = (p) => `${p}-${now().toString(36)}${Math.random().toString(36).sli
 const clean = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== "" && !(typeof v === "number" && Number.isNaN(v))));
 
 export const workoutList = () => all;
+// For Baseline: whether workouts have arrived yet, or failed (an empty list alone can't say which).
+export const workoutsState = () => (failedLoad ? "failed" : loaded ? "ready" : "loading");
 
 // ---------- for Grow (Today's next move, Health's running card) ----------
 // Always the signed-in person's own plan: nothing here follows "For", so switching people never shows it.
@@ -87,7 +89,7 @@ export function trainWeek() {
   };
 }
 // Quick log: open the workout form (by hand) or the COROS picture picker, as Running's own buttons do.
-export function quickLog() { startLog(null, today()); }
+export function quickLog(date = today()) { startLog(null, date && date <= today() ? date : today()); }
 export function quickImport() { pendingSession = null; $("trFile")?.click(); }
 
 export function initTraining(o) {
@@ -112,12 +114,12 @@ export function initTraining(o) {
 export function startTraining() {
   unsub = onSnapshot(collection(db, "workouts"), (snap) => {
     all = snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((w) => /^\d{4}-\d{2}-\d{2}$/.test(w.date || ""));
-    loaded = true;
+    loaded = true; failedLoad = false;
     refreshTraining(); onChange();
     refill(logged); logged = false;
-  }, () => {});
+  }, () => { failedLoad = true; onChange(); });
 }
-export function stopTraining() { unsub?.(); unsub = null; all = []; loaded = false; }
+export function stopTraining() { unsub?.(); unsub = null; all = []; loaded = false; failedLoad = false; }
 
 // Draws the page that's open. A form someone is typing in isn't redrawn by live updates (`force` = a page change).
 export function refreshTraining(force = false) {

@@ -1,4 +1,5 @@
-// Checks the real firestore.rules (the production candidate, pinned UIDs unchanged) for Calendar plans on the
+// Checks the real firestore.rules (the production candidate, pinned UIDs unchanged) for Calendar plans and Baseline's
+// check-in days (healthDays) on the
 // Firestore emulator, over REST with unsigned test tokens. Never touches the family database.
 //   npm run rules:test     (starts the emulator with firebase.rulestest.json, runs this, stops it)
 const HOST = process.env.FIRESTORE_EMULATOR_HOST || "127.0.0.1:8086";
@@ -12,10 +13,10 @@ const val = (v) => (v === null ? { nullValue: null } : typeof v === "string" ? {
   : typeof v === "number" ? { doubleValue: v } : typeof v === "boolean" ? { booleanValue: v } : { mapValue: { fields: Object.fromEntries(Object.entries(v).map(([k, x]) => [k, val(x)])) } });
 const body = (o) => JSON.stringify({ fields: Object.fromEntries(Object.entries(o).map(([k, v]) => [k, val(v)])) });
 
-async function call(who, method, id, data) {
+async function call(who, method, id, data, col = "calendarEvents") {
   const headers = { "Content-Type": "application/json" };
   if (who) headers.Authorization = `Bearer ${token(who)}`;
-  const url = method === "POST" ? `${BASE}/calendarEvents?documentId=${id}` : `${BASE}/calendarEvents/${id}`;
+  const url = method === "POST" ? `${BASE}/${col}?documentId=${id}` : `${BASE}/${col}/${id}`;
   const res = await fetch(url, { method, headers, body: data ? body(data) : undefined });
   return res.status;
 }
@@ -73,6 +74,37 @@ for (const [who, allowed] of [["p1", true], ["p2", true], ["family", true], ["st
 const other = async (who) => (await fetch(`${BASE}/kinds?documentId=k-${who}`, { method: "POST", headers: { Authorization: `Bearer ${token(who)}`, "Content-Type": "application/json" }, body: body({ name: "x", created: 1 }) })).status;
 await expect("p1 writes a shared Stocky kind (unchanged)", true, () => other("p1"));
 await expect("old widget login writes Stocky (unchanged)", false, () => other("family"));
+
+// ---------- Baseline: healthDays/{person}_{YYYY-MM-DD}, owner only, exact id, typed ranges ----------
+const H = "healthDays", D = "2026-12-16";
+const hd = (o = {}) => ({ person: "p1", date: D, updated: 1, ...o });
+const hcall = (who, method, id, data) => call(who, method, id, data, H);
+await expect("p1 creates their own check-in day", true, () => hcall("p1", "POST", `p1_${D}`, hd({ sleepMin: 420, energy: 4, waterMl: 0, waistCm: 88.5 })));
+await expect("p2 creates a day as p1 (owner)", false, () => hcall("p2", "POST", `p1_2026-12-15`, hd({ date: "2026-12-15" })));
+await expect("p2 creates their own day under p1's id (id trick)", false, () => hcall("p2", "POST", `p1_2026-12-14`, hd({ person: "p2", date: "2026-12-14" })));
+await expect("id date differs from the date field", false, () => hcall("p1", "POST", "p1_2026-12-13", hd()));
+await expect("id with a suffix", false, () => hcall("p1", "POST", `p1_${D}_x`, hd()));
+await expect("impossible month", false, () => hcall("p1", "POST", "p1_2026-13-01", hd({ date: "2026-13-01" })));
+await expect("missing updated", false, () => { const b = hd({ date: "2026-12-12" }); delete b.updated; return hcall("p1", "POST", "p1_2026-12-12", b); });
+await expect("extra field", false, () => hcall("p1", "POST", "p1_2026-12-11", hd({ date: "2026-12-11", mood: 3 })));
+for (const [what, f] of [["hunger 0", { hunger: 0 }], ["energy 6", { energy: 6 }], ["energy 2.5", { energy: 2.5 }], ["sleep 1441", { sleepMin: 1441 }], ["negative steps", { steps: -1 }],
+  ["steps as text", { steps: "7000" }], ["waist 0", { waistCm: 0 }], ["resting pulse 0", { restingBpm: 0 }], ["water 250.5", { waterMl: 250.5 }], ["restDay false", { restDay: false }],
+  ["foodCheck over 1000", { foodCheck: "x".repeat(1001) }], ["created as text", { created: "now" }]])
+  await expect(`refuses ${what}`, false, () => hcall("p1", "POST", "p1_2026-12-10", hd({ date: "2026-12-10", ...f })));
+await expect("explicit nulls (unknown) and a rest day are fine", true, () => hcall("p1", "POST", "p1_2026-12-09", hd({ date: "2026-12-09", energy: null, restDay: true, foodCheck: "m1:5" })));
+await expect("p1 merges another field into their day", true, () => hcall("p1", "PATCH", `p1_${D}`, hd({ sleepMin: 400, energy: 4, waterMl: 250, waistCm: 88.5, updated: 2 })));
+await expect("p1 moves the day (date change)", false, () => hcall("p1", "PATCH", `p1_${D}`, hd({ date: "2026-12-15", updated: 3 })));
+await expect("p1 gives the day to p2", false, () => hcall("p1", "PATCH", `p1_${D}`, hd({ person: "p2", updated: 3 })));
+await expect("p2 edits p1's day", false, () => hcall("p2", "PATCH", `p1_${D}`, hd({ person: "p1", sleepMin: 1, updated: 3 })));
+await expect("old widget login writes a day", false, () => hcall("family", "PATCH", `p1_${D}`, hd({ updated: 3 })));
+await expect("a stranger writes a day", false, () => hcall("stranger", "POST", "p1_2026-12-08", hd({ date: "2026-12-08" })));
+await expect("nobody signed in writes a day", false, () => hcall(null, "POST", "p1_2026-12-07", hd({ date: "2026-12-07" })));
+const hread = async (who) => (await fetch(`${BASE}/${H}/p1_${D}`, { headers: who ? { Authorization: `Bearer ${token(who)}` } : {} })).status;
+for (const [who, allowed] of [["p1", true], ["p2", true], ["family", true], ["stranger", false], [null, false]]) await expect(`${who || "nobody"} reads a check-in day`, allowed, () => hread(who));
+await expect("p2 deletes p1's day", false, () => hcall("p2", "DELETE", `p1_${D}`));
+await expect("old widget login deletes a day", false, () => hcall("family", "DELETE", `p1_${D}`));
+await expect("p1 deletes their own day", true, () => hcall("p1", "DELETE", `p1_${D}`));
+await expect("p2 creates their own day", true, () => hcall("p2", "POST", "p2_2026-12-16", hd({ person: "p2", hunger: 2 })));
 
 console.log(`\n${n - fails}/${n} rule checks passed.`);
 process.exit(fails ? 1 : 0);

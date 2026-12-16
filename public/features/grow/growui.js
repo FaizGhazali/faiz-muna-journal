@@ -18,7 +18,7 @@ import { $, esc, fmt, today, dayNum } from "../../core/util.js";
 
 const focusPref = ownPrefs("focus");
 const PERIOD_KEY = "journal-grow-period";
-let people = () => [], entries = () => [], exercise = () => [], me = () => null, train = {}, calendar = () => null;
+let people = () => [], entries = () => [], exercise = () => [], me = () => null, train = {}, calendar = () => null, checkin = null;
 let editingFocus = false;
 
 const store = {
@@ -30,7 +30,7 @@ const own = () => !!me() && me() === selfId(); // looking at your own Grow (the 
 const nameOf = (pid) => people().find((p) => p.id === pid)?.name || "";
 
 export function initGrow(o) {
-  ({ people, entries, exercise = entries, me, train = {}, calendar = () => null } = o);
+  ({ people, entries, exercise = entries, me, train = {}, calendar = () => null, checkin = null } = o);
   focusPref.changed(() => {
     if (editingFocus) return;
     const had = $("growFocus").contains(document.activeElement); // keep the keyboard where it was
@@ -104,6 +104,7 @@ async function saveFocus() {
 // ---------- Quick log: the app's own forms, coming back to Today once saved ----------
 const QUICK = [
   ["weight", "scale", "Weight or note", "A weigh-in, or a line about your day", "sky"],
+  ["health", "heart", "Health check-in", "Sleep, energy, hunger and water", "sage"],
   ["workout", "pulse", "Workout", "A run, walk or strength session", "sage"],
   ["coros", "camera", "COROS picture", "Read a run from your watch's picture", "butter"],
   ["habit", "repeat", "Habit", "Tick today's or start a new one", ""],
@@ -112,7 +113,7 @@ const QUICK = [
 function openQuick() {
   const d = $("growSheet");
   d.innerHTML = `<div class="g-sheethead"><h2 id="growSheetTitle">Quick log</h2><button type="button" class="mini" data-g="close" aria-label="Close">✕</button></div>
-    <div class="g-sheetbody">${QUICK.map(([id, icon, label, hint, tint]) => `<button type="button" class="g-row" data-g="${id}"><span class="g-chip ${tint}" aria-hidden="true">${ico(icon)}</span><span class="g-grow"><b>${label}</b><small>${hint}</small></span>${ico("next")}</button>`).join("")}</div>`;
+    <div class="g-sheetbody">${QUICK.filter(([id]) => id !== "health" || (checkin && own())).map(([id, icon, label, hint, tint]) => `<button type="button" class="g-row" data-g="${id}"><span class="g-chip ${tint}" aria-hidden="true">${ico(icon)}</span><span class="g-grow"><b>${label}</b><small>${hint}</small></span>${ico("next")}</button>`).join("")}</div>`;
   d.showModal();
   d.querySelector("[data-g=weight]")?.focus();
 }
@@ -126,6 +127,7 @@ function sheetClick(ev) {
 // Opens one of the app's own forms. `back` = where saving it returns to (Today), if anywhere.
 function quickAction(act, back) {
   if (act === "weight") { if (back) setReturn(back, "^#health"); openEntryForm(); return; }
+  if (act === "health") { checkin?.($("growIntro").querySelector("[data-g=quick]")); return; } // Baseline's one check-in sheet
   if (act === "workout") { if (back) setReturn(back, "^#train"); train.log?.(); return; }
   if (act === "coros") { if (back) setReturn(back, "^#train"); train.import?.(); return; }
   if (act === "habit") { location.hash = "#habits"; setTimeout(() => $("hbNew")?.focus(), 120); return; }

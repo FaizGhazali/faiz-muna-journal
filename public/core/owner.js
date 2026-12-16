@@ -15,7 +15,7 @@ export const canEdit = (pid) => !self || pid === self;
 // The field that says whose a doc is, per collection. firestore.rules enforces the same list: keep them in step.
 // Docs keyed by person id (diaryStyle, nextMove, accounts, prefs) are theirs by id. Ledger items with no spentBy are anyone's.
 export const OWNED = { ledgerIncome: "person", entries: "person", activities: "owner", habitDays: "owner", moves: "owner", meals: "person", burns: "person",
-  diary: "person", diaryPhotos: "person", ledgerTxns: "spentBy", workouts: "person" };
+  diary: "person", diaryPhotos: "person", ledgerTxns: "spentBy", workouts: "person", healthDays: "person" };
 const BY_ID = ["diaryStyle", "nextMove", "accounts", "prefs"];
 // Calendar plans (calendarEvents) are shared-or-owner: owner "both" = either of you, "p1" / "p2" = only that person.
 // A plain OWNED entry would refuse "both", so they're handled here; backup restore also checks the saved copy first

@@ -30,7 +30,7 @@ service cloud.firestore {
     match /{coll}/{rest=**} {
       allow read: if family();
       allow write: if person() && !(coll in ['entries', 'activities', 'habitDays', 'moves', 'meals', 'burns', 'diary',
-        'diaryPhotos', 'diaryStyle', 'nextMove', 'accounts', 'ledgerTxns', 'ledgerIncome', 'prefs', 'workouts', 'calendarEvents']);
+        'diaryPhotos', 'diaryStyle', 'nextMove', 'accounts', 'ledgerTxns', 'ledgerIncome', 'prefs', 'workouts', 'calendarEvents', 'healthDays']);
     }
 
     // ---------- one person's own ----------
@@ -52,6 +52,30 @@ service cloud.firestore {
     match /accounts/{pid}   { allow write: if person() && pid == me(); }
     // Their own settings that follow them to any phone (card layouts, shell/prefs.js); must say whose they are.
     match /prefs/{pid}      { allow write: if person() && pid == me() && (request.resource == null || request.resource.data.get('person', null) == me()); }
+
+    // Baseline's check-in day (features/grow/, logic/baseline.js HEALTH_FIELDS: keep the ranges in step): one sparse doc per
+    // person per local day, healthDays/{person}_{YYYY-MM-DD}. Only its owner creates, changes or deletes it; the id is exactly
+    // person + "_" + date; person and date never change; only these fields; blank / null = unknown. Family reads stay as they are.
+    match /healthDays/{id} {
+      function realDay(s) { return s is string && s.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'); }
+      function unset(d, f) { return !(f in d) || d[f] == null; }
+      function whole(d, f, lo, hi) { return unset(d, f) || (d[f] is int && d[f] >= lo && d[f] <= hi); }
+      function positive(d, f, hi) { return unset(d, f) || (d[f] is number && d[f] > 0 && d[f] <= hi); }
+      function shape(d) {
+        return d.keys().hasOnly(['person', 'date', 'updated', 'created', 'waistCm', 'waterMl', 'hunger', 'steps', 'activeKcal', 'sleepMin', 'restingBpm', 'energy', 'restDay', 'foodCheck'])
+          && d.keys().hasAll(['person', 'date', 'updated'])
+          && d.person == me() && realDay(d.date) && id == d.person + '_' + d.date
+          && d.updated is int && (unset(d, 'created') || d.created is int)
+          && positive(d, 'waistCm', 300) && whole(d, 'waterMl', 0, 20000) && whole(d, 'hunger', 1, 5) && whole(d, 'steps', 0, 200000)
+          && whole(d, 'activeKcal', 0, 10000) && whole(d, 'sleepMin', 0, 1440) && whole(d, 'restingBpm', 1, 250) && whole(d, 'energy', 1, 5)
+          && (unset(d, 'restDay') || d.restDay == true)
+          && (unset(d, 'foodCheck') || (d.foodCheck is string && d.foodCheck.size() <= 1000));
+      }
+      allow create: if person() && shape(request.resource.data);
+      allow update: if person() && resource.data.person == me() && shape(request.resource.data)
+        && request.resource.data.person == resource.data.person && request.resource.data.date == resource.data.date;
+      allow delete: if person() && resource.data.person == me();
+    }
 
     // Ledger spending: yours to add, change or delete (items with no spentBy are anyone's). Two household jobs
     // touch the other person's items too, so either may: a statement or spreadsheet import adds rows for whoever

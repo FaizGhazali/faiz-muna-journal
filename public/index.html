@@ -668,6 +668,7 @@ try {
     </div>
   </div>
   <dialog class="gsheet g-sheet" id="growSheet" aria-labelledby="growSheetTitle"></dialog>
+  <dialog class="gsheet g-sheet ci-sheet" id="ciSheet" aria-labelledby="ciTitle"></dialog>
   <div class="view" id="meals" hidden>
     <button type="button" class="pg-entry" id="pgInvite" hidden><span><strong>Expecting?</strong><small>A Malaysian menu for every week, one tap to log</small></span><span aria-hidden="true">＋</span></button>
     <section class="panel pgcard" id="pgCard" aria-labelledby="pgTitle" hidden></section>
@@ -695,6 +696,7 @@ try {
   <section class="dycheck" id="dyCheck" aria-label="Check in" hidden>
     <div class="panel mood" id="moodCard" aria-label="Yesterday's mood" data-title="Yesterday"></div>
     <div class="panel reflect" id="reflectCard" aria-label="Reflection" data-title="Reflect"></div>
+    <div class="panel dyhealth" id="dyHealth" aria-label="Today's health" data-title="Today's health"></div>
   </section>
   <div class="view diary" id="diary" hidden aria-label="Dearly, your diary"></div>
   <div class="view stocky" id="stocky" hidden aria-label="Stocky, your groceries"></div>
@@ -751,8 +753,10 @@ try {
     </section>
     <dialog class="gsheet" id="guideSheet" aria-labelledby="gsTitle"></dialog>
   </div>
+  <div class="view" id="baseline" hidden aria-label="Grow, baseline"></div>
   <div class="view" id="home" hidden aria-label="Grow, health">
   <div class="g-health">
+    <section class="panel g-base" id="baselineRow" aria-label="Baseline" data-title="Baseline"></section>
     <section class="panel g-sum" id="healthSum" aria-label="Weight" data-title="Weight"></section>
     <section class="panel g-run" id="healthRun" aria-label="Movement" data-title="Movement"></section>
   </div>

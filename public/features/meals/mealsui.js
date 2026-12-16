@@ -4,7 +4,7 @@ import { spot, hasSpot } from "../../core/spots.js";
 import { collection, doc, setDoc, deleteDoc, writeBatch, onSnapshot, query, where } from "../../core/fs.js";
 import { initPregnancy } from "./pregnancyui.js";
 import { guideStats } from "../../logic/pregnancy.js";
-import { SLOTS, LEARN_AFTER, slotAt, portion, total, dayTotal, plateOf, rowFor, logItems, rankSets, readFood, fitsSlot, burnOf, intakeRange, weightOn, verdict, shadeOf, yearStats } from "../../logic/meals.js";
+import { SLOTS, LEARN_AFTER, slotAt, portion, total, dayTotal, plateOf, rowFor, logItems, rankSets, readFood, fitsSlot, burnOf, intakeRange, weightOn, verdict, shadeOf, yearStats, readBurn, BURN_MIN, BURN_MAX } from "../../logic/meals.js";
 
 import { money, SERVES_MAX } from "../../logic/stocky.js";
 import { ico } from "../../core/icons.js";
@@ -14,6 +14,7 @@ import { toast } from "../../core/toast.js";
 import { canEdit, viewOnly } from "../../core/owner.js";
 import { $, esc, iso, parse, addDays, dayNum, today, lastUsed } from "../../core/util.js";
 import { currentJournal, setJournal } from "../../core/journal.js";
+import { setReturn, takeReturn } from "../../core/returnto.js";
 
 const num = (n) => (Math.round(n * 10) / 10).toLocaleString();
 
@@ -22,6 +23,9 @@ let foods = [], sets = [], meals = [], burns = {};
 // The pregnancy menu (pregnancyui.js): due dates and dish swaps from each person's prefs, and the logged guide meal
 // whose grams are being typed (the meal card pops out over the page for it, then goes back).
 let db, prefsCol, dues = {}, swaps = {}, prefsReady = false, mealsReady = false, guide, guidePlate = null;
+// For Baseline (features/grow/, through app.js): each person's first-week start from the same prefs snapshot, whether
+// burns have arrived, and which snapshots failed. healthChanged() hears every meals / burns / prefs change.
+let since = {}, burnsReady = false, failed = {}, healthChanged = () => {};
 // Who the meals are for: picked on the card, starting from the "For" switch at the top.
 let whoId = null;
 const who = () => (people().some((p) => p.id === whoId) ? whoId : me());
@@ -40,6 +44,7 @@ let setTitle = ""; // the name typed in the set form, kept when the form redraws
 
 export function initMeals(opts) {
   ({ commit, me, people, entries } = opts);
+  healthChanged = opts.healthChanged || (() => {});
   // Stocky hooks (stockyui.js, passed in by app.js): { of(foodId), list(foodId), items(), cost(set), changed() }.
   stock = { of: () => null, list: () => {}, items: () => [], cost: () => null, changed: () => {}, ...opts.stock };
   db = opts.db;
@@ -62,17 +67,56 @@ export function startMeals() {
   unsubs.push(onSnapshot(prefsCol, (s) => {
     dues = Object.fromEntries(s.docs.map((d) => [d.id, d.data().pregnancyDue || ""]));
     swaps = Object.fromEntries(s.docs.map((d) => [d.id, d.data().pregnancySwaps || {}]));
-    prefsReady = true; guide.draw(); refreshCalories();
+    since = Object.fromEntries(s.docs.map((d) => [d.id, d.data().baselineSince || null]));
+    prefsReady = true; failed.prefs = false; guide.draw(); refreshCalories(); healthChanged();
   }));
   unsubs.push(onSnapshot(foodsCol, (s) => { foods = s.docs.map((d) => ({ id: d.id, ...d.data() })).sort(byName); refreshMeals(); stock.changed(); }));
   unsubs.push(onSnapshot(setsCol, (s) => { sets = s.docs.map((d) => ({ id: d.id, ...d.data() })).sort(byName); refreshMeals(); stock.changed(); }));
   // A year and a bit: enough for the year strip and to learn usual portions.
-  unsubs.push(onSnapshot(query(mealsCol, where("date", ">=", addDays(today(), -380))), (s) => { meals = s.docs.map((d) => ({ id: d.id, ...d.data() })); mealsReady = true; renderPicker(); renderDay(); guide.draw(); refreshCalories(); stock.changed(); }));
-  unsubs.push(onSnapshot(query(burnsCol, where("date", ">=", addDays(today(), -380))), (s) => { burns = Object.fromEntries(s.docs.map((d) => [d.id, d.data()])); refreshCalories(); }));
+  unsubs.push(onSnapshot(query(mealsCol, where("date", ">=", addDays(today(), -380))), (s) => { meals = s.docs.map((d) => ({ id: d.id, ...d.data() })); mealsReady = true; failed.meals = false; renderPicker(); renderDay(); guide.draw(); refreshCalories(); stock.changed(); healthChanged(); }, () => { failed.meals = true; healthChanged(); }));
+  unsubs.push(onSnapshot(query(burnsCol, where("date", ">=", addDays(today(), -380))), (s) => { burns = Object.fromEntries(s.docs.map((d) => [d.id, d.data()])); burnsReady = true; failed.burns = false; refreshCalories(); healthChanged(); }, () => { failed.burns = true; healthChanged(); }));
 }
 // Foods, sets and meals for Stocky (it reads them, never writes meals).
 export const mealData = () => ({ foods, sets, meals });
-export function stopMeals() { unsubs.forEach((u) => u()); unsubs = []; prefsReady = mealsReady = false; dues = {}; swaps = {}; closePlate(); }
+export function stopMeals() { unsubs.forEach((u) => u()); unsubs = []; prefsReady = mealsReady = burnsReady = false; dues = {}; swaps = {}; since = {}; failed = {}; meals = []; burns = {}; closePlate(); }
+
+// ---------- for Baseline (features/grow/baselinedata.js, through app.js): read only, plus the watch-total writer ----------
+// Meals stays the only writer of meals and burns. `since(pid)`: undefined while prefs load, null when never started.
+// `pregnancy(pid, from, to)`: "loading" until prefs and meals are in, "yes" while the menu's guard applies, else "no".
+export function healthSource() {
+  return {
+    meals, burns: Object.values(burns),
+    ready: { meals: mealsReady, burns: burnsReady, prefs: prefsReady },
+    failed: { ...failed },
+    since: (pid) => (prefsReady ? since[pid] ?? null : undefined),
+    pregnancy: (pid, from, to) => (!prefsReady || !mealsReady ? "loading"
+      : dues[pid] || meals.some((m) => m.person === pid && m.pregnancyDish && m.date >= from && m.date <= to) ? "yes" : "no"),
+  };
+}
+// The day's watch total as one more write in someone else's batch (the check-in saves it with its own fields):
+// kcal = a number already checked by readBurn (the card's own rule) to save, or null to remove it.
+export function putBurn(batch, pid, day, kcal) {
+  const ref = doc(burnsCol, `${pid}_${day}`);
+  if (kcal == null) { batch.delete(ref); return; }
+  batch.set(ref, { person: pid, date: day, kcal: Math.round(kcal), at: Date.now() });
+}
+// Opens the meal card on someone's own day, coming back to `back` once a meal is logged. A plate already being put
+// together for another person or day is kept: the card just opens, and says so.
+export function openMealsFor(pid, day, back) {
+  const busy = (rows.length || guidePlate) && (who() !== pid || date !== day);
+  if (!busy) {
+    if (who() !== pid) chooseMealPerson(pid);
+    setDate(day);
+  }
+  if (back) setReturn(back, "^#meals$");
+  location.hash = "#meals";
+  setTimeout(() => {
+    $("mealCard")?.scrollIntoView({ block: "start" });
+    if (busy) toast("Finish or clear the plate you started first.", { kind: "error" });
+    else $("mealCard")?.querySelector("select, input, button")?.focus({ preventScroll: true });
+  }, 120);
+  return !busy;
+}
 const byName = (a, b) => String(a.name).localeCompare(String(b.name));
 
 export function refreshMeals() {
@@ -133,7 +177,7 @@ function closePlate() {
 async function saveGuidePlate(items) {
   const draft = guidePlate, batch = writeBatch(db), now = Date.now(), old = sets.find((s) => s.pregnancyDish === draft.dish);
   const setRef = doc(setsCol, old?.id || "guide_" + draft.dish);
-  batch.update(doc(mealsCol, draft.id), { items, set: draft.remember ? setRef.id : old?.id || null });
+  batch.update(doc(mealsCol, draft.id), { items, set: draft.remember ? setRef.id : old?.id || null, updated: now }); // a portion correction is a new revision ("All meals logged" goes stale)
   if (draft.remember) batch.set(setRef, { name: old?.name || draft.name, items: items.map((x) => ({ food: x.food, g: x.g })), slots: old?.slots || [slot],
     pregnancyDish: draft.dish, created: old?.created || now, updated: now }, { merge: true });
   await commit(() => batch.commit(), `${draft.name}: ${total(items).kcal} kcal.${draft.remember ? " Remembered for next time." : ""}`);
@@ -263,7 +307,8 @@ async function logMeal() {
   picked = null; rows = []; naming = false;
   renderPicker(); renderPlate();
   setMsg(`Added to ${where}${day}: ${kcal} kcal.`);
-  await commit(() => setDoc(doc(mealsCol), body), `Added to ${where}${day}: ${kcal} kcal.`);
+  try { await commit(() => setDoc(doc(mealsCol), body), `Added to ${where}${day}: ${kcal} kcal.`); } catch (_) { return; }
+  const back = takeReturn(); if (back) location.hash = back; // a directed log (Baseline's check-in): back where it came from
 }
 
 async function saveSetFromPlate() {
@@ -604,7 +649,7 @@ function calHtml(p, pregnancy) {
     <p class="week">${logged.length ? `Logged ${logged.length} of the last ${days.length} days, ${inRange} in range. Average ${avg.toLocaleString()} kcal on days logged.` : "No meals logged in the last two weeks."} Skipped days are simply left out.</p>`}
     <div class="burn">
       ${editing
-        ? `<div class="addrow1"><input type="number" id="burnIn" inputmode="numeric" min="800" max="8000" placeholder="${now.burn.kcal}" value="${measured ? now.burn.kcal : ""}" aria-label="${esc(p.name)}, calories burned ${esc(label)}"><button type="button" class="primary" data-cal="save">Save</button><button type="button" data-cal="cancel">Cancel</button></div>
+        ? `<div class="addrow1"><input type="number" id="burnIn" inputmode="numeric" min="${BURN_MIN}" max="${BURN_MAX}" placeholder="${now.burn.kcal}" value="${measured ? now.burn.kcal : ""}" aria-label="${esc(p.name)}, calories burned ${esc(label)}"><button type="button" class="primary" data-cal="save">Save</button><button type="button" data-cal="cancel">Cancel</button></div>
            <p class="note" id="burnMsg">The day's total burn from a watch or machine, active plus resting.</p>`
         : `<p class="note">Burn ${esc(label)}: <b class="ink">${now.burn.kcal.toLocaleString()} kcal</b> ${measured ? "from the watch" : "estimated from weight, height, age and runs"}. The range aims ${goalWord}.</p>
            ${canEdit(p.id) ? `<div class="actions"><button type="button" class="mini" data-cal="edit">${measured ? "Change burn" : "Enter burn from watch"}</button>${measured ? `<button type="button" class="mini" data-cal="clear">Use the estimate</button>` : ""}</div>` : ""}`}
@@ -661,9 +706,9 @@ function wireCalories() {
   new ResizeObserver(() => { if (!burnEdit && host.clientWidth !== lastW) { lastW = host.clientWidth; refreshCalories(); } }).observe(host);
 }
 async function saveBurn(pid) {
-  const v = Number($("burnIn").value), id = `${pid}_${date}`;
-  if (!(v >= 800 && v <= 8000)) { $("burnMsg").textContent = "Enter the day's total burn, between 800 and 8000 kcal."; return; }
-  const body = { person: pid, date, kcal: Math.round(v), at: Date.now() };
+  const r = readBurn($("burnIn").value), id = `${pid}_${date}`;
+  if (r.error) { $("burnMsg").textContent = r.error; return; }
+  const body = { person: pid, date, kcal: r.kcal, at: Date.now() };
   burns[id] = body; burnEdit = null; refreshCalories();
   await commit(() => setDoc(doc(burnsCol, id), body), `Saved ${body.kcal.toLocaleString()} kcal burned.`);
 }

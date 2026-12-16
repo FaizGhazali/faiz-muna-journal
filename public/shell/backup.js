@@ -3,11 +3,12 @@
 import { collection, doc, getDoc, getDocs, writeBatch } from "../core/fs.js";
 import { mayWrite, selfId } from "../core/owner.js";
 import { restoreEvent } from "../logic/calendar.js";
+import { cleanHealthDay, restorePrefs } from "../logic/baseline.js";
 import { $, today } from "../core/util.js";
 
 const APP = "our-journal";
 const VERSION = 1;
-export const COLS = ["config", "entries", "activities", "habitDays", "moves", "foods", "mealSets", "meals", "burns", "diary", "diaryPhotos", "diaryStyle", "pantry", "buys", "prices", "shopList", "kinds", "receipts", "receiptAliases", "ledgerAccounts", "ledgerAliases", "ledgerCycles", "ledgerTxns", "ledgerPrograms", "ledgerRebates", "ledgerPlan", "ledgerCommitments", "ledgerPaid", "ledgerShops", "ledgerIncome", "workouts", "prefs", "calendarEvents"];
+export const COLS = ["config", "entries", "activities", "habitDays", "moves", "foods", "mealSets", "meals", "burns", "diary", "diaryPhotos", "diaryStyle", "pantry", "buys", "prices", "shopList", "kinds", "receipts", "receiptAliases", "ledgerAccounts", "ledgerAliases", "ledgerCycles", "ledgerTxns", "ledgerPrograms", "ledgerRebates", "ledgerPlan", "ledgerCommitments", "ledgerPaid", "ledgerShops", "ledgerIncome", "workouts", "prefs", "calendarEvents", "healthDays"];
 // Not backed up on purpose: nextMove (rebuilt by the app), visits (public visitor count) and accounts (who has
 // chosen their own password; restoring it could skip that step).
 export const COLS_SKIPPED = ["nextMove", "visits", "accounts"];
@@ -16,7 +17,7 @@ const LABELS = {
   diary: "diary entries", diaryPhotos: "diary photos", diaryStyle: "diary settings",
   activities: "activities", habitDays: "habit days", moves: "history items",
   pantry: "Stocky items", buys: "buys", prices: "prices", shopList: "shopping list items", kinds: "kinds", receipts: "receipts", receiptAliases: "receipt names",
-  ledgerTxns: "spending items", ledgerAccounts: "cards and wallets", ledgerCommitments: "bills", ledgerShops: "shop names", ledgerIncome: "income", calendarEvents: "calendar plans",
+  ledgerTxns: "spending items", ledgerAccounts: "cards and wallets", ledgerCommitments: "bills", ledgerShops: "shop names", ledgerIncome: "income", calendarEvents: "calendar plans", healthDays: "health check-ins",
 };
 const summary = (counts) => Object.keys(LABELS).filter((k) => counts[k]).map((k) => `${counts[k]} ${counts[k] === 1 ? one(LABELS[k]) : LABELS[k]}`);
 function one(label) { return label.replace(/ies$/, "y").replace(/s$/, ""); } // "diary entries" → "diary entry"
@@ -91,6 +92,16 @@ async function readFile(file) {
         const ok = restoreEvent(body, existing, selfId());
         if (!ok) { theirs++; continue; }
         writes.push({ name, id, body: ok }); continue;
+      }
+      if (name === "healthDays") { // the same checks as firestore.rules: id = person_date, known fields, valid ranges
+        const ok = cleanHealthDay(id, body);
+        if (!ok) continue;
+        writes.push({ name, id, body: ok }); continue;
+      }
+      if (name === "prefs" && body.baselineSince === undefined) { // an older backup never wipes the first-week start this account has
+        let existing = null;
+        try { const s = await getDoc(doc(db, name, id)); existing = s.exists() ? s.data() : null; } catch (_) {}
+        writes.push({ name, id, body: restorePrefs(body, existing) }); continue;
       }
       writes.push({ name, id, body });
     }

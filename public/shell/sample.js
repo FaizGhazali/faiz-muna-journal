@@ -4,6 +4,7 @@
 import { iso, parse, addDays } from "../core/util.js";
 import { CIMB_PETRONAS, lastStatement, cycleOf, manualTxn } from "../logic/ledger.js";
 import { DEFAULT_BUCKETS, DEFAULT_PAY_DAY, addMonths, paidKey, dueDate, monthOf } from "../logic/moneyplan.js";
+import { foodSignature } from "../logic/baseline.js";
 
 const DAYS = 84;
 
@@ -288,5 +289,22 @@ export function sampleData(now = new Date()) {
     "cal-grocery": ev({ title: "Grocery run", date: addDays(T, -2), repeat: "weekly", start: "10:00", end: "11:00", link: { journal: "stocky" } }),
     "cal-lina": ev({ title: "Lina's yoga class", date: addDays(T, 1), start: "18:00", end: "19:00", owner: "p2", createdBy: "p2", by: "p2" }),
   };
-  return { config: { people: { people } }, calendarEvents, entries, activities, habitDays, moves, foods, mealSets, meals, burns, diary, pantry, buys, prices, shopList, kinds, ledgerAccounts, ledgerPrograms, ledgerTxns, ledgerPlan, ledgerCommitments, ledgerPaid, ledgerIncome, ledgerShops };
+  // Baseline's check-in days (healthDays), made up and sparse on purpose: Amir started his first week three days ago
+  // (Day 4 of 7) and checks in most mornings; a zero, a rest day, a skipped day and a confirmed food day are all in it.
+  // Lina hasn't started, with a few older readings only. Its own repeatable numbers, so nothing above changes.
+  let hs = 7121;
+  const hr = () => (hs = (hs * 48271) % 2147483647) / 2147483647;
+  const hAt = now.getTime(), healthDays = {};
+  const hday = (person, n, f) => { const d = ago(n); healthDays[`${person}_${d}`] = { person, date: d, updated: hAt - n * 864e5, created: hAt - n * 864e5, ...f }; };
+  for (let n = 30; n >= 4; n--) if (hr() < 0.55) hday("p1", n, { sleepMin: 360 + Math.round(hr() * 12) * 10, energy: 2 + Math.floor(hr() * 3), restingBpm: 60 + Math.round(hr() * 5), ...(hr() < 0.5 ? { waterMl: 1250 + Math.round(hr() * 4) * 250 } : {}) });
+  hday("p1", 10, { sleepMin: 400, energy: 3, waistCm: 93 });
+  hday("p1", 3, { sleepMin: 410, energy: 4, hunger: 3, waterMl: 1500, restingBpm: 61, waistCm: 92.5 });
+  hday("p1", 1, { sleepMin: 380, energy: 3, hunger: 4, waterMl: 0, steps: 7250, activeKcal: 410 }); // a real zero: no water logged as drunk
+  const p1Yesterday = Object.entries(meals).filter(([, m]) => m.person === "p1" && m.date === ago(1)).map(([id, m]) => ({ id, ...m }));
+  if (p1Yesterday.length) healthDays[`p1_${ago(1)}`].foodCheck = foodSignature(p1Yesterday);
+  if (!Object.values(entries).some((e) => e.person === "p1" && e.date === ago(2) && e.run)) hday("p1", 2, { restDay: true });
+  hday("p1", 0, { sleepMin: 430 });
+  for (const n of [12, 9, 5]) hday("p2", n, { sleepMin: 450 + n * 5, energy: 3 + (n % 2) });
+  const prefs = { p1: { person: "p1", baselineSince: ago(3), created: hAt - 3 * 864e5, updated: hAt - 3 * 864e5 } };
+  return { config: { people: { people } }, calendarEvents, healthDays, prefs, entries, activities, habitDays, moves, foods, mealSets, meals, burns, diary, pantry, buys, prices, shopList, kinds, ledgerAccounts, ledgerPrograms, ledgerTxns, ledgerPlan, ledgerCommitments, ledgerPaid, ledgerIncome, ledgerShops };
 }

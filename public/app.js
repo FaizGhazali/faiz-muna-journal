@@ -16,7 +16,7 @@ import { openMemory } from "./core/memdb.js";
 import { sampleData } from "./shell/sample.js";
 import { DEMO, initDemo, exitDemo } from "./shell/demo.js";
 import { initWeight, renderPeople, renderFeed, renderFoot } from "./features/weight/weightui.js";
-import { initEntryForm, setPeople } from "./features/weight/entryform.js";
+import { initEntryForm, setPeople, openEntryFor } from "./features/weight/entryform.js";
 import { initSetup, buildSetup } from "./shell/setup.js";
 import { visitors } from "./shell/visitors.js";
 import { initTheme } from "./shell/theme.js";
@@ -25,15 +25,18 @@ import { initInstall } from "./shell/install.js";
 import { initActivities, startActivities, stopActivities, refresh as refreshActivities, refreshMove, currentPerson, habitFacts, datedTasks, focusActivity } from "./features/activities/activities.js";
 import { initCalendar, startCalendar, stopCalendar, refreshCalendar, calendarNext } from "./features/calendar/calendarui.js";
 import { initCrochet, refreshCrochet, crochetResume, restCrochet } from "./features/crochet/crochetui.js";
-import { initTraining, startTraining, stopTraining, refreshTraining, workoutList, trainToday, trainWeek, trainRange, quickLog, quickImport } from "./features/training/trainui.js";
+import { initTraining, startTraining, stopTraining, refreshTraining, workoutList, workoutsState, trainToday, trainWeek, trainRange, quickLog, quickImport } from "./features/training/trainui.js";
 import { initGrow, refreshGrow } from "./features/grow/growui.js";
-import { takeReturn } from "./core/returnto.js";
+import { initBaselineData, startBaselineData, stopBaselineData, baselineChanged } from "./features/grow/baselinedata.js";
+import { initBaselineUI, openHealthCheckin } from "./features/grow/baselineui.js";
+import { initCheckin, closeCheckin } from "./features/grow/checkin.js";
+import { takeReturn, setReturn } from "./core/returnto.js";
 import { withWorkouts } from "./logic/training.js";
 import { initPeek, showPeek } from "./features/crochet/peek.js";
 import { initBackup } from "./shell/backup.js";
 import { initFitDetail, refreshFitDetail } from "./features/weight/fitdetail.js";
 import { initMood, refreshMood } from "./features/mood/moodui.js";
-import { initMeals, startMeals, stopMeals, refreshMeals, refreshCalories, refreshMealCost, initWheel, mealData } from "./features/meals/mealsui.js";
+import { initMeals, startMeals, stopMeals, refreshMeals, refreshCalories, refreshMealCost, initWheel, mealData, healthSource, putBurn, openMealsFor } from "./features/meals/mealsui.js";
 import { addGuideGroceries, groceryState, initStocky, startStocky, stopStocky, refreshStocky, stockOf, listFood, priceItems, costOf, stockyShops, stockyAtShop, stockySince, renameStockyShop, openStockyAddFromLedger, stockyData, openStockyPrices, openPriceBookAt } from "./features/stocky/stockyui.js";
 import { initCollapse } from "./core/collapse.js";
 import { initZoom } from "./core/zoom.js";
@@ -83,7 +86,7 @@ if (DEMO) {
 }
 
 // The two people (config/people) and every entry (entries/{person}_{date}), kept live while signed in.
-let PEOPLE = [], entries = [], unsubs = [];
+let PEOPLE = [], entries = [], entriesReady = false, unsubs = [];
 const people = () => PEOPLE, allEntries = () => entries;
 // What the read-only pages see (fitness score, weekly minutes, mood, calories): entries with the day's Running plan
 // workouts folded in (withWorkouts in logic/training.js). Forms and the feed keep the real entries.
@@ -102,7 +105,7 @@ async function commit(write, ok) {
   await Promise.race([done, new Promise((res) => setTimeout(res, 2500))]);
   if (ok) toast(navigator.onLine ? ok : `${ok} It'll sync when you're back online.`);
 }
-function render() { renderPeople(); renderFeed(); refreshFitDetail(); refreshMood(); refreshCalories(); refreshLedgerParts(); refreshGrow(); refreshCalendar(); }
+function render() { renderPeople(); renderFeed(); refreshFitDetail(); refreshMood(); refreshCalories(); refreshLedgerParts(); refreshGrow(); refreshCalendar(); baselineChanged(); }
 
 // ---------- wire the modules ----------
 const exercisedToday = (pid) => withTraining().some((e) => e.person === pid && e.date === today() && (e.minutes > 0 || e.run));
@@ -111,15 +114,20 @@ const readerToken = DEMO ? null : async () => (auth?.currentUser ? auth.currentU
 initEntryForm({ entriesCol, people, entries: allEntries, commit, token: readerToken, onSaved: () => { const back = takeReturn(); if (back) location.hash = back; } }); // Grow's Quick log comes back to Today
 initSetup({ db, entriesCol });
 // Grow's next move also offers today's planned run and a crochet design in progress (the signed-in person's own only).
-initActivities({ db, people, commit, exercisedToday, entries: withTraining, diary: () => diaryList(), onChange: () => { refreshMood(); refreshGrow(); refreshCalendar(); }, bills: { due: billsDue, pay: payBill, undo: undoPayBill }, plans: { run: trainToday, craft: crochetResume, rest: restCrochet } });
+initActivities({ db, people, commit, exercisedToday, entries: withTraining, diary: () => diaryList(), onChange: () => { refreshMood(); refreshGrow(); refreshCalendar(); baselineChanged(); }, bills: { due: billsDue, pay: payBill, undo: undoPayBill }, plans: { run: trainToday, craft: crochetResume, rest: restCrochet } });
 initBrainDump({ db, commit }); // ✎ above the wheel: a bug or idea straight into your Ideas, from any page
 initTraining({ db, commit, people, entries: allEntries, token: readerToken, onChange: () => { render(); refreshMove(); } }); // render() also redraws the Calendar // Running plan, a section of Activities (#train)
 initCrochet({ peek: DEMO, signIn: (id) => exitDemo(`#crochet/${id}`), onChange: () => refreshMove() }); // a section of Activities (#crochet); the demo only gets a sneak peek
 initPeek(); // the same sneak peek on the landing page
 // Grow (the journal that was Weight): Today's intro, Quick log, the focus line and Health's summary cards.
-initGrow({ people, entries: allEntries, exercise: withTraining, me: currentPerson, train: { week: trainWeek, log: quickLog, import: quickImport }, calendar: calendarNext });
+initGrow({ people, entries: allEntries, exercise: withTraining, me: currentPerson, train: { week: trainWeek, log: quickLog, import: quickImport }, calendar: calendarNext, checkin: (opener) => openHealthCheckin(opener) });
+// Baseline (Grow → Health → Baseline): reads what the journals keep live, owns one bounded listener (healthDays) and one
+// check-in sheet. Weight, food and workouts open in their own forms on the same person and day, then come back.
+initBaselineData({ db, commit, sources: { people, entries: allEntries, entriesReady: () => entriesReady, workouts: workoutList, workoutsState, meals: healthSource, putBurn } });
+initCheckin({ people, handoffs: { weight: openEntryFor, meals: openMealsFor, workout: (date, back) => { setReturn(back, "^#train"); quickLog(date); } } });
+initBaselineUI({ people, me: currentPerson });
 initBackup({ db });
-initMeals({ db, people, me: currentPerson, entries: withTraining, commit, stock: { addGroceries: addGuideGroceries, groceryState, of: stockOf, list: listFood, items: priceItems, cost: costOf, changed: () => refreshStocky() } });
+initMeals({ db, people, me: currentPerson, entries: withTraining, commit, healthChanged: () => baselineChanged(), stock: { addGroceries: addGuideGroceries, groceryState, of: stockOf, list: listFood, items: priceItems, cost: costOf, changed: () => refreshStocky() } });
 // Shared journals stamp who did it (a buy, a bill ticked, new spending): the one signed in, not who "For" shows.
 const doer = () => selfId() ?? currentPerson();
 initStocky({ db, people, me: doer, commit, mealData, pricesChanged: () => { refreshMealCost(); refreshShops(); }, ledgerShops, demo: DEMO, token: async () => (auth?.currentUser ? auth.currentUser.getIdToken() : null) });
@@ -178,6 +186,7 @@ function startApp() {
   }, denied));
   unsubs.push(onSnapshot(entriesCol, (snap) => {
     entries = snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((e) => /^\d{4}-\d{2}-\d{2}$/.test(e.date || ""));
+    entriesReady = true;
     if (PEOPLE.length) { entries = entries.filter((e) => PEOPLE.some((p) => p.id === e.person)); render(); refreshMove(); }
   }, denied));
   startActivities();
@@ -187,8 +196,9 @@ function startApp() {
   startStocky();
   startLedger();
   startCalendar();
+  startBaselineData();
 }
-function stop() { unsubs.forEach((u) => u()); unsubs = []; stopPrefs(); stopActivities(); stopTraining(); stopMeals(); stopDiary(); stopStocky(); stopLedger(); stopCalendar(); }
+function stop() { unsubs.forEach((u) => u()); unsubs = []; entries = []; entriesReady = false; closeCheckin(); stopBaselineData(); stopPrefs(); stopActivities(); stopTraining(); stopMeals(); stopDiary(); stopStocky(); stopLedger(); stopCalendar(); }
 
 initDemo();
 if (DEMO) {

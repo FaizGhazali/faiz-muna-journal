@@ -2856,3 +2856,93 @@ button.sh-row:hover, button.sh-item:hover { background: var(--surface-2) }
 .st-foot:empty { display: none }
 .st-foot button { width: 100% }
 .st-sheet .lsetelpw, .st-sheet .lsetelpw .spw { margin: 0; padding: 0; border: 0 }
+
+/* ---------- Baseline (Grow → Health → Baseline, #baseline; features/grow/baselineui.js + checkin.js; built 16 Dec 2026) ----------
+   A slim row on Health and in Dearly's check-in, one page, one check-in sheet. Paper style, the shared tokens only; states are
+   always said in words or symbols as well as tint; 44 px targets; one column on phones, two from 750 px like the rest of Grow. */
+.g-base { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; padding-top: 10px; padding-bottom: 10px }
+.g-base .bl-link { flex: 1; min-width: 0; border-top: 0 }
+.dycheck .dyhealth { grid-column: 1 / -1; display: grid; gap: 4px }
+.dyh { display: flex; align-items: center; gap: 12px }
+.dyh-view { justify-self: start; font-size: 14px; font-weight: 700; color: var(--accent); min-height: 32px; display: inline-flex; align-items: center }
+.bl { display: grid; gap: 18px; max-width: 944px }
+.bl .panel { display: grid; gap: 10px; align-content: start }
+.bl-back { justify-self: start; display: inline-flex; align-items: center; gap: 4px; min-height: 44px; font-weight: 700; color: var(--accent); text-decoration: none }
+.bl-back .ico { transform: rotate(180deg); width: 16px; height: 16px }
+.bl-who { display: flex; gap: 6px; align-items: flex-start } .bl-who .ico { flex: none; margin-top: 2px; width: 16px; height: 16px }
+.bl-warn { padding: 8px 12px; border-radius: var(--r-sm); background: var(--butter); color: var(--ink) }
+.bl-start { display: grid; gap: 10px; padding: 14px; border-radius: var(--r-sm); background: var(--sage) }
+.bl-start p { margin: 0 } .bl-start .primary { justify-self: start; min-height: 44px }
+.bl-strip { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px }
+.bl-cell { width: 100%; min-height: 76px; display: grid; justify-items: center; align-content: center; gap: 1px; padding: 6px 2px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); font: inherit; cursor: pointer }
+span.bl-cell { cursor: default; border-style: dashed; color: var(--muted) }
+.bl-dow { font-size: 12px; color: var(--muted) } .bl-dn { font: 650 18px/1.1 var(--display) } .bl-sym { font-weight: 800; min-height: 1.2em }
+.bl-sw { font-size: 11px; color: var(--muted); text-align: center; line-height: 1.2 }
+.is-recorded .bl-cell { background: var(--sage) } .is-partial .bl-cell { background: var(--butter) }
+.is-today .bl-cell { border: 2px solid var(--accent) } .is-missing .bl-cell { background: var(--surface-2) }
+.bl-cell:focus-visible, .bl-row summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+@media (max-width: 420px) { .bl-strip { gap: 4px } .bl-sw { display: none } .bl-cell { min-height: 64px } }
+.bl-gap { margin: 0; padding: 10px 12px; border-radius: var(--r-sm); background: var(--accent-soft) }
+.bl-gap .link { min-height: 32px }
+.bl-row { border-top: 1px solid var(--line) }
+.bl-row summary { display: grid; gap: 2px; min-height: 56px; align-content: center; padding: 8px 28px 8px 0; cursor: pointer; list-style: none; position: relative }
+.bl-row summary::-webkit-details-marker { display: none }
+.bl-row summary::after { content: "+"; position: absolute; right: 4px; top: 50%; transform: translateY(-50%); font-weight: 700; color: var(--muted) }
+.bl-row[open] summary::after { content: "−" }
+.bl-row summary span { color: var(--muted); font-size: 14px }
+.bl-lines { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 10px }
+.bl-lines li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 8px 0 0; border-top: 1px dashed var(--line) }
+.bl-l { color: var(--muted); font-size: 14px } .bl-v { font-weight: 700; text-align: right } .bl-v i { font-weight: 400; color: var(--muted) }
+.bl-c, .bl-why, .bl-cmp, .bl-src { grid-column: 1 / -1; font-size: 13px; color: var(--muted) }
+.bl-cmp b { color: var(--ink) }
+.bl-lines li.bl-meta { display: block; font-size: 13px; color: var(--muted) }
+.bl-q { display: inline-block; margin-left: 4px; padding: 1px 8px; border-radius: 99px; font-size: 12px; font-weight: 700; background: var(--surface-2); color: var(--ink) }
+.bl-q.q-preliminary, .bl-q.q-improving { background: var(--sky) } .bl-q.q-consistent { background: var(--sage) } .bl-q.q-limited, .bl-q.q-early { background: var(--butter) }
+.bl-fine { font-size: 13px }
+.bl-chips .chip { min-height: 44px }
+.bl-step { display: flex; justify-content: space-between; gap: 8px } .bl-step .mini { min-height: 44px }
+.bl-list { list-style: none; margin: 0; padding: 0 }
+.bl-list li { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line) }
+.bl-list .mini { min-height: 44px; min-width: 64px }
+.bl-miss { color: var(--muted) } .bl-sync { color: var(--accent); font-weight: 700 }
+@media (min-width: 750px) { .bl { gap: 22px } }
+
+/* The check-in sheet: one column, Save always reachable at the bottom (above the keyboard and the safe area). */
+.ci-sheet { width: min(520px, calc(100vw - 24px)) }
+.ci { display: flex; flex-direction: column; max-height: min(88vh, 860px); max-height: min(88dvh, 860px) }
+.ci .g-sheethead h2 { margin: 0; font-size: 20px }
+.ci-body { overflow: auto; padding: 12px 18px; display: grid; gap: 14px; overscroll-behavior: contain }
+.ci-date { max-width: 220px }
+.ci-who { display: flex; gap: 6px; align-items: flex-start } .ci-who .ico { flex: none; width: 16px; height: 16px; margin-top: 2px }
+.ci-ask { padding: 12px; border-radius: var(--r-sm); background: var(--butter); display: grid; gap: 10px }
+.ci-ask p { margin: 0 } .ci-ask .actions { display: flex; flex-wrap: wrap; gap: 8px } .ci-ask button { min-height: 44px }
+.ci-logged { display: grid; border: 1px solid var(--line); border-radius: var(--r-sm); padding: 4px 12px }
+.ci-lrow { display: flex; align-items: center; gap: 10px; min-height: 52px; border-top: 1px solid var(--line) } .ci-lrow:first-child { border-top: 0 }
+.ci-lrow .g-chip { width: 32px; height: 32px; border-radius: 10px } .ci-lrow .mini { min-height: 44px }
+.ci-fast { display: grid; gap: 14px }
+.ci fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 8px; min-width: 0 }
+.ci legend { font-weight: 700; padding: 0; margin-bottom: 6px } .ci legend small { font-weight: 400; color: var(--muted); margin-left: 4px }
+.ci-hm { display: grid; grid-template-columns: 1fr 1fr; gap: 10px }
+.ci-pick { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px }
+.ci-pick label { display: block; margin: 0 }
+.ci-pick input { position: absolute; opacity: 0; width: 1px; height: 1px }
+.ci-pick span { display: grid; justify-items: center; gap: 0; min-height: 56px; align-content: center; padding: 4px 2px; border: 1.5px solid var(--line); border-radius: var(--r-sm); background: var(--surface); cursor: pointer; text-align: center }
+.ci-pick span small { font-size: 10.5px; color: var(--muted); line-height: 1.15 }
+@media (max-width: 360px) { .ci-pick span { min-height: 46px } .ci-pick span small { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap } }
+.ci-pick input:checked + span { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent) }
+.ci-pick input:checked + span b::after { content: " ✓" }
+.ci-pick input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px }
+.ci-unset { justify-self: start; font-size: 13px; min-height: 32px }
+.ci-water { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end } .ci-water .mini { min-height: 48px } .ci-water .ci-err { grid-column: 1 / -1 }
+.ci-checks { display: grid; gap: 8px }
+.ci-tick { display: flex; gap: 10px; align-items: flex-start; font-weight: 600; min-height: 44px } .ci-tick input { width: 22px; height: 22px; flex: none; margin-top: 2px }
+.ci-tick small { display: block; font-weight: 400; color: var(--muted) }
+.ci-more { border-top: 1px solid var(--line); padding-top: 6px }
+.ci-more summary { min-height: 44px; display: flex; align-items: center; font-weight: 700; cursor: pointer; color: var(--accent) }
+.ci-more[open] { display: grid; gap: 8px }
+.ci-err { margin: 0; color: var(--obese); font-size: 13px; font-weight: 600 } .ci-err:empty { display: none }
+.ci-read { grid-template-columns: 1fr 1fr }
+.ci-foot { border-top: 1px solid var(--line); padding: 10px 18px max(14px, env(safe-area-inset-bottom, 0px)); display: grid; gap: 8px; background: var(--surface) }
+.ci-foot .actions { display: flex; gap: 8px } .ci-foot .actions .primary { flex: 1 } .ci-foot button { min-height: 44px }
+.ci-clearall { justify-self: start; font-size: 13px; color: var(--muted) !important; min-height: 32px }
+@media (prefers-reduced-motion: reduce) { .ci-sheet[open] { animation: none } }

@@ -85,6 +85,13 @@ export const PACE_KCAL = 550; // about 0.5 kg a week, the journal's goal pace
 export function bmr(p, kg) {
   return 10 * kg + 6.25 * p.cm - 5 * p.age + (p.sex === "Female" ? -161 : 5);
 }
+// A typed watch total (burns/{person}_{date}.kcal): the day's whole burn, active plus resting. Still an estimate.
+export const BURN_MIN = 800, BURN_MAX = 8000;
+export function readBurn(text) {
+  const s = String(text ?? "").trim(), v = Number(s);
+  if (s === "" || !(v >= BURN_MIN && v <= BURN_MAX)) return { error: `Enter the day's total burn, between ${BURN_MIN} and ${BURN_MAX} kcal.` };
+  return { kcal: Math.round(v) };
+}
 // The day's burn: what the watch said if typed, else an estimate plus any run's kcal.
 export function burnOf(p, kg, { runKcal = 0, measured } = {}) {
   if (measured > 0) return { kcal: Math.round(measured), measured: true };
