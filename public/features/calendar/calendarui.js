@@ -16,7 +16,8 @@ import {
   checkEvent, mayEdit, overlapsWith, repeatText, endFor, LINKS, SOURCES, MAX, DAYS, MONTHS, weekday, ownerText,
 } from "../../logic/calendar.js";
 import { REGIONS, DEFAULT_REGION, isRegion, regionName, holidaysFor, holidayItems, coverage, coverageText, checkFile, yearsIn, nextHoliday } from "../../logic/holidays.js";
-import { calScene } from "./calart.js";
+import { calScene, stampArt, crossArt } from "./calart.js";
+import { identityScore, dayKind, identityMonth, livedText, crossOf, KINDS, LABEL } from "../../logic/identity.js";
 import { handOff } from "../../core/returnto.js";
 
 const SRC = { event: "Plans", holiday: "Holidays", grow: "Grow", ledger: "Ledger", stocky: "Stocky" };
@@ -186,6 +187,14 @@ const srcOf = (it) => (it.source === "event" && it.ev?.link?.journal === "stocky
 const hiddenFor = (list) => (list || []).filter((it) => hidden.includes(srcOf(it)));
 const shownFor = (list) => (list || []).filter((it) => !hidden.includes(srcOf(it)));
 
+// ---------- Identity days ----------
+// The signed-in person's own habit ticks only (never the other person's, never mixed), scored per day by logic/identity.js.
+const idLog = () => { const me = selfId(); return me && H.identity ? H.identity(me) : null; };
+function identityOf(log, d, t) {
+  const score = log ? identityScore(log.habits, log.logs, d, t) : null;
+  return { score, kind: dayKind(score, d, t) };
+}
+
 // ---------- drawing ----------
 function render() {
   const host = $("calendar");
@@ -201,6 +210,7 @@ function render() {
     <div class="cal-main">
       <section class="panel cal-board" aria-label="${mode === "agenda" ? "Agenda" : "Month"}" data-card="calboard">
         ${mode === "agenda" ? agendaHtml(idx, g) : gridHtml(g, idx, t)}
+        ${reflectHtml(month, t)}
       </section>
       <div class="cal-side">
         <section class="panel cal-day" aria-labelledby="calDayTitle" data-card="calday">${dayHtml(sel, idx.get(sel) || [], t, cov, year)}</section>
@@ -243,6 +253,7 @@ function legendHtml() {
   </div>`;
 }
 function gridHtml(g, idx, t) {
+  const log = idLog();
   const head = DAYS.map((d) => `<span class="cal-wd" aria-hidden="true"><b>${d.slice(0, 3)}</b><i>${d.slice(0, 1)}</i></span>`).join("");
   const cells = g.weeks.flat().map((d) => {
     const list = idx.get(d) || [], vis = shownFor(list), out = d.slice(0, 7) !== g.month;
@@ -250,9 +261,13 @@ function gridHtml(g, idx, t) {
     const titles = vis.slice(0, 2).map((it) => `<span class="cal-t" style="--c:var(${DOT[srcOf(it)]})">${esc(it.title)}</span>`).join("");
     const more = vis.length > 2 ? `<span class="cal-more">+${vis.length - 2} more</span>` : "";
     const holiday = vis.find((it) => it.source === "holiday");
-    const label = `${longDate(d)}${d === t ? ", today" : ""}${holiday ? `, ${holiday.title}` : ""}, ${vis.length ? `${vis.length} ${vis.length === 1 ? "item" : "items"}` : "nothing on"}`;
-    return `<button type="button" class="cal-d${out ? " is-out" : ""}${d === t ? " is-today" : ""}${holiday ? " is-hol" : ""}" data-c="day" data-d="${d}"
+    // A passed day is crossed out in red (time only, not how it went); its Identity stamp sits above the cross.
+    const past = d < t, id = !out && past ? identityOf(log, d, t) : null, kind = id && KINDS.includes(id.kind) ? id.kind : "";
+    const label = `${longDate(d)}${d === t ? ", today" : ""}${past ? ", day passed" : ""}${kind ? `, ${LABEL[kind]} ${id.score}%` : ""}${holiday ? `, ${holiday.title}` : ""}, ${vis.length ? `${vis.length} ${vis.length === 1 ? "item" : "items"}` : "nothing on"}`;
+    return `<button type="button" class="cal-d${out ? " is-out" : ""}${d === t ? " is-today" : ""}${past ? " is-past" : ""}${kind ? ` is-${kind}` : ""}${holiday ? " is-hol" : ""}" data-c="day" data-d="${d}"
       aria-label="${esc(label)}" aria-pressed="${d === sel}" tabindex="${d === sel ? 0 : -1}">
+      ${past ? `<span class="cal-x" aria-hidden="true">${crossArt(crossOf(d))}</span>` : ""}
+      ${kind && kind !== "normal" ? `<span class="cal-stamp" aria-hidden="true">${stampArt(kind)}</span>` : ""}
       <span class="cal-n">${+d.slice(8)}</span>
       <span class="cal-dots" aria-hidden="true">${dots.map((s) => `<i class="cal-dot" style="--c:var(${DOT[s]})"></i>`).join("")}</span>
       <span class="cal-ts" aria-hidden="true">${titles}${more}</span>
@@ -288,6 +303,7 @@ function dayHtml(d, list, t, cov, year) {
       <div><p class="eyebrow">${d === t ? "Today" : DAYS[weekday(d)]}</p><h2 id="calDayTitle" tabindex="-1">${esc(fmt(d, { day: "numeric", month: "long", year: "numeric" }))}</h2></div>
       <button type="button" class="mini" data-c="add">${ico("plus")} Add event</button>
     </div>
+    ${identityHtml(d, t)}
     ${rows ? `<ul class="cal-items" aria-live="polite">${rows}</ul>` : ""}
     ${empty}
     ${dearlyHtml(d, t)}
@@ -311,6 +327,35 @@ function itemHtml(it) {
     </div>
     <div class="cal-iacts">${acts}</div>
   </li>`;
+}
+// The picked day's Identity score: the stamp, its word, the exact percent and a bar; today in progress; never a guessed 0.
+function identityHtml(d, t) {
+  const log = idLog();
+  if (!log || d > t) return "";
+  const { score, kind } = identityOf(log, d, t), has = Number.isFinite(score);
+  const word = kind === "today" ? "In progress" : LABEL[kind];
+  const sub = !has ? "No habits were due, so nothing was recorded" : kind === "today" ? "Your habits today, so far" : "Your habits that day";
+  return `<div class="cal-id is-${kind}">
+    <span class="cal-idart" aria-hidden="true">${stampArt(KINDS.includes(kind) ? kind : "normal")}</span>
+    <div class="cal-idbody">
+      <p class="cal-ilabel"><span class="cal-src-t">Identity</span> · just you</p>
+      <p class="cal-idword"><strong>${esc(word)}</strong>${has ? ` <b>${score}%</b>` : ""}</p>
+      <p class="cal-imeta">${esc(sub)}</p>
+      ${has ? `<div class="cal-idbar" role="img" aria-label="${score}% of the habits done"><i style="width:${score}%"></i></div>` : ""}
+    </div>
+    <a class="btn mini" href="#habits">Habits</a>
+  </div>`;
+}
+// Under the month: how the finished days went (today, later days and unrecorded days left out), what the pictures mean,
+// and how much of the month is lived.
+function reflectHtml(month, t) {
+  const log = idLog(), m = identityMonth(log?.habits || [], log?.logs || {}, month, t);
+  const counts = log ? `<div class="cal-counts">${KINDS.map((k) => `<div><span class="cal-cstamp" aria-hidden="true">${stampArt(k)}</span><b>${m.counts[k]}</b> ${LABEL[k]}</div>`).join("")}</div>` : "";
+  return `<div class="cal-reflect">
+    ${counts}
+    <p class="cal-lived">${esc(livedText(m))}</p>
+    <p class="cal-key"><span><i class="cal-keyx" aria-hidden="true">${crossArt(1)}</i>Day passed</span>${log ? " · Your habits: over 60% sunny, 30–60% cloudy, under 30% rain, none ticked plain" : ""}</p>
+  </div>`;
 }
 // Dearly: only the signed-in person's own memories, by title (never the words or photos), and a way to write one.
 function dearlyHtml(d, t) {

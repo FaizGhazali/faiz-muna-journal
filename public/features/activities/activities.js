@@ -120,6 +120,9 @@ export const currentPerson = () => me;
 // True while "For" is the other person: their next move, habits and list show, but only they can change them.
 const ro = () => !canEdit(me);
 
+// One person's habits and their ticks by day, for the Calendar's Identity stamps (logic/identity.js scores them).
+export const identityLog = (pid) => ({ habits: acts.filter((a) => a.owner === pid && a.type === "habit"), logs: logs(pid) });
+
 // Habits and Next Moves per day for one person, for the mood page: { date: { habitsDone, habitsDue, habits, move } }.
 // "habits" = at least half of that day's due habits were ticked.
 export function habitFacts(pid) {

@@ -2735,6 +2735,40 @@ button.sh-row:hover, button.sh-item:hover { background: var(--surface-2) }
 .cal-d:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
 .cal-n { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; font-variant-numeric: tabular-nums; font-size: 14px }
 .cal-d.is-today .cal-n { background: var(--accent); color: var(--on-accent); font-weight: 800 }
+.cal-d { position: relative; isolation: isolate }
+/* Passed days (16 Dec 2026, from calendar-preview.html; red on request): a big hand-drawn X in warning red across the whole
+   cell, under the number, titles and stamp, never catching taps. Identity tints and the holiday bar are separate layers. */
+:root { --cross-ink: oklch(55% .19 27) }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --cross-ink: oklch(70% .17 25) } }
+:root[data-theme="dark"] { --cross-ink: oklch(70% .17 25) }
+.cal-x { position: absolute; inset: 4%; z-index: 0; pointer-events: none; color: var(--cross-ink); opacity: .72 }
+.cal-x svg { display: block; width: 100%; height: 100% }
+.cal-d.is-out .cal-x { opacity: .4 }
+.cal-d > :not(.cal-x) { position: relative; z-index: 1 }
+.cal-d.is-past .cal-n { background: color-mix(in oklch, var(--surface) 70%, transparent) }
+.cal-stamp { position: absolute !important; top: 4px; right: 3px; width: 28px; height: 28px; z-index: 3 !important; pointer-events: none }
+.cal-stamp svg { display: block; width: 100%; height: 100% }
+.cal-d.is-success { background: var(--sage) } .cal-d.is-gloomy { background: color-mix(in oklch, var(--accent-soft) 60%, var(--surface)) }
+.cal-d.is-failed { background: var(--blush) } .cal-d.is-normal { background: var(--surface-2) }
+.cal-d.is-hol { box-shadow: inset 0 -4px color-mix(in oklch, var(--s4) 75%, var(--surface)) }
+.cal-ts { padding-right: 0 }
+.cal-d.is-success .cal-ts, .cal-d.is-gloomy .cal-ts, .cal-d.is-failed .cal-ts { margin-top: 2px }
+.cal-reflect { display: grid; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); text-align: center }
+.cal-counts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; font-size: 12px; color: var(--muted) }
+.cal-counts b { display: block; font: 600 24px/1.1 var(--display); color: var(--ink) }
+.cal-cstamp { display: block; width: 26px; height: 26px; margin: 0 auto 2px }
+.cal-cstamp svg, .cal-keyx svg { display: block; width: 100%; height: 100% }
+.cal-lived { margin: 4px 0 0; font: italic 500 16px/1.4 var(--display); color: var(--muted) }
+.cal-key { margin: 0; font-size: 12px; color: var(--muted) }
+.cal-key span { display: inline-flex; align-items: center; gap: 4px }
+.cal-keyx { display: inline-block; width: 16px; height: 16px; color: var(--cross-ink) }
+.cal-id { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: var(--r-sm); background: var(--surface-2) }
+.cal-id.is-success { background: var(--sage) } .cal-id.is-gloomy { background: color-mix(in oklch, var(--accent-soft) 60%, var(--surface)) } .cal-id.is-failed { background: var(--blush) }
+.cal-idart { width: 44px; height: 44px; flex: none } .cal-idart svg { display: block; width: 100%; height: 100% }
+.cal-idbody { flex: 1; min-width: 0; display: grid; gap: 2px }
+.cal-idword { margin: 0; display: flex; align-items: baseline; gap: 8px } .cal-idword b { font: 600 22px/1.1 var(--display) }
+.cal-idbar { height: 6px; border-radius: 6px; background: color-mix(in oklch, var(--ink) 10%, transparent); overflow: hidden; margin-top: 4px }
+.cal-idbar i { display: block; height: 100%; background: var(--accent); border-radius: 6px }
 .cal-dots { display: none; gap: 3px; justify-content: center }
 .cal-ts { display: grid; gap: 2px; min-width: 0 }
 .cal-t { display: block; font-size: 12px; font-weight: 600; line-height: 1.3; padding: 1px 5px; border-radius: 5px; background: color-mix(in oklch, var(--c) 16%, var(--surface));
@@ -2749,6 +2783,10 @@ button.sh-row:hover, button.sh-item:hover { background: var(--surface-2) }
   .cal-ts { display: none }
   .cal-dots { display: flex; min-height: 6px }
   .cal-dots .cal-dot { width: 6px; height: 6px }
+  .cal-stamp { width: 18px; height: 18px; top: 2px; right: 1px }
+  .cal-n { width: 24px; height: 24px; font-size: 13px }
+  .cal-x { inset: 3% }
+  .cal-counts b { font-size: 20px }
 }
 .cal-agenda { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px }
 .cal-agenda ul { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 4px }

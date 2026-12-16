@@ -22,7 +22,7 @@ import { visitors } from "./shell/visitors.js";
 import { initTheme } from "./shell/theme.js";
 import { initTopBar } from "./shell/topbar.js";
 import { initInstall } from "./shell/install.js";
-import { initActivities, startActivities, stopActivities, refresh as refreshActivities, refreshMove, currentPerson, habitFacts, datedTasks, focusActivity } from "./features/activities/activities.js";
+import { initActivities, startActivities, stopActivities, refresh as refreshActivities, refreshMove, currentPerson, habitFacts, datedTasks, focusActivity, identityLog } from "./features/activities/activities.js";
 import { initCalendar, startCalendar, stopCalendar, refreshCalendar, calendarNext } from "./features/calendar/calendarui.js";
 import { initCrochet, refreshCrochet, crochetResume, restCrochet } from "./features/crochet/crochetui.js";
 import { initTraining, startTraining, stopTraining, refreshTraining, workoutList, workoutsState, trainToday, trainWeek, trainRange, quickLog, quickImport } from "./features/training/trainui.js";
@@ -150,7 +150,7 @@ initMood({ db, people, entries: withTraining, diary: diaryList, me: currentPerso
 initCalendar({
   db, commit, changed: refreshGrow, nameOf,
   bills: billsRange, payBill, undoPayBill, runs: trainRange, tasks: datedTasks, focusTask: focusActivity,
-  diary: diaryList, seedDiary: seedDiaryDate,
+  diary: diaryList, seedDiary: seedDiaryDate, identity: identityLog,
   forSelf: () => { const r = $(`me-${selfId()}`); if (r && !r.checked) r.click(); }, // Dearly writes for whoever "For" shows: make it you
 });
 initFitDetail({
