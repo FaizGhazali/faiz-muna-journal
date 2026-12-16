@@ -1,12 +1,12 @@
 # Malaysian public holidays: check Google's public feed against the reviewed snapshot (tools/holidays.mjs).
-# Manual for now: run it from the Actions tab ("Run workflow"). The weekly schedule is written but switched off;
-# turn it on only after reading docs/holidays.md. It never pushes main and never deploys: a change goes to a
-# review branch (holidays/review-<run>) plus a downloadable report, and is published through the normal release.
+# Every Monday, and on demand from the Actions tab ("Run workflow"). Keeps this year and the next five (docs/holidays.md).
+# It never pushes main and never deploys: a change goes to a review branch (holidays/review-<run>) plus a downloadable
+# report, and is published through the normal release. A failed or thin provider answer changes nothing.
 name: Holiday check
 on:
   workflow_dispatch:
-  # schedule:
-  #   - cron: "17 1 * * 1"   # Mondays 01:17 UTC (09:17 in Malaysia)
+  schedule:
+    - cron: "17 1 * * 1"   # Mondays 01:17 UTC (09:17 in Malaysia)
 permissions:
   contents: write
 concurrency: { group: holidays, cancel-in-progress: false }
@@ -26,7 +26,7 @@ jobs:
           code=$?
           cat holidays-report.md >> "$GITHUB_STEP_SUMMARY"
           if [ $code -ne 0 ]; then echo "::error::Holiday check failed. The last good files are unchanged."; exit $code; fi
-          if git diff --quiet -- public/data/holidays; then echo "changed=no" >> "$GITHUB_OUTPUT"; else echo "changed=yes" >> "$GITHUB_OUTPUT"; fi
+          if [ -z "$(git status --porcelain -- public/data/holidays)" ]; then echo "changed=no" >> "$GITHUB_OUTPUT"; else echo "changed=yes" >> "$GITHUB_OUTPUT"; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: holidays-report, path: holidays-report.md, if-no-files-found: ignore }
@@ -36,8 +36,16 @@ jobs:
           branch="holidays/review-${{ github.run_id }}"
           git config user.name "holiday-check"
           git config user.email "holiday-check@users.noreply.github.com"
-          git switch -c "$branch"
           git add public/data/holidays
+          # The same proposal still waiting on an earlier review branch: don't open another one every Monday.
+          tree=$(git write-tree --prefix=public/data/holidays/)
+          git fetch --quiet origin '+refs/heads/holidays/*:refs/remotes/origin/holidays/*' || true
+          for b in $(git for-each-ref --format='%(refname)' refs/remotes/origin/holidays/); do
+            if [ "$(git rev-parse -q --verify "$b:public/data/holidays")" = "$tree" ]; then
+              echo "The same changes are already waiting on **${b#refs/remotes/origin/}**." >> "$GITHUB_STEP_SUMMARY"; exit 0
+            fi
+          done
+          git switch -c "$branch"
           git commit -m "Calendar: holiday data from the provider, to review" -m "Dev: skip"
           git push origin "$branch"
           echo "Proposed changes are on **$branch**. Review them against the official schedule before merging." >> "$GITHUB_STEP_SUMMARY"
