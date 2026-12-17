@@ -142,7 +142,7 @@ export function foodSignature(dayMeals) {
 
 // ---------- one day, every source ----------
 const NUTRIENTS = ["kcal", "protein", "carb", "fat"];
-const workoutCapture = (w) => (w.source === "coros" ? "reviewed screenshot" : w.source === "typed" ? "manual" : w.source === "entry" ? "reviewed screenshot" : "legacy unknown");
+const workoutCapture = (w) => (w.via === "fit" ? "watch file" : w.source === "coros" ? "reviewed screenshot" : w.source === "typed" ? "manual" : w.source === "entry" ? "reviewed screenshot" : "legacy unknown");
 
 // A day's food: what was logged, whether it's quantified, and whether the person confirmed it's everything.
 function foodOf(dayMeals, check) {

@@ -13,9 +13,9 @@ import {
   typeOf, checkType, checkSession, repeatDates, weekStart, weekday, findDuplicate, refillPlan, weekRows, checkWeeks, handEdited, doneMap, sessionProgress, HALF_KM, mergeReads, checkRead, fromRead,
   matchSession, advise, applyChanges, withEntryRuns, workoutKey, setupOf, KINDS, weekStats, planCheck,
 } from "../../logic/training.js";
-import { toSecs } from "../../logic/fitness.js";
-import { weightNear } from "../../logic/runweight.js";
-import { readRunPicture } from "../weight/coros.js"; // the same reader as the weight entry form: Gemini, else this phone
+import { toSecs, maxHr } from "../../logic/fitness.js";
+import { weightNear, ageOn } from "../../logic/runweight.js";
+import { readRunFile, FIT_ACCEPT } from "../weight/coros.js"; // the same reader as the weight entry form: the .fit file, or a picture (Gemini, else this phone)
 import { dropHeld } from "../../shell/onedrive.js";
 import { ownPrefs } from "../../shell/prefs.js";
 import { confirmDelete } from "../../core/confirm.js";
@@ -24,6 +24,7 @@ import { toast } from "../../core/toast.js";
 import { $, today, addDays, lastUsed, esc } from "../../core/util.js";
 import * as H from "./trainhtml.js";
 import { statsHtml } from "./trainstats.js";
+import { initRunCharts } from "./runcharts.js";
 
 let db, commit, people = () => [], entries = () => [], onChange = () => {}, token = null;
 const prefs = ownPrefs("training");
@@ -48,6 +49,8 @@ const mine = () => all.filter((w) => w.person === me());               // workou
 const plan = () => T?.plans?.find((p) => p.id === T.current) || null;
 const sessions = () => (T?.sessions || []).filter((s) => s.plan === T.current);
 const custom = () => T?.types || [];
+// The person's max heart rate (age formula, or the highest a run has seen): heart-rate zones from a .fit file use it.
+const myMaxHr = () => { const p = people().find((x) => x.id === me()); return maxHr(p?.born ? ageOn(p.born, today())?.years : p?.age, mineAll()); };
 const newId = (p) => `${p}-${now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
 // Firestore refuses undefined; empty boxes are simply left out.
 const clean = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== "" && !(typeof v === "number" && Number.isNaN(v))));
@@ -96,7 +99,7 @@ export function logSession(id) {
   if (!me() || !s || s.skipped || done[id] || s.date > today()) return quickLog();
   startLog(id, s.date);
 }
-export function quickImport() { pendingSession = null; $("trFile")?.click(); }
+export function quickImport(kind = "fit") { pendingSession = null; $(kind === "fit" ? "trFit" : "trFile")?.click(); }
 
 export function initTraining(o) {
   ({ db, commit, people, entries, onChange = () => {}, token = null } = o);
@@ -110,12 +113,16 @@ export function initTraining(o) {
     refill();
     if (JSON.stringify(T) !== was) onChange(); // Grow's next move and Health's running card follow the plan
   });
-  const file = document.createElement("input");
-  Object.assign(file, { type: "file", accept: "image/*", multiple: true, hidden: true, id: "trFile" });
-  file.addEventListener("change", () => { const fs = [...file.files]; file.value = ""; if (fs.length) readPictures(fs); });
-  document.body.append(file);
+  // Two pickers: the watch's .fit file (the main way) and run pictures. Either one takes either kind of file.
+  for (const [id, accept, multiple] of [["trFit", FIT_ACCEPT, false], ["trFile", "image/*", true]]) {
+    const file = document.createElement("input");
+    Object.assign(file, { type: "file", accept, multiple, hidden: true, id });
+    file.addEventListener("change", () => { const fs = [...file.files]; file.value = ""; if (fs.length) readFiles(fs); });
+    document.body.append(file);
+  }
   addEventListener("hashchange", () => { stashAdding(); calOpen = false; if (route()?.[1] !== "weekplan") { wp = null; wpDrafts = {}; } if (route()) { moving = false; if (!route()[1]?.match(/^(log|import)$/)) draft = null; scrollTo(0, 0); refreshTraining(true); } });
   wire();
+  initRunCharts();
 }
 export function startTraining() {
   unsub = onSnapshot(collection(db, "workouts"), (snap) => {
@@ -251,8 +258,9 @@ function openForm({ w, flags = {}, title, editId }) {
   }
   const dup = editId ? null : findDuplicate({ ...w, person: me(), key: workoutKey(w) }, mine());
   // The same run again: what was added by hand last time (feel, notes, session, an older picture link) is kept,
-  // and so are laps and zones a Gemini read found when this read has none.
-  if (dup) for (const k of ["fatigue", "pain", "note", "session", "pic", "pics", "splits", "zones", "created"]) if (w[k] == null && dup[k] != null) w[k] = dup[k];
+  // and so are laps and zones a Gemini read found when this read has none, and the training load and HR recovery
+  // a picture had (a .fit file has neither).
+  if (dup) for (const k of ["fatigue", "pain", "note", "session", "pic", "pics", "splits", "zones", "hrr", "load", "created"]) if (w[k] == null && dup[k] != null) w[k] = dup[k];
   if (dup?.session && !match.options.some((o) => o.id === dup.session)) { const s = (T.sessions || []).find((x) => x.id === dup.session); if (s) match.options.unshift({ id: s.id, date: s.date, name: typeOf(s.type, custom()).name }); }
   w.session = editId || dup?.session ? w.session : pendingSession || match.pick || "";
   // Sessions always offered, whatever the day or kind becomes: the one it was opened from, and the one it ticked.
@@ -284,32 +292,40 @@ function startLog(sessionId, date) {
   openForm({ w: { date: s?.date && s.date <= today() ? s.date : date || today(), kind, secs: t && !KINDS[kind].moves && s.mins ? s.mins * 60 : undefined, source: "typed" }, title: "Log it" });
   location.hash === "#train/log" ? refreshTraining(true) : (location.hash = "#train/log");
 }
-async function readPictures(files) {
+// The watch's .fit file (exact: used alone when one is picked) or one or more pictures of one run.
+async function readFiles(picked) {
   location.hash = "#train/import";
-  reading = { i: 1, n: files.length, p: 0 };
+  const FIT = /\.fit$/i, files = picked.some((f) => FIT.test(f.name)) ? picked.filter((f) => FIT.test(f.name)).slice(0, 1) : picked;
+  const fit = files.length === 1 && FIT.test(files[0].name);
+  reading = { i: 1, n: files.length, p: 0, fit };
   refreshTraining(true);
   const reads = [], by = new Set();
   let why = null;
   try {
     for (const [i, f] of files.entries()) {
-      reading = { i: i + 1, n: files.length, p: 0 }; refreshTraining(true);
-      const r = await readRunPicture(f, { token, onProgress: (p) => {
+      reading = { i: i + 1, n: files.length, p: 0, fit }; refreshTraining(true);
+      const r = await readRunFile(f, { token, hrMax: myMaxHr(), onProgress: (p) => {
         if ((p === null) !== (reading.p === null)) { reading.p = p; refreshTraining(true); return; } // Gemini ↔ this phone
         reading.p = p; const b = $("train").querySelector("progress"); if (b) b.value = p;
       } });
       reads.push(r.read); by.add(r.by); why ||= r.why;
+      if (r.by === "fit") break; // the file has everything: other pictures add nothing
     }
   } catch (e) {
     reading = null; draft = null; location.hash = "#train";
-    toast(e.message === "small" ? "That picture is too small to read. Share the run from the COROS app and try again." : "Couldn't read that picture. Try again, or log it by hand.", { kind: "error" });
+    toast({ small: "That picture is too small to read. Share the run from the COROS app and try again.",
+      "not-fit": "That isn't a .fit file or a run picture. In the COROS app, open the run, tap Share, then Export data (.fit).",
+      damaged: "That .fit file is damaged or cut short. Export it again from the COROS app." }[e.message] || "Couldn't read that. Try again, or log it by hand.", { kind: "error" });
     return;
   }
   reading = null;
-  const { read, conflicts } = mergeReads(reads);
-  if (!read.km && !read.secs && !read.hr) { draft = null; location.hash = "#train"; toast("That doesn't look like a COROS run picture. Share the run from the COROS app and try again.", { kind: "error" }); return; }
+  const fromFile = by.has("fit"), { read, conflicts } = fromFile ? { read: reads[reads.length - 1], conflicts: [] } : mergeReads(reads);
+  if (!read.km && !read.secs && !read.hr) { draft = null; location.hash = "#train"; toast(fromFile ? "That file has no run in it (no distance, time or heart rate)." : "That doesn't look like a COROS run picture. Share the run from the COROS app and try again.", { kind: "error" }); return; }
   const { workout, worked } = fromRead(read, { person: me(), date: today() }), chk = checkRead(read, today());
+  if (fromFile) workout.via = "fit";
   const flags = { _missing: chk.missing.map((k) => ({ date: "the day", km: "distance", secs: "time", pace: "pace", hr: "heart rate" }[k])), _conflicts: conflicts, _worked: worked,
-    _kind: read.sport ? "From the picture: change it if it's wrong." : "Guessed from the pace: change it if it's wrong.", _by: by.has("phone") ? "phone" : "gemini", _why: why ? readerWhy(why) : "" };
+    _kind: read.sport ? `From the ${fromFile ? "watch" : "picture"}: change it if it's wrong.` : "Guessed from the pace: change it if it's wrong.", _by: fromFile ? "fit" : by.has("phone") ? "phone" : "gemini", _why: why ? readerWhy(why) : "" };
+  if (fromFile && read.sport === "run" && workout.kind !== "run") flags._kind = "The watch says run; at this pace it's guessed as run-walk. Change it if it's wrong.";
   if (!read.date) flags.date = "Not in the picture: is it today?";
   chk.doubtful.forEach((d) => { flags[d.field] = d.why; });
   openForm({ w: workout, flags, title: "Check your run" });
@@ -356,7 +372,7 @@ async function submitWorkout() {
 
 // ---------- taps ----------
 const ACTIONS = {
-  import(b) { pendingSession = b.dataset.session || null; $("trFile").click(); },
+  import(b) { pendingSession = b.dataset.session || null; $(b.dataset.via === "picture" ? "trFile" : "trFit").click(); },
   log(b) { stashAdding(); startLog(b.dataset.session, b.dataset.date); },
   pick(b) { stashAdding(); sel = b.dataset.date; if (adding) adding.date = sel; refreshTraining(true); },
   add() {

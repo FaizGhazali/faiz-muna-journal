@@ -1,10 +1,30 @@
-// Reads a COROS run picture (the long image the COROS app shares). readRunPicture() asks Gemini first, through the
+// Reads a run: the watch's .fit file (readRunFile(): exact, every number and each second), or a COROS run
+// picture (the long image the COROS app shares). readRunPicture() asks Gemini first, through the
 // family's reader on Modal (core/reader.js, /read-run: numbers, laps and heart-rate zones), and falls back to
 // reading it on this device (Tesseract + parseCoros() in logic/coros.js) when offline, in the demo, or when the
 // reader says no. The picture itself is never kept anywhere: only the numbers are saved.
 import { readerReady, shrinkTo, askReader } from "../../core/reader.js";
 import { fromGemini, parseCoros } from "../../logic/coros.js";
 import { checkRead } from "../../logic/training.js";
+import { fromFit } from "../../logic/fitrun.js";
+
+// The watch's own activity file (.fit, exported from the COROS app): read on this device, exact, no Gemini.
+// accept= for the file pickers: phones often report a .fit as octet-stream, so that's allowed too.
+export const FIT_ACCEPT = ".fit,.FIT,application/vnd.ant.fit,application/fit,application/octet-stream";
+export async function isFitFile(file) {
+  const b = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+  return b.length === 12 && String.fromCharCode(...b.subarray(8, 12)) === ".FIT";
+}
+// A .fit file or a run picture, whichever was picked → { read, by: "fit" | "gemini" | "phone", why? }.
+// o.hrMax: the person's max heart rate, for working out heart-rate zones from a file (COROS writes none).
+// Throws Error("not-fit") for a file that's neither a picture nor a FIT file, Error("damaged") for a broken one.
+export async function readRunFile(file, o = {}) {
+  if (await isFitFile(file)) {
+    try { return { read: fromFit(await file.arrayBuffer(), { hrMax: o.hrMax }), by: "fit" }; } catch (e) { throw new Error(e.message === "not-fit" ? "not-fit" : "damaged"); }
+  }
+  if (!/^image\//.test(file.type) && !/\.(jpe?g|png|webp|heic|heif|gif)$/i.test(file.name || "")) throw new Error("not-fit");
+  return readRunPicture(file, o);
+}
 
 const MIN_W = 240; // narrower can't be read (a 265 px wide share still reads: it's drawn up to 1200 px)
 // Text reader (Tesseract). Loaded only when a picture is added. The version is pinned so sw.js can keep it offline.

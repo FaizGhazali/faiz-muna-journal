@@ -6,8 +6,11 @@
 //   session  { id, plan, type, date, time?, km?, mins?, pace?, zone?, intervals?: { run, walk, reps }, intensity?,
 //              note?, optional?, skipped?, week?, created, updated }          (prefs/{person}.training.sessions)
 //   workout  { id, person, date, time?, kind, type?, session?, km?, secs?, pace?, effort?, best?, hr?, hrMax?, hrr?,
-//              kcal?, load?, power?, cadence?, stride?, ground?, splits?: [{ km, secs, pace?, hr? }],
+//              kcal?, load?, power?, cadence?, stride?, ground?, splits?: [{ km, secs, pace?, hr?, hrMax?, cadence?, power?, up?, down? }],
 //              zones?: [secs in HR zone 1..5], fatigue?, pain?, note?, source, key?, pic? (older runs only),
+//              from a .fit file also (via: "fit"): elapsed?, top?, hrMin?, cadenceMax?, steps?, powerMax?, vo?,
+//              vratio?, ascent?, descent?, temp?, device?, zoneMax?, series?: { step, pace?, hr?, alt? },
+//              route?: { w, h, pts } (logic/fitrun.js),
 //              created, updated }                                             (workouts/{id}, one per session done)
 // One workout = one continuous session. Several walks in a day are several workouts: the day adds them up,
 // but the longest session is still the longest single one.

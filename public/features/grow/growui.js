@@ -112,7 +112,8 @@ const QUICK = [
   ["weight", "scale", "Weight or note", "A weigh-in, or a line about your day", "sky"],
   ["health", "heart", "Health check-in", "Sleep, energy, hunger and water", "sage"],
   ["workout", "pulse", "Workout", "A run, walk or strength session", "sage"],
-  ["coros", "camera", "COROS picture", "Read a run from your watch's picture", "butter"],
+  ["fit", "file", "Run file (.fit)", "Every number from your watch, exact", "butter"],
+  ["coros", "camera", "COROS picture", "Read a run from your watch's picture", ""],
   ["habit", "repeat", "Habit", "Tick today's or start a new one", ""],
   ["idea", "bulb", "Idea", "Into your Ideas, until you start it", "blush"],
 ];
@@ -135,7 +136,7 @@ function quickAction(act, back) {
   if (act === "weight") { if (back) handOff(back); openEntryForm(); return; }
   if (act === "health") { checkin?.($("growIntro").querySelector("[data-g=quick]")); return; } // Baseline's one check-in sheet
   if (act === "workout") { if (back) handOff(back); train.log?.(); return; }
-  if (act === "coros") { if (back) handOff(back); train.import?.(); return; }
+  if (act === "fit" || act === "coros") { if (back) handOff(back); train.import?.(act === "fit" ? "fit" : "picture"); return; }
   if (act === "habit") { if (back) handOff(back); location.hash = "#habits"; setTimeout(() => $("hbNew")?.focus(), 120); return; }
   if (act === "idea") { if (back) handOff(back); location.hash = "#activities"; setTimeout(() => { $("addTitle")?.scrollIntoView({ block: "center" }); $("addTitle")?.focus(); }, 120); }
 }
@@ -258,6 +259,6 @@ function renderRun(p) {
   $("healthRun").innerHTML = `<div class="hhead"><h2 class="g-h">Your movement</h2><a class="link" href="#train">Running plan</a></div>${minsLine}
     ${wk && wk.planned ? `<p class="note">${wk.done} of ${wk.planned} planned sessions done${wk.km ? ` · ${Math.round(wk.km * 10) / 10} km` : ""}</p>` : ""}
     ${nextRow}${tw && !tw.plan ? `<a class="g-row" href="#train/plan"><span class="g-chip sage" aria-hidden="true">${ico("road")}</span><span class="g-grow"><b>Start a running plan</b><small>Your long runs, week by week, up to race day</small></span>${ico("next")}</a>` : ""}
-    <div class="actions"><button type="button" class="mini" data-g="workout">${ico("plus")} Workout</button><button type="button" class="mini" data-g="coros">${ico("camera")} COROS picture</button><a class="mini btn" href="#train/stats">Progress</a><a class="mini btn" href="#train/history">History</a></div>
+    <div class="actions"><button type="button" class="mini" data-g="workout">${ico("plus")} Workout</button><button type="button" class="mini" data-g="fit">${ico("file")} Run file</button><button type="button" class="mini" data-g="coros">${ico("camera")} Picture</button><a class="mini btn" href="#train/stats">Progress</a><a class="mini btn" href="#train/history">History</a></div>
     ${fitness}`;
 }

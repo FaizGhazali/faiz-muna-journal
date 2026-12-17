@@ -4,8 +4,9 @@
 // One entry per person per day (entries/{person}_{date}); saving again that day fills in only what was typed.
 // Also the Edit / Delete buttons in the feed (drawn by weightui.js).
 import { doc, setDoc, deleteDoc } from "../../core/fs.js";
-import { clock, toSecs } from "../../logic/fitness.js";
-import { readRunPicture } from "./coros.js";
+import { clock, toSecs, maxHr } from "../../logic/fitness.js";
+import { ageOn } from "../../logic/runweight.js";
+import { readRunFile, FIT_ACCEPT } from "./coros.js";
 import { dropHeld } from "../../shell/onedrive.js";
 import { toast } from "../../core/toast.js";
 import { isMood } from "../../logic/mood.js";
@@ -23,6 +24,7 @@ let runLink = null; // run.pic of the entry being edited (an older entry whose p
 
 export function initEntryForm(opts) {
   ({ entriesCol, people, entries, commit, token = null } = opts);
+  $("runFile").accept = `image/*,${FIT_ACCEPT}`; // a run picture or the watch's .fit file
   $("runPick").addEventListener("click", () => $("runFile").click());
   $("runRemove").addEventListener("click", () => { showRun(null); $("runMsg").textContent = ""; });
   $("runFile").addEventListener("change", readPicture);
@@ -45,15 +47,16 @@ export function setPeople(all) {
 const RUN_NUMS = ["km", "hr", "hrMax", "hrr", "load"], RUN_TIMES = ["secs", "pace", "effort"];
 function showRun(run) {
   $("runFields").hidden = !run;
-  $("runPick").textContent = run ? "Use another picture" : "Add run picture";
+  $("runPick").textContent = run ? "Use another file or picture" : "Add run file or picture";
   runExtra = null; runLink = run?.pic ?? null;
   cloudLine();
   if (!run) return;
   RUN_NUMS.forEach((k) => { $("run-" + k).value = run[k] ?? ""; });
   RUN_TIMES.forEach((k) => { $("run-" + k).value = run[k] ? clock(run[k]) : ""; });
-  const { cadence, stride, power, ground, kcal, best, splits, zones } = run;
-  runExtra = { cadence, stride, power, ground, kcal, best, splits, zones };
+  // Kept as read (no box for them). A .fit file's charts and route stay with Running's workouts, not here.
+  runExtra = Object.fromEntries(EXTRA.map((k) => [k, run[k]]));
 }
+const EXTRA = ["cadence", "cadenceMax", "steps", "stride", "power", "powerMax", "ground", "vo", "vratio", "kcal", "best", "top", "hrMin", "ascent", "descent", "temp", "splits", "zones", "zoneMax", "time", "device", "via"];
 // An older entry's picture kept in OneDrive, linked under the picture button (new pictures aren't kept).
 function cloudLine() {
   const el = $("runCloud");
@@ -76,29 +79,39 @@ function readRun() {
     run[k] = n;
   }
   if (!run.km || !run.secs || !run.hr) return { error: "The run needs a distance, a time and an average heart rate." };
-  Object.entries(runExtra || {}).forEach(([k, v]) => { if (typeof v === "number" || (Array.isArray(v) && v.length)) run[k] = v; });
+  Object.entries(runExtra || {}).forEach(([k, v]) => { if (typeof v === "number" || (typeof v === "string" && v) || (Array.isArray(v) && v.length)) run[k] = v; });
   return { run };
 }
+// The person's max heart rate (age, or the highest their runs have seen): heart-rate zones from a .fit file use it.
+function personMaxHr() {
+  const pid = selectedPerson(), p = people().find((x) => x.id === pid);
+  return maxHr(p?.born ? ageOn(p.born, today())?.years : p?.age, entries().filter((e) => e.person === pid && e.run).map((e) => e.run));
+}
+// The watch's .fit file (exact, read here) or a COROS run picture (Gemini, else this phone).
 async function readPicture() {
   const file = $("runFile").files[0], msg = $("runMsg"), bar = $("runBar");
   if (!file) return;
-  msg.textContent = "Reading the picture…";
+  msg.textContent = "Reading it…";
   bar.hidden = false; bar.removeAttribute("value"); $("runPick").disabled = true;
   try {
-    const { read, by } = await readRunPicture(file, { token, onProgress: (v) => {
+    const { read, by } = await readRunFile(file, { token, hrMax: personMaxHr(), onProgress: (v) => {
       if (v === null) { bar.removeAttribute("value"); msg.textContent = "Gemini is reading the picture…"; }
       else { bar.value = v; msg.textContent = "Reading the picture on this phone. This can take a minute…"; }
     } });
-    if (!read.km && !read.secs && !read.hr) { msg.textContent = "That doesn't look like a COROS run picture. Share the run from the COROS app and try again."; return; }
-    const { date, sport, time, ...run } = read;
-    showRun(run); // a new picture: an older picture's OneDrive link no longer goes with these numbers
+    if (!read.km && !read.secs && !read.hr) { msg.textContent = by === "fit" ? "That file has no run in it." : "That doesn't look like a COROS run picture. Share the run from the COROS app and try again."; return; }
+    const { date, sport, series, route, elapsed, ...run } = read;
+    if (by === "fit") run.via = "fit";
+    showRun(run); // a new read: an older picture's OneDrive link no longer goes with these numbers
     if (date && date <= today() && !editingId) $("date").value = date;
     const missing = !run.km || !run.secs || !run.hr;
-    msg.textContent = `${missing ? "Some numbers couldn't be read. Fill them in below" : "Done. Check the numbers below"}, then save.${by === "phone" ? " (Read on this phone: check them closely.)" : ""} The picture isn't kept.`;
+    msg.textContent = by === "fit" ? `Done: read from your watch's file, so the numbers are exact${run.splits ? `, with ${run.splits.length} laps` : ""}. Training load and HR recovery aren't in the file. The file isn't kept.`
+      : `${missing ? "Some numbers couldn't be read. Fill them in below" : "Done. Check the numbers below"}, then save.${by === "phone" ? " (Read on this phone: check them closely.)" : ""} The picture isn't kept.`;
   } catch (e) {
     msg.textContent = e.message === "small" ? "That picture is too small to read. Use the full picture shared from the COROS app."
-      : navigator.onLine ? "That picture couldn't be read. Try again." : "The picture reader needs the internet the first time. Try again when you're online.";
-  } finally { $("runFile").value = ""; bar.hidden = true; $("runPick").disabled = false; } // the picture is let go here
+      : e.message === "not-fit" ? "That isn't a .fit file or a run picture. In the COROS app, open the run, tap Share, then Export data (.fit)."
+      : e.message === "damaged" ? "That .fit file is damaged or cut short. Export it again from the COROS app."
+      : navigator.onLine ? "That couldn't be read. Try again." : "The picture reader needs the internet the first time. Try again when you're online.";
+  } finally { $("runFile").value = ""; bar.hidden = true; $("runPick").disabled = false; } // the file is let go here
 }
 
 // ---------- new / edit ----------

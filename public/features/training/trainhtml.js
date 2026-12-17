@@ -5,6 +5,14 @@ import { KINDS, INTENSITY, typeOf, pickable, weekday, weekStart, dayTotals, done
 import { clock } from "../../logic/fitness.js";
 import { ico } from "../../core/icons.js";
 import { esc, fmt, addDays } from "../../core/util.js";
+import { runChartsHtml } from "./runcharts.js";
+
+// "Add the run": the watch's .fit file first (exact, every second), a picture second. `session` ties it to one.
+const FIT_HOW = "In the COROS app: open the run, tap Share, then Export data and pick .fit.";
+const importButtons = (session = "", label = "Add the run file (.fit)") => {
+  const s = session ? ` data-session="${esc(session)}"` : "";
+  return `<button type="button" class="primary" data-tr="import"${s} title="${esc(FIT_HOW)}">${ico("file")} ${label}</button><button type="button" data-tr="import" data-via="picture"${s}>${ico("camera")} Picture instead</button>`;
+};
 
 export const day = (d) => fmt(d, { weekday: "short", day: "numeric", month: "short" });
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -93,7 +101,8 @@ export function raceHtml(plan, workouts, today) {
     <div class="cr-phead"><div><p class="eyebrow">Getting ready for</p><h2 id="trRace">${esc(r.name)}</h2></div><span class="count">${r.km} km</span></div>
     <p>${when}</p>
     <p class="note">Longest single session in the last 4 weeks: <b>${r.longest ? kmText(r.longest) : "none yet"}</b>.</p>
-    <div class="actions"><button type="button" class="primary" data-tr="import">${ico("camera")} Add a COROS run</button><button type="button" data-tr="log">Log a walk or workout</button></div>
+    <div class="actions">${importButtons()}<button type="button" data-tr="log">Log a walk or workout</button></div>
+    <p class="note">${esc(FIT_HOW)}</p>
   </section>`;
 }
 
@@ -284,7 +293,7 @@ export function sessionHtml({ s, custom, workouts, today, moving, check = null }
       + checkHtml(check)
       : `${p ? `<div class="tr-partbox"><p><b>${esc(amountText(p.left, p.unit))} left</b> before it's ticked off: you did ${esc(amountText(p.got, p.unit))} of ${esc(amountText(p.want, p.unit))}.</p>${barHtml(p)}
         <p class="note">So far: ${runs(p.ws)}.${s.date < today ? "" : " Add another run below and it counts towards this one."}</p></div>${s.date < today ? checkHtml(check) : ""}` : ""}
-        <div class="actions">${KINDS[t.kind]?.moves ? `<button type="button" class="primary" data-tr="import" data-session="${esc(s.id)}">${ico("camera")} Add the COROS run</button>` : ""}
+        <div class="actions">${KINDS[t.kind]?.moves ? importButtons(s.id) : ""}
         <button type="button"${KINDS[t.kind]?.moves ? "" : ` class="primary"`} data-tr="log" data-session="${esc(s.id)}">${KINDS[t.kind]?.moves ? "Log it by hand" : "Done"}</button>
         <button type="button" class="mini" data-tr="skip" data-id="${esc(s.id)}" aria-pressed="${!!s.skipped}">${s.skipped ? "Skipped (undo)" : "Skip it"}</button></div>`}
     ${moving ? `<form class="tr-form" id="trMove" data-form novalidate><label>Move to <input type="date" id="tr-moveto" value="${esc(s.date)}"></label>
@@ -333,12 +342,14 @@ function editorForm(s, custom, isNew, cancel) {
 const F = (k, label, val, o = {}) => `<label class="${o.flag ? "tr-flag" : ""}">${label}${o.flag ? ` <small class="tr-why">${esc(o.flag)}</small>` : o.hint ? ` <small>${o.hint}</small>` : ""}
   <input type="${o.type || "text"}" id="tw-${k}" ${o.num ? `inputmode="${o.num}"` : ""} value="${val == null ? "" : esc(val)}"${o.ph ? ` placeholder="${o.ph}"` : ""}></label>`;
 export function workoutFormHtml({ w, flags = {}, match, dup, reading, title, back, check = null, checkName = "" }) {
+  if (reading?.fit) return `<section class="panel" aria-live="polite"><h2>Reading your run file</h2><progress max="1"></progress><p class="note">Read on this phone. The file isn't kept, only the numbers you save.</p></section>`;
   if (reading) return `<section class="panel" aria-live="polite"><h2>Reading your COROS ${reading.n > 1 ? `pictures (${reading.i} of ${reading.n})` : "picture"}</h2>
     ${reading.p === null ? `<progress max="1"></progress><p class="note">Gemini is reading it. The picture isn't kept anywhere, only the numbers you save.</p>`
       : `<progress max="1" value="${reading.p}"></progress><p class="note">Reading it on this phone. It can take a minute.</p>`}</section>`;
   const fl = (k) => flags[k], t = (s) => (s ? clock(s) : "");
   return `<div class="fdtop"><a class="btn" href="${back}">← Back</a></div>
   <section class="panel" aria-labelledby="trWf"><h2 id="trWf">${title}</h2>
+  ${flags._by === "fit" ? `<p class="note">${ico("check")} Read from your watch's own file, so the numbers are exact.${w.load == null || w.hrr == null ? " Training load and HR recovery aren't in the file: copy them from the COROS app under More numbers if you want them." : ""}</p>` : ""}
   ${flags._by === "phone" && flags._why ? `<p class="viewonly" role="note">${ico("eye")} ${esc(flags._why)}, so it was read on this phone: check the numbers closely.</p>` : ""}
   ${flags._missing?.length ? `<p class="viewonly" role="note">${ico("eye")} Not in the picture: ${esc(flags._missing.join(", "))}. Fill them in if you know them, or leave them empty.</p>` : ""}
   ${flags._conflicts?.length ? `<p class="viewonly" role="note">${ico("alert")} The pictures disagree on ${esc(flags._conflicts.join(", "))}. The first picture's number is shown: check it.</p>` : ""}
@@ -384,37 +395,55 @@ export function checkHtml(chk, heading = "Against the plan") {
 export const checkBoxHtml = (chk, name) => `<div id="trCheck">${checkHtml(chk, name ? `Against the plan: ${name}` : undefined)}</div>`;
 // What Gemini read beyond the boxes, so the person knows it will be kept.
 function readExtras(w) {
-  const bits = [w.splits?.length ? `${w.splits.length} lap${w.splits.length > 1 ? "s" : ""}` : "", w.zones ? "time in each heart-rate zone" : ""].filter(Boolean);
-  return bits.length ? `<p class="note">${ico("check")} Also read and kept: ${esc(bits.join(" and "))}.</p>` : "";
+  const form = ["cadence", "stride", "power", "ground", "vo", "ascent", "temp"].some((k) => w[k] != null);
+  const bits = [w.splits?.length ? `${w.splits.length} lap${w.splits.length > 1 ? "s" : ""}` : "", w.zones ? "time in each heart-rate zone" : "",
+    w.series ? "pace, heart rate and elevation through the run" : "", w.route ? "the route's shape" : "", form ? "cadence, stride, power, ground contact, climb and temperature" : ""].filter(Boolean);
+  if (!bits.length) return "";
+  const list = bits.length > 1 ? `${bits.slice(0, -1).join(", ")} and ${bits[bits.length - 1]}` : bits[0];
+  return `<p class="note">${ico("check")} Also read and kept: ${esc(list)}.${w.zoneMax ? ` Zones are worked out from your heart rate against a max of ${w.zoneMax} bpm.` : ""}</p>`;
 }
 function splitsHtml(splits) {
   if (!splits?.length) return "";
   const paces = splits.map((l) => l.pace || l.secs / l.km), lo = Math.min(...paces), hi = Math.max(...paces);
   return `<details class="tr-laps"><summary>Laps (${splits.length})</summary><ol>${splits.map((l, i) => {
     const p = paces[i], w = hi > lo ? 40 + 60 * (hi - p) / (hi - lo) : 100;
-    return `<li><span>${i + 1}</span><span class="tr-lapbar"><i style="width:${Math.round(w)}%"></i></span><b>${esc(paceText(Math.round(p)))}</b><small>${esc(kmText(l.km))}${l.hr ? ` · ${l.hr} bpm` : ""}</small></li>`;
+    const more = [kmText(l.km), l.hr ? `${l.hr} bpm${l.hrMax ? ` (max ${l.hrMax})` : ""}` : "", l.cadence ? `${l.cadence} spm` : "", l.power ? `${l.power} W` : "", l.up || l.down ? `↑${l.up || 0} ↓${l.down || 0} m` : ""].filter(Boolean);
+    return `<li><span>${i + 1}</span><span class="tr-lapbar"><i style="width:${Math.round(w)}%"></i></span><b>${esc(paceText(Math.round(p)))}</b><small>${esc(more.join(" · "))}</small></li>`;
   }).join("")}</ol></details>`;
 }
 const ZONE_NAMES = ["Recovery", "Aerobic endurance", "Aerobic power", "Threshold", "Anaerobic"];
-function zonesHtml(z) {
+function zonesHtml(z, max) {
   const all = z?.reduce((a, b) => a + (b || 0), 0);
   if (!all) return "";
-  return `<details class="tr-laps"><summary>Heart-rate zones</summary><ol class="tr-zones">${z.map((s, i) => `<li><span>${i + 1}</span><span class="tr-lapbar"><i style="width:${Math.round((s / all) * 100)}%"></i></span><b>${Math.round((s / all) * 100)}%</b><small>${esc(ZONE_NAMES[i])} · ${esc(clock(s))}</small></li>`).join("")}</ol></details>`;
+  return `<details class="tr-laps"><summary>Heart-rate zones</summary><ol class="tr-zones">${z.map((s, i) => `<li><span>${i + 1}</span><span class="tr-lapbar"><i style="width:${Math.round((s / all) * 100)}%"></i></span><b>${Math.round((s / all) * 100)}%</b><small>${esc(ZONE_NAMES[i])} · ${esc(clock(s))}</small></li>`).join("")}</ol>
+    ${max ? `<p class="note">Worked out from each second's heart rate, against a max of ${max} bpm (zone 2 from 60%, then every 10%).</p>` : ""}</details>`;
+}
+// Running form and the rest a watch file gives, folded under the main numbers.
+function formHtml(w) {
+  const rows = [["Cadence", w.cadence && `${w.cadence} steps a minute${w.cadenceMax ? ` (max ${w.cadenceMax})` : ""}`], ["Steps", w.steps && w.steps.toLocaleString()],
+    ["Stride", w.stride && `${w.stride} cm a step`], ["Power", w.power && `${w.power} W${w.powerMax ? ` (max ${w.powerMax})` : ""}`],
+    ["Ground contact", w.ground && `${w.ground} ms`], ["Bounce", w.vo && `${w.vo} cm${w.vratio ? ` · ${w.vratio}% of each step` : ""}`],
+    ["Fastest pace", w.top && paceText(w.top)], ["Lowest heart rate", w.hrMin && `${w.hrMin} bpm`],
+    ["Climb", (w.ascent != null || w.descent != null) && `↑${w.ascent ?? 0} m · ↓${w.descent ?? 0} m`], ["Temperature", w.temp != null && `${w.temp}°C`],
+    ["Watch", w.device]].filter((r) => r[1]);
+  return rows.length ? `<details class="tr-laps"><summary>Running form and more</summary><dl class="cr-facts tr-facts">${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl></details>` : "";
 }
 
 // ---------- a saved workout ----------
 // `weight` = weightNear() for that day: shown so the run and the weight log read together.
 export function workoutHtml(w, session, custom, weight, check = null) {
   const t = (s) => (s ? clock(s) : null);
-  const rows = [["Distance", w.km && kmText(w.km)], ["Time", t(w.secs)], ["Average pace", w.pace && paceText(w.pace)], ["Best km", w.best && paceText(w.best)],
+  const rows = [["Started", w.time], ["Distance", w.km && kmText(w.km)], ["Time", t(w.secs) && `${t(w.secs)}${w.elapsed ? ` moving (${t(w.elapsed)} in all)` : ""}`], ["Average pace", w.pace && paceText(w.pace)],
+    ["Effort pace", w.effort && paceText(w.effort)], ["Best km", w.best && paceText(w.best)],
     ["Average heart rate", w.hr && `${w.hr} bpm`], ["Max heart rate", w.hrMax && `${w.hrMax} bpm`], ["HR recovery", w.hrr && `${w.hrr} bpm`], ["Training load", w.load], ["Calories", w.kcal && `${w.kcal} kcal`], ["Power", w.power && `${w.power} W`]].filter((r) => r[1]);
   const pics = [w.pic, ...(w.pics || [])].filter((p) => p?.url);
   return `<div class="fdtop"><a class="btn" href="#train/history">← History</a></div>
-  <section class="panel tr-one" aria-labelledby="trW"><p class="eyebrow">${esc(day(w.date))}${w.source === "coros" ? " · from COROS" : ""}</p>
+  <section class="panel tr-one" aria-labelledby="trW"><p class="eyebrow">${esc(day(w.date))}${w.via === "fit" ? " · from the watch file" : w.source === "coros" ? " · from COROS" : ""}</p>
     <h2 id="trW">${esc(KINDS[w.kind]?.name || "Workout")}${session ? `: ${esc(typeOf(session.type, custom).name)}` : ""}</h2>
     <dl class="cr-facts tr-facts">${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>
     ${checkHtml(check)}
-    ${splitsHtml(w.splits)}${zonesHtml(w.zones)}
+    ${runChartsHtml(w)}
+    ${splitsHtml(w.splits)}${zonesHtml(w.zones, w.zoneMax)}${formHtml(w)}
     <p class="note tr-wweight">${weight ? `Your weight: <b>${esc(weight.kg)} kg</b>${weight.gap ? ` (weighed ${esc(day(weight.date))}, ${weight.gap} day${weight.gap > 1 ? "s" : ""} ${weight.date < w.date ? "before" : "after"})` : " that day"}` : "No weigh-in within a week of this. Log your weight for that day and it links up here."}</p>
     ${w.fatigue ? `<p>Felt: <b>${FEEL[w.fatigue]}</b>${w.pain ? " · something hurt" : ""}</p>` : ""}
     ${w.note ? `<p class="text">${esc(w.note)}</p>` : ""}
