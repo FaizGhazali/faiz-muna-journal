@@ -1545,6 +1545,8 @@ button.mini.primary, a.btn.mini.primary { color: var(--on-accent); font-weight: 
 .lnext { margin: 0; font-size: 15px }
 .lgroups { display: grid; gap: 12px }
 .lgroup { display: grid; gap: 5px }
+.ltopup { margin: 4px 0 0; padding: 8px 10px; border-radius: var(--r-ctl); background: var(--accent-soft); display: grid; gap: 2px; font-size: 14px }
+.ltopup svg { width: 16px; height: 16px; vertical-align: -3px }
 .lgline { display: flex; justify-content: space-between; gap: 8px; font-size: 15px; font-variant-numeric: tabular-nums }
 .lgline small { font-weight: 400; color: var(--muted) }
 .llist { display: grid }

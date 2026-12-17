@@ -307,3 +307,41 @@ test("paying off the last statement is never 'early'; only the extra is", () => 
   const v = cycleView(acc, { programs: [{ ...P, id: "prog", account: "cimb" }], txns: txns.map((t) => ({ ...t, account: "cimb", date: "2026-11-25" })), day: "2026-12-02" });
   assert.deepEqual([v.owedSen, v.prevDue, v.balanceSen, v.rebate.tierLabel, v.safeSen], [198332, "2026-12-10", 50000, "4% / 1%", 198332]);
 });
+
+// ---------- Setel top-up to fill the PETRONAS cap ----------
+import { topUpToCap, setelFeeBps, CIMB_PETRONAS as CP } from "../public/logic/ledger.js";
+
+test("topUpToCap: smallest whole-RM top-up (fee included in the charge) that fills the RM50 PETRONAS cap", () => {
+  const txns = [{ type: "purchase", cat: "fuel-petronas", raw: "PETRONAS X", amountSen: 11584 }];
+  const r = topUpToCap(CP, { txns, balanceSen: 283546, feeBps: 100 });
+  assert.equal(r.topupSen, 50500); // RM504 + RM5.04 fee = RM509.04, just short of RM509.16 at 8%
+  assert.equal(r.feeSen, 505);
+  assert.equal(r.chargeSen, 51005);
+  assert.equal(r.gainSen, 5000 - 900); // RM9 -> RM50
+  assert.equal(r.tierUp, false);
+});
+
+test("topUpToCap: a bigger fee (SST on it) asks for a little more; the tier lift counts", () => {
+  const txns = [{ type: "purchase", cat: "fuel-petronas", raw: "PETRONAS X", amountSen: 11584 }];
+  const sst = topUpToCap(CP, { txns, balanceSen: 283546, feeBps: 108 });
+  assert.equal(sst.topupSen, 50400); // RM504 + RM5.44 fee = RM509.44 is enough
+  assert.ok(sst.chargeSen >= 50916);
+  const low = topUpToCap(CP, { txns, balanceSen: 30000, feeBps: 100 }); // 0% tier: the top-up lifts it to 4%
+  assert.equal(low.tierUp, true);
+  assert.equal(low.tierLabel, "4% / 1%");
+});
+
+test("topUpToCap: nothing when the cap is already full, or no program", () => {
+  const txns = [{ type: "purchase", cat: "fuel-petronas", raw: "PETRONAS X", amountSen: 70000 }];
+  assert.equal(topUpToCap(CP, { txns, balanceSen: 250000 }), null);
+  assert.equal(topUpToCap(null, { txns, balanceSen: 0 }), null);
+});
+
+test("setelFeeBps: the newest top-up's fee rate, else null", () => {
+  assert.equal(setelFeeBps([]), null);
+  const t = [
+    { date: "2026-10-20", notes: "Setel Wallet top-up RM475.00 + fee RM4.75" },
+    { date: "2026-12-01", notes: "Setel Wallet top-up RM100.00 + fee RM1.08" },
+  ];
+  assert.equal(Math.round(setelFeeBps(t)), 108);
+});

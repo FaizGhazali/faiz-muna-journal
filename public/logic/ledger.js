@@ -362,6 +362,47 @@ export function computeRebate(program, { txns, balanceSen }) {
   return { tier, tierLabel: tierLabel(program.tiers[tier]), qualifierSen, cats, groups: out, totalSen: out.reduce((s, g) => s + g.finalSen, 0) };
 }
 
+// Setel's card top-up fee when no top-up has been imported yet: 1% (the fee line on the statement).
+export const SETEL_FEE_BPS = 100;
+
+// The fee rate (bps, may be fractional) on the newest Setel top-up, read from its note
+// ("Setel Wallet top-up RM475.00 + fee RM4.75", written by setelTxn()); null when there's none.
+export function setelFeeBps(txns) {
+  const notes = txns.filter((t) => /top-up RM[\d.]+ \+ fee RM[\d.]+/.test(t.notes ?? ""))
+    .sort((a, b) => `${b.date}${b.at ?? 0}`.localeCompare(`${a.date}${a.at ?? 0}`));
+  const m = notes[0]?.notes.match(/top-up RM([\d.]+) \+ fee RM([\d.]+)/);
+  return m && +m[1] > 0 ? (+m[2] / +m[1]) * 1e4 : null;
+}
+
+// How much to top up the Setel Wallet by card so a cap group (default PETRONAS) is filled this cycle.
+// The card is charged the top-up plus the fee (SST included in it), and that whole charge counts as
+// PETRONAS spending and adds to the statement balance, which can lift the tier too.
+// Smallest whole-ringgit top-up that fills the cap. null: no such capped group, already full, or out of reach.
+export function topUpToCap(program, { txns, balanceSen, group = "petronas", cat = "fuel-petronas", feeBps = SETEL_FEE_BPS }) {
+  if (!program) return null;
+  const now = computeRebate(program, { txns, balanceSen });
+  const g = (r) => r.groups.find((x) => x.id === group);
+  const top = program.tiers.at(-1).rates.find((r) => (r.capGroup ?? r.cat) === group && r.cat === cat);
+  if (!top || top.capSen == null || !(top.bps > 0)) return null;
+  const capSen = top.capSen;
+  if (g(now) && g(now).finalSen >= capSen) return null;
+  const feeOf = (t) => Math.round((t * feeBps) / 1e4);
+  const after = (t) => {
+    const chargeSen = t + feeOf(t);
+    const extra = { type: "purchase", cat, raw: "SETEL TOP-UP", amountSen: chargeSen };
+    return computeRebate(program, { txns: [...txns, extra], balanceSen: balanceSen + chargeSen });
+  };
+  const full = (t) => (g(after(t))?.finalSen ?? 0) >= capSen;
+  // Upper bound: enough to fill the cap at the lowest paying rate, plus enough to reach the top tier.
+  const minBps = Math.min(...program.tiers.flatMap((t) => t.rates).filter((r) => r.cat === cat && r.bps > 0).map((r) => r.bps));
+  let hi = Math.ceil((capSen * 1e4) / minBps / 100) + Math.ceil(Math.max(0, program.tiers.at(-1).minSen - balanceSen) / 100) + 1;
+  if (!full(hi * 100)) return null;
+  let lo = 0; // whole ringgit: lo never fills, hi always does
+  while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (full(mid * 100)) hi = mid; else lo = mid; }
+  const topupSen = hi * 100, feeSen = feeOf(topupSen), res = after(topupSen);
+  return { topupSen, feeSen, chargeSen: topupSen + feeSen, capSen, gainSen: res.totalSen - now.totalSen, tierLabel: res.tierLabel, tierUp: res.tier > now.tier };
+}
+
 // How far the qualifier is from the next tier (null at the top).
 export function toNextTier(program, qualifierSen) {
   const i = tierIndex(program, qualifierSen), n = nextTier(program, i);

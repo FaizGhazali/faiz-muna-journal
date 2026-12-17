@@ -6,7 +6,7 @@ import { confirmDelete } from "../../core/confirm.js";
 import { canEdit, viewOnly } from "../../core/owner.js";
 import {
   SYSTEM_CATEGORIES, PRESETS, toSen, rm, shortDate, norm, categorise, cycleOf, lastStatement, cycleView, computeRebate,
-  manualTxn, payWarning, warningText, tierLabel, spendByCat, spendTotal, ruleMatches,
+  manualTxn, payWarning, warningText, tierLabel, spendByCat, spendTotal, ruleMatches, topUpToCap, setelFeeBps, SETEL_FEE_BPS,
 } from "../../logic/ledger.js";
 import { suggestPattern } from "../../logic/ledgerimport.js";
 import { shopKey, byNick, usualCat } from "../../logic/bucketspend.js";
@@ -500,12 +500,24 @@ function renderCards() {
         <div class="lgline"><span>${esc(groupName(g))}</span><b>${r.tier > 0 ? `${rm(g.finalSen)}` : `<small>at ${tierLabel(p.tiers[1])}:</small> ${rm(g.finalSen)}`}</b></div>
         <div class="lbarbg thin"><i style="width:${Math.round((g.capUse ?? 0) * 100)}%;--c:${r.tier > 0 ? "var(--accent)" : "var(--line)"}"></i></div>
         <small class="note">${rm(g.eligible)} spent${g.capSen != null ? ` · ${rm(g.cappedSen)} of ${rm(g.capSen, { whole: true })} cap` : ""}</small>
+        ${g.id === "petronas" ? topUpHtml(v) : ""}
       </div>`).join("")}</div>
       ${r.tier > 0 && v.daysLeft >= 0 ? `<p class="note">Safe to pay before ${shortDate(v.cycle.statement)}: <b>${rm(v.safeSen)}</b>. Pay the rest after, by ${shortDate(v.cycle.due)}.</p>` : ""}
       ${v.risky.length ? `<p class="note">${ico("alert")} ${v.risky.length} ${v.risky.length === 1 ? "swipe" : "swipes"} near the cut-off may post in the next cycle.</p>` : ""}
       ${p.needsMinPay ? `<p class="note">The bank pays the rebate on the next statement, if at least the minimum is paid on time.</p>` : ""}
     </section>`;
   }).join("");
+}
+// "Top up RM… in Setel to fill the PETRONAS cap": the card is charged the top-up plus Setel's fee (SST in it),
+// all of it PETRONAS spending. Fee rate from the newest imported top-up, else Setel's 1%.
+function topUpHtml(v) {
+  if (v.daysLeft < 0) return "";
+  const learned = setelFeeBps(txns), t = topUpToCap(v.program, { txns: v.txns, balanceSen: v.balanceSen, feeBps: learned ?? SETEL_FEE_BPS });
+  if (!t) return "";
+  const pct = `${(Math.round((learned ?? SETEL_FEE_BPS)) / 100).toFixed(2).replace(/\.?0+$/, "")}%`;
+  const when = v.daysLeft <= 1 ? ` Do it today so it posts before ${shortDate(v.cycle.statement)}.` : ` Before ${shortDate(v.cycle.statement)}.`;
+  return `<p class="ltopup"><span>${ico("fuel")} Top up <b>${rm(t.topupSen, { whole: true })}</b> in Setel to fill the ${rm(t.capSen, { whole: true })} cap.</span>
+    <small class="note">Card charged ${rm(t.chargeSen)} (${rm(t.feeSen)} fee incl. SST, ${pct}${learned ? " as on your last top-up" : ""}) · +${rm(t.gainSen, { whole: true })} rebate in all${t.tierUp ? `, lifts you to ${esc(t.tierLabel)}` : ""}.${when}</small></p>`;
 }
 // Adds each group's eligible spend (sum of its categories) for the "RM… spent" line.
 function withEligible(r) {
