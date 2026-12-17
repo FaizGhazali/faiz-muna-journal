@@ -159,3 +159,18 @@ test("Baseline: body composition from scans, and Katch–McArdle from a fresh fa
   assert.equal(old.formula, "mifflin");
   assert.equal(energyEstimate({ profile: null, kg: 81, asOf: "2026-12-17", pregnancy: "yes", lean: { kg: 62.7 } }).off, "pregnancy");
 });
+
+test("raceBody: the scan at the plan's start against the latest, or one scan so far", async () => {
+  const { raceBody } = await import("../public/logic/body.js");
+  const s = (date, weight, body) => ({ date, weight, body: { scale: "arboleaf", ...body } });
+  const scans = [s("2026-10-01", 84, { fatPct: 25.1, skeletalKg: 39.5 }), s("2026-10-20", 83, { fatPct: 24.6 }), s("2026-12-17", 81.1, { fatPct: 22.8, skeletalKg: 40.4, leanKg: 62.7 })];
+  const r = raceBody(scans, "2026-10-12", "2026-12-18");
+  assert.equal(r.from, "2026-10-01"); assert.equal(r.to, "2026-12-17"); assert.equal(r.beforeStart, true); assert.equal(r.single, false);
+  assert.deepEqual(r.rows.map((x) => [x.key, x.change]), [["weight", -2.9], ["fatPct", -2.3], ["skeletalKg", 0.9], ["leanKg", null]]);
+  const later = raceBody(scans, "2026-09-01", "2026-12-18"); // no scan before the plan: the first one after it
+  assert.equal(later.from, "2026-10-01"); assert.equal(later.beforeStart, false);
+  const one = raceBody(scans.slice(2), "2026-10-12", "2026-12-18");
+  assert.equal(one.single, true); assert.equal(one.rows[1].change, null);
+  assert.equal(raceBody([], "2026-10-12", "2026-12-18"), null);
+  assert.equal(raceBody(scans, "2026-10-12", "2026-09-01"), null); // nothing yet by then
+});

@@ -22,7 +22,18 @@ function restHtml(weeks, sessions, workouts, today) {
   return `<p class="note">Rest days kept: <b>${kept} of ${rests.length}</b>. Rest is when the training turns into fitness.</p>`;
 }
 
-export function statsHtml({ workouts, sessions, custom, plan, today }) {
+// Body composition through the plan (raceBody() in logic/body.js): the scan at the start against the latest. Describes only.
+function bodyHtml(b, start) {
+  const unit = (r) => (r.unit === "%" ? "%" : r.unit === "level" || !r.unit ? "" : ` ${r.unit.replace(" (≈ L)", "")}`);
+  const ch = (r) => (r.change == null ? "" : `${r.change > 0 ? "+" : r.change < 0 ? "−" : "±"}${Math.abs(r.change)}${r.unit === "%" ? " points" : unit(r)}`);
+  if (!b) return `<h3>Body composition</h3><p class="note">Add your smart scale's report with a weigh-in (<a href="#health">Health</a>) to follow body fat and muscle from the start of the plan to race day.</p>`;
+  return `<h3>Body composition ${b.single ? "so far" : "through the plan"}</h3>
+    <table class="tr-table"><thead><tr><th>From your scale</th>${b.single ? "" : `<th>${esc(short(b.from))}</th>`}<th>${esc(short(b.to))}</th>${b.single ? "" : "<th>Change</th>"}</tr></thead><tbody>
+    ${b.rows.map((r) => `<tr><td>${esc(r.label)}</td>${b.single ? "" : `<td>${r.from == null ? "–" : esc(`${r.from}${unit(r)}`)}</td>`}<td>${esc(`${r.to}${unit(r)}`)}</td>${b.single ? "" : `<td>${esc(ch(r) || "–")}</td>`}</tr>`).join("")}</tbody></table>
+    <p class="note">${b.single ? "One scan so far. Another one later in the plan shows the change." : `${b.beforeStart ? "Your last scan before the plan began" : `Your first scan after the plan began on ${esc(short(start))}`}, against the latest.`} Home scales move with water, food and time of day, so scan the same way each time.</p>`;
+}
+
+export function statsHtml({ workouts, sessions, custom, plan, today, body = null }) {
   const weeks = weekSeries(workouts, sessions, today, WEEKS, custom), jump = loadJump(weeks);
   const planned = weeks.reduce((a, w) => a + w.planned, 0), done = weeks.reduce((a, w) => a + w.done, 0), missed = weeks.reduce((a, w) => a + w.missed, 0);
   const due = weeks.reduce((a, w) => a + (w.rate == null ? 0 : w.done + w.missed + w.skipped), 0);
@@ -56,7 +67,8 @@ export function statsHtml({ workouts, sessions, custom, plan, today }) {
 
   ${race ? `<section class="panel" aria-labelledby="tsR"><p class="eyebrow">Race</p><h2 id="tsR">${esc(race.name)}, ${race.km} km</h2>
     <div class="tiles">${tile(race.daysLeft == null ? "–" : race.daysLeft, race.daysLeft == null ? "no race day yet" : "days to go")}${tile(race.longest ? `${race.longest} km` : "–", "longest in 4 weeks")}${tile(race.best ? `${race.best} km` : "–", "longest ever")}${tile(race.cutoff ? esc(race.cutoff) : "–", "cut-off (your note)")}</div>
-    ${race.estimate.secs ? `<p>Estimated finish: <b>about ${clock(race.estimate.secs)}</b> <small>(an estimate from your ${race.estimate.from.km} km session on ${esc(short(race.estimate.from.date))}, not a promise)</small></p>` : `<p class="note">No finish estimate yet. ${esc(race.estimate.why)} A short run's pace says little about ${race.km} km.</p>`}</section>` : ""}
+    ${race.estimate.secs ? `<p>Estimated finish: <b>about ${clock(race.estimate.secs)}</b> <small>(an estimate from your ${race.estimate.from.km} km session on ${esc(short(race.estimate.from.date))}, not a promise)</small></p>` : `<p class="note">No finish estimate yet. ${esc(race.estimate.why)} A short run's pace says little about ${race.km} km.</p>`}
+    ${bodyHtml(body, plan.start)}</section>` : ""}
 
   <section class="panel" aria-labelledby="tsM"><p class="eyebrow">Milestones</p><h2 id="tsM">What you've done</h2>
     ${ms.length ? `<ul class="tr-ms">${ms.map((m) => `<li><b>${esc(m.label)}</b> <small>${esc(day(m.date))}</small></li>`).join("")}</ul>` : `<p class="note">Your first run will be the first one.</p>`}</section>`;

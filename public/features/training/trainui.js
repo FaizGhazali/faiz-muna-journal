@@ -24,6 +24,7 @@ import { toast } from "../../core/toast.js";
 import { $, today, addDays, lastUsed, esc } from "../../core/util.js";
 import * as H from "./trainhtml.js";
 import { statsHtml } from "./trainstats.js";
+import { scansOf, raceBody } from "../../logic/body.js";
 import { initRunCharts } from "./runcharts.js";
 
 let db, commit, people = () => [], entries = () => [], onChange = () => {}, token = null;
@@ -161,7 +162,7 @@ function pageHtml(page, id) {
     return w ? H.workoutHtml(w, s, custom(), weightNear(entries(), me(), w.date), planCheck(s, w, custom())) : gone();
   }
   if (page === "history") return H.historyHtml(ws);
-  if (page === "stats") return statsHtml({ workouts: ws, sessions: ss, custom: custom(), plan: plan(), today: t });
+  if (page === "stats") return statsHtml({ workouts: ws, sessions: ss, custom: custom(), plan: plan(), today: t, body: plan() ? raceBody(scansOf(entries(), me()), plan().start || t, t) : null });
   if (page === "types") return H.typesHtml(custom(), typeDraft);
   if (page === "plan") return starting ? H.startHtml(T, t) : H.planHtml(T, plan());
   if (page === "weeks") return plan() ? H.weeksHtml({ plan: plan(), rows: weekRows(plan(), t), today: t, legacy: legacy().length, done: longsDone(ws) }) : H.startHtml(T, t);

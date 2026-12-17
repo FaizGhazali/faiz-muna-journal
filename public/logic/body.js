@@ -197,3 +197,22 @@ export function freshLean(scans, asOf, maxDays = LEAN_FRESH_DAYS) {
 }
 /** Katch–McArdle resting burn from fat-free mass (kcal a day). */
 export const katch = (leanKg) => 370 + 21.6 * leanKg;
+
+/** Body composition across a training plan, for the Running plan's race card. `start` = the plan's first day.
+ *  The "before" scan is the last one on or before the start, else the first after it; the "now" scan is the latest up
+ *  to `today`. Only measurements both scans have are compared. null = no scan yet; `single` = only one scan so far. */
+export const RACE_KEYS = ["weight", "fatPct", "fatKg", "skeletalKg", "leanKg", "visceral"];
+export function raceBody(scans, start, today) {
+  const upto = scans.filter((s) => s.date <= today);
+  const now = upto.at(-1);
+  if (!now) return null;
+  const before = upto.filter((s) => s.date <= start).at(-1) || upto.find((s) => s.date > start);
+  const single = !before || before === now;
+  const rows = RACE_KEYS.map((key) => {
+    const to = valueOf(now, key), from = single ? null : valueOf(before, key);
+    if (to == null) return null;
+    const dp = Math.max(1, Math.min(BODY_FIELDS[key].dp, 2));
+    return { key, label: BODY_FIELDS[key].label, unit: BODY_FIELDS[key].unit, from, to, change: from == null ? null : round(to - from, dp) };
+  }).filter(Boolean);
+  return { single, from: single ? null : before.date, to: now.date, beforeStart: !single && before.date <= start, scale: now.body.scale, rows };
+}
