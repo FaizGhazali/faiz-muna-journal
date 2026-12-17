@@ -130,3 +130,16 @@ test("yearStats skips unlogged days, and they don't break a streak", () => {
   assert.deepEqual(s, { logged: 6, inPct: 83, avg: Math.round((1800 + 1900 + 2500 + 1700 + 1750 + 1760) / 6), best: 3 });
   assert.deepEqual(yearStats([d(0, "none")]), { logged: 0, inPct: 0, avg: 0, best: 0 });
 });
+
+test("burnOf and intakeRange use a recent scale scan's fat-free mass, and its BMI when there's no height", () => {
+  const scan = burnOf(man, 81, { lean: { kg: 62.7, date: "2026-12-17" } });
+  assert.equal(scan.kcal, Math.round(((370 + 21.6 * 62.7) * 1.35) / 10) * 10); assert.equal(scan.scan, "2026-12-17");
+  assert.deepEqual(burnOf(man, 81, { measured: 2600, lean: { kg: 62.7 } }), { kcal: 2600, measured: true }); // the watch still wins
+  const bare = {}; // nothing on the profile: the scan alone gives the burn and the BMI, the higher floor is kept
+  const b = burnOf(bare, 81, { lean: { kg: 62.7, date: "2026-12-17" } });
+  assert.ok(b.kcal > 0);
+  const r = intakeRange(bare, 81, b.kcal, { bmi: 28 });
+  assert.equal(r.goal, "lose"); assert.ok(r.lo >= 1500);
+  assert.equal(intakeRange(bare, 81, b.kcal), null); // no height and no scan BMI: nothing invented
+  assert.deepEqual(intakeRange(man, 84, 2500, { bmi: 18 }), intakeRange(man, 84, 2500)); // the profile's height wins
+});

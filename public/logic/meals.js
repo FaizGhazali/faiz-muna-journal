@@ -97,17 +97,23 @@ export function readBurn(text) {
   return { kcal: Math.round(v) };
 }
 // The day's burn: what the watch said if typed, else an estimate plus any run's kcal.
-export function burnOf(p, kg, { runKcal = 0, measured } = {}) {
+// `lean` = { kg, date } from a recent smart-scale scan (freshLean() in body.js): resting burn is then Katch–McArdle
+// (370 + 21.6 × fat-free kg), which needs no height, age or sex; otherwise Mifflin–St Jeor from the profile.
+export function burnOf(p, kg, { runKcal = 0, measured, lean = null } = {}) {
   if (measured > 0) return { kcal: Math.round(measured), measured: true };
+  if (lean?.kg > 0) return { kcal: Math.round(((370 + 21.6 * lean.kg) * ACTIVITY + runKcal) / 10) * 10, measured: false, scan: lean.date };
   if (bmr(p, kg) == null) return { kcal: null, measured: false };
   return { kcal: Math.round((bmr(p, kg) * ACTIVITY + runKcal) / 10) * 10, measured: false };
 }
 // How much to eat: below the burn when BMI is over 25, above it under 18.5, close to it in the normal range.
 // Never below a safe floor. { lo, hi, goal: "lose" | "keep" | "gain" }
-// null without the profile (height and sex) or a burn to aim at.
-export function intakeRange(p, kg, burn) {
-  if (!canEstimate(p) || !(kg > 0) || !(burn > 0)) return null;
-  const b = kg / (p.cm / 100) ** 2, floor = p.sex === "Female" ? 1200 : 1500;
+// null without the profile (height and sex) or a burn to aim at. `bmi` = the scale's own BMI from a recent scan, used
+// only when there's no height on the profile; without a sex the higher floor (1500) is kept, never the lower one.
+export function intakeRange(p, kg, burn, { bmi = null } = {}) {
+  if (!(kg > 0) || !(burn > 0)) return null;
+  const hasCm = typeof p?.cm === "number" && p.cm >= 100 && p.cm <= 250, sexed = p?.sex === "Male" || p?.sex === "Female";
+  if (!(canEstimate(p) || (bmi > 0 && (hasCm || bmi >= 10)))) return null;
+  const b = hasCm ? kg / (p.cm / 100) ** 2 : bmi, floor = sexed && p.sex === "Female" ? 1200 : 1500;
   const [goal, a, z] = b >= 25 ? ["lose", -PACE_KCAL - 150, -PACE_KCAL + 250] : b < 18.5 ? ["gain", 250, 500] : ["keep", -200, 200];
   const r10 = (n) => Math.round(n / 10) * 10;
   const lo = Math.max(floor, r10(burn + a)), hi = Math.max(lo + 200, r10(burn + z));

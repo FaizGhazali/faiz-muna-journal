@@ -15,7 +15,7 @@ const ids = (r) => r.map((f) => f.id);
 test("ids are unique and every guide from Show me how is still there", () => {
   const all = ids(FEATURES);
   assert.equal(new Set(all).size, all.length);
-  for (const id of ["weigh", "meal", "run", "mood", "diary", "stocky", "crochet", "fold", "shops", "widget", "zoom"]) assert.ok(all.includes(id), id);
+  for (const id of ["weigh", "body", "meal", "run", "mood", "diary", "stocky", "crochet", "fold", "shops", "widget", "zoom"]) assert.ok(all.includes(id), id);
 });
 
 test("every feature has words, a known journal, access and a handler that resolves", () => {
@@ -102,7 +102,7 @@ test("nobody signed in sees nothing", () => {
 
 test("the other person's view hides personal actions, even among close matches; Fuel stays", () => {
   const avail = ids(availableFeatures(PARTNER));
-  for (const id of ["weigh", "meal", "run", "mood", "diary"]) assert.ok(!avail.includes(id), id);
+  for (const id of ["weigh", "body", "meal", "run", "mood", "diary"]) assert.ok(!avail.includes(id), id);
   assert.ok(avail.includes("fuel"));
   assert.deepEqual(searchFeatures("berat", PARTNER).hits, []);
   assert.ok(!ids(searchFeatures("brat", PARTNER).close).includes("weigh"));

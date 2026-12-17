@@ -4,6 +4,7 @@ import { spot, hasSpot } from "../../core/spots.js";
 import { collection, doc, setDoc, deleteDoc, writeBatch, onSnapshot, query, where } from "../../core/fs.js";
 import { initPregnancy } from "./pregnancyui.js";
 import { guideStats } from "../../logic/pregnancy.js";
+import { scansOf, freshLean } from "../../logic/body.js"; // a recent scale scan's fat-free mass for the resting burn
 import { SLOTS, LEARN_AFTER, slotAt, portion, total, dayTotal, plateOf, rowFor, logItems, rankSets, readFood, fitsSlot, burnOf, intakeRange, canEstimate, weightOn, verdict, shadeOf, yearStats, readBurn, BURN_MIN, BURN_MAX } from "../../logic/meals.js";
 
 import { money, SERVES_MAX } from "../../logic/stocky.js";
@@ -652,11 +653,19 @@ function dayInfo(p, d) {
   const kg = weightOn(entries(), p.id, d);
   if (kg == null) return null;
   const run = entries().find((e) => e.person === p.id && e.date === d && e.run)?.run;
-  const b = burnOf(p, kg, { runKcal: run?.kcal || 0, measured: burns[`${p.id}_${d}`]?.kcal });
-  const range = intakeRange(p, kg, b.kcal);
+  const scans = scansFor(p.id), lean = freshLean(scans, d), scan = lean && scans.find((s) => s.date === lean.date);
+  const b = burnOf(p, kg, { runKcal: run?.kcal || 0, measured: burns[`${p.id}_${d}`]?.kcal, lean });
+  const range = intakeRange(p, kg, b.kcal, { bmi: scan?.body.bmi ?? null });
   if (!range) return null; // no height, age or sex yet: no range is invented (the meal log itself still works)
   const eaten = dayTotal(meals.filter((m) => m.person === p.id && m.date === d)).kcal;
   return { d, kg, burn: b, range, eaten, v: verdict(eaten, range) };
+}
+// Each person's scans, worked out once per entries list (the year strip asks for 371 days).
+let scanMemo = { list: null, by: {} };
+function scansFor(pid) {
+  const list = entries();
+  if (scanMemo.list !== list) scanMemo = { list, by: {} };
+  return (scanMemo.by[pid] ||= scansOf(list, pid));
 }
 // The Calories part of each person's card (the "mealsSlot-<id>" box under their weight). The day shown is the meal card's day.
 export function refreshCalories() {
@@ -732,7 +741,7 @@ function calHtml(p, pregnancy) {
       ${editing
         ? `<div class="addrow1"><input type="number" id="burnIn" inputmode="numeric" min="${BURN_MIN}" max="${BURN_MAX}" placeholder="${now.burn.kcal}" value="${measured ? now.burn.kcal : ""}" aria-label="${esc(p.name)}, calories burned ${esc(label)}"><button type="button" class="primary" data-cal="save">Save</button><button type="button" data-cal="cancel">Cancel</button></div>
            <p class="note" id="burnMsg">The day's total burn from a watch or machine, active plus resting.</p>`
-        : `<p class="note">Burn ${esc(label)}: <b class="ink">${now.burn.kcal.toLocaleString()} kcal</b> ${measured ? "from the watch" : "estimated from weight, height, age and runs"}. The range aims ${goalWord}.</p>
+        : `<p class="note">Burn ${esc(label)}: <b class="ink">${now.burn.kcal.toLocaleString()} kcal</b> ${measured ? "from the watch" : now.burn.scan ? `estimated from your scale's fat-free mass (scan on ${esc(parse(now.burn.scan).toLocaleDateString(undefined, { day: "numeric", month: "short" }))}) and runs` : "estimated from weight, height, age and runs"}. The range aims ${goalWord}.</p>
            ${canEdit(p.id) ? `<div class="actions"><button type="button" class="mini" data-cal="edit">${measured ? "Change burn" : "Enter burn from watch"}</button>${measured ? `<button type="button" class="mini" data-cal="clear">Use the estimate</button>` : ""}</div>` : ""}`}
     </div>
   `;
