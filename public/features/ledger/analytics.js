@@ -7,8 +7,9 @@ import { rm } from "../../logic/ledger.js";
 import { outlook, countdown, planView, monthName, addMonths } from "../../logic/moneyplan.js";
 import { planState, realIncome } from "./plan.js";
 import { FUEL } from "./fuel.js";
+import { ANALYTICS_PAGE } from "../../logic/fuel.js";
 
-export const ANALYTICS = "#ledger/analytics";
+export const ANALYTICS = ANALYTICS_PAGE;
 const COUNTDOWN_SHOWN = 6; // instalments listed before "and N more"
 let ctx;
 

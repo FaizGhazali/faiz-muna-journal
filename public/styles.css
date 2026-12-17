@@ -858,6 +858,30 @@ input[type=search] { width: 100%; min-width: 0; font: 16px var(--body); color: v
 .gsin p { margin: 0; line-height: 1.5 }
 .gshead { display: flex; gap: 14px; align-items: center }
 .gshead h3 { margin: 2px 0 0; font-size: 20px }
+/* Guide requirements, and Search features (shell/discovery.js, decision 04): the same neutral sheet, no chapter tint */
+.gneed { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border-radius: var(--r-ctl); background: var(--surface-2); color: var(--ink); font-size: 14px }
+.gneed .ico { flex: none; margin-top: 2px; color: var(--accent) }
+.glist .gnear { display: block }
+.fsheet { width: min(480px, calc(100vw - 32px)) }
+.fsheet .gsin { max-height: min(80vh, 640px); grid-template-rows: auto auto auto auto minmax(0, 1fr) auto }
+.fs-head { display: flex; justify-content: space-between; align-items: center; gap: 8px }
+.fs-head h3 { margin: 0; font-size: 20px }
+.fs-head .mini { min-height: 44px }
+.fs-lab { font-size: 13px; font-weight: 600; color: var(--muted) }
+.fs-count { font-size: 13px; color: var(--muted); min-height: 1.4em }
+.fs-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; overflow-y: auto; overscroll-behavior: contain }
+.fs-row { display: flex; gap: 8px; align-items: stretch }
+.fs-open { flex: 1; min-width: 0; min-height: 56px; display: flex; gap: 12px; align-items: center; text-align: left; padding: 8px 12px; border-radius: var(--r-ctl); background: var(--bg); font-weight: 400 }
+.fs-open .spot, .fs-ico { flex: none; width: 36px; height: 36px; color: var(--spot-ink) }
+.fs-ico { display: grid; place-items: center; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); color: var(--muted) }
+.fs-txt { min-width: 0 }
+.fs-txt b { display: block; font-size: 15px; overflow-wrap: anywhere }
+.fs-txt small { display: block; color: var(--muted); font-size: 13px }
+.fs-guide { flex: none; min-width: 64px; min-height: 44px; align-self: center }
+.fs-clear { justify-self: start }
+html.touring .backpill { display: none } /* the way back waits while a walkthrough lights something up */
+.findbtn kbd { font: 600 11px var(--body); color: var(--muted); padding: 1px 6px; margin-left: 4px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-2) }
+@media (hover: none), (max-width: 560px) { .findbtn kbd { display: none } }
 .glearn { margin: 0; padding: 0; list-style: none; counter-reset: g; display: grid; gap: 6px }
 .glearn li { counter-increment: g; display: flex; gap: 10px; align-items: center; font-size: 15px }
 .glearn li::before { content: counter(g); flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 700; background: var(--accent-soft); color: var(--ink) }

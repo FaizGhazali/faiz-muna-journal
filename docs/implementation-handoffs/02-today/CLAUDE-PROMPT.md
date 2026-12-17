@@ -1,0 +1,29 @@
+Claude Code, implement only decision 02 Today in the local FaizGhazali/faiz-muna-journal checkout. Build an opt-in app-wide Today with a date, greeting, one dismissible priority, upcoming Calendar events, two personal shortcuts, at most three initial favourites and safe shared updates. Keep Grow Today distinct. This authorises local changes only. Do not auto-ship, commit, push, deploy, change live rules or data, or run destructive migrations. This overrides the usual shipping instruction.
+
+Read README.md, CLAUDE.md, applicable repository instructions, .claude/skills/great-ux/SKILL.md and .claude/skills/hand-off/SKILL.md. Follow .claude/skills/safe-delete/SKILL.md for any destructive action. Run git status --short --branch and git rev-parse HEAD. Compare with reviewed main f82770fb61711649ae5857d454d3110854bad9d8. Onboarding and receipt integration were present. Concurrent 04 Discovery edits appeared during planning, including routing, shell, registry, Ledger and tests. Reinspect current APIs before editing, preserve unrelated work and avoid overwriting active changes. Decision source is branch docs/project-readiness at d4fc6de5b2c1d97f2ef55a9cfb3bac3ed00a9d58. Read git show origin/docs/project-readiness:docs/project-readiness.md and check for newer approved guidance without switching branches.
+
+Read the companion files relative to the repository root.
+
+- docs/implementation-handoffs/ROADMAP.md
+- docs/implementation-handoffs/02-today/README.md
+- docs/implementation-handoffs/02-today/flows.md
+- docs/implementation-handoffs/02-today/architecture.md
+- docs/implementation-handoffs/02-today/acceptance-tests.md
+- docs/implementation-handoffs/02-today/prototype.html
+
+Use architecture for the proposed contracts and acceptance-tests for T02-01 through T02-15. HTML is a behavioural and visual reference. No demo fixtures, scenario controls or simulated accounts in production. Where a prototype conflicts with verified permission constraints, preserve permissions and report the mismatch.
+
+Work in reviewable steps and run npm test after each.
+
+1. Add pure Today ranking, sanitisation and opening policy under public/logic as specified in architecture, with tests. Inspect public/logic/moneyplan.js, public/logic/calendar.js and public/logic/suggest.js. Use current pay-month monthBills across buckets. The existing debt-only billTasks is insufficient. Rank overdue and due today, imminent events, scheduled plans, personal goals then optional suggestions. Stable occurrence keys, Later for one hour and Dismiss today per owner on this device. No source changes or Grow skip writes. Test T02-03, T02-04 and T02-07.
+2. Wire #today in public/index.html, public/logic/grow.js, public/features/activities/activities.js, public/core/journal.js, public/logic/places.js and public/shell/topbar.js. Keep #grow, all five wheel slots and shared Calendar. In public/app.js distinguish explicit launch hash from initActivities restoring journal-page before sign-in. Preserve onboarding, interest/Skip, existing resume defaults and wheel selection. Add neutral shared styles to public/styles.css and include new modules in public/sw.js. Verify T02-01 and T02-02.
+3. Build the Today controller described in architecture. Inject read-only adapters from public/app.js. Use public/features/calendar/calendarui.js event occurrences, public/features/ledger/plan.js planSubs, public/features/training/trainui.js trainToday and owner-filtered activity data. Do not call currentMove to read a suggestion because it changes stored picks. Include confirmed readiness, retry, stale callback protection and quiet state. Keep private data out of shared updates. Verify T02-08, T02-11 and T02-12.
+4. Reuse public/core/returnto.js for review in Ledger. Reveal the correct bill row in the existing board even when compact. Revalidate source and pay month, require explicit user action in Ledger, preserve dirty forms, prevent duplicate taps and wait for verified state. No direct financial writes from Today. A tick is not a transfer or expense. A partner’s confirmed tick must retire the priority. Test T02-05 and T02-06 including rejection.
+5. Add My Today in public/shell/settings.js and on Today. Reuse public/logic/board.js move and existing arrangement conventions without family defaults. In public/shell/prefs.js merge only self-owned today preferences following saveProfile’s acknowledgement pattern. Protect omitted values in public/shell/backup.js. Preserve unrelated keys and avoid relying on the timed app commit helper as server confirmation. Use current 04 feature availability where present, otherwise existing journal routes. Do not implement Discovery or Daily Logging. Verify T02-09, T02-10 and T02-13.
+6. Run npm test, npm run rules:test and npm run dev with isolated synthetic fixtures only. Use firebase.rulestest.json and firestore.rules for permission evidence. Development rules do not prove production behaviour. Check T02-14 across 360/375/393 and desktop with day/night themes, keyboard, 44 px targets, long names and offline behaviour. Report T02-15 only if measured with a person.
+
+Keep plain build-free DOM modules, existing forms, icons, token palette, validation, business logic and ownership. No new libraries, automatic expenses, global Quick Add, commercial changes, access changes or general recovery programme.
+
+Stop the affected portion if identity or ownership cannot be established, conflicts with concurrent code cannot be resolved safely, a shared update risks exposing private material, an ambiguous bill would be written, or a migration or new permission is required. Continue safe independent work. Keep uncertain actions unavailable.
+
+Finish with changed files, behaviour, drift and documentation updates, acceptance IDs, exact tests run and results, unrun risks and rollback instructions. Do not claim production verification from the prototype. Keep changes local.

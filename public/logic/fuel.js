@@ -15,6 +15,9 @@
 import { dayNum, addDays } from "../core/util.js";
 
 // Routine looks back this many days before each fill (about 8 weeks).
+// The Fuel page and the Analytics page that links to it (shared with the feature catalogue, logic/discovery.js).
+export const FUEL_PAGE = "#ledger/fuel";
+export const ANALYTICS_PAGE = "#ledger/analytics";
 export const WINDOW_DAYS = 56;
 // Fewer fills than this in the window: too little history to call anything a trip.
 export const SPARSE_FILLS = 3;

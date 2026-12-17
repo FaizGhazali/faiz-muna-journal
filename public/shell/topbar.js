@@ -18,7 +18,11 @@ export function initTopBar() {
   line.className = "topline";
   cal.id = "calShort"; cal.className = "calshort"; cal.href = "#calendar"; cal.setAttribute("aria-label", "Calendar, today");
   cal.innerHTML = `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-calendar"/></svg><b>${new Date().getDate()}</b>`;
-  line.append(bar, cal);
+  // Search features (shell/discovery.js) sits beside it too, so finding "minyak" never means opening the bar first.
+  const find = document.createElement("button");
+  find.type = "button"; find.id = "findShort"; find.className = "calshort"; find.dataset.find = ""; find.setAttribute("aria-label", "Search features");
+  find.innerHTML = `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"/></svg>`;
+  line.append(bar, find, cal);
   app.querySelector("header.top").before(line);
   const set = (open) => { app.classList.toggle("top-open", open); bar.setAttribute("aria-expanded", String(open)); };
   bar.addEventListener("click", () => set(!app.classList.contains("top-open")));

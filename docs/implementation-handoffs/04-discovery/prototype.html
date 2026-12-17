@@ -1,0 +1,185 @@
+<!doctype html><html lang="en" data-theme="light"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'"><title>Our Journal · Discovery</title>
+<style>
+:root {
+  /* Design studio visual contract (16 Dec 2026): paper, surface, ink, muted, border, action, action soft. */
+  --bg: #f7f4ed; --surface: #fffcf7; --surface-2: oklch(95.2% .008 85); --ink: #27283a; --muted: #65666f; --line: #dedbd3;
+  --accent: #414475; --on-accent: #ffffff; --accent-soft: #eeedf7;
+  /* Chapter accents: decorative only (labels, hero tints), never actions or status. #app[data-chapter] picks one. */
+  --ch-dearly: #9a6273; --ch-dearly-soft: #f5e8eb; --ch-grow: #55765d; --ch-grow-soft: #e6eee4; --ch-ledger: #8b6b35; --ch-ledger-soft: #f3ecdc;
+  --ch-meals: #a46249; --ch-meals-soft: #f7e9df; --ch-stocky: #526d86; --ch-stocky-soft: #e6edf3;
+  --chapter: var(--accent); --chapter-soft: var(--accent-soft);
+  /* Small text in a chapter colour: darkened toward ink so 11–14 px labels pass 4.5:1 on paper and on the tint. */
+  --chapter-ink: color-mix(in oklch, var(--chapter) 72%, var(--ink));
+  --under: #4b86c4; --good: #2c9a68; --over: #d99a1c; --obese: #c9483f; --good-soft: #d8f0e4; --gold: oklch(80% .15 85); --on-gold: oklch(28% .06 70);
+  --peach: oklch(93.5% .032 50); --sage: oklch(93.5% .03 140); --butter: oklch(95% .045 95); --sky: oklch(93.5% .028 240); --blush: oklch(93.5% .028 0);
+  --shadow: 0 1px 2px oklch(30% .03 275 / .05);
+  --shadow-lg: 0 2px 4px oklch(25% .03 275 / .06), 0 18px 40px -12px oklch(25% .03 275 / .28);
+  --scrim: oklch(20% .02 275 / .55);
+  --r: 18px; --r-sm: 10px; --r-ctl: 12px;
+  --ease: cubic-bezier(.16, 1, .3, 1);
+  --spot-ink: #353969;
+  --display: "Fraunces", Georgia, serif;
+  --body: "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif;
+}
+:root[data-theme="dark"] {
+  --spot-ink: oklch(80% .06 275);
+  --bg: oklch(17.5% .014 275); --surface: oklch(21.5% .016 275); --surface-2: oklch(25.5% .018 275); --ink: oklch(94.5% .008 80); --muted: oklch(75% .014 275); --line: oklch(31% .018 275);
+  --accent: oklch(78% .11 275); --on-accent: oklch(20% .04 275); --accent-soft: oklch(32% .06 275);
+  --under: #6ea6de; --good: #4cbb88; --over: #e6b144; --obese: #e4736a; --good-soft: #1c3a2e; --gold: oklch(82% .14 85); --on-gold: oklch(24% .05 70);
+  --peach: oklch(32% .035 50); --sage: oklch(31% .03 140); --butter: oklch(33% .035 95); --sky: oklch(31% .03 240); --blush: oklch(31% .03 0);
+  --shadow: 0 1px 2px oklch(0% 0 0 / .3);
+  --shadow-lg: 0 2px 4px oklch(0% 0 0 / .3), 0 18px 40px -12px oklch(0% 0 0 / .7);
+  --scrim: oklch(8% .01 275 / .7);
+  color-scheme: dark }
+*{box-sizing:border-box}body{background:var(--bg);color:var(--ink);font:16px/1.5 var(--body);margin:0 auto;padding:16px;max-width:512px;overflow-wrap:anywhere}
+header,nav,.row,aside{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}header{font: bold 22px var(--display);margin-bottom:24px}main{background:var(--surface);padding:20px;border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow)}
+h1,h2{font: bold 32px/1.13 var(--display);margin:8px 0 14px;letter-spacing:-.025em}h2{font-size:23px}p{color:var(--muted);margin:10px 0 18px}small,aside{font-size:14px;color:var(--muted)}aside{margin:26px 0;border-top:1px dashed var(--muted);padding-top:14px}aside label{flex:1;margin:0}aside button{align-self:end}
+button,input,select{min-height:46px;min-width:44px;max-width:100%;padding:9px 13px;background:var(--surface);color:var(--accent);font:600 16px/1.35 var(--body);border:1px solid var(--line);border-radius:var(--r-ctl);cursor:pointer}
+input,select{display:block;width:100%;margin-top:5px;border-radius:10px;border-color:var(--muted);color:var(--ink);font-weight:400}input{cursor:text}label{display:block;font-weight:600;margin:14px 0}
+button:hover,button[aria-pressed=true],.band{background:var(--accent-soft);border-color:var(--accent)}.primary{background:var(--accent);color:var(--on-accent);width:100%;margin-top:10px}.primary:hover{background:var(--accent)}:focus-visible{outline:3px solid var(--accent);outline-offset:2px}h1:focus{outline:none}
+.spot{width:56px;color:var(--spot-ink);vertical-align:middle}.art{display:flex;justify-content:center;gap:0;margin:8px 0 24px}.art svg{width:19%}.art svg:nth-child(even){transform:translateY(-10px)}
+.list{display:grid;gap:8px}.list button{text-align:left;display:flex;align-items:center;gap:12px;padding:7px 12px}.list button:after{content:"›";margin-left:auto}.list button[aria-pressed=true]:after{content:"✓"}.list small{font-weight:400;display:block;color:var(--ink)}.band{padding:12px;border-radius:10px;margin:12px 0;color:var(--ink)}nav{margin:14px 0}nav button,.row button{flex:auto}button+button{margin:0}form>.row{margin-top:10px}#error:empty{display:none}#error{margin:12px 0;font-weight:600}hr{border:0;border-top:1px solid var(--line);margin:20px 0}
+main>button,.band>button{display:block;width:100%;margin-top:8px}.band p{color:var(--ink)}.item{display:grid;grid-template-columns:1fr auto;gap:8px;margin:8px 0}.item button:first-child{display:flex;align-items:center;text-align:left;padding:6px;gap:6px}.item svg{width:38px;flex:none}.item small{display:block;font-weight:400}.bar{height:14px;border-radius:10px;background:linear-gradient(to right,var(--spot-ink) 66.66%,var(--line) 66.66%)}header{font-size:19px}header button{padding:8px} </style>
+<header>Our Journal<button id="find">Search</button><button id="theme">Night</button></header><main id="page"></main><nav id="menu"></nav>
+<aside><label>Offline demo · scenario<select id="scenario"><option>Find a feature</option><option>Partner view</option><option>Daily tip</option><option>Offline tip</option><option>Empty Fuel</option></select></label><button id="reset">Reset</button><button hidden id="day">Next day</button><button hidden id="retry">Retry connection</button><small>Sample data only. Changing scenario or reloading clears this run.</small></aside>
+<script>
+// One small picture per journal (the "spots", Dec 2026 artwork): drawn beside the journal name in the header, the
+// phone top bar and the wheel hub. Outlines are currentColor, so .spot sets them from --spot-ink and they follow day / night;
+// the pastel fills are artwork, like the crochet drawings. Keys are the wheel ids (weight = Grow). spot(id) gives "" for others.
+const ROOT = `viewBox="0 0 160 120" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"`;
+const SPOTS = {
+  meals: '<ellipse cx="80" cy="104" rx="62" ry="6" fill="#8682ae" opacity=".22" stroke="none"/><path fill="none" d="M20 65v10m-5-5h10M137 48v10m-5-5h10"/><circle cx="27" cy="86" r="2" fill="#efb65f"/><path fill="#efb65f" d="M80 69L122 16L126 19L92 71ZM87 74L136 27L139 31L98 74Z"/><path fill="#fff8e8" d="M35 63Q37 45 52 48Q56 33 71 42Q86 31 94 49Q108 44 121 64Z"/><path fill="#a3bf90" d="M34 62Q48 40 67 62Z"/><circle cx="83" cy="55" r="10" fill="#efb65f"/><path fill="#fff8e8" d="M65 95V105H95V95Z"/><path fill="#b5bce7" d="M29 62H131Q123 100 80 100Q37 100 29 62Z"/><path fill="#fff8e8" d="M54 76q6 13 13 0q6 13 13 0q6 13 13 0q6 13 13 0"/>',
+  weight: '<ellipse cx="80" cy="104" rx="62" ry="6" fill="#8682ae" opacity=".22" stroke="none"/><path fill="none" d="M20 65v10m-5-5h10M137 48v10m-5-5h10"/><circle cx="27" cy="86" r="2" fill="#efb65f"/><path fill="none" d="M77 80Q76 46 99 25M80 60L60 42"/><path fill="#a3bf90" d="M80 55Q76 18 119 18Q116 55 80 55ZM76 58Q42 60 40 30Q72 28 76 58Z"/><path fill="none" d="M80 55L103 31M76 58L54 41"/><path fill="#ea9473" d="M54 77H104L97 105H61Z"/><path fill="#fff8e8" d="M50 69H108V79H50Z"/><path fill="none" d="M71 88l7 7 10-10"/>',
+  diary: '<ellipse cx="80" cy="104" rx="62" ry="6" fill="#8682ae" opacity=".22" stroke="none"/><path fill="none" d="M20 65v10m-5-5h10M137 48v10m-5-5h10"/><circle cx="27" cy="86" r="2" fill="#efb65f"/><path fill="#b5bce7" d="M31 39H128V103H31Z"/><path fill="#fff8e8" d="M80 40Q59 24 35 32V94Q58 87 80 101Q101 87 124 94V32Q99 24 80 40Z"/><path fill="none" d="M80 40V101M45 49l23 4M45 60l23 4M45 71l15 3"/><path fill="#ea9473" d="M102 73C75 55 98 45 102 55C111 43 128 56 102 73Z"/><path fill="#efb65f" d="M88 36V23H98V34L93 40Z"/>',
+  stocky: '<ellipse cx="80" cy="104" rx="62" ry="6" fill="#8682ae" opacity=".22" stroke="none"/><path fill="none" d="M20 65v10m-5-5h10M137 48v10m-5-5h10"/><circle cx="27" cy="86" r="2" fill="#efb65f"/><path fill="#efb65f" d="M40 74L27 32Q31 16 43 24L74 69Z"/><path fill="none" d="M34 42l13-7M41 54l13-7"/><path fill="#a3bf90" d="M77 66Q48 25 72 22Q87 15 90 49Q104 12 118 27Q135 42 103 65Z"/><path fill="none" d="M82 57L74 34M91 59l20-25"/><circle cx="111" cy="58" r="16" fill="#ea9473"/><path fill="#fff8e8" d="M32 57H128L120 104H40Z"/><path fill="none" d="M53 71Q79 113 107 71M32 65H128"/><circle cx="53" cy="71" r="3" fill="#efb65f"/><circle cx="107" cy="71" r="3" fill="#efb65f"/>',
+  ledger: '<ellipse cx="80" cy="104" rx="62" ry="6" fill="#8682ae" opacity=".22" stroke="none"/><path fill="none" d="M20 65v10m-5-5h10M137 48v10m-5-5h10"/><circle cx="27" cy="86" r="2" fill="#efb65f"/><path fill="currentColor" d="M36 49V40Q36 33 45 33H113V53Z"/><path fill="#a3bf90" d="M52 47L64 15L110 32L104 52Z"/><path fill="#fff8e8" d="M62 44L95 16L120 44L108 58Z"/><path fill="#b5bce7" d="M36 42Q37 48 47 48H121V102H45Q36 102 36 93Z"/><path fill="#fff8e8" d="M125 63H102a11 11 0 0 0 0 22h23Z"/><circle cx="103" cy="74" r="3" fill="currentColor"/><circle cx="44" cy="91" r="15" fill="#efb65f"/><path fill="none" stroke-width="2.2" d="M36.5 97V85h3.5q3 0 3 3t-3 3h-3.5m3.5 0l3 6M46 97V85l3.5 6 3.5-6v12"/>',
+};
+const hasSpot = (id) => Object.hasOwn(SPOTS, id);
+const spot = (id, cls = "") => (hasSpot(id) ? `<svg class="spot${cls ? " " + cls : ""}" ${ROOT} aria-hidden="true" focusable="false">${SPOTS[id]}</svg>` : "");
+
+const fitsShort = (q, k) => {
+  if (q.length < 2 || q[0] !== k[0] || q.length >= k.length) return false;
+  let i = 0; for (const c of k) if (c === q[i]) i++;
+  return i === q.length;
+};
+// Typo distance: a letter added, missing, wrong, or two next to each other swapped ("mkaan") each count 1.
+function typos(a, b, max = 2) {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  let pp = null, prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i]; let best = i;
+    for (let j = 1; j <= b.length; j++) {
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (pp && i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) cur[j] = Math.min(cur[j], pp[j - 2] + 1);
+      best = Math.min(best, cur[j]);
+    }
+    if (best > max) return max + 1;
+    pp = prev; prev = cur;
+  }
+  return prev[b.length];
+}
+// Is "q" (a typed key) probably a misspelling or short form of tag key "k"?
+function looksLike(q, k) {
+  if (!q || !k || q === k || q.length < 3) return false;
+  return fitsShort(q, k) || typos(q, k, q.length >= 7 ? 2 : 1) <= (q.length >= 7 ? 2 : 1);
+}
+
+const SEARCH_MIN = 8;
+
+const searchKey = (s) => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "")
+  .toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+const words = (s) => searchKey(s).split(" ").filter(Boolean);
+
+// hits: items whose name has every typed word, the name starting with it first, then a word starting with it,
+//       then anywhere (ties keep the list's own order).
+// close: "Did you mean" (up to 3), only when nothing hits: names with a word that looks like each typed word
+//       (texting short form like "bwg" -> "bawang", or a typo like "ayma" -> "ayam").
+function findByName(items, query, nameOf = (x) => x.name) {
+  const q = words(query);
+  if (!q.length) return { hits: items, close: [] };
+  const rank = (x) => {
+    const k = searchKey(nameOf(x)), ws = k.split(" ");
+    if (!q.every((w) => k.includes(w))) return -1;
+    return k.startsWith(q[0]) ? 0 : ws.some((t) => t.startsWith(q[0])) ? 1 : 2;
+  };
+  const hits = items.map((x, i) => ({ x, i, r: rank(x) })).filter((h) => h.r >= 0)
+    .sort((a, b) => a.r - b.r || a.i - b.i).map((h) => h.x);
+  if (hits.length) return { hits, close: [] };
+  const close = items.filter((x) => {
+    const ws = words(nameOf(x));
+    return q.every((w) => ws.some((t) => t.includes(w) || looksLike(w, t) || looksLike(w, t.slice(0, w.length + 1))));
+  }).slice(0, 3);
+  return { hits, close };
+}
+const $=id=>document.getElementById(id),btn=(id,t,p=false)=>'<button data-go="'+id+'" class="'+(p?'primary':'')+'">'+t+'</button>',band=t=>'<div class="band" role="status">'+t+'</div>',art=j=>spot(j),names={ledger:'Ledger',meals:'Meals',diary:'Dearly',weight:'Grow',stocky:'Stocky',calendar:'Calendar'};
+const rows=[
+['fuel','ledger','Fuel analytics','minyak petrol fuel setel bahan api isi minyak','See your fuel costs and compare routine driving with trips.','Import a Setel statement for fill details.','#ledger/fuel'],
+['weigh','weight','Log your weight','berat badan timbang kg','Record a weigh-in on Health.','Use your own profile and a real measurement.','#health'],
+['stocky','stocky','Shopping list','barang dapur groceries beli senarai','Check what to buy before you leave.','Your shopping list is shared.','#stocky'],
+['meal','meals','Log a meal','makan sarapan breakfast lunch','Choose a meal and add food.','Use your own profile to log food.','#meals'],
+['diary','diary','Write in your diary','diari tulis journal','Start a page in Dearly.','Write under your own name.','#diary'],
+['calendar','calendar','Calendar','kalendar tarikh event','Find plans and revisit a day.','Shared calendar.','#calendar'],
+['price','stocky','Price book','harga murah compare','Compare prices by shop.','Use saved observations or purchases.','#stocky/prices'],
+['sets','meals','Meal sets','set makanan portion','Find foods you often eat together.','Uses your food library.','#mealsets']
+].map(([id,j,title,alias,why,need,path])=>({id,j,title,alias,why,need,path}));
+let q,view,day,seen,never,used,tip,mode,first,feature,origin,step,failed;
+function reset(){mode=$('scenario').selectedIndex;q='';day=1;seen=0;never=used=tip=false;failed=mode===3;show(mode>=2?'analytics':'home')}
+function results(){
+let pool=rows.filter(x=>mode!==1||!['weigh','meal','diary'].includes(x.id)),{hits,close}=findByName(pool,q,x=>x.title+' '+x.alias+' '+names[x.j]);first=hits[0];let data=hits.length?hits:close;
+$('count').textContent=hits.length?hits.length+' available':close.length?'Did you mean…':'Nothing found. Try “minyak” or “berat”.';
+$('results').innerHTML=data.map(x=>'<div class="item"><button data-go="open-'+x.id+'">'+art(x.j)+'<span>'+x.title+'<small>'+names[x.j]+'</small></span></button><button aria-label="Guide for '+x.title+'" data-go="guide-'+x.id+'">Guide</button></div>').join('')+(!hits.length?btn('clear','Clear search'):'')
+}
+function show(v,msg=''){
+view=v;let h='',t='',nav='',back=btn('back','← Back'),x=feature;
+if(v==='home'||v==='analytics'){
+t=v==='home'?'Ledger':'Analytics';h=art('ledger')+'<h2>'+(v==='home'?'What would you like to do?':'Spending by category')+'</h2>';
+if(v==='home')h+='<p>Find a feature in English or Malay.</p>'+btn('search','Search features',true)+btn('explore','Show me how')+btn('analytics','Analytics');
+else{
+if(mode>=2&&mode!==4&&!used&&!never&&seen!==day&&!failed){seen=day;tip=true}
+if(tip)h+='<div class="band"><strong>Where did your petrol money go?</strong><p>Separate regular journeys from trips in Fuel.</p>'+btn('open-fuel','View Fuel',true)+'<div class="row">'+btn('later','Later')+btn('never','Don’t show again')+'</div></div>';
+h+='<p>Review monthly spending or explore a category.</p>'+btn('open-fuel','Fuel analytics')+btn('home','← Ledger')
+}
+if(mode===1)h+=band('For Lina · Personal actions are view only.');
+}
+if(v==='search'||v==='explore'){
+t=v==='search'?'Search features':'Show me how';h='<label>English or Malay<input id="query" type="search" autocomplete="off" placeholder="Try minyak, petrol, berat…"></label><div class="row">'+btn('minyak','Minyak')+btn('petrol','Petrol')+btn('clear','Clear')+'</div><p id="count" role="status"></p><div id="results"></div>';nav=btn('close','Close')
+}
+if(v==='guide'){
+t=x.title;h=art(x.j)+'<p>'+x.why+'</p>'+band(x.need)+btn('open-'+x.id,'Open '+x.title,true)+(x.id==='fuel'?btn('tour','Walk me through it'):'')+back
+}
+if(v==='tour'){t='Find Fuel';h='<small>Step '+(step+1)+' of 2</small><h2>'+(step?'Analytics':'Ledger')+'</h2><p>'+(step?'Choose Fuel to compare your trips.':'Open Analytics to see spending categories.')+'</p>'+btn(step?'open-fuel':'next',step?'Fuel':'Analytics',true)+btn('previous',step?'Previous':'Back to guide')+btn('stop','Stop walkthrough')}
+if(v==='detail'){
+t=x.title;h=art(x.j)+'<p>'+names[x.j]+' · '+x.path+'</p>';
+if(x.id==='fuel'){
+h+=mode===4?band('No fuel yet. Import your Setel statement to see stations and litres.'):'<h2>December · RM120.00</h2><div class="bar"></div><div class="row"><b>Routine · RM80</b><b>Trips · RM40</b></div><p>Two fills · Sample data</p>';
+if(mode===1)h+=band('View only · Lina')
+}else h+=band(x.why)+'<p>'+x.need+'</p>';
+h+=back
+}
+$('page').innerHTML='<h1 tabindex="-1">'+t+'</h1>'+(msg?band(msg):'')+h;$('menu').innerHTML=nav;$('find').hidden=!!$('query');$('day').hidden=mode<2;$('day').textContent='Next day · Day '+day;$('retry').hidden=!failed;
+if($('query')){$('query').value=q;$('query').oninput=e=>{q=e.target.value;results()};results();$('query').focus()}else $('page').querySelector('h1').focus()
+}
+let stack=[];
+function push(v){stack.push([view,feature,window.scrollY,q]);show(v)}
+function pop(){let [v,x,y,prior]=stack.pop()||['home'];feature=x;q=prior||"";show(v);scrollTo(0,y)}
+function act(a){
+if(a==='back'||a==='close'||a==='stop')return pop();
+if(a==='search'||a==='explore'){if($('query'))return $('query').focus();stack.push([view,feature,scrollY,q]);q='';return show(a)}
+if(['minyak','petrol','clear'].includes(a)){q=a==='clear'?'':a;$('query').value=q;results();$('query').focus();return}
+if(a.startsWith('open-')||a.startsWith('guide-')){let item=rows.find(x=>x.id===a.split('-')[1]);if(!item||mode===1&&['weigh','meal','diary'].includes(item.id))return;
+if(a==='open-fuel'&&mode!==1&&mode!==4){used=true;tip=false}
+if(view!=='tour')stack.push([view,feature,scrollY,q]);feature=item;return show(a.startsWith('open-')?'detail':'guide')}
+if(a==='tour'){step=0;return push('tour')}
+if(a==='next'){step++;return show('tour')}
+if(a==='previous'){if(!step)return pop();step--;return show('tour')}
+if(a==='never'||a==='later'){tip=false;never=a==='never';return show('analytics',never?'Tip hidden permanently.':'Tip hidden for today.')}
+if(a==='home'||a==='analytics'){stack=[];tip=false;show(a)}
+}
+document.onclick=e=>{let a=e.target.closest('[data-go]')?.dataset.go;if(a)act(a)};
+document.onkeydown=e=>{if(e.ctrlKey&&e.key.toLowerCase()==='k'){e.preventDefault();act('search')}else if(e.key==='Escape'){if($('query')&&q)act('clear');else if(stack.length)pop()}else if(e.target.id==='query'&&e.key==='Enter'&&first){e.preventDefault();act('open-'+first.id)}};
+$('find').onclick=()=>act('search');$('scenario').onchange=$('reset').onclick=()=>{stack=[];reset()};$('retry').onclick=()=>{failed=false;show('analytics','Preferences available again.')};$('day').onclick=()=>{day++;stack=[];tip=false;show('analytics')};
+$('theme').onclick=()=>{let d=document.documentElement.dataset;d.theme=d.theme==='dark'?'light':'dark';$('theme').textContent=d.theme==='dark'?'Day':'Night'};reset()
+</script></html>
+
+
+

@@ -1,0 +1,136 @@
+// Find a feature in your own words (decision 04, built 17 Dec 2026 from docs/implementation-handoffs/04-discovery).
+// One catalogue for "Show me how" (shell/tour.js) and the header Search (shell/discovery.js): each feature has a
+// stable id, what it's for, English and Malay words people might type, where it lives, its guide, and who can use it.
+// Pure: no DOM, no Firestore. Walkthrough steps and button handlers stay in the shell; here they are only plain keys
+// (`open`: "go" = the destination hash, "shops" = the Shops pop-up, "widget" = the widget sheet, null = guide only).
+// It only ever searches these static words, never anyone's records, and a query is never treated as an address.
+import { searchKey, findByName } from "./search.js";
+import { FUEL_PAGE } from "./fuel.js";
+
+// Who can use it. signedIn = anyone signed in (shared pages, or pages that are always your own);
+// self = a personal action, only while "For" shows you (the other person's page is view only);
+// android = signed in on an Android phone, not the demo (the widget).
+export const ACCESS = ["signedIn", "self", "android"];
+
+export const JOURNAL_NAMES = { ledger: "Ledger", meals: "Meals", diary: "Dearly", weight: "Grow", stocky: "Stocky", calendar: "Calendar", app: "Anywhere" };
+
+// Order matters only for ties and for the "Show me how" list (walkthroughs come first there).
+// The words of the guides that were in tour.js (title, blurb, about, learn, words) are kept as they were.
+export const FEATURES = [
+  { id: "weigh", icon: "scale", journal: "weight", title: "Log your weight", blurb: "Write today's weight in Grow, under Health.", time: "1 min", tour: true,
+    about: "We'll open Grow's Health page together, find the entry card and fill it in. Your weight is saved for real, so have today's number ready. You can stop any time.",
+    learn: ["Switch journals with the round button", "Open Health", "Find the entry card", "Pick who, the day and the weight", "Save it"],
+    need: "Your own journal, with For on you. Have today's number ready.",
+    aliases: ["berat", "berat badan", "timbang", "weight"],
+    words: "weigh weigh-in scale kg kilo bmi entry log record today", open: "go", destination: "#health", access: "self" },
+  { id: "fuel", icon: "fuel", journal: "ledger", title: "Fuel analytics", time: "30 sec", tour: true,
+    blurb: "Ledger, then Analytics, then Fuel: routine driving vs trips, your motorcycle and every fill.",
+    about: "Fuel sorts each fill-up into routine driving or a possible trip, shows your motorcycle and other vehicles, and lists every fill with its station. We'll go there together: Ledger, then Analytics, then Fuel.",
+    learn: ["Open Analytics in Ledger", "Tap Fuel"],
+    need: "Fills come from a Setel statement import (a card's Import statement, then Setel zip). With none yet, Fuel says how to add them.",
+    aliases: ["minyak", "petrol", "bahan api", "isi minyak", "setel", "fuel", "budi95", "minyak kereta", "minyak motor"],
+    words: "fuel petrol station trips routine motorcycle car litres fill analytics", open: "go", destination: FUEL_PAGE, access: "signedIn" },
+  { id: "meal", icon: "plate", journal: "meals", title: "Log a meal", blurb: "Pick the meal, add foods or a meal set, save.",
+    need: "Your own journal, with For on you.",
+    aliases: ["makan", "sarapan", "makan tengah hari", "makan malam", "minum petang"],
+    words: "food eat calories kcal breakfast lunch dinner snack set plate", open: "go", destination: "#meals", access: "self" },
+  { id: "spend", icon: "wallet", journal: "ledger", title: "Add spending", blurb: "Ledger: type the amount and the shop, pick the card or wallet, save.",
+    need: "Spending is always saved as yours.",
+    aliases: ["belanja", "duit", "perbelanjaan", "bayar", "resit", "spending", "expense"],
+    words: "money spend spent pay paid card wallet shop receipt ringgit rm", open: "go", destination: "#ledger", access: "signedIn" },
+  { id: "run", icon: "pulse", journal: "weight", title: "Add a run", blurb: "Grow, then Health, then Quick log or Workout: add a picture of your COROS run and check the numbers.",
+    need: "Your own journal, with For on you.",
+    aliases: ["lari", "larian", "senaman", "jogging"],
+    words: "exercise coros watch running picture photo pace heart fitness", open: "go", destination: "#health", access: "self" },
+  { id: "mood", icon: "smile", journal: "diary", title: "Rate your day", blurb: "Open Dearly and tap a face on the Yesterday card.",
+    need: "Your own journal, with For on you.",
+    aliases: ["perasaan", "mood", "emosi"],
+    words: "mood face feeling yesterday happy", open: "go", destination: "#diary", access: "self" },
+  { id: "diary", icon: "book", journal: "diary", title: "Write in your diary", blurb: "Round button, then Dearly, then Write today's diary. Jot a few words and tap Write it for me, or write it yourself.",
+    need: "You write under your own name, with For on you.",
+    aliases: ["diari", "tulis", "catatan"],
+    words: "dearly diary journal write entry ai writer notes malay manglish dear", open: "go", destination: "#diary", access: "self" },
+  { id: "stocky", icon: "cart", journal: "stocky", title: "Track your groceries", blurb: "Round button, then Stocky. Add the things you buy often and tap Bought each time you shop. Stocky tells you what's running low, puts it on the list and shows the cheapest shop.",
+    need: "The list and the stock are shared by both of you.",
+    aliases: ["barang dapur", "beli", "senarai", "senarai beli", "barang", "groceries"],
+    words: "groceries grocery stocky shopping list pantry stock buy bought price shop cheap sale barang dapur running out", open: "go", destination: "#stocky", access: "signedIn" },
+  { id: "price", icon: "tag", journal: "stocky", title: "Price book", blurb: "Stocky's prices by shop: what's on sale now and the cheapest shop for each thing.",
+    need: "Prices come from what you've bought or seen. Shared by both of you.",
+    aliases: ["harga", "murah", "banding harga", "price"],
+    words: "price prices compare cheapest sale wishlist shop", open: "go", destination: "#stocky/prices", access: "signedIn" },
+  { id: "sets", icon: "bowl", journal: "meals", title: "Meal sets", blurb: "Foods you often eat together, saved as one set, plus your food list.",
+    need: "Sets and foods are shared by both of you.",
+    aliases: ["set makanan", "set", "resipi"],
+    words: "meal sets foods portion recipe cooked bought library", open: "go", destination: "#mealsets", access: "signedIn" },
+  { id: "calendar", icon: "calendar", journal: "calendar", title: "Calendar", blurb: "Plans, public holidays, bills and runs on one calendar. Tap a day to see it or add a plan.",
+    need: "Shared by both of you. A plan can be for both of you or just you.",
+    aliases: ["kalendar", "tarikh", "cuti", "cuti umum", "rancangan"],
+    words: "calendar date day plan event holiday month agenda", open: "go", destination: "#calendar", access: "signedIn" },
+  { id: "crochet", icon: "yarn", journal: "weight", title: "Follow a crochet pattern", blurb: "Grow, then Pursuits, then Crochet. Pick a design, tick each round as you finish it, and Continue brings you back to your place.",
+    need: "Your progress is your own.",
+    aliases: ["mengait", "kait", "benang"],
+    words: "crochet yarn amigurumi pattern tutorial round stitch design hook doll loreng soldier askar size small medium male female wanita tudung hijab headscarf", open: "go", destination: "#crochet", access: "signedIn" },
+  { id: "fold", icon: "fold", journal: "app", title: "Fold a card", blurb: "Hold the knob on a card's top edge to tuck it away. Tap it to open again.",
+    aliases: ["lipat", "sembunyi"], words: "hide collapse tidy close card", open: null, destination: null, access: "signedIn" },
+  { id: "shops", icon: "bag", journal: "app", title: "See a shop: what you buy there and what you spend", blurb: "Round button, ⋯, then Shops (or Shops in Stocky and Ledger). Pick a shop to see the items you buy there, which are cheaper elsewhere, and its spending. A petrol station shows its fuel.",
+    aliases: ["kedai", "shops", "pasaraya"],
+    words: "shop shops store kedai lotus econsave mydin petronas where bought items prices cheaper spent spending fuel visits find", open: "shops", destination: null, access: "signedIn" },
+  { id: "widget", icon: "phone", journal: "app", title: "Get the home-screen widget", blurb: "On Android: your next move on the home screen. Removed it? Download it again here.",
+    aliases: ["widget", "skrin utama"],
+    words: "widget android home screen next move app apk install reinstall download deleted removed uninstalled lost", open: "widget", destination: null, access: "android" },
+  { id: "zoom", icon: "search", journal: "app", title: "Zoom a graph", blurb: "Pinch with two fingers. Double-tap to see it all again.",
+    aliases: ["zum", "besarkan"], words: "chart graph pinch closer detail", open: null, destination: null, access: "signedIn" },
+];
+
+export const featureById = (id, features = FEATURES) => features.find((f) => f.id === id) || null;
+
+/** Can this person use it now? ctx = { self (signed-in person id or null), viewed ("For", or null), widget (Android, not demo) }. */
+export function canUse(f, ctx = {}) {
+  if (!f || !ctx.self) return false;
+  if (f.access === "self") return !!ctx.viewed && ctx.viewed === ctx.self;
+  if (f.access === "android") return !!ctx.widget;
+  return f.access === "signedIn";
+}
+
+/** The features this person can use now, in catalogue order. */
+export const availableFeatures = (ctx, features = FEATURES) => features.filter((f) => canUse(f, ctx));
+
+const has = (hay, ws) => ws.every((w) => hay.includes(w));
+
+/** Search the catalogue. Only features that can be used are ranked (filtered first).
+ *  hits: every typed word is found; an exact alias or title first (so "petrol" is Fuel before Shops, whose words
+ *        merely contain "petronas"), then the title, then the aliases, then the guide's own words. One per id.
+ *  close: "Did you mean" (up to 3), only when nothing hits, never chosen automatically. */
+export function searchFeatures(query, ctx, features = FEATURES) {
+  const pool = availableFeatures(ctx, features);
+  const q = searchKey(query), ws = q.split(" ").filter(Boolean);
+  if (!ws.length) return { hits: pool, close: [] };
+  const rank = (f) => {
+    const title = searchKey(f.title), aliases = f.aliases.map(searchKey);
+    if (title === q || aliases.includes(q)) return 0;
+    if (has(title, ws)) return 1;
+    if (aliases.some((a) => has(a, ws)) || has(aliases.join(" "), ws)) return 2;
+    if (has(searchKey(`${f.title} ${f.aliases.join(" ")} ${f.words} ${f.blurb} ${JOURNAL_NAMES[f.journal] || ""}`), ws)) return 3;
+    return -1;
+  };
+  const hits = pool.map((f, i) => ({ f, i, r: rank(f) })).filter((h) => h.r >= 0).sort((a, b) => a.r - b.r || a.i - b.i).map((h) => h.f);
+  if (hits.length) return { hits, close: [] };
+  // Close: first by the feature's own name and aliases, else by its guide words too.
+  const near = (text) => findByName(pool, query, text).close;
+  let close = near((f) => `${f.title} ${f.aliases.join(" ")}`);
+  if (!close.length) close = near((f) => `${f.title} ${f.aliases.join(" ")} ${f.words}`);
+  return { hits: [], close };
+}
+
+/** The first direct hit, which Enter opens. A typo (close only) never opens anything by itself. */
+export const firstHit = (query, ctx, features = FEATURES) => (searchKey(query) ? searchFeatures(query, ctx, features).hits[0] || null : null);
+
+/** Whether a quiet, one-off Fuel suggestion may show on Analytics (built, not switched on: see CLAUDE.md, Discovery).
+ *  d = { onAnalytics, ownView, ownFills (count, after the snapshot is confirmed from the server), busy (an editor,
+ *  tour or sheet open), flags: prefs.discovery, today }. */
+export function tipEligible(d = {}) {
+  const fl = d.flags || {};
+  if (!d.onAnalytics || !d.ownView || d.busy || !(d.ownFills > 0)) return false;
+  if (fl.dismissed?.fuel || fl.adopted?.fuel) return false;
+  return !(fl.lastShown && d.today && fl.lastShown >= d.today);
+}

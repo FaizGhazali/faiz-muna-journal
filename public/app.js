@@ -45,12 +45,13 @@ import { initCollapse } from "./core/collapse.js";
 import { initZoom } from "./core/zoom.js";
 import { initMotion } from "./core/motion.js";
 import { initGuides } from "./shell/tour.js";
+import { initDiscovery, resetDiscovery } from "./shell/discovery.js";
 import { initWidget } from "./shell/widget.js";
 import { initSettings } from "./shell/settings.js";
 import { passHtml, onPassClick } from "./features/ledger/setelpass.js";
 import { initDiary, startDiary, stopDiary, refreshDiary, diaryList, seedDiaryDate } from "./features/diary/diaryui.js";
 import { initLedger, startLedger, stopLedger, refreshLedger, refreshLedgerParts, billsDue, billsRange, payBill, undoPayBill, ledgerShops, ledgerData, allSpending, loadSpending, editShop, receiptLedger } from "./features/ledger/ledgerui.js";
-import { initShops, openStore, refreshShops } from "./features/shops/shopsui.js";
+import { initShops, openShops, openStore, refreshShops } from "./features/shops/shopsui.js";
 import { setSelf, selfId } from "./core/owner.js";
 import { uploadsReady } from "./shell/onedrive.js";
 import { initPrefs, startPrefs, stopPrefs, profileDocs, selfPrefs, onPrefs, saveProfile } from "./shell/prefs.js";
@@ -152,7 +153,10 @@ initCollapse();
 initZoom();
 initMotion();
 initReturn({ name: placeName, area: areaOf, home: () => "#" + journalView() }); // "← Back to Baseline": the way back after a hand-off, offered, never forced
-initGuides();
+// Find a feature in your own words: Show me how and the header Search share one catalogue (logic/discovery.js).
+const findContext = () => ({ self: selfId(), viewed: currentPerson() });
+initGuides({ context: findContext, shops: openShops });
+initDiscovery({ context: findContext });
 initDiary({ db, people, me: currentPerson, commit, onChange: () => { refreshMood(); refreshCalendar(); }, demo: DEMO, token: async () => (auth?.currentUser ? auth.currentUser.getIdToken() : null) });
 initMood({ db, people, entries: withTraining, diary: diaryList, me: currentPerson, habitFacts, commit });
 // Calendar (#calendar): a shared view beside Dashboard. It writes only its own plans; every other journal's dates come
@@ -263,7 +267,7 @@ function openApp() {
 function stop() {
   unsubs.forEach((u) => u()); unsubs = []; entries = []; rawEntries = []; entriesReady = false;
   PEOPLE = []; legacy = undefined; opened = false; landing = null; rosterKey = ""; clearTimeout(timer);
-  resetSetup(); resetPerson(); // no draft, roster or "For" choice carries over to whoever signs in next
+  resetSetup(); resetPerson(); resetDiscovery(); // no draft, roster or "For" choice carries over to whoever signs in next
   closeCheckin(); stopBaselineData(); stopPrefs(); stopHolidays(); stopActivities(); stopTraining(); stopMeals(); stopDiary(); stopStocky(); stopLedger(); stopCalendar();
 }
 

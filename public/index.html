@@ -617,6 +617,7 @@ try {
     <div class="actions">
       <button type="button" class="theme"></button>
       <button type="button" id="install" hidden>Install app</button>
+      <button type="button" class="findbtn" data-find aria-keyshortcuts="Control+K Meta+K"><svg class="ico" aria-hidden="true"><use href="#i-search"/></svg> Search <kbd>Ctrl K</kbd></button>
       <button type="button" data-settings><svg class="ico" aria-hidden="true"><use href="#i-sliders"/></svg> Settings</button>
       <button type="button" id="signOut">Sign out</button>
     </div>
@@ -755,8 +756,8 @@ try {
       <ul class="glist" id="guideList"></ul>
       <p class="note" id="guideEmpty" role="status" hidden></p>
     </section>
-    <dialog class="gsheet" id="guideSheet" aria-labelledby="gsTitle"></dialog>
   </div>
+  <dialog class="gsheet" id="guideSheet" aria-labelledby="gsTitle"></dialog>
   <div class="view" id="baseline" hidden aria-label="Grow, baseline"></div>
   <div class="view" id="home" hidden aria-label="Grow, health">
   <div class="g-health">

@@ -8,9 +8,9 @@ import { collection, doc, setDoc } from "../../core/fs.js";
 import { selfId, canEdit } from "../../core/owner.js";
 import { toast } from "../../core/toast.js";
 import { rm, shortDate } from "../../logic/ledger.js";
-import { fillsOf, classify, monthFuel, tripsOf, history, storyOf, VEHICLES } from "../../logic/fuel.js";
+import { fillsOf, classify, monthFuel, tripsOf, history, storyOf, VEHICLES, FUEL_PAGE } from "../../logic/fuel.js";
 
-export const FUEL = "#ledger/fuel";
+export const FUEL = FUEL_PAGE;
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const METRICS = [["sen", "RM"], ["litres", "Litres"], ["routine", "Routine"]];
 let ctx;

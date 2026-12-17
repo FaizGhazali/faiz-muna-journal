@@ -1,15 +1,25 @@
 // "Show me how": a searchable list of how-tos (#guide), and walkthroughs that dim the screen, light up the one
-// thing to tap and point at it with a dotted arrow. A walkthrough is a list of steps (WEIGH below). Each step names
+// thing to tap and point at it with a dotted arrow. A walkthrough is a list of steps (WEIGH, FUEL below). Each step names
 // the part to light up (spot), what the arrow points at (point, else spot), and when it is finished:
 // done() for something the person does, or a Next button. If the person wanders off (lost() stays true for
 // LOST_MS), the walkthrough goes back to the step named by backTo. Nothing is saved except what the person
 // saves themselves; the walkthrough only watches the page.
+// The how-tos themselves (titles, words, where each one lives, who can use it) are the feature catalogue in
+// logic/discovery.js, shared with the header Search (shell/discovery.js). This file keeps only the steps and handlers.
+// A step with `at` (a page address) belongs to a walkthrough that moves between pages (FUEL): it can go back a step
+// (Previous returns to that page), Stop returns to where the guide was opened, and a part that can't be found on the
+// page ends it gently (MISSING_MS) instead of leaving the screen dimmed.
 import { unfold } from "../core/collapse.js";
-import { $ } from "../core/util.js";
+import { $, esc } from "../core/util.js";
 import { ico } from "../core/icons.js";
+import { toast } from "../core/toast.js";
+import { handOff, hasReturn } from "../core/returnto.js";
 import { canWidget, offerWidget } from "./widget.js";
+import { FEATURES, canUse, searchFeatures, featureById, JOURNAL_NAMES } from "../logic/discovery.js";
+import { FUEL_PAGE, ANALYTICS_PAGE } from "../logic/fuel.js";
 
 const LOST_MS = 600;
+const MISSING_MS = 2500; // a part to tap that isn't on the page this long ends the walkthrough
 const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 const wheelOpen = () => $("wheel").classList.contains("open");
@@ -40,56 +50,89 @@ const WEIGH = [
     enter: () => { $("formMsg").textContent = ""; }, done: () => /^(Saved|Updated)/.test($("formMsg").textContent), lost: () => !onWeight(), backTo: 0 },
 ];
 
-// The how-to list. Ones with steps get a "Show me" button; the rest are quick tips for now.
-const GUIDES = [
-  { id: "weigh", icon: "scale", title: "Log your weight", blurb: "Write today's weight in Grow, under Health.", time: "1 min", steps: WEIGH,
-    about: "We'll open Grow's Health page together, find the entry card and fill it in. Your weight is saved for real, so have today's number ready. You can stop any time.",
-    learn: ["Switch journals with the round button", "Open Health", "Find the entry card", "Pick who, the day and the weight", "Save it"],
-    words: "weigh weigh-in scale kg kilo bmi entry log record today" },
-  { id: "meal", icon: "plate", title: "Log a meal", blurb: "Pick the meal, add foods or a meal set, save.", words: "food eat calories kcal breakfast lunch dinner snack set plate" },
-  { id: "run", icon: "pulse", title: "Add a run", blurb: "Grow, then Health, then Quick log or Workout: add a picture of your COROS run and check the numbers.", words: "exercise coros watch running picture photo pace heart fitness" },
-  { id: "mood", icon: "smile", title: "Rate your day", blurb: "Open Dearly and tap a face on the Yesterday card.", words: "mood face feeling yesterday happy" },
-  { id: "diary", icon: "book", title: "Write in your diary", blurb: "Round button, then Dearly, then Write today's diary. Jot a few words and tap Write it for me, or write it yourself.", words: "dearly diary journal write entry ai writer notes malay manglish dear" },
-  { id: "stocky", icon: "cart", title: "Track your groceries", blurb: "Round button, then Stocky. Add the things you buy often and tap Bought each time you shop. Stocky tells you what's running low, puts it on the list and shows the cheapest shop.", words: "groceries grocery stocky shopping list pantry stock buy bought price shop cheap sale barang dapur running out" },
-  { id: "crochet", icon: "yarn", title: "Follow a crochet pattern", blurb: "Grow, then Pursuits, then Crochet. Pick a design, tick each round as you finish it, and Continue brings you back to your place.", words: "crochet yarn amigurumi pattern tutorial round stitch design hook doll loreng soldier askar size small medium male female wanita tudung hijab headscarf" },
-  { id: "fold", icon: "fold", title: "Fold a card", blurb: "Hold the knob on a card's top edge to tuck it away. Tap it to open again.", words: "hide collapse tidy close card" },
-  { id: "shops", icon: "bag", title: "See a shop: what you buy there and what you spend", blurb: "Round button, ⋯, then Shops (or Shops in Stocky and Ledger). Pick a shop to see the items you buy there, which are cheaper elsewhere, and its spending. A petrol station shows its fuel.", shops: true,
-    words: "shop shops store kedai lotus econsave mydin petronas where bought items prices cheaper spent spending fuel visits find" },
-  { id: "widget", icon: "phone", title: "Get the home-screen widget", blurb: "On Android: your next move on the home screen. Removed it? Download it again here.", widget: true,
-    words: "widget android home screen next move app apk install reinstall download deleted removed uninstalled lost" },
-  { id: "zoom", icon: "search", title: "Zoom a graph", blurb: "Pinch with two fingers. Double-tap to see it all again.", words: "chart graph pinch closer detail" },
+// Ledger → Analytics → Fuel (decision 04). Two steps, both on links that are already there; nothing is saved.
+const onLedger = () => location.hash === "#ledger" || location.hash === "#ledger/";
+const FUEL = [
+  { title: "Open Analytics", text: "In Ledger, tap Analytics at the top of the cards.", at: "#ledger", tap: "Tap here",
+    spot: () => document.querySelector(`#ledgerBar a[href="${ANALYTICS_PAGE}"]`),
+    done: () => location.hash === ANALYTICS_PAGE, lost: () => !onLedger() && location.hash !== ANALYTICS_PAGE, backTo: 0 },
+  { title: "Tap Fuel", text: "Fuel sorts your fill-ups into routine driving and trips.", at: ANALYTICS_PAGE, tap: "Tap here",
+    spot: () => document.querySelector(`#ledgerAnalytics a[href="${FUEL_PAGE}"]`),
+    done: () => location.hash === FUEL_PAGE, lost: () => location.hash !== ANALYTICS_PAGE, backTo: 0 },
 ];
+
+// The steps, and the finish card's words, by feature id.
+const STEPS = { weigh: WEIGH, fuel: FUEL };
+const FINISH = {
+  weigh: ["Your weight is in!", "It shows on your card at the top and in your graph. Do this whenever you step on the scale."],
+  fuel: ["This is Fuel", "Each fill is sorted into routine driving or a possible trip. No fills yet? Import a Setel statement from a card in Ledger."],
+};
+// The how-to list: the catalogue plus each one's steps. Ones with steps get a "Show me" button.
+const GUIDES = FEATURES.map((f) => ({ ...f, steps: STEPS[f.id] }));
+const guideOf = (id) => GUIDES.find((g) => g.id === id) || null;
+
+let hooks = { context: () => ({}), shops: () => {} };
+const ctx = () => ({ ...hooks.context(), widget: canWidget() });
+
+/** Open a feature: its page, or the pop-up / sheet it lives in. Checked again here, at the tap (D04-07).
+ *  origin = where the person was (for the way back), kept if a way back is already waiting. */
+export function openFeature(id, origin = location.hash) {
+  const f = featureById(id);
+  if (!f || !canUse(f, ctx())) { toast("That isn't available right now.", { kind: "error", ms: 4000 }); return false; }
+  if (f.open === "shops") hooks.shops();
+  else if (f.open === "widget") offerWidget();
+  else if (f.open === "go") {
+    if (location.hash !== f.destination) {
+      if (!hasReturn() && origin && origin !== f.destination) handOff(origin);
+      location.hash = f.destination;
+    }
+  } else openGuide(id, origin);
+  return true;
+}
 
 // ---------- the list ----------
 function drawList(ev) {
   $("guideList").classList.toggle("intro", !ev); // cards slide in when the page opens, not on every key typed
-  const q = $("guideSearch").value.trim().toLowerCase();
-  const words = q.split(/\s+/).filter(Boolean);
-  const hits = GUIDES.filter((g) => !g.widget || canWidget()).filter((g) => { const hay = `${g.title} ${g.blurb} ${g.words}`.toLowerCase(); return words.every((w) => hay.includes(w)); })
-    .sort((a, b) => !!b.steps - !!a.steps);
-  $("guideList").innerHTML = hits.map((g, i) => `<li style="--i:${i}"><button type="button" class="gcard${g.steps ? " live" : ""}" data-g="${g.id}"${g.shops ? " data-shops" : ""}>
+  const raw = $("guideSearch").value, typed = raw.trim() !== "";
+  const { hits, close } = searchFeatures(raw, ctx(), GUIDES);
+  // Nothing typed: walkthroughs first. Typed: best match first (an exact word first, so "petrol" is Fuel).
+  const list = (hits.length ? hits : close).slice().sort((a, b) => (typed ? 0 : !!b.steps - !!a.steps));
+  $("guideList").innerHTML = (!hits.length && close.length ? `<li class="gnear"><p class="note">Did you mean…</p></li>` : "") + list.map((g, i) => `<li style="--i:${i}"><button type="button" class="gcard${g.steps ? " live" : ""}" data-g="${g.id}"${g.open === "shops" ? " data-shops" : ""}>
     <span class="gico" aria-hidden="true">${ico(g.icon)}</span>
-    <span class="gtxt"><b>${g.title}</b><span>${g.blurb}</span></span>
-    <span class="gtag">${g.steps ? `${ico("play")} Show me · ${g.time}` : g.widget ? "Download" : g.shops ? "Open" : "Quick tip"}</span></button></li>`).join("");
+    <span class="gtxt"><b>${esc(g.title)}</b><span>${esc(g.blurb)}</span></span>
+    <span class="gtag">${g.steps ? `${ico("play")} Show me · ${g.time}` : g.open === "widget" ? "Download" : g.open === "shops" ? "Open" : g.open === "go" ? "Guide · Open" : "Quick tip"}</span></button></li>`).join("");
   const empty = $("guideEmpty");
   empty.hidden = hits.length > 0;
-  empty.textContent = hits.length ? "" : `Nothing for "${q}" yet. Try weight, meal or run.`;
+  empty.textContent = hits.length ? "" : close.length ? "Nothing matches exactly. Pick one above, or try another word." : `Nothing for "${raw.trim()}" yet. Try minyak, makan or kalendar.`;
 }
 
-function openSheet(g) {
-  const sheet = $("guideSheet");
+let sheetFrom = null; // the button that opened the guide, for focus on close
+
+/** The guide for one feature, in the shared guide sheet (from Show me how or the header Search's Guide button). */
+export function openGuide(id, origin = location.hash, opener = document.activeElement) {
+  const g = guideOf(id);
+  if (!g || !canUse(g, ctx())) { toast("That isn't available right now.", { kind: "error", ms: 4000 }); return; }
+  const sheet = $("guideSheet"), canOpen = g.open === "go" || g.open === "shops";
+  sheetFrom = opener;
   sheet.innerHTML = `<form method="dialog" class="gsin">
     <div class="gshead"><span class="gico big" aria-hidden="true">${ico(g.icon)}</span>
-      <div><p class="eyebrow">${g.steps ? `Walkthrough · about ${g.time}` : "Quick tip"}</p><h3 id="gsTitle">${g.title}</h3></div></div>
-    <p>${g.about || g.blurb}</p>
-    ${g.learn ? `<ol class="glearn">${g.learn.map((l) => `<li>${l}</li>`).join("")}</ol>` : `<p class="note">A step-by-step walkthrough for this is on the way.</p>`}
-    <div class="actions">${g.steps ? `<button value="start" class="primary">Start walkthrough</button><button value="close">Not now</button>` : `<button value="close" class="primary">OK</button>`}</div>
+      <div><p class="eyebrow">${g.steps ? `Walkthrough · about ${g.time}` : g.open === "go" ? `Guide · ${esc(JOURNAL_NAMES[g.journal])}` : "Quick tip"}</p><h3 id="gsTitle">${esc(g.title)}</h3></div></div>
+    <p>${esc(g.about || g.blurb)}</p>
+    ${g.need ? `<p class="gneed">${ico("ok")} <span>${esc(g.need)}</span></p>` : ""}
+    ${g.learn ? `<ol class="glearn">${g.learn.map((l) => `<li>${esc(l)}</li>`).join("")}</ol>` : ""}
+    <div class="actions">${g.steps ? `<button value="start" class="primary">${g.steps[0].at ? "Walk me through it" : "Start walkthrough"}</button>` : ""}${canOpen ? `<button value="open"${g.steps ? "" : ` class="primary"`}>Open ${esc(g.open === "shops" ? "Shops" : g.title)}</button>` : ""}<button value="close"${g.steps || canOpen ? "" : ` class="primary"`}>${g.steps || canOpen ? "Not now" : "OK"}</button></div>
   </form>`;
   sheet.returnValue = "";
-  sheet.onclose = () => { if (sheet.returnValue === "start") setTimeout(() => startTour(g), 150); };
+  sheet.onclose = () => {
+    const v = sheet.returnValue;
+    if (v === "start") setTimeout(() => startTour(g, origin), 150);
+    else if (v === "open") openFeature(g.id, origin);
+    else if (sheetFrom?.isConnected) sheetFrom.focus({ preventScroll: true });
+  };
   sheet.showModal();
   sheet.querySelector(".primary").focus();
 }
+const openSheet = (g) => openGuide(g.id, location.hash);
 
 // ---------- the walkthrough ----------
 let T = null; // { g, i, lostSince, raf }
@@ -107,13 +150,19 @@ function build() {
       <h3 id="tTitle"></h3>
       <p class="ttext" aria-live="polite"></p>
       <div class="tswipe" aria-hidden="true"><i></i></div>
-      <div class="tact"><button type="button" class="tstop">Stop</button><button type="button" class="primary tnext"></button></div>
+      <div class="tact"><button type="button" class="tstop">Stop</button><button type="button" class="tprev" hidden>Previous</button><button type="button" class="primary tnext"></button></div>
     </div>`;
   $("app").append(root);
   const q = (s) => root.querySelector(s);
   ui = { root, block: q(".tblock"), spot: q(".tspot"), ring: q(".tring"), svg: q(".tarrow"), line: q(".tline"), tap: q(".ttap"), bubble: q(".tbubble"),
-    dots: q(".tdots"), count: q(".tcount"), title: q("#tTitle"), text: q(".ttext"), swipe: q(".tswipe"), act: q(".tact"), stop: q(".tstop"), next: q(".tnext") };
-  ui.stop.addEventListener("click", () => endTour());
+    dots: q(".tdots"), count: q(".tcount"), title: q("#tTitle"), text: q(".ttext"), swipe: q(".tswipe"), act: q(".tact"), stop: q(".tstop"), prev: q(".tprev"), next: q(".tnext") };
+  ui.stop.addEventListener("click", () => stopTour());
+  ui.prev.addEventListener("click", () => {
+    if (!T || T.i <= 0 || T.i >= T.g.steps.length) return;
+    const s = T.g.steps[T.i - 1];
+    if (s.at && location.hash !== s.at) location.hash = s.at;
+    go(T.i - 1);
+  });
   ui.next.addEventListener("click", () => {
     if (!T) return;
     if (T.i >= T.g.steps.length) { const back = ui.next.dataset.go === "guide"; endTour(); if (back) { location.hash = "#guide"; scrollTo({ top: 0 }); } return; }
@@ -122,13 +171,15 @@ function build() {
   });
   // Escape stops the walkthrough, except while the wheel is open: there it only closes the wheel.
   // (T.wheel is the wheel as of the last frame, because the wheel may already have closed itself by now.)
-  addEventListener("keydown", (ev) => { if (T && ev.key === "Escape" && !T.wheel && !wheelOpen()) endTour(); });
+  addEventListener("keydown", (ev) => { if (T && ev.key === "Escape" && !T.wheel && !wheelOpen()) stopTour(); });
 }
 
-export function startTour(g) {
+export function startTour(g, origin = location.hash) {
   if (!ui) build();
-  if (location.hash === "#guide") { location.hash = ""; }
-  T = { g, i: -1, lostSince: 0 };
+  const moves = !!g.steps[0].at; // a walkthrough between pages starts on its first page
+  if (moves) { if (location.hash !== g.steps[0].at) location.hash = g.steps[0].at; }
+  else if (location.hash === "#guide") { location.hash = ""; }
+  T = { g, i: -1, lostSince: 0, missingSince: 0, origin: moves ? origin : null };
   document.documentElement.classList.add("touring");
   ui.root.hidden = false;
   ui.dots.innerHTML = g.steps.map(() => "<i></i>").join("");
@@ -136,6 +187,18 @@ export function startTour(g) {
   cancelAnimationFrame(T.raf);
   const loop = () => { if (!T) return; frame(); T.raf = requestAnimationFrame(loop); };
   T.raf = requestAnimationFrame(loop);
+}
+
+// Stop: a walkthrough between pages goes back to where its guide was opened, with the guide open again.
+function stopTour() {
+  if (!T) return;
+  const { g, origin, i } = T, done = i >= g.steps.length;
+  endTour();
+  if (origin && !done) backToGuide(g, origin);
+}
+function backToGuide(g, origin) {
+  if (location.hash !== origin) location.hash = origin;
+  setTimeout(() => openGuide(g.id, origin, null), 200);
 }
 
 function endTour() {
@@ -148,7 +211,7 @@ function endTour() {
 }
 
 function go(i) {
-  T.i = i; T.lostSince = 0;
+  T.i = i; T.lostSince = 0; T.missingSince = 0;
   const steps = T.g.steps;
   if (i >= steps.length) return finish();
   const s = steps[i];
@@ -164,6 +227,7 @@ function go(i) {
   ui.next.dataset.go = "";
   ui.tap.textContent = s.tap || "";
   ui.stop.textContent = "Stop";
+  ui.prev.hidden = !(i > 0 && steps[i - 1].at);
   // Replay the little "pop" so each new step catches the eye.
   ui.bubble.classList.remove("pop"); void ui.bubble.offsetWidth; ui.bubble.classList.add("pop");
 }
@@ -173,8 +237,10 @@ function finish() {
   ui.root.classList.add("finish");
   [...ui.dots.children].forEach((d) => d.className = "on");
   ui.count.textContent = "All done";
-  ui.title.textContent = "Your weight is in!";
-  ui.text.textContent = "It shows on your card at the top and in your graph. Do this whenever you step on the scale.";
+  const [title, text] = FINISH[T.g.id] || ["All done", ""];
+  ui.title.textContent = title;
+  ui.text.textContent = text;
+  ui.prev.hidden = true;
   ui.swipe.hidden = true;
   ui.next.hidden = false;
   ui.next.textContent = "More how-tos";
@@ -204,6 +270,23 @@ function frame() {
     if (ui.next.textContent !== label) ui.next.textContent = label;
   }
   const spotEl = s.spot?.(), pointEl = (s.point || s.spot)?.();
+  if (s.at && !(spotEl?.getBoundingClientRect().width > 0)) { // the part to tap isn't here (moved, hidden, or not drawn)
+    T.missingSince ||= performance.now();
+    if (performance.now() - T.missingSince > MISSING_MS) {
+      const { g, origin } = T;
+      endTour();
+      toast(`Couldn't find "${s.title.replace(/^(Open|Tap) /, "")}" on this screen, so the walkthrough stopped.`, { kind: "error", ms: 5000 });
+      if (origin) backToGuide(g, origin);
+      return;
+    }
+  } else {
+    T.missingSince = 0;
+    if (s.at && T.shown !== T.i) { // once per step: bring the part to tap to the middle of the screen
+      T.shown = T.i;
+      const r = spotEl.getBoundingClientRect();
+      if (r.top < 90 || r.bottom > innerHeight - 160) spotEl.scrollIntoView({ block: "center", behavior: reduced() ? "auto" : "smooth" });
+    }
+  }
   place(spotEl, s, s.scroll ? null : pointEl);
 }
 
@@ -261,18 +344,24 @@ function place(spotEl, s, pointEl) {
   ui.tap.style.transform = `translate(${px(Math.max(8, Math.min(W - ui.tap.offsetWidth - 8, mx + (ex > sx ? -ui.tap.offsetWidth - 10 : 10))))}, ${px(my - 14)})`;
 }
 
-export function initGuides() {
+/** app.js: context() = { self, viewed } (who is signed in, whose journal "For" shows); shops() opens the Shops pop-up. */
+export function initGuides(h = {}) {
+  hooks = { ...hooks, ...h };
   $("guideSearch").addEventListener("input", drawList);
   $("guideSearch").addEventListener("keydown", (ev) => {
     if (ev.key === "Enter") { ev.preventDefault(); $("guideList").querySelector(".gcard")?.click(); }
   });
   $("guideList").addEventListener("click", (ev) => {
-    const g = GUIDES.find((x) => x.id === ev.target.closest(".gcard")?.dataset.g);
-    if (g?.widget) offerWidget(); // the widget sheet has its own steps and the download button
-    else if (g?.shops) return; // its card has [data-shops], which opens the Shops pop-up
-    else if (g) openSheet(g);
+    const g = guideOf(ev.target.closest(".gcard")?.dataset.g);
+    if (!g || !canUse(g, ctx())) { if (g) drawList(); return; } // "For" changed since the list was drawn
+    if (g.open === "widget") offerWidget(); // the widget sheet has its own steps and the download button
+    else if (g.open === "shops") return; // its card has [data-shops], which opens the Shops pop-up
+    else openSheet(g);
   });
   $("guideSheet").addEventListener("click", (ev) => { if (ev.target === $("guideSheet")) $("guideSheet").close(); }); // tap outside closes
   drawList();
   addEventListener("hashchange", () => { if (location.hash === "#guide") drawList(); });
+  $("me")?.addEventListener("change", () => { if (location.hash === "#guide") drawList(true); }); // the other person's view hides personal how-tos
+  // Who's signed in is known only after startup: draw again whenever the page is shown (a cold open on #guide too).
+  new MutationObserver(() => { if (!$("guide").hidden) drawList(); }).observe($("guide"), { attributes: true, attributeFilter: ["hidden"] });
 }

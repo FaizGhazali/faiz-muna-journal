@@ -58,6 +58,8 @@ export function backAction() {
   paint();
   return { label: `Back to ${r.label}`, run: goBack };
 }
+/** Is a way back already waiting? (A new hand-off would replace it: search and guides keep the earlier one.) */
+export const hasReturn = () => !!read();
 export function goBack() { const r = read(); clear(); if (r) location.hash = r.hash; }
 
 function paint() {

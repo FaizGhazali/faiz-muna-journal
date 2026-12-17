@@ -1,0 +1,125 @@
+<!doctype html><html lang="en" data-theme="light"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'"><title>Our Journal · Today</title>
+<style>
+:root {
+  /* Design studio visual contract (16 Dec 2026): paper, surface, ink, muted, border, action, action soft. */
+  --bg: #f7f4ed; --surface: #fffcf7; --surface-2: oklch(95.2% .008 85); --ink: #27283a; --muted: #65666f; --line: #dedbd3;
+  --accent: #414475; --on-accent: #ffffff; --accent-soft: #eeedf7;
+  /* Chapter accents: decorative only (labels, hero tints), never actions or status. #app[data-chapter] picks one. */
+  --ch-dearly: #9a6273; --ch-dearly-soft: #f5e8eb; --ch-grow: #55765d; --ch-grow-soft: #e6eee4; --ch-ledger: #8b6b35; --ch-ledger-soft: #f3ecdc;
+  --ch-meals: #a46249; --ch-meals-soft: #f7e9df; --ch-stocky: #526d86; --ch-stocky-soft: #e6edf3;
+  --chapter: var(--accent); --chapter-soft: var(--accent-soft);
+  /* Small text in a chapter colour: darkened toward ink so 11–14 px labels pass 4.5:1 on paper and on the tint. */
+  --chapter-ink: color-mix(in oklch, var(--chapter) 72%, var(--ink));
+  --under: #4b86c4; --good: #2c9a68; --over: #d99a1c; --obese: #c9483f; --good-soft: #d8f0e4; --gold: oklch(80% .15 85); --on-gold: oklch(28% .06 70);
+  --peach: oklch(93.5% .032 50); --sage: oklch(93.5% .03 140); --butter: oklch(95% .045 95); --sky: oklch(93.5% .028 240); --blush: oklch(93.5% .028 0);
+  --shadow: 0 1px 2px oklch(30% .03 275 / .05);
+  --shadow-lg: 0 2px 4px oklch(25% .03 275 / .06), 0 18px 40px -12px oklch(25% .03 275 / .28);
+  --scrim: oklch(20% .02 275 / .55);
+  --r: 18px; --r-sm: 10px; --r-ctl: 12px;
+  --ease: cubic-bezier(.16, 1, .3, 1);
+  --spot-ink: #353969;
+  --display: "Fraunces", Georgia, serif;
+  --body: "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif;
+}
+:root[data-theme="dark"] {
+  --spot-ink: oklch(80% .06 275);
+  --bg: oklch(17.5% .014 275); --surface: oklch(21.5% .016 275); --surface-2: oklch(25.5% .018 275); --ink: oklch(94.5% .008 80); --muted: oklch(75% .014 275); --line: oklch(31% .018 275);
+  --accent: oklch(78% .11 275); --on-accent: oklch(20% .04 275); --accent-soft: oklch(32% .06 275);
+  --under: #6ea6de; --good: #4cbb88; --over: #e6b144; --obese: #e4736a; --good-soft: #1c3a2e; --gold: oklch(82% .14 85); --on-gold: oklch(24% .05 70);
+  --peach: oklch(32% .035 50); --sage: oklch(31% .03 140); --butter: oklch(33% .035 95); --sky: oklch(31% .03 240); --blush: oklch(31% .03 0);
+  --shadow: 0 1px 2px oklch(0% 0 0 / .3);
+  --shadow-lg: 0 2px 4px oklch(0% 0 0 / .3), 0 18px 40px -12px oklch(0% 0 0 / .7);
+  --scrim: oklch(8% .01 275 / .7);
+  color-scheme: dark }
+*{box-sizing:border-box}body{background:var(--bg);color:var(--ink);font:16px/1.5 var(--body);margin:0 auto;padding:16px;max-width:512px;overflow-wrap:anywhere}
+header,nav,.row,aside{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}header{font: bold 22px var(--display);margin-bottom:24px}main{background:var(--surface);padding:20px;border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow)}
+h1,h2{font: bold 32px/1.13 var(--display);margin:8px 0 14px;letter-spacing:-.025em}h2{font-size:23px}p{color:var(--muted);margin:10px 0 18px}small,aside{font-size:14px;color:var(--muted)}aside{margin:26px 0;border-top:1px dashed var(--muted);padding-top:14px}aside label{flex:1;margin:0}aside button{align-self:end}
+button,input,select{min-height:46px;min-width:44px;max-width:100%;padding:9px 13px;background:var(--surface);color:var(--accent);font:600 16px/1.35 var(--body);border:1px solid var(--line);border-radius:var(--r-ctl);cursor:pointer}
+input,select{display:block;width:100%;margin-top:5px;border-radius:10px;border-color:var(--muted);color:var(--ink);font-weight:400}input{cursor:text}label{display:block;font-weight:600;margin:14px 0}
+button:hover,button[aria-pressed=true],.band{background:var(--accent-soft);border-color:var(--accent)}.primary{background:var(--accent);color:var(--on-accent);width:100%;margin-top:10px}.primary:hover{background:var(--accent)}:focus-visible{outline:3px solid var(--accent);outline-offset:2px}h1:focus{outline:none}
+.spot{width:56px;color:var(--spot-ink);vertical-align:middle}.art{display:flex;justify-content:center;gap:0;margin:8px 0 24px}.art svg{width:19%}.art svg:nth-child(even){transform:translateY(-10px)}
+.list{display:grid;gap:8px}.list button{text-align:left;display:flex;align-items:center;gap:12px;padding:7px 12px}.list button:after{content:"›";margin-left:auto}.list button[aria-pressed=true]:after{content:"✓"}.list small{font-weight:400;display:block;color:var(--ink)}.band{padding:12px;border-radius:10px;margin:12px 0;color:var(--ink)}nav{margin:14px 0}nav button,.row button{flex:auto}button+button{margin:0}form>.row{margin-top:10px}#error:empty{display:none}#error{margin:12px 0;font-weight:600}hr{border:0;border-top:1px solid var(--line);margin:20px 0}
+body{max-width:550px}header{margin-bottom:14px}section{padding:15px 0;border-bottom:1px solid var(--line)}section:last-child{border:0}.focus{padding:16px;border:1px solid var(--line);border-radius:16px;background:var(--surface-2)}.focus .spot{float:right;width:72px}.focus h2{margin-top:12px}.focus .row,main>button,section .row{margin-top:8px}.row h2{margin:0}.date{margin-top:0;font-size:14px}h1{margin-bottom:5px}.tile{display:flex;gap:12px;align-items:center;width:100%;text-align:left;margin:8px 0}.tile span{flex:1}.tile small{display:block;font-weight:400}.tile svg{width:46px}main>button{display:block;width:100%}aside label{min-width:170px}.focus button{padding-inline:8px} </style>
+<header><span id="where">Today</span><button id="theme">Night</button></header><main id="page"></main><nav id="menu"></nav>
+<aside><label>Offline demo · scenario<select id="scenario"><option>Bill due today</option><option>Quiet day</option><option>Overdue and imminent</option><option>Offline</option><option>Rejected payment tick</option></select></label><button id="reset">Reset</button><button id="advance">Advance 1 hour</button><button id="partner">Partner marks paid</button><button id="switch"></button><button id="reopen"></button><small>Sample data only. Changing scenario or reloading clears this run.</small></aside>
+<script>
+// One small picture per journal (the "spots", Dec 2026 artwork): drawn beside the journal name in the header, the
+// phone top bar and the wheel hub. Outlines are currentColor, so .spot sets them from --spot-ink and they follow day / night;
+// the pastel fills are artwork, like the crochet drawings. Keys are the wheel ids (weight = Grow). spot(id) gives "" for others.
+const ROOT = `viewBox="0 0 160 120" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"`;
+const SPOTS = {
+  meals: '<ellipse cx="80" cy="104" rx="62" ry="6" fill="#8682ae" opacity=".22" stroke="none"/><path fill="none" d="M20 65v10m-5-5h10M137 48v10m-5-5h10"/><circle cx="27" cy="86" r="2" fill="#efb65f"/><path fill="#efb65f" d="M80 69L122 16L126 19L92 71ZM87 74L136 27L139 31L98 74Z"/><path fill="#fff8e8" d="M35 63Q37 45 52 48Q56 33 71 42Q86 31 94 49Q108 44 121 64Z"/><path fill="#a3bf90" d="M34 62Q48 40 67 62Z"/><circle cx="83" cy="55" r="10" fill="#efb65f"/><path fill="#fff8e8" d="M65 95V105H95V95Z"/><path fill="#b5bce7" d="M29 62H131Q123 100 80 100Q37 100 29 62Z"/><path fill="#fff8e8" d="M54 76q6 13 13 0q6 13 13 0q6 13 13 0q6 13 13 0"/>',
+  weight: '<ellipse cx="80" cy="104" rx="62" ry="6" fill="#8682ae" opacity=".22" stroke="none"/><path fill="none" d="M20 65v10m-5-5h10M137 48v10m-5-5h10"/><circle cx="27" cy="86" r="2" fill="#efb65f"/><path fill="none" d="M77 80Q76 46 99 25M80 60L60 42"/><path fill="#a3bf90" d="M80 55Q76 18 119 18Q116 55 80 55ZM76 58Q42 60 40 30Q72 28 76 58Z"/><path fill="none" d="M80 55L103 31M76 58L54 41"/><path fill="#ea9473" d="M54 77H104L97 105H61Z"/><path fill="#fff8e8" d="M50 69H108V79H50Z"/><path fill="none" d="M71 88l7 7 10-10"/>',
+  diary: '<ellipse cx="80" cy="104" rx="62" ry="6" fill="#8682ae" opacity=".22" stroke="none"/><path fill="none" d="M20 65v10m-5-5h10M137 48v10m-5-5h10"/><circle cx="27" cy="86" r="2" fill="#efb65f"/><path fill="#b5bce7" d="M31 39H128V103H31Z"/><path fill="#fff8e8" d="M80 40Q59 24 35 32V94Q58 87 80 101Q101 87 124 94V32Q99 24 80 40Z"/><path fill="none" d="M80 40V101M45 49l23 4M45 60l23 4M45 71l15 3"/><path fill="#ea9473" d="M102 73C75 55 98 45 102 55C111 43 128 56 102 73Z"/><path fill="#efb65f" d="M88 36V23H98V34L93 40Z"/>',
+  stocky: '<ellipse cx="80" cy="104" rx="62" ry="6" fill="#8682ae" opacity=".22" stroke="none"/><path fill="none" d="M20 65v10m-5-5h10M137 48v10m-5-5h10"/><circle cx="27" cy="86" r="2" fill="#efb65f"/><path fill="#efb65f" d="M40 74L27 32Q31 16 43 24L74 69Z"/><path fill="none" d="M34 42l13-7M41 54l13-7"/><path fill="#a3bf90" d="M77 66Q48 25 72 22Q87 15 90 49Q104 12 118 27Q135 42 103 65Z"/><path fill="none" d="M82 57L74 34M91 59l20-25"/><circle cx="111" cy="58" r="16" fill="#ea9473"/><path fill="#fff8e8" d="M32 57H128L120 104H40Z"/><path fill="none" d="M53 71Q79 113 107 71M32 65H128"/><circle cx="53" cy="71" r="3" fill="#efb65f"/><circle cx="107" cy="71" r="3" fill="#efb65f"/>',
+  ledger: '<ellipse cx="80" cy="104" rx="62" ry="6" fill="#8682ae" opacity=".22" stroke="none"/><path fill="none" d="M20 65v10m-5-5h10M137 48v10m-5-5h10"/><circle cx="27" cy="86" r="2" fill="#efb65f"/><path fill="currentColor" d="M36 49V40Q36 33 45 33H113V53Z"/><path fill="#a3bf90" d="M52 47L64 15L110 32L104 52Z"/><path fill="#fff8e8" d="M62 44L95 16L120 44L108 58Z"/><path fill="#b5bce7" d="M36 42Q37 48 47 48H121V102H45Q36 102 36 93Z"/><path fill="#fff8e8" d="M125 63H102a11 11 0 0 0 0 22h23Z"/><circle cx="103" cy="74" r="3" fill="currentColor"/><circle cx="44" cy="91" r="15" fill="#efb65f"/><path fill="none" stroke-width="2.2" d="M36.5 97V85h3.5q3 0 3 3t-3 3h-3.5m3.5 0l3 6M46 97V85l3.5 6 3.5-6v12"/>',
+};
+const hasSpot = (id) => Object.hasOwn(SPOTS, id);
+const spot = (id, cls = "") => (hasSpot(id) ? `<svg class="spot${cls ? " " + cls : ""}" ${ROOT} aria-hidden="true" focusable="false">${SPOTS[id]}</svg>` : "");
+
+const $=id=>document.getElementById(id),btn=(k,t,main=false)=>'<button data-act="'+k+'" class="'+(main?'primary':'')+'">'+t+'</button>',row=(...a)=>'<div class="row">'+a.join('')+'</div>',band=t=>'<div class="band" role="status">'+t+'</div>',select=(id,t,opts,v)=>'<label>'+t+'<select id="'+id+'">'+Object.entries(opts).map(([k,n])=>'<option value="'+k+'" '+(v===k?'selected':'')+'>'+n+'</option>').join('')+'</select></label>';
+const pages={today:'Today',weight:'Grow Today',ledger:'Ledger',meals:'Meals',diary:'Dearly',stocky:'Stocky',calendar:'Calendar'},links={ledger:'Spending',weight:'Grow Today',meals:'Meals',diary:'Dearly',stocky:'Shopping list'},cards={habits:'Habits',stocky:'Shopping list',meals:'Meals',ledger:'Ledger'},data={habits:'One walk planned',stocky:'2 items to buy',meals:'Breakfast logged',ledger:'Review spending'},icons={habits:'weight',stocky:'stocky',meals:'meals',ledger:'ledger'};
+let mode,person,profiles,paid,late,fail,view,draft,from;
+function reset(){
+mode=$('scenario').selectedIndex;person='Amir';paid=false;late=false;fail=mode===4;
+profiles={Amir:{opening:'today',shortcuts:['ledger','stocky'],favourites:['habits','stocky','meals'],hidden:{}},Lina:{opening:'weight',shortcuts:['meals','diary'],favourites:['meals','ledger'],hidden:{}}};draw('today')
+}
+const mine=()=>profiles[person],quiet=()=>mode===1,busy=()=>mode===3;
+function priority(){
+if(quiet()||busy())return null;
+let choices=[];
+if(!paid)choices.push(['bill',mode===2?'Overdue · 16 Dec':'Due today','Internet bill','RM89.00 · Shared bill','Review in Ledger']);
+if(mode===2&&!late)choices.push(['calendar','In 30 minutes','Collect parcel','10.30 am · Shared event','Open Calendar']);
+if(person==='Amir')choices.push(['weight','Planned for today','Take a walk','Your plan in Grow','Open Grow']);
+choices.push(['stocky','Optional','Check the list','Two things to pick up','Open shopping list']);
+return choices.find(([id])=>!mine().hidden[id]||(mine().hidden[id]==='later'&&late))
+}
+function draw(v,msg='',focus=''){
+view=v;where.textContent=v==='today'?'Today':'Our Journal';let p=mine(),html='',title=pages[v]||'',nav='',back=btn('today','← Back to Today');
+if(v==='today'){
+title='Hello, '+person;let a=priority();
+html='<p class="date">Thursday, 17 December 2026 · '+(late?'11.00':'10.00')+' am</p>';
+if(busy())html+=band('Couldn’t check your bills. Try again when connected.')+btn('retry','Retry',true);
+else if(a)html+='<section class="focus">'+spot(a[0]==='bill'?'ledger':a[0])+'<small>'+a[1]+'</small><h2>'+a[2]+'</h2><p>'+a[3]+'</p>'+btn(a[0],' '+a[4],true)+row(btn('later','Later · 1 hour'),btn('dismiss','Dismiss today'))+'</section>';
+else html+=band('Nothing needs your attention right now.');
+html+='<section>'+row('<h2>Calendar</h2>',btn('calendar','See all'))+(quiet()?'<p>No upcoming events.</p>':(mode===2&&!late?'<b>10.30 am · Collect parcel</b><br>':'')+'<b>6.30 pm · Family dinner</b><br><small>Tomorrow · 9.00 am · Market</small>')+'</section>';
+html+='<section><h2>Shortcuts</h2>'+row(...p.shortcuts.map(k=>btn(k,links[k])))+'</section>';
+html+='<section>'+row('<h2>Favourites</h2>',btn('edit','Arrange'))+p.favourites.map(k=>'<button class="tile" data-act="'+(k==='habits'?'habits':k)+'">'+spot(icons[k])+'<span>'+cards[k]+'<small>'+(quiet()?'Open journal':person==='Lina'&&k==='meals'?'Lunch logged':data[k])+'</small></span>›</button>').join('')+(p.favourites.length?'':'<p>Add up to three cards.</p>')+'</section>';
+if(!quiet())html+='<section><h2>Shared updates</h2><p>'+(paid?'Internet bill marked paid.':'Family dinner added to Calendar.')+'</p></section>';
+nav=btn('edit','My Today')+btn('weight','Grow Today')+btn('wheel','Journals')
+}else if(v==='bill'){
+title='Ledger';html=spot('ledger')+'<h2>Internet bill</h2><p>RM89.00 · Due '+(mode===2?'16':'17')+' December</p>'+(paid?band('Already marked paid.'):band('This marks the shared bill as paid for December. It does not transfer money or create an expense.')+btn('pay','Mark paid · RM89.00',true))+back
+}else if(v==='edit'){
+title='My Today';html='<p>Only '+person+'’s choices change.</p>'+select('opening','Open the app on',{resume:'Resume as before',...pages},draft.opening)+'<hr><h2>Shortcuts</h2>'+draft.shortcuts.map((k,i)=>select('link'+i,'Shortcut '+(i+1),links,k)).join('')+'<hr><h2>Favourites · '+draft.favourites.length+' of 3</h2>';
+draft.favourites.forEach((k,i)=>{html+='<section><b>'+cards[k]+'</b>'+row(i?btn('up'+i,'↑ Up'):'',i<draft.favourites.length-1?btn('down'+i,'↓ Down'):'',btn('remove'+i,'Remove'))+'</section>'});
+if(draft.favourites.length<3)html+=row(...Object.keys(cards).filter(k=>!draft.favourites.includes(k)).map(k=>btn('add'+k,'+ '+cards[k])));
+html+='<p id="error" role="alert"></p>'+btn('save','Save my Today',true)+btn('today','Cancel')
+}else if(v==='wheel'){title='Journals';html=Object.keys(links).map(k=>'<button class="tile" data-act="'+k+'">'+spot(k)+(k==='weight'?'Grow':pages[k])+'</button>').join('')+back}
+else if(v==='calendar'){html='<p>Shared Calendar · 17 December</p>'+(quiet()?band('No plans.'):band((mode===2?'10.30 am · Collect parcel<br>':'')+'6.30 pm · Family dinner<br>Tomorrow · 9.00 am · Market'))+back}
+else if(v==='habits'){title='Habits';html=spot('weight')+'<p>Grow · '+person+'</p>'+band(quiet()?'No plans today.':'Walk · Today')+back}
+else{if(v==='resume')title='Meals';html=spot(v==='resume'?'meals':v)+'<p>'+person+' · '+({weight:'Health, habits & hobbies',stocky:'Shopping list',meals:'The day so far',ledger:'Spending and bills',diary:'Your writing',resume:'Last dashboard on this demo device'})[v]+'</p>'+(v==='weight'?btn('habits','Habits'):v==='ledger'&&!quiet()?btn('bill',paid?'Internet · Paid':'Review Internet bill'):v==='stocky'&&!quiet()?band('Rice · Milk'):'')+back}
+$('page').innerHTML='<h1 tabindex="-1">'+title+'</h1>'+(msg?band(msg):'')+html;$('menu').innerHTML=nav;
+$('advance').hidden=late||v!=='today'||quiet()||busy();$('partner').hidden=paid||quiet()||busy()||v==='edit';$('switch').textContent='Sign in as '+(person==='Amir'?'Lina':'Amir');$('reopen').textContent='Reopen as '+person;
+let target=focus&&document.querySelector('[data-act="'+focus+'"]');if(target)target.focus();else{$('page').querySelector('h1').focus();scrollTo(0,0)}
+}
+function remember(){draft.opening=$('opening').value;draft.shortcuts=[$('link0').value,$('link1').value]}
+function act(a){
+if(view==='edit')remember();
+if(a==='edit'){draft=structuredClone(mine());return draw('edit')}
+if(a==='save'){if(draft.shortcuts[0]===draft.shortcuts[1]){$('error').textContent='Choose two different shortcuts.';$('link1').focus();return}profiles[person]=draft;return draw('today','Your Today is saved.')}
+if(/^(up|down|remove|add)/.test(a)){let f=draft.favourites,i=Number(a.slice(-1));if(a.startsWith('add'))f.push(a.slice(3));else if(a.startsWith('remove'))f.splice(i,1);else{let j=i+(a.startsWith('up')?-1:1);[f[i],f[j]]=[f[j],f[i]]}return draw('edit','Order updated. Save to keep it.',a.startsWith('up')?'down'+(i-1):a.startsWith('down')?'up'+(i+1):'save')}
+if(a==='later'||a==='dismiss'){let id=priority()[0];mine().hidden[id]=a;return draw('today',a==='later'?'Set aside until 11.00 am.':'Dismissed for today. Your records are unchanged.')}
+if(a==='retry'){mode=0;return draw('today','Connected.')}
+if(a==='pay'){if(fail){fail=false;return draw('bill','That didn’t save. Try again.')}paid=true;return draw('bill','Saved in Ledger.')}
+draw(a)
+}
+document.onclick=e=>{let a=e.target.closest('[data-act]')?.dataset.act;if(a)act(a)};
+document.onkeydown=e=>{if(e.key==='Escape'&&view!=='today')draw('today')};
+$('theme').onclick=()=>{let d=document.documentElement.dataset;d.theme=d.theme==='dark'?'light':'dark';$('theme').textContent=d.theme==='dark'?'Day':'Night'};
+$('scenario').onchange=$('reset').onclick=reset;
+$('switch').onclick=()=>{person=person==='Amir'?'Lina':'Amir';draw('today','Signed in as '+person+'.')};
+$('advance').onclick=()=>{late=true;draw('today')};$('partner').onclick=()=>{paid=true;draw(view,'Your partner marked Internet paid.')};
+$('reopen').onclick=()=>draw(mine().opening);reset()
+</script></html>
+
+
