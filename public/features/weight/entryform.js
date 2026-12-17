@@ -16,6 +16,7 @@ import { confirmDelete } from "../../core/confirm.js";
 import { canEdit } from "../../core/owner.js";
 import { $, esc, parse, today, fmt } from "../../core/util.js";
 import { handOff } from "../../core/returnto.js";
+import { initScaleForm, showScale, readScaleBoxes, saveOffer, scaleBusy } from "./scaleform.js"; // the smart scale's report
 
 let entriesCol, people = () => [], entries = () => [], commit, token = null;
 let editingId = null; // the entry being edited, or null for a new one
@@ -32,6 +33,7 @@ export function initEntryForm(opts) {
   $("cancelEdit").addEventListener("click", () => { resetForm(); $("formMsg").textContent = ""; });
   $("feed").addEventListener("click", feedClick);
   dropHeld("run"); // run pictures are no longer kept: any still waiting on this phone for OneDrive go
+  initScaleForm({ token, people, editing: () => !!editingId });
 }
 
 // The person radio buttons, once the people are known. Each person writes only their own entries, so once
@@ -121,6 +123,8 @@ export function resetForm() {
   $("form").reset();
   showRun(null);
   $("runMsg").textContent = "";
+  showScale(null);
+  $("scaleMsg").textContent = "";
   $("date").value = today();
   try { const last = localStorage.getItem("journal-person"); if (last && $("person-" + last)) $("person-" + last).checked = true; } catch (_) {}
   $("formTitle").textContent = "Write today's entry";
@@ -135,6 +139,8 @@ function startEdit(id) {
   $("weight").value = typeof e.weight === "number" ? e.weight : "";
   showRun(e.run || null);
   $("runMsg").textContent = "";
+  showScale(e.body || null);
+  $("scaleMsg").textContent = "";
   $("note").value = e.note || "";
   $("formTitle").textContent = "Edit entry";
   $("save").textContent = "Save changes";
@@ -153,19 +159,23 @@ async function save(ev) {
   if (!date) { msg.textContent = "Pick a date for this entry."; return; }
   if (weight !== null && !(weight >= 30 && weight <= 250)) { msg.textContent = "Enter a weight between 30 and 250 kg."; return; }
   if (typed.error) { msg.textContent = typed.error; return; }
+  const scale = readScaleBoxes(weight);
+  if (scale.error) { msg.textContent = scale.error; return; }
   const id = `${person}_${date}`, existing = all.find((e) => e.id === id), wasEditing = editingId;
   // A new entry on a day that already has one fills in only what was typed, so nothing written earlier is lost;
   // the mood (rated on its own card) and anything else on the day always stay (entryBody in logic/grow.js).
   const was = wasEditing ? all.find((e) => e.id === wasEditing) || {} : existing || {};
   if (typed.run && was.run?.pic && runLink) typed.run.pic = was.run.pic; // an older picture link: the boxes don't hold it, so carry it over
-  const body = entryBody({ person, date, was, typed: { weight: weight ?? undefined, run: typed.run, note }, editing: !!wasEditing, now: Date.now() });
-  if (!body) { msg.textContent = "Add a weight, a run picture or a note first."; return; }
+  const body = entryBody({ person, date, was, typed: { weight: weight ?? undefined, run: typed.run, body: scale.body, note }, editing: !!wasEditing, now: Date.now() });
+  if (!body) { msg.textContent = "Add a weight, a run, a scale report or a note first."; return; }
   if (body.mood != null && !isMood(body.mood)) delete body.mood;
   $("save").disabled = true;
   const who = people().find((p) => p.id === person).name;
   const done = `${existing || wasEditing ? "Updated" : "Saved"} ${who}'s entry for ${fmt(date, { day: "numeric", month: "short" })}.`;
   try { await commit(() => setDoc(doc(entriesCol, id), body), done); } catch (_) { $("save").disabled = false; return; }
   if (wasEditing && wasEditing !== id) await commit(() => deleteDoc(doc(entriesCol, wasEditing)));
+  const profiled = await saveOffer(scale.profile); // height / sex from the report, only when ticked (your own profile)
+  if (profiled === false) toast("Your entry saved, but your profile couldn't be updated. Change it in Settings, My profile.", { kind: "error" });
   try { localStorage.setItem("journal-person", person); } catch (_) {}
   resetForm();
   msg.textContent = done;
@@ -176,7 +186,7 @@ async function save(ev) {
 // An entry already being typed or edited is never replaced: the form just comes into view and says so. Saving a new
 // entry on a day that has one fills in only what was typed (entryBody), so the day's mood and the rest stay.
 export function openEntryFor(person, date, back) {
-  const busy = !!editingId || !!$("weight").value.trim() || !!$("note").value.trim() || !$("runFields").hidden;
+  const busy = !!editingId || !!$("weight").value.trim() || !!$("note").value.trim() || !$("runFields").hidden || scaleBusy();
   if (!busy && canEdit(person) && $("person-" + person)) { resetForm(); $("person-" + person).checked = true; $("date").value = date && date <= today() ? date : today(); }
   if (back) handOff(back);
   const go = () => {
@@ -196,7 +206,7 @@ async function feedClick(ev) {
   if (act === "del") {
     const e = entries().find((x) => x.id === id); if (!e || !canEdit(e.person)) return;
     const p = people().find((x) => x.id === e.person);
-    const what = [typeof e.weight === "number" && "weight", (e.run || typeof e.minutes === "number") && "exercise", e.mood && "mood", e.note && "note"].filter(Boolean);
+    const what = [typeof e.weight === "number" && "weight", (e.run || typeof e.minutes === "number") && "exercise", e.body && "scale reading", e.mood && "mood", e.note && "note"].filter(Boolean);
     const ok = await confirmDelete({ title: `Delete ${p ? `${p.name}'s` : "this"} entry for ${parse(e.date).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}?`, yes: "Delete entry",
       body: what.length ? `<p>The day's ${esc(what.join(", ").replace(/, ([^,]*)$/, " and $1"))} go${what.length === 1 ? "es" : ""} with it.</p>` : "" });
     if (!ok) return;

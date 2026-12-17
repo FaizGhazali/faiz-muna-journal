@@ -773,6 +773,7 @@ try {
   <div class="g-health">
     <section class="panel g-base" id="baselineRow" aria-label="Baseline" data-title="Baseline"></section>
     <section class="panel g-sum" id="healthSum" aria-label="Weight" data-title="Weight"></section>
+    <section class="panel g-body" id="healthBody" aria-label="Body composition" data-title="Body composition" hidden></section>
     <section class="panel g-run" id="healthRun" aria-label="Movement" data-title="Movement"></section>
   </div>
   <div class="jslot" data-slot="weight"><p class="eyebrow jhead">Weight, BMI and fitness, each of you</p><section class="people" id="people" aria-label="Progress"></section></div>
@@ -815,6 +816,17 @@ try {
           </div>
           <div class="actions"><button type="button" class="mini" id="runRemove">Remove run</button></div>
         </fieldset>
+        <div class="lbl">
+          <span>Body composition <small>From your smart scale's report</small></span>
+          <div class="runpick">
+            <select id="scaleSource" aria-label="Smart scale"><option value="arboleaf">Arboleaf</option></select>
+            <button type="button" id="scalePick">Add scale report</button>
+            <input type="file" id="scaleFile" accept="application/pdf,.pdf,image/*" hidden>
+          </div>
+          <progress id="scaleBar" max="1" value="0" hidden></progress>
+          <small id="scaleMsg" role="status"></small>
+        </div>
+        <fieldset id="scaleFields" hidden></fieldset>
         <label for="note">Notes <small>Meals, sleep, how the day went</small><textarea id="note" maxlength="2000"></textarea></label>
         <div class="actions">
           <button type="submit" class="primary" id="save">Save entry</button>

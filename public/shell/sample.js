@@ -305,6 +305,15 @@ export function sampleData(now = new Date()) {
   if (!Object.values(entries).some((e) => e.person === "p1" && e.date === ago(2) && e.run)) hday("p1", 2, { restDay: true });
   hday("p1", 0, { sleepMin: 430 });
   for (const n of [12, 9, 5]) hday("p2", n, { sleepMin: 450 + n * 5, energy: 3 + (n % 2) });
+  // Smart-scale readings for Amir (logic/body.js), made up and fixed (no random draws, so the rest stays the same).
+  [[28, 24.1, 39.6, 11], [14, 23.4, 39.9, 11], [1, 22.9, 40.2, 10]].forEach(([n, fatPct, skeletalKg, visceral]) => {
+    const id = `p1_${ago(n)}`, e = entries[id] || (entries[id] = { person: "p1", date: ago(n) });
+    e.weight ??= r1(plan.p1.kg[0] + (plan.p1.kg[1] - plan.p1.kg[0]) * (1 - n / DAYS));
+    const fatKg = Math.round(e.weight * fatPct) / 100, leanKg = Math.round((e.weight - fatKg) * 100) / 100;
+    e.body = { scale: "arboleaf", by: "gemini", time: "07:10", at: stamp(n), weight: e.weight, fatPct, fatKg, leanKg, skeletalKg, visceral,
+      waterPct: Math.round((54 + (24.1 - fatPct)) * 10) / 10, bmr: Math.round(370 + 21.6 * leanKg - 2), musclePct: Math.round((leanKg / e.weight) * 900) / 10,
+      ranges: { fatPct: [10, 20], skeletalKg: [27, 33], waterPct: [50, 65] } };
+  });
   const prefs = { p1: { person: "p1", baselineSince: ago(3), created: hAt - 3 * 864e5, updated: hAt - 3 * 864e5 } };
   return { config: { people: { people } }, calendarEvents, healthDays, prefs, entries, activities, habitDays, moves, foods, mealSets, meals, burns, diary, pantry, buys, prices, shopList, kinds, ledgerAccounts, ledgerPrograms, ledgerTxns, ledgerPlan, ledgerCommitments, ledgerPaid, ledgerIncome, ledgerShops };
 }

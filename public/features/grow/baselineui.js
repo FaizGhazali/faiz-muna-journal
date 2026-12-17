@@ -7,7 +7,8 @@ import { ico } from "../../core/icons.js";
 import { selfId } from "../../core/owner.js";
 import { journalView } from "../../core/journal.js";
 import { toast } from "../../core/toast.js";
-import { QUALITY, missingOn, sleepText, SCALE_WORDS } from "../../logic/baseline.js";
+import { QUALITY, missingOn, sleepText, SCALE_WORDS, COMPOSITION_KEYS, LEAN_FRESH_DAYS } from "../../logic/baseline.js";
+import { BODY_FIELDS } from "../../logic/body.js";
 import { view, settled, onBaselineChange, startWeek, sinceOf, isPending } from "./baselinedata.js";
 import { openCheckin } from "./checkin.js";
 import { $, esc, fmt, addDays, today } from "../../core/util.js";
@@ -176,8 +177,19 @@ function change(c, unit, fmtV = (x) => `${x > 0 ? "+" : x < 0 ? "−" : ""}${Mat
 function row(key, title, summary, body) {
   return `<details class="bl-row" data-row="${key}"${openRows.has(key) ? " open" : ""}><summary data-key="row-${key}"><b>${title}</b><span>${summary}</span></summary><ul class="bl-lines">${body}</ul></details>`;
 }
+// Body composition lines (the scale's latest reading of each, and the change since the scan before).
+const COMP_UNIT = { fatPct: "%", fatKg: " kg", skeletalKg: " kg", leanKg: " kg", visceral: "", waterPct: "%", bmr: " kcal" };
+function compLines(cp) {
+  if (!cp?.scans) return "";
+  return COMPOSITION_KEYS.filter((k) => k !== "bmr" && cp[k]).map((k) => {
+    const m = cp[k], f = BODY_FIELDS[k], u = COMP_UNIT[k];
+    const ch = m.change != null ? ` (${m.change > 0 ? "+" : m.change < 0 ? "−" : "±"}${Math.abs(m.change)}${u === "%" ? " points" : u} since ${short(m.previousDate)})` : "";
+    return line(f.label, `${m.value}${u} on ${short(m.date)}${ch}`, { coverage: `${plural(m.n, "scan")}`, n: null, eligible: null, quality: m.n === 1 ? "reading" : "", lastDate: null });
+  }).join("");
+}
+
 function knowHtml(v, r, mine) {
-  const { weight, waist } = r.body, n = r.nutrition, a = r.activity, rc = r.recovery, e = r.energy;
+  const { weight, waist, composition: cp } = r.body, n = r.nutrition, a = r.activity, rc = r.recovery, e = r.energy;
   const first = r.observed === 0;
   const kg = (x) => `${x.toFixed(1)} kg`;
   const body = row("body", "Body", esc(weight.value != null ? `Average weight ${kg(weight.value)} · ${plural(weight.n, "weigh-in")}` : "No weigh-ins in these days"),
@@ -185,7 +197,8 @@ function knowHtml(v, r, mine) {
     line("Latest weigh-in", weight.latest != null ? `${kg(weight.latest)} on ${short(weight.lastDate)}` : null, null) +
     line("Waist", waist.value != null ? `${waist.value} cm on ${short(waist.lastDate)}${waist.change != null ? ` (${waist.change > 0 ? "+" : waist.change < 0 ? "−" : ""}${Math.abs(waist.change)} cm since ${short(waist.previousDate)})` : ""}` : null,
       { ...waist, coverage: waist.coverage, n: null, eligible: null }) +
-    `<li class="bl-meta">${src("measurement", "Weight from the weight form, waist from the check-in")}. Averages use only days with a reading; missing days are never filled in.</li>`);
+    compLines(cp) +
+    `<li class="bl-meta">${src("measurement", `Weight from the weight form, waist from the check-in${cp?.scans ? ", body composition from your scale's reports (a device estimate)" : ""}`)}. Averages use only days with a reading; missing days are never filled in.</li>`);
   const kc = n.kcal, lg = n.logged;
   const nut = row("nutrition", "Nutrition", esc(lg.days ? `Meals logged on ${plural(lg.days, "day")} · ${lg.confirmed} confirmed complete` : "No meals logged in these days"),
     line("Average intake, complete days", kc.value != null ? `${kc.value.toLocaleString()} kcal` : null, kc) +
@@ -212,7 +225,8 @@ function knowHtml(v, r, mine) {
     `<li class="bl-meta">${src("self-report", "From the check-in; sleep counts on the day you woke")}. Changes are described, never diagnosed.</li>`);
   const energy = `<details class="bl-row bl-energy" data-row="energy"${openRows.has("energy") ? " open" : ""}><summary data-key="row-energy"><b>How we estimate energy</b><span>${e.off ? esc(e.why) : `About ${e.daily.toLocaleString()} kcal a day, assuming light activity`}</span></summary>
     <ul class="bl-lines">${e.off ? `<li class="bl-meta">${esc(e.why)} Your logs and averages above stay as they are.</li>` : `
-      <li><span class="bl-l">Estimated resting burn (BMR)</span><span class="bl-v">${esc(`${e.restingShown.toLocaleString()} kcal a day`)}</span><small class="bl-why">Mifflin–St Jeor equation, which predicts resting energy from ${esc(`${e.kg.toFixed(1)} kg`)} (this period's average), your height, age ${e.age} and sex.${e.caveat ? ` ${esc(e.caveat)}` : ""}</small></li>
+      <li><span class="bl-l">Estimated resting burn (BMR)</span><span class="bl-v">${esc(`${e.restingShown.toLocaleString()} kcal a day`)}</span><small class="bl-why">${e.formula === "katch" ? `Katch–McArdle equation, which predicts resting energy from fat-free mass: ${esc(`${e.lean.kg} kg`)} from your scale on ${esc(short(e.lean.date))} (370 + 21.6 × fat-free kg). Used while a scan is under ${LEAN_FRESH_DAYS} days old.` : `Mifflin–St Jeor equation, which predicts resting energy from ${esc(`${e.kg.toFixed(1)} kg`)} (this period's average), your height, age ${e.age} and sex.${e.caveat ? ` ${esc(e.caveat)}` : ""}`}</small></li>
+      ${e.scaleBmr != null ? `<li><span class="bl-l">Your scale's own BMR</span><span class="bl-v">${esc(`${e.scaleBmr.toLocaleString()} kcal a day`)}</span><small class="bl-why">The figure printed on the scale's report: a device estimate, shown on its own and never averaged with the formula.</small></li>` : ""}
       <li><span class="bl-l">Light-activity day</span><span class="bl-v">${esc(`about ${e.daily.toLocaleString()} kcal`)}</span><small class="bl-why">Resting burn × ${e.factor}, the app's own light-activity assumption, rounded to 10 kcal. Assumes light activity: actual needs may differ on training days. It isn't fitted to you.</small></li>
       <li><span class="bl-l">Watch total, separately</span><span class="bl-v">${esc(a.burn.value != null ? `${a.burn.value.toLocaleString()} kcal a day` : "None typed")}</span><small class="bl-why">${a.burn.value != null ? `Average of ${plural(a.burn.n, "day")} typed from a watch: a device estimate, shown on its own and never averaged with the formula.` : "Type a watch total in the check-in to see it here."}</small></li>`}
       <li class="bl-meta">No targets or advice: these describe, they don't prescribe.</li></ul></details>`;

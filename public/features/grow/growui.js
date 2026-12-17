@@ -16,6 +16,7 @@ import { bmiOf, statusOf, range, WEEKLY_MINUTES } from "../../logic/bmi.js";
 import { readCm } from "../../logic/onboarding.js";
 import { PERIODS, weightTrend, trendScale, changeText, greeting, cleanFocus, FOCUS_MAX, minutesThisWeek } from "../../logic/grow.js";
 import { $, esc, fmt, today, dayNum } from "../../core/util.js";
+import { bodyCardHtml } from "./bodyui.js";
 
 const focusPref = ownPrefs("focus");
 const PERIOD_KEY = "journal-grow-period";
@@ -49,6 +50,7 @@ export function initGrow(o) {
   $("healthSum").addEventListener("submit", (ev) => { ev.preventDefault(); submitHeight(); });
   $("healthSum").addEventListener("input", (ev) => { if (ev.target.id === "ghCm") heightDraft = ev.target.value; });
   $("healthSum").addEventListener("keydown", (ev) => { if (ev.key === "Escape" && heightEdit) { ev.preventDefault(); closeHeight(); } });
+  $("healthBody").addEventListener("click", (ev) => { if (ev.target.closest("[data-g=scale]")) { openEntryForm(); setTimeout(() => $("scalePick")?.focus({ preventScroll: true }), 400); } });
   $("healthRun").addEventListener("click", (ev) => { const b = ev.target.closest("[data-g]"); if (b) quickAction(b.dataset.g); });
   // A new day: the date and the greeting move on with the rest of Today.
   document.addEventListener("visibilitychange", () => { if (!document.hidden) renderIntro(); });
@@ -189,6 +191,9 @@ function renderHealth() {
     ${heightEdit ? heightForm(p) : ""}
     ${r ? `<p class="g-foot"><button type="button" class="link" data-g="detail">BMI scale, goal and longer charts ↓</button></p>` : `<p class="g-foot"><button type="button" class="link" data-g="detail">Longer charts ↓</button></p>`}`;
   renderRun(p);
+  const bodyHtml = bodyCardHtml(entries(), p, { mine: canEdit(pid) }); // the smart scale's latest reading (bodyui.js)
+  $("healthBody").hidden = !bodyHtml;
+  $("healthBody").innerHTML = bodyHtml;
 }
 // Height, asked alone, in place on Health. Cancel or Escape saves nothing.
 function heightForm(p) {

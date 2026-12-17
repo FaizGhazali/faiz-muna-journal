@@ -3437,3 +3437,21 @@ details > summary, .dy-fail summary, .sk-part summary, .sh-fold summary, .cal-mo
 .ins-ctx .btns { display: flex; flex-wrap: wrap; gap: 8px }
 .ins-ctx a.mini { display: inline-flex; align-items: center; text-decoration: none }
 .td-page .ins-ctx, .bl .ins-ctx { margin: 12px 0 }
+
+/* Smart-scale body composition (17 Dec 2026): the weight form's "From your scale" part (scaleform.js) and Health's
+   card (bodyui.js). Range words are pastel tints, never alarm colours: the scale's "normal" isn't a target. */
+#scaleFields { display: grid; gap: 10px }
+#scaleFields .sc-more, #scaleFields .sc-seg { margin-top: 2px }
+.sc-more > summary, .sc-seg > summary { cursor: pointer; font-weight: 650; min-height: 44px; display: flex; align-items: center }
+.sc-more[open] > summary, .sc-seg[open] > summary { margin-bottom: 6px }
+.sc-doubts { margin: 0; padding: 10px 12px; list-style: none; display: grid; gap: 8px; background: var(--butter); border-radius: var(--r-ctl); font-size: 14px }
+.sc-doubts[hidden] { display: none }
+.sc-doubts .mini { margin-left: 6px }
+.sc-offer { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; min-height: 44px }
+.sc-offer small { color: var(--muted) }
+.sc-table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums }
+.sc-table th, .sc-table td { text-align: left; padding: 8px 6px; border-top: 1px dashed var(--line) }
+.sc-table thead th { border-top: 0; color: var(--muted); font-size: 12px; font-weight: 650 }
+.sc-table td { text-align: right } .sc-table thead th:not(:first-child) { text-align: right }
+.g-body .c-status { font-size: 11px; padding: 2px 8px; margin-left: 4px; color: var(--ink) }
+.c-status.s-under { background: var(--sky) } .c-status.s-normal { background: var(--sage) } .c-status.s-over { background: var(--butter) }

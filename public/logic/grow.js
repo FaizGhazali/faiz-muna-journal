@@ -85,7 +85,7 @@ export const cleanFocus = (s) => String(s ?? "").replace(/\s+/g, " ").trim().sli
 
 // ---------- Health: one entry a day ----------
 // Fields the weight / note form owns. Everything else on the day (mood, moodAt, anything added later) is kept.
-const FORM_FIELDS = ["person", "date", "weight", "minutes", "run", "note", "created", "updated", "id"];
+const FORM_FIELDS = ["person", "date", "weight", "minutes", "run", "body", "note", "created", "updated", "id"];
 /** The day's entry after a save. `was` = the day as saved (or {}), `typed` = { weight?, run?, note? } from the form,
  *  `editing` = the form was opened on that entry (so a box left empty clears it); otherwise only what was typed
  *  fills in. Returns null when there's nothing to save. */
@@ -96,13 +96,15 @@ export function entryBody({ person, date, was = {}, typed = {}, editing = false,
   // Minutes come from the run; older entries without a run keep the minutes they had.
   const minutes = run ? Math.round(run.secs / 60) : was.run ? null : was.minutes;
   const note = typed.note || keep.note;
+  const scan = typed.body || keep.body; // the smart scale's reading (logic/body.js); editing without one = taken off
   const body = {};
   for (const [k, v] of Object.entries(was)) if (!FORM_FIELDS.includes(k)) body[k] = v; // mood and friends stay
   Object.assign(body, { person, date });
   if (typeof weight === "number") body.weight = weight;
   if (typeof minutes === "number") body.minutes = minutes;
   if (run) body.run = run;
-  if (typeof weight !== "number" && typeof minutes !== "number" && !run && !note) return null;
+  if (scan) body.body = scan;
+  if (typeof weight !== "number" && typeof minutes !== "number" && !run && !scan && !note) return null;
   if (note) body.note = note;
   body.created = was.created || now;
   body.updated = now;

@@ -5,6 +5,7 @@
 //
 // Canonical observations (each existing journal stays the only writer of what it already captures):
 //   weight          entries/{person}_{date}.weight (kg)
+//   body comp.      entries/{person}_{date}.body (a smart scale's reading, logic/body.js: fat, muscle, water, BMR…)
 //   intake, macros  meals/{id}.items[] kcal / protein / carb / fat, as saved (never repriced from foods)
 //   running, minutes workouts + unmatched entries.run, joined once by withEntryRuns() (logic/training.js)
 //   total burn      burns/{person}_{date}.kcal (a typed watch reading: still an estimate)
@@ -15,6 +16,7 @@ import { addDays, dayNum, parse } from "../core/util.js";
 import { dayTotal, bmr, ACTIVITY } from "./meals.js";
 import { KINDS, dayTotals } from "./training.js";
 import { ageOn } from "./runweight.js";
+import { cleanBody, latestOf, freshLean, katch, LEAN_FRESH_DAYS } from "./body.js";
 
 // ---------- the sparse daily document ----------
 // One spec drives the form, this file's checks and (by hand, kept in step) firestore.rules. `whole` = integers only,
@@ -204,6 +206,7 @@ export function buildDays({ person, entries = [], joined = [], meals = [], burns
   for (const date of dates) {
     const d = at(date), e = E.get(date), h = H.get(date) || {};
     d.weight = fin(e?.weight) && e.weight >= 30 && e.weight <= 250 ? e.weight : null;
+    d.body = cleanBody(e?.body); // the scale's reading that day, or null
     for (const k of METRIC_KEYS) d[k] = fin(h[k]) && !checkField(k, h[k]) ? h[k] : null;
     const burn = (B.get(date) || [])[0];
     d.burnKcal = fin(burn?.kcal) && burn.kcal > 0 ? burn.kcal : null;
@@ -211,7 +214,7 @@ export function buildDays({ person, entries = [], joined = [], meals = [], burns
     d.move = moveOf(W.get(date) || [], e, h.restDay === true);
     d.healthUpdated = h.updated || null;
     // An actual health record: notes, mood, plans and estimates never count; a partial meal does.
-    d.observed = d.weight != null || METRIC_KEYS.some((k) => d[k] != null) || d.burnKcal != null || !!d.food || !!d.move?.known;
+    d.observed = d.weight != null || !!d.body || METRIC_KEYS.some((k) => d[k] != null) || d.burnKcal != null || !!d.food || !!d.move?.known;
     if (!d.observed) days.delete(date);
   }
   return days;
@@ -332,9 +335,19 @@ export function weekChange(days, asOf, key, { use = "mean", min = 4 } = {}) {
  *  `kg` = the period's mean weight, `asOf` = its last day, `pregnancy` = "loading" | "yes" | "no" from Meals,
  *  `current` = asOf is yesterday (a stored age may then stand in for a birth date, with a caveat). */
 export const AGE_RANGE = [19, 78];
-export function energyEstimate({ profile, kg, asOf, pregnancy, current = true }) {
+export const COMPOSITION_KEYS = ["fatPct", "fatKg", "skeletalKg", "leanKg", "visceral", "waterPct", "bmr"];
+export { LEAN_FRESH_DAYS };
+// `lean` = freshLean() from logic/body.js: with a smart-scale fat-free mass from the last LEAN_FRESH_DAYS days, resting
+// burn is Katch–McArdle on that measured mass (it needs no height, age or sex); otherwise Mifflin–St Jeor as before.
+export function energyEstimate({ profile, kg, asOf, pregnancy, current = true, lean = null }) {
   if (pregnancy === "loading") return { off: "loading", why: "Checking the pregnancy menu first." };
   if (pregnancy === "yes") return { off: "pregnancy", why: "Energy estimates pause while the pregnancy menu applies. Your logs stay here." };
+  if (lean && fin(lean.kg)) {
+    const resting = katch(lean.kg);
+    return { resting, restingShown: Math.round(resting), daily: Math.round((resting * ACTIVITY) / 10) * 10, factor: ACTIVITY, kg, lean, caveat: "",
+      method: "Katch–McArdle resting estimate from your scale's fat-free mass × the app's light-activity factor", kind: "formula estimate", formula: "katch",
+      note: "Assumes light activity. Actual needs may differ on training days." };
+  }
   if (!profile || !["Male", "Female"].includes(profile.sex)) return { off: "profile", why: "Add Male or Female in your profile for an estimate." };
   if (!(fin(profile.cm) && profile.cm >= 100 && profile.cm <= 250)) return { off: "profile", why: "Add your height for an estimate." };
   if (!(fin(kg) && kg >= 30 && kg <= 250)) return { off: "weight", why: "Needs at least one weigh-in in these days." };
@@ -347,7 +360,7 @@ export function energyEstimate({ profile, kg, asOf, pregnancy, current = true })
   const resting = bmr({ ...profile, age }, kg);
   return {
     resting, restingShown: Math.round(resting), daily: Math.round((resting * ACTIVITY) / 10) * 10, factor: ACTIVITY, age, kg, caveat,
-    method: "Mifflin–St Jeor resting estimate × the app's light-activity factor", kind: "formula estimate",
+    method: "Mifflin–St Jeor resting estimate × the app's light-activity factor", kind: "formula estimate", formula: "mifflin",
     note: "Assumes light activity. Actual needs may differ on training days.",
   };
 }
@@ -428,12 +441,18 @@ export function readBaselineFrom({ dayMap, person, asOf, days, today, since, pro
   recovery.restingBpm.change = weekChange(dayMap, asOf, "restingBpm");
   recovery.energy.change = weekChange(dayMap, asOf, "energy", { use: "median" });
 
-  const energy = energyEstimate({ profile, kg: weight.value, asOf, pregnancy, current: asOf === addDays(today, -1) });
+  // Body composition: each scale measurement's latest reading up to the period's end, and the one before it.
+  const scans = [...dayMap.values()].filter((d) => d.body && d.date <= asOf).sort((a, b) => a.date.localeCompare(b.date)).map((d) => ({ date: d.date, weight: d.weight, body: d.body }));
+  const composition = { scans: scans.length, lastDate: scans.at(-1)?.date || null, scale: scans.at(-1)?.body.scale || null, kind: "device estimate",
+    ...Object.fromEntries(COMPOSITION_KEYS.map((k) => [k, latestOf(scans, k, asOf)])) };
+  const lean = freshLean(scans, asOf);
+  const energy = energyEstimate({ profile, kg: weight.value, asOf, pregnancy, current: asOf === addDays(today, -1), lean });
+  energy.scaleBmr = lean?.bmr ?? composition.bmr?.value ?? null; // the scale's own figure, shown apart, never averaged in
   const observed = dates.filter((d) => D(d));
   return {
     person, asOf, days, from, to: asOf, dates, lifecycle: life, complete, availability, unloaded,
     observed: observed.length, gap: oneGap(dayMap, from, asOf < today ? asOf : addDays(today, -1)),
-    body: { weight, waist }, nutrition, activity, recovery, energy,
+    body: { weight, waist, composition }, nutrition, activity, recovery, energy,
   };
 }
 // Running: latest seven closed days against the seven before (km and runs; no direction claimed with gaps).

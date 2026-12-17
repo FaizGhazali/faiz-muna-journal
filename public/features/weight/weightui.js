@@ -129,6 +129,7 @@ function entryHtml(e) {
   if (!p) return "";
   if (typeof e.weight === "number") { const b = bmiOf(p, e.weight); facts.push(`${e.weight.toFixed(1)} kg${b == null ? "" : `, BMI ${b.toFixed(1)}`}`); }
   if (e.run) facts.push(`${e.run.km} km run in ${clock(e.run.secs)}${e.run.hr ? `, ${e.run.hr} bpm` : ""}`);
+  if (e.body) { const b = e.body; facts.push(["body fat " + (b.fatPct ?? "?") + "%", b.skeletalKg != null && `muscle ${b.skeletalKg} kg`, b.visceral != null && `visceral ${b.visceral}`].filter((x) => x && !x.includes("?")).join(", ") || "scale reading"); }
   else if (typeof e.minutes === "number") facts.push(`${e.minutes} min exercise`);
   if (isMood(e.mood)) facts.push(`${facts.length ? "felt" : "Felt"} ${MOODS[e.mood].word.toLowerCase()}`);
   const btns = canEdit(e.person) ? `<button class="mini" data-act="edit" data-id="${esc(e.id)}">Edit</button><button class="mini" data-act="del" data-id="${esc(e.id)}">Delete</button>` : "";
