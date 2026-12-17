@@ -54,6 +54,8 @@ function showRun(run) {
   cloudLine();
   if (!run) return;
   RUN_NUMS.forEach((k) => { $("run-" + k).value = run[k] ?? ""; });
+  // A .fit file never has these two: say so in the empty box, so it doesn't look like a failed read.
+  ["hrr", "load"].forEach((k) => { $("run-" + k).placeholder = run.via === "fit" && run[k] == null ? "Not in the file" : ""; });
   RUN_TIMES.forEach((k) => { $("run-" + k).value = run[k] ? clock(run[k]) : ""; });
   // Kept as read (no box for them). A .fit file's charts and route stay with Running's workouts, not here.
   runExtra = Object.fromEntries(EXTRA.map((k) => [k, run[k]]));

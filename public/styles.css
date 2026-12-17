@@ -288,6 +288,7 @@ label.inline { display: inline-flex; align-items: center; gap: 8px; font-weight:
 
 /* Run picture in the entry form, and the fitness graph on each person's card. */
 .lbl small { font-weight: 400; color: var(--muted) }
+.lbl > span > small { display: block; margin-top: 2px } /* a heading's hint on its own line, clear of the floating buttons */
 .lbl small:empty { display: none }
 .runpick { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px }
 .runpick select { width: auto }
