@@ -1,8 +1,8 @@
 // Short names for pages, by address, for "← Back to Baseline" (core/returnto.js). Pure.
 const NAMES = [
-  ["#grow", "Today"], ["#health", "Health"], ["#baseline", "Baseline"], ["#habits", "Habits"],
+  ["#today", "Today"], ["#grow", "Grow Today"], ["#health", "Health"], ["#baseline", "Baseline"], ["#habits", "Habits"],
   ["#activities", "My list"], ["#pursuits", "Pursuits"], ["#train", "Running"], ["#crochet", "Crochet"], ["#fitness", "Fitness"],
-  ["#next", "Today"], ["#mealsets", "Meal sets"], ["#meals", "Meals"], ["#diary", "Dearly"], ["#mood", "Mood"],
+  ["#next", "Grow Today"], ["#mealsets", "Meal sets"], ["#meals", "Meals"], ["#diary", "Dearly"], ["#mood", "Mood"],
   ["#stocky", "Stocky"], ["#ledger", "Ledger"], ["#calendar", "Calendar"], ["#guide", "Show me how"],
 ];
 
@@ -19,7 +19,7 @@ export function placeName(hash) {
 // while moves inside one journal (Health → Baseline, Meals → Meal sets and back) don't.
 const AREAS = {
   grow: ["#grow", "#health", "#baseline", "#habits", "#activities", "#pursuits", "#train", "#crochet", "#fitness", "#next"],
-  meals: ["#meals", "#mealsets"], diary: ["#diary", "#mood"], stocky: ["#stocky"], ledger: ["#ledger"], calendar: ["#calendar"],
+  today: ["#today"], meals: ["#meals", "#mealsets"], diary: ["#diary", "#mood"], stocky: ["#stocky"], ledger: ["#ledger"], calendar: ["#calendar"],
 };
 /** "#baseline" → "grow", "#mealsets" → "meals", "" → "" (the dashboard: whichever journal is picked), unknown → the page itself. */
 export function areaOf(hash) {

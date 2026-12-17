@@ -79,6 +79,8 @@ export function startMeals() {
 }
 // Foods, sets and meals for Stocky (it reads them, never writes meals).
 export const mealData = () => ({ foods, sets, meals });
+// For Today (decision 02, through app.js): which meals one person has logged today, in day order. null until loaded.
+export const mealsToday = (pid) => (mealsReady ? [...new Set(meals.filter((m) => m.person === pid && m.date === today()).map((m) => m.slot))] : null);
 export function stopMeals() { unsubs.forEach((u) => u()); unsubs = []; prefsReady = mealsReady = burnsReady = false; dues = {}; swaps = {}; since = {}; failed = {}; meals = []; burns = {}; closePlate(); }
 
 // ---------- for Baseline (features/grow/baselinedata.js, through app.js): read only, plus the watch-total writer ----------

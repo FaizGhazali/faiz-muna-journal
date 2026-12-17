@@ -18,6 +18,7 @@ export const growTab = (view) => TAB_OF[view] || null;
 // Which page (view id) a hash opens. `home` = what an empty hash opens (the journal picked on the wheel).
 export function viewOf(hash, home) {
   const h = hash || "";
+  if (h === "#today") return "today"; // the app-wide Today (decision 02), not Grow's
   if (h === "#grow") return "grow";
   if (h === "#health") return "home";
   if (h === "#baseline") return "baseline"; // Health's Baseline page (exact: no sub-pages)

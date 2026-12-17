@@ -7,7 +7,7 @@ import { spot } from "../core/spots.js";
 // Each journal's picture leads the bar (core/spots.js); Grow's pages show Grow's.
 const SPOT_OF = { grow: "weight", home: "weight", activities: "weight", hbview: "weight", train: "weight", crochet: "weight", fitness: "weight",
   meals: "meals", mealsets: "meals", diary: "diary", stocky: "stocky", ledger: "ledger" };
-const PAGES = { grow: "Today", home: "Health", meals: "Meals", ledger: "Ledger", diary: "Dearly", stocky: "Stocky", mealsets: "Meal sets", soon: "Coming soon",
+const PAGES = { today: "Today", grow: "Grow Today", home: "Health", meals: "Meals", ledger: "Ledger", diary: "Dearly", stocky: "Stocky", mealsets: "Meal sets", soon: "Coming soon",
   guide: "Show me how", calendar: "Calendar", activities: "Pursuits", hbview: "Habits", train: "Running", crochet: "Crochet", fitness: "Fitness", mood: "Mood" };
 
 export function initTopBar() {

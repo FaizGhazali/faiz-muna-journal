@@ -37,10 +37,12 @@ const store = {
 };
 
 let pricesChanged = () => {}; // the meal sets show what they cost from the Price book
+let listChanged = () => {};
 let ledgerNames = () => []; // every shop Ledger has spending at (from app.js), for the shop picker
 export function initStocky(opts) {
   ({ db, commit, me, people, mealData } = opts);
   if (opts.pricesChanged) pricesChanged = opts.pricesChanged;
+  if (opts.listChanged) listChanged = opts.listChanged; // Today's shopping list count
   if (opts.ledgerShops) ledgerNames = opts.ledgerShops;
   for (const c of ["pantry", "buys", "prices", "shopList", "foods", "kinds", "ledgerShops"]) cols[c] = collection(opts.db, c);
   initReceipts({ db: opts.db, commit, me, people, ledger: opts.ledger, demo: opts.demo, token: opts.token, pantry: () => pantry, buys: () => buys, kinds: () => kinds, list: () => list,
@@ -77,12 +79,12 @@ export function startStocky() {
   on("pantry", (v) => { pantry = v.sort((a, b) => a.name.localeCompare(b.name)); pricesChanged(); });
   on("buys", (v) => { buys = v; pricesChanged(); });
   on("prices", (v) => { prices = v; pricesChanged(); });
-  on("shopList", (v) => { list = v.sort((a, b) => (a.created || 0) - (b.created || 0)); });
+  on("shopList", (v) => { list = v.sort((a, b) => (a.created || 0) - (b.created || 0)); listReady = true; listChanged(); });
   on("kinds", (v) => { kinds = allKinds(v); repaintMenus(); });
   on("ledgerShops", (v) => { ledgerShops = v; });
   startReceipts();
 }
-export function stopStocky() { unsubs.forEach((u) => u()); unsubs = []; stopReceipts(); }
+export function stopStocky() { unsubs.forEach((u) => u()); unsubs = []; listReady = false; stopReceipts(); }
 
 function compute() {
   const { meals, sets } = mealData(), t = today();
@@ -143,6 +145,10 @@ export async function renameStockyShop(from, to) {
 }
 // Rows ticked off in a grocery group stay on it, struck through, until the group is cleared; they aren't to buy any more.
 const toBuy = () => list.filter((r) => !r.got);
+// For Today (decision 02, through app.js): how many things are on the shopping list. A count only, never the names;
+// null until the list has loaded, so Today never says "nothing to buy" before it knows.
+let listReady = false;
+export const listCount = () => (listReady ? toBuy().length : null);
 const onList = (itemId) => toBuy().some((r) => r.item === itemId);
 const addRow = (row) => commit(() => setDoc(doc(cols.shopList), { ...row, created: Date.now() }), `${row.name} is on the list.`);
 

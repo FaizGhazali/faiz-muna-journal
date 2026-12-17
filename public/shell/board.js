@@ -159,6 +159,12 @@ export function makeBoard({ host, bar, key, defaults, sizes = {}, extra = "", re
     }
     if (a === "less") closePop();
   }
+  // Pop a card out from code (Today's "Review in Ledger" opens Bills this month large, even when it's a small tile).
+  function open(id) {
+    if (arranging || peek.has(id) || !find(id)) return;
+    back = document.activeElement; peek.clear(); peek.add(id); apply(); redraw(); apply();
+    const el = find(id); if (el) { el.classList.add("bd-popin"); setTimeout(() => el.classList.remove("bd-popin"), 450); el.scrollTop = 0; }
+  }
 
   function start() {
     scrim = document.createElement("div");
@@ -183,5 +189,5 @@ export function makeBoard({ host, bar, key, defaults, sizes = {}, extra = "", re
   const tile = (id, inner, label) => `<button type="button" class="bd-tile" data-bd="peek" data-id="${esc(id)}" aria-label="${esc(label)}: show more">${inner}</button>`;
   const more = (id, label = "More") => `<button type="button" class="mini bd-more" data-bd="peek" data-id="${esc(id)}">${esc(label)}</button>`;
   const less = (id) => (peek.has(id) ? `<button type="button" class="mini bd-less" data-bd="less" data-id="${esc(id)}" aria-label="Close">✕</button>` : "");
-  return { start, sizeOf, tile, more, less, apply: later, close: closePop };
+  return { start, sizeOf, tile, more, less, open, apply: later, close: closePop };
 }

@@ -625,6 +625,7 @@ try {
   <p class="banner" id="banner" hidden></p>
   <div class="navrow">
     <nav class="tabs" id="nav" aria-label="Pages">
+      <a href="#today" data-view="today">Today</a>
       <a href="#" data-view="home">Dashboard</a>
       <a href="#calendar" data-view="calendar"><svg class="ico" aria-hidden="true"><use href="#i-calendar"/></svg> Calendar</a>
     </nav>
@@ -736,6 +737,7 @@ try {
     <div class="fdtop"><button type="button" id="setsBack">← Back</button></div>
     <section class="panel mlib" id="mealLib" aria-label="Meal sets and foods"></section>
   </div>
+  <div class="view" id="today" hidden aria-labelledby="tdTitle"></div>
   <div class="view" id="calendar" hidden aria-label="Calendar"></div>
   <dialog class="gsheet calsheet" id="calSheet" aria-labelledby="calSheetTitle"></dialog>
   <div class="view" id="soon" hidden>
@@ -881,6 +883,7 @@ try {
     <div class="whub" id="wheelHub" aria-live="polite">Pick a journal</div>
     <button type="button" class="wmore" id="wheelMore" aria-label="More options" aria-expanded="false" aria-controls="wheelMenu"><span aria-hidden="true">⋯</span></button>
     <div class="wmenu" id="wheelMenu" role="menu" aria-label="More options" hidden>
+      <button type="button" role="menuitem" data-go="today"><span aria-hidden="true"><svg class="ico" aria-hidden="true"><use href="#i-sun"/></svg></span>Today</button>
       <button type="button" role="menuitem" data-go="guide"><span aria-hidden="true"><svg class="ico" aria-hidden="true"><use href="#i-help"/></svg></span>Show me how</button>
       <button type="button" role="menuitem" data-go="shops" data-shops><span aria-hidden="true"><svg class="ico" aria-hidden="true"><use href="#i-bag"/></svg></span>Shops</button>
       <button type="button" role="menuitem" data-go="mealsets"><span aria-hidden="true"><svg class="ico" aria-hidden="true"><use href="#i-plate"/></svg></span>Meal sets and foods</button>

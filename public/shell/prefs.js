@@ -9,6 +9,7 @@
 //   are read (family reads, as before) so the roster can include someone named only here (logic/onboarding.js).
 import { doc, setDoc, getDoc, onSnapshot } from "../core/fs.js";
 import { IDS, profilePatch, alreadySaved } from "../logic/onboarding.js";
+import { cleanToday } from "../logic/today.js";
 
 let db, commit, demo = false, pid = null, unsubs = [];
 let mine, family; // undefined = not loaded yet, then the doc's data ({} when there's none)
@@ -57,6 +58,27 @@ export async function saveProfile(fields, { guardName = false } = {}) {
   const name = fields.profile?.name;
   if (guardName && name && cur?.profile?.name && cur.profile.name !== name) return { conflict: cur.profile.name };
   await setDoc(doc(db, "prefs", who), profilePatch(who, cur, fields, Date.now()), { merge: true });
+  return { saved: true };
+}
+
+// My Today (decision 02): prefs/{person}.today → { opening, shortcuts, favourites }, the signed-in person's own only.
+// raw = undefined while loading, null when they never saved one.
+export const todayPrefs = () => ({ raw: mine === undefined ? undefined : mine.today ?? null, ready: mine !== undefined });
+/** Save My Today like saveProfile: reads the saved copy first and waits for the database's real answer (not the timed
+ *  toast race in commit). `base` = the saved value when the editor opened (null = none): if another phone changed it
+ *  since, nothing is written and { conflict } comes back. Writes only person, today, updated (and created the first
+ *  time), merged, so everything else in the doc (profile, boards, crochet…) stays. */
+export async function saveToday(value, { base = null } = {}) {
+  if (!pid) throw new Error("not-signed-in");
+  const who = pid;
+  let cur = docs[who];
+  try { const s = await getDoc(doc(db, "prefs", who)); cur = s.exists() ? s.data() : null; } catch (_) { /* offline: the live copy */ }
+  if (who !== pid) throw new Error("signed-out");
+  const key = (t) => (t == null ? "none" : JSON.stringify(cleanToday(t)));
+  if (key(cur?.today) === key(value)) return { saved: true, already: true };
+  if (key(cur?.today) !== key(base)) return { conflict: cur?.today == null ? null : cleanToday(cur.today) };
+  const now = Date.now();
+  await setDoc(doc(db, "prefs", who), { person: who, today: value, updated: now, ...(cur?.created ? {} : { created: now }) }, { merge: true });
   return { saved: true };
 }
 

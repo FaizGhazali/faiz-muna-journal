@@ -3265,3 +3265,59 @@ details > summary, .dy-fail summary, .sk-part summary, .sh-fold summary, .cal-mo
 /* Settings → My profile (shell/settings.js) */
 .st-picks { display: flex; flex-wrap: wrap; gap: 8px }
 #meBox.solo { display: none !important }
+
+/* Today (#today, features/today/todayui.js; decision 02): the app-wide "what needs me now". A shared view: no chapter
+   accent, no For switch. One priority, then the Calendar, shortcuts, favourite cards and the household line. */
+.td-page { display: grid; gap: 4px }
+.td-head { margin-bottom: 8px }
+.td-date { margin: 0; color: var(--muted); font-size: 14px }
+.td-head h2 { margin: 2px 0 0; font: 600 clamp(26px, 6vw, 32px)/1.15 var(--display); letter-spacing: -.02em; overflow-wrap: anywhere }
+.td-head h2:focus { outline: none }
+.td-focus { position: relative; padding: 16px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface-2); overflow-wrap: anywhere }
+.td-focus.is-empty { padding: 14px 16px }
+.td-art { float: right; width: 76px; margin: -4px -4px 4px 8px }
+.td-art svg { width: 100%; height: auto; display: block; color: var(--spot-ink) }
+.td-eyebrow { margin: 0; font-size: 13px; font-weight: 600; color: var(--muted); text-transform: none }
+.td-focus h3 { margin: 4px 0 2px; font: 600 23px/1.2 var(--display); letter-spacing: -.01em }
+.td-focus h3:focus { outline: none }
+.td-sub { margin: 0 0 4px; color: var(--muted) }
+.td-quiet { margin: 0; font-weight: 600 }
+.td-focus .td-go { width: 100%; min-height: 46px; margin-top: 12px }
+.td-later { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; clear: both }
+.td-later button { flex: 1 1 140px; min-height: 44px }
+.td-band { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 10px; padding: 10px 12px; border-radius: var(--r-sm); background: var(--butter); color: var(--ink) }
+.td-note { display: flex; align-items: center; gap: 6px; margin: 0 0 8px }
+.td-sec { padding: 14px 0 6px; border-top: 1px solid var(--line); margin-top: 10px }
+.td-sechead { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px }
+.td-sechead h3 { margin: 0; font: 600 19px/1.25 var(--display) }
+.td-all, .td-sechead .mini { min-height: 44px; display: inline-flex; align-items: center }
+.td-rows, .td-shared { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px }
+.td-rows a { display: grid; min-height: 44px; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--surface); color: var(--ink); text-decoration: none; overflow-wrap: anywhere }
+.td-rows small { color: var(--muted); font-size: 13px }
+.td-shorts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px }
+.td-short, .td-fav { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--r-ctl);
+  background: var(--surface); color: var(--accent); font-weight: 600; text-decoration: none; min-width: 0; overflow-wrap: anywhere }
+.td-short:hover, .td-fav:hover, .td-rows a:hover { background: var(--accent-soft); border-color: var(--accent) }
+.td-spot { width: 44px; height: auto; flex: none; color: var(--spot-ink) }
+.td-favs { display: grid; gap: 8px }
+.td-fav span:not(.td-chev) { display: grid; flex: 1; min-width: 0 }
+.td-fav b { color: var(--ink) }
+.td-fav small { color: var(--muted); font-weight: 500 }
+.td-chev { margin-left: auto; color: var(--muted); font-size: 20px }
+.td-shared li { padding: 8px 12px; border-radius: var(--r-sm); background: var(--surface-2); color: var(--ink) }
+.td-foot { margin: 12px 0 0 }
+.td-link { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; color: var(--accent); font-weight: 600 }
+.td-edit { display: grid; gap: 12px }
+.td-edit label { display: grid; gap: 4px; font-weight: 600 }
+.td-edit select { min-height: 46px }
+.td-fs { border: 1px solid var(--line); border-radius: var(--r-sm); padding: 10px 12px 12px; margin: 0; display: grid; gap: 10px; min-width: 0 }
+.td-fs legend { padding: 0 4px; font-weight: 600 }
+.td-order { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px }
+.td-order li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: var(--r-sm); background: var(--surface-2) }
+.td-btns { display: flex; flex-wrap: wrap; gap: 8px }
+.td-btns .mini { min-height: 44px }
+.td-edit .err { min-height: 0; margin: 0; color: var(--ink); font-weight: 600 }
+.td-edit .err:empty { display: none }
+.td-edit .actions { display: flex; flex-wrap: wrap; gap: 8px }
+.td-edit .actions button { min-height: 44px }
+@media (max-width: 380px) { .td-shorts { grid-template-columns: 1fr } .td-art { width: 60px } }

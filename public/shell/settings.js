@@ -18,10 +18,11 @@ import { STARTS } from "./setup.js";
 import { ownPrefs, profileDocs, onPrefs } from "./prefs.js";
 import { IDS } from "../logic/onboarding.js";
 import { LINKS, MODES, MODE_TEXT, cleanLinked, cleanMode, modeWhy } from "../logic/linked.js";
+import { cleanToday, OPENING_NAMES, SHORTCUT_NAMES, FAVOURITE_NAMES } from "../logic/today.js";
 
 const REOPEN = "journal-settings-reopen"; // reopen Settings after Microsoft's sign-in brings us back (this tab only)
 const LOOKS = [["auto", "Like my phone"], ["light", "Day"], ["dark", "Night"]];
-let h = { name: () => "", setel: null, profile: null }, pwEdit = false;
+let h = { name: () => "", setel: null, profile: null, today: null }, pwEdit = false;
 // My profile: your own name and where you like to start. `prof` = the draft while it's open (null = not editing).
 let prof = null, profBusy = false, profMsg = "";
 // Linked actions (decision 07): what one journal may change in another without asking, per person (prefs/{person}.linked).
@@ -76,6 +77,7 @@ async function onClick(ev) {
   if (a === "pcancel" && !profBusy) { prof = null; profMsg = ""; paint(); sheet.querySelector("[data-st=profile]")?.focus(); }
   if (a === "pint" && prof && !profBusy) { prof.interest = prof.interest === b.dataset.k ? null : b.dataset.k; paint(); sheet.querySelector(`[data-st=pint][data-k="${b.dataset.k}"]`)?.focus(); }
   if (a === "look") { setTheme(b.dataset.k); paint(); }
+  if (a === "mytoday" && h.today) { sheet.close(); h.today.open(); }
   if (a === "link") {
     const cur = cleanLinked(LINKED.get()), kind = b.dataset.kind, mode = b.dataset.k;
     if (cleanMode(cur[kind]) === mode) return;
@@ -133,6 +135,14 @@ function profileHtml() {
   </form>`;
 }
 
+// My Today (decision 02): where the app opens and what Today shows, your own only; arranged on the Today page itself.
+function myTodayHtml(row) {
+  const t = cleanToday(h.today.get());
+  const cards = t.favourites.length ? t.favourites.map((k) => FAVOURITE_NAMES[k]).join(", ") : "no cards";
+  return row(`Opens on ${esc(OPENING_NAMES[t.opening])}`, `${esc(t.shortcuts.map((k) => SHORTCUT_NAMES[k]).join(" and "))} · ${esc(cards)}`,
+    `<button type="button" class="mini" data-st="mytoday">Arrange</button>`);
+}
+
 // "about 5 hours left", "less than an hour left"
 function leftText(until) {
   const hrs = Math.floor((until - Date.now()) / 3600000);
@@ -174,6 +184,7 @@ function paint() {
     <div class="mhead"><h3 id="setTitle">${ico("sliders")} Settings</h3><button type="button" class="mini lsx" data-st="close" aria-label="Close">✕</button></div>
     ${name ? `<p class="note">Signed in as ${esc(name)}${DEMO ? " (demo)" : ""}</p>` : ""}
     ${sec("My profile", profileHtml())}
+    ${h.today && selfId() ? sec("My Today", myTodayHtml(row)) : ""}
     ${sec("Look", `<div class="seg st-seg" role="group" aria-label="Look">${LOOKS.map(([k, l]) =>
       `<button type="button" class="chip" data-st="look" data-k="${k}" aria-pressed="${look === k}">${l}</button>`).join("")}</div>`)}
     ${sec("Linked actions", linkedHtml())}

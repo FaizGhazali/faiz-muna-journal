@@ -15,7 +15,9 @@ import { initImport, startImport, renderImport } from "./import.js";
 import { initTrends, renderTrends } from "./trends.js";
 import { initRules, startRules, renderRules } from "./rules.js";
 import { ensureSeeds, addAccount, saveCycle } from "./seeds.js";
-import { initPlan, planSubs, renderPlan, planState, billEntry, spendLeft } from "./plan.js";
+import { initPlan, planSubs, renderPlan, planState, billEntry, spendLeft, stopPlanReads } from "./plan.js";
+// Today (decision 02, through app.js): bills due or overdue and how sure that is, the shared ticks, and opening a bill here.
+export { todayBills, billFacts, reviewBill, spendLeft } from "./plan.js";
 import { payOf, monthOf, monthRange, addMonths, bucketsOf, txnBucket, ownBucket } from "../../logic/moneyplan.js";
 import { initSpend, renderSpend, shopHtml } from "./spend.js";
 export { allSpending, loadSpending, editShop } from "./spend.js";
@@ -122,7 +124,7 @@ export function initLedger(opts) {
   const shared = { db: () => db, commit, people, today, accounts: () => live(), programs: () => programs, cycles: () => cycles, txns: () => txns, incomes: () => incomes, refresh: () => refreshLedger(), board };
   initTrends(shared);
   initRules(shared);
-  initPlan({ ...shared, me, planChanged: () => { renderAnalytics(); paintLeft(); }, billsChanged: opts.billsChanged });
+  initPlan({ ...shared, me, planChanged: () => { renderAnalytics(); paintLeft(); }, billsChanged: opts.billsChanged, readsChanged: opts.readsChanged });
   initAnalytics(shared);
   initFuel(shared);
   initDocs({ db: () => db, commit, me });
@@ -154,7 +156,7 @@ export function startLedger() {
   unsubs.push(...planSubs(db));
   if (!seeded) { seeded = true; ensureSeeds(db).catch(() => { seeded = false; }); }
 }
-export function stopLedger() { unsubs.forEach((u) => u()); unsubs = []; }
+export function stopLedger() { unsubs.forEach((u) => u()); unsubs = []; stopPlanReads(); }
 
 export function refreshLedger() {
   if (!$("ledgerAdd") || !people().length) return;

@@ -23,8 +23,9 @@ import { visitors } from "./shell/visitors.js";
 import { initTheme } from "./shell/theme.js";
 import { initTopBar } from "./shell/topbar.js";
 import { initInstall } from "./shell/install.js";
-import { initActivities, startActivities, stopActivities, resetPerson, refresh as refreshActivities, refreshMove, currentPerson, habitFacts, datedTasks, focusActivity, identityLog } from "./features/activities/activities.js";
-import { initCalendar, startCalendar, stopCalendar, refreshCalendar, calendarNext } from "./features/calendar/calendarui.js";
+import { initActivities, startActivities, stopActivities, resetPerson, resumePage, refresh as refreshActivities, refreshMove, currentPerson, habitFacts, datedTasks, focusActivity, identityLog, todayActivities } from "./features/activities/activities.js";
+import { initToday, refreshToday, stopToday, openMyToday } from "./features/today/todayui.js";
+import { initCalendar, startCalendar, stopCalendar, refreshCalendar, calendarNext, todayEvents, retryCalendar } from "./features/calendar/calendarui.js";
 import { initCrochet, refreshCrochet, crochetResume, restCrochet } from "./features/crochet/crochetui.js";
 import { initTraining, startTraining, stopTraining, refreshTraining, workoutList, workoutsState, trainToday, trainWeek, trainRange, quickLog, quickImport } from "./features/training/trainui.js";
 import { initGrow, refreshGrow } from "./features/grow/growui.js";
@@ -34,13 +35,14 @@ import { initCheckin, closeCheckin } from "./features/grow/checkin.js";
 import { initReturn, handOff, backAction } from "./core/returnto.js";
 import { placeName, areaOf } from "./logic/places.js";
 import { journalView } from "./core/journal.js";
+import { openingFor, cleanToday } from "./logic/today.js";
 import { withWorkouts } from "./logic/training.js";
 import { initPeek, showPeek } from "./features/crochet/peek.js";
 import { initBackup } from "./shell/backup.js";
 import { initFitDetail, refreshFitDetail } from "./features/weight/fitdetail.js";
 import { initMood, refreshMood } from "./features/mood/moodui.js";
-import { initMeals, startMeals, stopMeals, refreshMeals, refreshCalories, refreshMealCost, initWheel, openWheel, mealData, healthSource, putBurn, openMealsFor } from "./features/meals/mealsui.js";
-import { addGuideGroceries, groceryState, initStocky, startStocky, stopStocky, refreshStocky, stockOf, listFood, priceItems, costOf, stockyShops, stockyAtShop, stockySince, renameStockyShop, openStockyAddFromLedger, stockyData, openStockyPrices, openPriceBookAt } from "./features/stocky/stockyui.js";
+import { initMeals, startMeals, stopMeals, refreshMeals, refreshCalories, refreshMealCost, initWheel, openWheel, mealData, healthSource, putBurn, openMealsFor, mealsToday } from "./features/meals/mealsui.js";
+import { addGuideGroceries, groceryState, initStocky, startStocky, stopStocky, refreshStocky, stockOf, listFood, priceItems, costOf, stockyShops, stockyAtShop, stockySince, renameStockyShop, openStockyAddFromLedger, stockyData, openStockyPrices, openPriceBookAt, listCount } from "./features/stocky/stockyui.js";
 import { initCollapse } from "./core/collapse.js";
 import { initZoom } from "./core/zoom.js";
 import { initMotion } from "./core/motion.js";
@@ -50,16 +52,19 @@ import { initWidget } from "./shell/widget.js";
 import { initSettings } from "./shell/settings.js";
 import { passHtml, onPassClick } from "./features/ledger/setelpass.js";
 import { initDiary, startDiary, stopDiary, refreshDiary, diaryList, seedDiaryDate } from "./features/diary/diaryui.js";
-import { initLedger, startLedger, stopLedger, refreshLedger, refreshLedgerParts, billsDue, billsRange, payBill, undoPayBill, ledgerShops, ledgerData, allSpending, loadSpending, editShop, receiptLedger } from "./features/ledger/ledgerui.js";
+import { initLedger, startLedger, stopLedger, refreshLedger, refreshLedgerParts, billsDue, billsRange, payBill, undoPayBill, ledgerShops, ledgerData, allSpending, loadSpending, editShop, receiptLedger, todayBills, billFacts, reviewBill, spendLeft } from "./features/ledger/ledgerui.js";
 import { initShops, openShops, openStore, refreshShops } from "./features/shops/shopsui.js";
 import { setSelf, selfId } from "./core/owner.js";
 import { uploadsReady } from "./shell/onedrive.js";
-import { initPrefs, startPrefs, stopPrefs, profileDocs, selfPrefs, onPrefs, saveProfile } from "./shell/prefs.js";
+import { initPrefs, startPrefs, stopPrefs, profileDocs, selfPrefs, onPrefs, saveProfile, todayPrefs, saveToday } from "./shell/prefs.js";
 import { initHolidays, stopHolidays } from "./shell/holidays.js";
 import { initBrainDump } from "./shell/braindump.js";
 import { $, today } from "./core/util.js";
 import { toast } from "./core/toast.js";
 
+// The address the app was opened with, before anything restores a page (decision 02): only this counts as a link someone
+// opened. Used once, by the first sign-in of this page load.
+let launchHash = location.hash;
 const LOCAL = location.hostname === "localhost" || location.hostname === "127.0.0.1";
 const show = (id) => ["loading", "login", "newpass", "setup", "app"].forEach((v) => { $(v).hidden = v !== id; });
 
@@ -116,7 +121,7 @@ async function commit(write, ok) {
   await Promise.race([done, new Promise((res) => setTimeout(res, 2500))]);
   if (ok) { const back = backAction(); toast(navigator.onLine ? ok : `${ok} It'll sync when you're back online.`, back ? { action: back } : undefined); } // a page that sent them here offers the way back, never jumps
 }
-function render() { renderPeople(); renderFeed(); refreshFitDetail(); refreshMood(); refreshCalories(); refreshLedgerParts(); refreshGrow(); refreshCalendar(); baselineChanged(); }
+function render() { renderPeople(); renderFeed(); refreshFitDetail(); refreshMood(); refreshCalories(); refreshLedgerParts(); refreshGrow(); refreshCalendar(); baselineChanged(); refreshToday(); }
 
 // ---------- wire the modules ----------
 const exercisedToday = (pid) => withTraining().some((e) => e.person === pid && e.date === today() && (e.minutes > 0 || e.run));
@@ -126,7 +131,7 @@ initEntryForm({ entriesCol, people, entries: allEntries, commit, token: readerTo
 // First run for one person: their name and one optional place to start, saved to their own prefs only (shell/setup.js).
 initSetup({ save: (fields, opts) => saveProfile(fields, opts), done: (out) => { landing = out; resolveRoster(); } });
 // Grow's next move also offers today's planned run and a crochet design in progress (the signed-in person's own only).
-initActivities({ db, people, commit, exercisedToday, entries: withTraining, diary: () => diaryList(), onChange: () => { refreshMood(); refreshGrow(); refreshCalendar(); baselineChanged(); }, bills: { due: billsDue, pay: payBill, undo: undoPayBill }, plans: { run: trainToday, craft: crochetResume, rest: restCrochet } });
+initActivities({ db, people, commit, exercisedToday, entries: withTraining, diary: () => diaryList(), onChange: () => { refreshMood(); refreshGrow(); refreshCalendar(); baselineChanged(); refreshToday(); }, bills: { due: billsDue, pay: payBill, undo: undoPayBill }, plans: { run: trainToday, craft: crochetResume, rest: restCrochet } });
 initBrainDump({ db, commit }); // ✎ above the wheel: a bug or idea straight into your Ideas, from any page
 initTraining({ db, commit, people, entries: allEntries, token: readerToken, onChange: () => { render(); refreshMove(); } }); // render() also redraws the Calendar // Running plan, a section of Activities (#train)
 initCrochet({ peek: DEMO, signIn: (id) => exitDemo(`#crochet/${id}`), onChange: () => refreshMove() }); // a section of Activities (#crochet); the demo only gets a sneak peek
@@ -139,13 +144,13 @@ initBaselineData({ db, commit, sources: { people, entries: allEntries, entriesRe
 initCheckin({ people, handoffs: { weight: openEntryFor, meals: openMealsFor, workout: (date, back) => { handOff(back); quickLog(date); } } });
 initBaselineUI({ people, me: currentPerson });
 initBackup({ db });
-initMeals({ db, people, me: currentPerson, entries: withTraining, commit, healthChanged: () => baselineChanged(), stock: { addGroceries: addGuideGroceries, groceryState, of: stockOf, list: listFood, items: priceItems, cost: costOf, changed: () => refreshStocky() } });
+initMeals({ db, people, me: currentPerson, entries: withTraining, commit, healthChanged: () => { baselineChanged(); refreshToday(); }, stock: { addGroceries: addGuideGroceries, groceryState, of: stockOf, list: listFood, items: priceItems, cost: costOf, changed: () => { refreshStocky(); refreshToday(); } } });
 // Shared journals stamp who did it (a buy, a bill ticked, new spending): the one signed in, not who "For" shows.
 const doer = () => selfId() ?? currentPerson();
-initStocky({ db, people, me: doer, commit, mealData, pricesChanged: () => { refreshMealCost(); refreshShops(); }, ledgerShops, ledger: receiptLedger, demo: DEMO, token: async () => (auth?.currentUser ? auth.currentUser.getIdToken() : null) });
+initStocky({ db, people, me: doer, commit, mealData, pricesChanged: () => { refreshMealCost(); refreshShops(); }, listChanged: () => refreshToday(), ledgerShops, ledger: receiptLedger, demo: DEMO, token: async () => (auth?.currentUser ? auth.currentUser.getIdToken() : null) });
 initHolidays({ db }); // public holiday files and each person's region, for the Calendar and Dearly (shell/holidays.js)
 initPrefs({ db, commit, demo: DEMO }); // card layouts that follow each person (before the Ledger board uses it)
-initLedger({ db, people, me: doer, commit, token: DEMO ? null : () => auth?.currentUser?.getIdToken(), billsChanged: () => { refreshActivities(); refreshCalendar(); }, stocky: { shops: stockyShops, at: stockyAtShop, since: stockySince, rename: renameStockyShop, addFromLedger: openStockyAddFromLedger }, shopsChanged: () => refreshStocky(), openStore, changed: () => { refreshShops(); refreshStocky(); } });
+initLedger({ db, people, me: doer, commit, token: DEMO ? null : () => auth?.currentUser?.getIdToken(), billsChanged: () => { refreshActivities(); refreshCalendar(); refreshToday(); }, readsChanged: refreshToday, stocky: { shops: stockyShops, at: stockyAtShop, since: stockySince, rename: renameStockyShop, addFromLedger: openStockyAddFromLedger }, shopsChanged: () => refreshStocky(), openStore, changed: () => { refreshShops(); refreshStocky(); } });
 // Shops: one pop-up for a shop, the same from Stocky, Ledger and the wheel's ⋯ menu (features/shops/shopsui.js).
 initShops({ people, stocky: stockyData, ledger: ledgerData, spending: allSpending, loadSpending, editShop, openPrices: openStockyPrices, priceBook: openPriceBookAt });
 initWheel();
@@ -162,11 +167,24 @@ initMood({ db, people, entries: withTraining, diary: diaryList, me: currentPerso
 // Calendar (#calendar): a shared view beside Dashboard. It writes only its own plans; every other journal's dates come
 // through these narrow getters and open in that journal (Ledger's Paid / Undo are Ledger's own).
 initCalendar({
-  db, commit, changed: refreshGrow, nameOf,
+  db, commit, changed: () => { refreshGrow(); refreshToday(); }, nameOf,
   bills: billsRange, payBill, undoPayBill, runs: trainRange, tasks: datedTasks, focusTask: focusActivity,
   diary: diaryList, seedDiary: seedDiaryDate, identity: identityLog,
   forSelf: () => { const r = $(`me-${selfId()}`); if (r && !r.checked) r.click(); }, // Dearly writes for whoever "For" shows: make it you
 });
+// Today (#today, decision 02): one priority and a few cards for the signed-in person, read through these hooks only.
+// It never writes to another journal; its only write is the person's own My Today choice (prefs/{person}.today).
+const retryToday = () => {
+  retryCalendar();
+  if (todayBills().state === "failed") { stopLedger(); startLedger(); }
+  if (todayActivities(selfId()).state === "failed") { stopActivities(); startActivities(); }
+};
+initToday({
+  self: selfId, name: () => nameOf(selfId()), nameOf, otherName: () => PEOPLE.find((p) => p.id !== selfId())?.name || "",
+  bills: todayBills, billFacts, reviewBill, spendLeft, events: todayEvents, activities: todayActivities, runs: trainToday,
+  listCount, meals: mealsToday, prefs: todayPrefs, save: saveToday, retry: retryToday,
+});
+onPrefs(refreshToday);
 initFitDetail({
   people, entries: withTraining,
   // Your own birth date goes in your own profile (prefs), never by rewriting the shared roster with the other person in it.
@@ -183,7 +201,7 @@ function waitNote(text) {
   $("loadRetry").addEventListener("click", () => location.reload());
 }
 function startApp() {
-  legacy = undefined; opened = false; landing = null; askedHash = location.hash;
+  legacy = undefined; opened = false; landing = null; askedHash = launchHash; launchHash = ""; clearTimeout(openWait); openWait = null;
   $("loading").innerHTML = `<p class="note">Opening your journal…</p>`;
   clearTimeout(timer);
   timer = setTimeout(() => { if (!$("loading").hidden) waitNote("Still connecting. Check your internet connection."); }, 10000);
@@ -220,7 +238,7 @@ function resolveRoster() {
   const { people: ps, error } = resolvePeople(legacy, profileDocs());
   if (error) { clearTimeout(timer); if (!opened) { show("loading"); waitNote("The journal's names couldn't be read, so nothing was changed. Try again, or ask for help."); } return; }
   const state = selfState(selfId(), legacy, selfPrefs(), ps);
-  if (state === "named" || (opened && ps.length)) { setRoster(ps); if (!opened) openApp(); return; }
+  if (state === "named" || (opened && ps.length)) { setRoster(ps); if (!opened) openWhenReady(); return; }
   if (state === "unknown") { if (selfPrefs().failed) { clearTimeout(timer); show("loading"); waitNote("Your profile couldn't be loaded. Check your connection and try again."); } return; }
   clearTimeout(timer);
   if ($("setup").hidden) { buildSetup(); show("setup"); }
@@ -250,10 +268,27 @@ function refreshAll() {
   refreshLedger();
   refreshCalendar();
 }
+// Their own opening choice (My Today, prefs/{person}.today) is read before the journal shows, so it never jumps after
+// loading. The prefs usually come from this phone's copy at once; OPEN_WAIT_MS is the most it waits, then the old flow.
+const OPEN_WAIT_MS = 1500;
+let openWait = null;
+function openWhenReady() {
+  if (opened) return;
+  if (landing || profileDocs()[selfId()] !== undefined || selfPrefs().failed) { openApp(); return; }
+  if (!openWait) openWait = setTimeout(() => { openWait = null; if (!opened && unsubs.length) openApp(); }, OPEN_WAIT_MS);
+}
+// One page on an ordinary launch (logic/today.js openingFor): a link they opened wins, then onboarding's choice, then
+// their My Today opening, else where this phone left off, else the journal picked on the wheel. Never again later.
+function applyOpening() {
+  const dest = openingFor({ launch: askedHash, named: !!landing, opening: cleanToday(profileDocs()[selfId()]?.today).opening, resume: resumePage() });
+  if (dest && dest !== location.hash) location.replace(`${location.pathname}${location.search}${dest}`); // no new history entry
+}
 function openApp() {
-  clearTimeout(timer);
+  if (opened) return;
+  clearTimeout(timer); clearTimeout(openWait); openWait = null;
   opened = true;
   uploadsReady(); // run pictures that waited for OneDrive go up now (shell/onedrive.js)
+  applyOpening();
   show("app");
   refreshAll();
   if (!landing) return;
@@ -266,8 +301,8 @@ function openApp() {
 }
 function stop() {
   unsubs.forEach((u) => u()); unsubs = []; entries = []; rawEntries = []; entriesReady = false;
-  PEOPLE = []; legacy = undefined; opened = false; landing = null; rosterKey = ""; clearTimeout(timer);
-  resetSetup(); resetPerson(); resetDiscovery(); // no draft, roster or "For" choice carries over to whoever signs in next
+  PEOPLE = []; legacy = undefined; opened = false; landing = null; rosterKey = ""; clearTimeout(timer); clearTimeout(openWait); openWait = null;
+  resetSetup(); resetPerson(); resetDiscovery(); stopToday(); // no draft, roster or "For" choice carries over to whoever signs in next
   closeCheckin(); stopBaselineData(); stopPrefs(); stopHolidays(); stopActivities(); stopTraining(); stopMeals(); stopDiary(); stopStocky(); stopLedger(); stopCalendar();
 }
 
@@ -318,6 +353,7 @@ $("signOut").addEventListener("click", async () => {
   // Remove the saved copy of the journal from this device as well.
   stop();
   await signOut(auth);
+  history.replaceState(null, "", location.pathname + location.search); // the page they were on isn't a link the next person opened
   try { await terminate(db); await clearIndexedDbPersistence(db); } catch (_) {}
   location.reload();
 });
@@ -330,5 +366,6 @@ initWidget();
 initSettings({ name: () => nameOf(selfId()),
   profile: { get: () => { const p = PEOPLE.find((x) => x.id === selfId()) || {}; return { name: p.name || "", cm: p.cm, age: p.age, sex: p.sex, interest: selfPrefs().doc?.interest ?? null }; },
     other: () => PEOPLE.find((x) => x.id !== selfId())?.name || "", save: (fields) => saveProfile(fields) },
-  setel: { html: passHtml, click: onPassClick } }); // the Settings pop-up (shell/settings.js)
+  setel: { html: passHtml, click: onPassClick },
+  today: { get: () => todayPrefs().raw, open: openMyToday } }); // the Settings pop-up (shell/settings.js)
 if ("serviceWorker" in navigator && !LOCAL) navigator.serviceWorker.register("/sw.js");

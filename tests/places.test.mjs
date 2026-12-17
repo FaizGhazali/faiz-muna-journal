@@ -4,7 +4,7 @@ import { placeName } from "../public/logic/places.js";
 
 test("pages are named by their address", () => {
   assert.equal(placeName("#baseline"), "Baseline");
-  assert.equal(placeName("#grow"), "Today");
+  assert.equal(placeName("#grow"), "Grow Today"); // the app-wide Today (#today) is "Today" (decision 02)
   assert.equal(placeName("#calendar/2026-12-16"), "Calendar");
   assert.equal(placeName("#train/s/abc"), "Running");
   assert.equal(placeName("#mealsets"), "Meal sets");

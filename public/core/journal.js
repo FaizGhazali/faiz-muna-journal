@@ -17,6 +17,7 @@ export function journalView() {
 // part of each person card under their own cards, Dearly and Stocky keep to themselves. `people` = which part of the
 // person cards shows. Grow's pages (grow, home = Health, hbview, activities, crochet, train, fitness) have Grow's header.
 export const DASH = {
+  today: { line: "What deserves your attention now." }, // the app-wide Today (features/today), shared view: no chapter, no For
   grow: { line: "What small step can we take today?" },
   baseline: { line: "What we know about each of us so far, and what's missing." },
   home: { people: "weight", line: "Our goal: both of us in the normal BMI range, 18.5 to 24.9." },

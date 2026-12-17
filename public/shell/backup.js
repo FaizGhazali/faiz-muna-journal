@@ -5,6 +5,7 @@ import { mayWrite, selfId } from "../core/owner.js";
 import { restoreEvent } from "../logic/calendar.js";
 import { cleanHealthDay, restorePrefs } from "../logic/baseline.js";
 import { keepProfile } from "../logic/onboarding.js";
+import { keepToday } from "../logic/today.js";
 import { $, today } from "../core/util.js";
 
 const APP = "our-journal";
@@ -102,7 +103,7 @@ async function readFile(file) {
       if (name === "prefs") { // an older backup never wipes the first-week start, the profile or the start choice this account has
         let existing = null;
         try { const s = await getDoc(doc(db, name, id)); existing = s.exists() ? s.data() : null; } catch (_) {}
-        writes.push({ name, id, body: keepProfile(restorePrefs(body, existing), existing) }); continue;
+        writes.push({ name, id, body: keepToday(keepProfile(restorePrefs(body, existing), existing), existing) }); continue; // nor My Today
       }
       writes.push({ name, id, body });
     }

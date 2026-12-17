@@ -36,6 +36,7 @@ const TABS = { inbox: "Ideas", active: "Active", paused: "Paused", done: "Done" 
 
 let db, people, commit, exercisedToday, onChange, bills, plans, entries, diary, actsCol, daysCol, movesCol, nextCol;
 let acts = [], dayDocs = [], moves = [], movesReady = false, nextReady = false, unsubs = [];
+let reads = { acts: "pending", days: "pending" }; // for Today (decision 02): pending, ready or failed
 let me = null, tab = "inbox", typeFilter = "", editing = null, draft = null, menuFor = null; // menuFor: the row whose ⋯ menu is open
 let moveMsg = "", undoFn = null, undoId = null, addTypeTouched = false, lastDay = today(), moveMenu = false; // moveMenu: the next move's ⋯ menu is open
 
@@ -47,9 +48,8 @@ export function initActivities(opts) {
   nextCol = collection(db, "nextMove");
   wire();
   initHabits({ data: habitData, tick: tickHabit, add: addHabit, graduate: graduateHabit, again: trackAgain, edit: editHabit, entries, diary });
-  // Open where you left off: the last page on this phone (the journal itself is kept by the wheel, "journal-type").
-  const last = store.get("journal-page", "");
-  if (!location.hash && RESUME.test(last)) history.replaceState(null, "", last);
+  // Open where you left off is decided once per sign-in by app.js (resumePage() below, logic/today.js openingFor), so a
+  // page restored before anyone signs in isn't mistaken for a link they opened (decision 02).
   window.addEventListener("hashchange", showView);
   // A new day: habits start fresh and the suggestion is chosen again.
   const tick = () => { if (today() !== lastDay) { lastDay = today(); refresh(); } };
@@ -58,8 +58,9 @@ export function initActivities(opts) {
 }
 
 export function startActivities() {
-  unsubs.push(onSnapshot(actsCol, (snap) => { acts = snap.docs.map((d) => ({ id: d.id, ...d.data() })); refresh(); }));
-  unsubs.push(onSnapshot(daysCol, (snap) => { dayDocs = snap.docs.map((d) => d.data()); refresh(); }));
+  const failed = (k) => () => { reads[k] = "failed"; onChange?.(); };
+  unsubs.push(onSnapshot(actsCol, (snap) => { acts = snap.docs.map((d) => ({ id: d.id, ...d.data() })); reads.acts = "ready"; refresh(); }, failed("acts")));
+  unsubs.push(onSnapshot(daysCol, (snap) => { dayDocs = snap.docs.map((d) => d.data()); reads.days = "ready"; refresh(); }, failed("days")));
   // Only the last 180 days are used for learning, so older history isn't downloaded.
   unsubs.push(onSnapshot(query(movesCol, where("date", ">=", addDays(today(), -180))), (snap) => { moves = snap.docs.map((d) => d.data()); movesReady = true; renderMove(); refreshHabits(); onChange?.(); }));
   // What the widget shows (see publishMoves). Read so phones keep the same pick and don't rewrite an unchanged one.
@@ -69,7 +70,7 @@ export function startActivities() {
 export function refreshMove() { if (people().length && me) { renderMove(); renderResume(); renderLead(); } }
 // Signed out or another person signing in: "For" starts again from whoever signs in (journal-me), not the last one shown.
 export function resetPerson() { me = null; }
-export function stopActivities() { unsubs.forEach((u) => u()); unsubs = []; movesReady = nextReady = false; published = {}; sent = {}; }
+export function stopActivities() { unsubs.forEach((u) => u()); unsubs = []; movesReady = nextReady = false; published = {}; sent = {}; reads = { acts: "pending", days: "pending" }; acts = []; dayDocs = []; }
 
 // Called once the people are known, and again on every data change.
 export function refresh() {
@@ -118,6 +119,19 @@ export function focusActivity(id) {
   setTimeout(mark, 60);
   return true;
 }
+// For Today (decision 02, through app.js): one person's own scheduled tasks, Next Move's suggestion for their goals and
+// habits, and today's habit count. Read only: pickNext is pure, and nothing here remembers a pick, writes a skip or
+// publishes to the widget (currentMove() would), so Today never moves Grow's next move.
+export function todayActivities(p) {
+  const state = Object.values(reads).includes("failed") ? "failed" : Object.values(reads).includes("pending") ? "pending" : "ready";
+  if (!p || state !== "ready") return { state, tasks: [], goal: null, habits: null };
+  const t = today(), own = mine(p);
+  const tasks = own.filter((a) => a.type === "task" && a.status === "active" && a.due && !(a.snoozed && a.snoozed >= t)).map((a) => ({ id: a.id, title: a.title, due: a.due }));
+  const goal = pickNext(own.filter((a) => !(a.type === "task" && a.due)), { ...ctxNow(p), skip: new Set(skipList(p)) });
+  const due = own.filter((a) => a.type === "habit" && a.status === "active" && isScheduled(a, t)), lg = logs(p);
+  const habits = { due: due.filter((a) => habitState(a, lg, t) !== "skipped").length, done: due.filter((a) => habitState(a, lg, t) === "done").length };
+  return { state, tasks, goal, habits };
+}
 // The person picked with "For" at the top (the mood card and page follow it too).
 export const currentPerson = () => me;
 // True while "For" is the other person: their next move, habits and list show, but only they can change them.
@@ -144,10 +158,12 @@ const RESUME = /^#(grow|health|baseline|activities|habits|train(?:\/(?:history|s
 const SPOT_OF = { meals: "meals", mealsets: "meals", diary: "diary", stocky: "stocky", ledger: "ledger" };
 const CHAPTER_NAME = { meals: "Meals", grow: "Grow", dearly: "Dearly", stocky: "Stocky", ledger: "Ledger" };
 const CHAPTER_OF = { meals: "meals", mealsets: "meals", diary: "dearly", mood: "dearly", stocky: "stocky", ledger: "ledger" };
-const VIEWS = ["grow", "home", "baseline", "meals", "mealsets", "soon", "guide", "diary", "stocky", "ledger", "activities", "hbview", "crochet", "train", "fitness", "mood", "calendar"];
+const VIEWS = ["today", "grow", "home", "baseline", "meals", "mealsets", "soon", "guide", "diary", "stocky", "ledger", "activities", "hbview", "crochet", "train", "fitness", "mood", "calendar"];
+// The last page on this phone, if it may be reopened ("" when none). The journal itself is kept by the wheel ("journal-type").
+export const resumePage = () => { const last = store.get("journal-page", ""); return RESUME.test(last) ? last : ""; };
 function showView() {
   const h = location.hash;
-  store.set("journal-page", RESUME.test(h) ? h : "");
+  if (!$("app").hidden) store.set("journal-page", RESUME.test(h) ? h : ""); // not while loading: an empty start isn't a page someone left
   // The Dashboard tab shows the journal picked on the wheel (journalView in journal.js); hashes in viewOf (logic/grow.js).
   const view = viewOf(h, journalView());
   VIEWS.forEach((v) => { $(v).hidden = v !== view; });
@@ -178,7 +194,7 @@ function showView() {
   $("growNav").querySelectorAll("a").forEach((a) => (a.dataset.tab === gt ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
   const boxHome = gt ? $("growWho") : $("nav").parentNode;
   if (box.parentNode !== boxHome) boxHome.append(box);
-  box.hidden = ["fitness", "mealsets", "guide", "stocky", "crochet", "train", "calendar"].includes(view); // the calendar is shared: no For // the fitness page has its own person switch; sets and groceries are shared; crochet and the running plan are always your own
+  box.hidden = ["today", "fitness", "mealsets", "guide", "stocky", "crochet", "train", "calendar"].includes(view); // Today is always your own // the calendar is shared: no For // the fitness page has its own person switch; sets and groceries are shared; crochet and the running plan are always your own
   const tab = ["grow", "home", "meals", "mealsets", "soon", "guide", "diary", "stocky", "ledger"].includes(view) || gt ? "home" : view;
   document.querySelectorAll("#nav a").forEach((a) => (a.dataset.view === tab ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
 }

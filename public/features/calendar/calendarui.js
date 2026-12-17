@@ -39,6 +39,8 @@ const shortDate = (d) => fmt(d, { weekday: "short", day: "numeric", month: "shor
 
 let H = null; // hooks from app.js
 let col, unsubs = [], gen = 0, events = [], eventsReady = false, subFrom = "";
+// For Today (decision 02): pending until both reads answered, cache = only this phone's copy so far, failed = a read was refused.
+let evState = "pending";
 let sel = today(), manual = false, lastToday = today(), mode = store.get(MODE_KEY, "month"), hidden = store.get(HIDDEN_KEY, []);
 let region = store.get(REGION_KEY, DEFAULT_REGION), prefs = null;
 let sheet = null, sheetMode = null, draft = null, editingId = null, baseUpdated = 0, saving = false, opener = null, flashKey = "";
@@ -76,7 +78,7 @@ export function startCalendar() {
 export function stopCalendar() {
   gen++;
   unsubs.forEach((u) => u()); unsubs = []; subFrom = "";
-  events = []; eventsReady = false; draft = null; editingId = null; saving = false;
+  events = []; eventsReady = false; evState = "pending"; draft = null; editingId = null; saving = false;
   session.set(DRAFT_KEY, null);
   if (sheet?.open) sheet.close();
 }
@@ -91,21 +93,30 @@ export function calendarNext() {
   return null;
 }
 
+// For Today (through app.js): the Calendar's own plans over [from, to] as projection items (repeats expanded), and how
+// sure that is. Holidays, bills and runs aren't included: Today has its own cards for those.
+export const todayEvents = (from, to) => ({ state: evState, items: evState === "pending" || evState === "failed" ? [] : eventItems(events, from, to), events });
+// Try the reads again (Today's Retry): the same two listeners, never a second copy.
+export function retryCalendar() { if (!col) return; unsubs.forEach((u) => u()); unsubs = []; subFrom = ""; evState = "pending"; subscribe(); }
+
 const shown = () => !$("calendar")?.hidden;
 function subscribe() {
-  const g = monthGrid(monthKey(sel)), from = g.from;
+  // From the first visible day, but never later than today: browsing a later month mustn't hide today's plans from Today.
+  const g = monthGrid(monthKey(sel)), from = g.from < today() ? g.from : today();
   if (from === subFrom && unsubs.length) return;
   unsubs.forEach((u) => u()); unsubs = []; subFrom = from;
-  const my = gen, parts = { range: null, repeat: null };
+  const my = gen, parts = { range: null, repeat: null }, cached = { range: true, repeat: true };
   const take = (k) => (snap) => {
     if (my !== gen) return; // a late answer after sign-out or a newer window
-    parts[k] = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-    if (parts.range && parts.repeat) { events = mergeById(parts.range, parts.repeat); eventsReady = true; onEvents(); }
+    parts[k] = snap.docs.map((d) => ({ id: d.id, ...d.data() })); cached[k] = !!snap.metadata?.fromCache;
+    if (parts.range && parts.repeat) { events = mergeById(parts.range, parts.repeat); eventsReady = true; evState = cached.range || cached.repeat ? "cache" : "ready"; onEvents(); }
   };
+  const fail = () => { if (my !== gen) return; evState = "failed"; H.changed?.(); };
   // Bounded reads: plans that end on or after the first visible day (long ones started earlier included), plus repeating
   // ones (a short list: each series is one doc). Single-field filters, so no composite index is needed.
-  unsubs.push(onSnapshot(query(col, where("endDate", ">=", from)), take("range"), () => {}));
-  unsubs.push(onSnapshot(query(col, where("repeat", "in", ["weekly", "monthly", "yearly"])), take("repeat"), () => {}));
+  const meta = { includeMetadataChanges: true };
+  unsubs.push(onSnapshot(query(col, where("endDate", ">=", from)), meta, take("range"), fail));
+  unsubs.push(onSnapshot(query(col, where("repeat", "in", ["weekly", "monthly", "yearly"])), meta, take("repeat"), fail));
 }
 function onEvents() {
   if (sheet?.open && editingId) remoteCheck();

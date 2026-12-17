@@ -4,8 +4,12 @@
 // large version (sizeOf); a form always shows large (data-force). Bills are ticked by hand
 // ("Typed"); a statement import can later mark them checked. All maths is in logic/moneyplan.js.
 import { collection, doc, setDoc, deleteDoc, onSnapshot, writeBatch } from "../../core/fs.js";
-import { $, esc, lastUsed } from "../../core/util.js";
+import { $, esc, lastUsed, today as todayIso } from "../../core/util.js";
+import { billCandidates } from "../../logic/today.js";
 import { confirmDelete } from "../../core/confirm.js";
+import { toast } from "../../core/toast.js";
+import { backAction } from "../../core/returnto.js";
+import { unfold } from "../../core/collapse.js";
 import { openDocs, docsOn } from "./docsui.js";
 import { monthIncome } from "../../logic/income.js";
 import { rm, toSen, shortDate } from "../../logic/ledger.js";
@@ -20,6 +24,11 @@ const SLOT = { essentials: 1, fun: 4, debt: 8, savings: 3, invest: 7 };
 const SPARE = [2, 5, 6];
 
 let ctx, plan = null, commitments = [], paid = {};
+// What Today needs to know before it may say "nothing needs you" (decision 02): each listener's state, pending (not
+// heard), cache (only this phone's copy so far), ready (the server's answer) or failed.
+let reads = { plan: "pending", bills: "pending", paid: "pending" };
+const paying = new Set(); // Paid tapped and not yet answered by the database: one tap, one write
+let review = null; // Today's "Review in Ledger": { bill, month, at } until the row has been shown
 // What's open: "plan" (editing the plan), "bill:<id>" / "bill:new" (a bill form), manage (all bills listed).
 let editing = null, manage = false, sumMsg = "", billMsg = "";
 // The bill row just saved glows (great-ux: stay put and show the change); kept so a live redraw carries it on.
@@ -54,13 +63,73 @@ export function initPlan(c) {
   host.addEventListener("input", (ev) => { if (ev.target.closest("[data-form]")) ev.target.closest("[data-form]").dataset.dirty = "1"; if (ev.target.dataset.pct != null) paintSum(); });
 }
 // Live data: returns the unsubscribe functions for ledgerui's list.
+// With metadata changes, so Today can tell this phone's copy from the server's answer, and a paid tick still on its way
+// (pending) from a confirmed one. A change in metadata only tells Today; the Ledger page redraws for real changes.
 export function planSubs(db) {
-  const redraw = () => { renderPlan(); ctx.planChanged?.(); ctx.billsChanged?.(); };
+  reads = { plan: "pending", bills: "pending", paid: "pending" };
+  const meta = { includeMetadataChanges: true };
+  const stateOf = (s) => (s.metadata?.fromCache ? "cache" : "ready");
+  let sig = { plan: "", bills: "", paid: "" };
+  const take = (k, s, data) => {
+    const was = reads[k], next = stateOf(s), key = JSON.stringify(data);
+    reads[k] = next;
+    if (key !== sig[k] || was === "pending" || was === "failed") { sig[k] = key; renderPlan(); ctx.planChanged?.(); ctx.billsChanged?.(); showReview(); }
+    else if (was !== next) ctx.readsChanged?.();
+  };
+  const fail = (k) => () => { reads[k] = "failed"; ctx.readsChanged?.(); };
   return [
-    onSnapshot(doc(db, "ledgerPlan", "main"), (s) => { plan = s.exists() ? s.data() : null; redraw(); }),
-    onSnapshot(collection(db, "ledgerCommitments"), (s) => { commitments = s.docs.map((d) => ({ id: d.id, ...d.data() })); redraw(); }),
-    onSnapshot(collection(db, "ledgerPaid"), (s) => { paid = Object.fromEntries(s.docs.map((d) => [d.id, { id: d.id, ...d.data() }])); redraw(); }),
+    onSnapshot(doc(db, "ledgerPlan", "main"), meta, (s) => { plan = s.exists() ? s.data() : null; take("plan", s, plan); }, fail("plan")),
+    onSnapshot(collection(db, "ledgerCommitments"), meta, (s) => { commitments = s.docs.map((d) => ({ id: d.id, ...d.data() })); take("bills", s, commitments); }, fail("bills")),
+    onSnapshot(collection(db, "ledgerPaid"), meta, (s) => {
+      // pending = written on this phone and not yet confirmed by the database (never saved; only for showing)
+      paid = Object.fromEntries(s.docs.map((d) => [d.id, { id: d.id, ...d.data(), ...(d.metadata?.hasPendingWrites ? { pending: true } : {}) }]));
+      take("paid", s, paid);
+    }, fail("paid")),
   ];
+}
+export const stopPlanReads = () => { reads = { plan: "pending", bills: "pending", paid: "pending" }; paying.clear(); review = null; };
+
+// For Today (through app.js): this pay month's unpaid bills that are overdue or due today, every bucket, plus how sure
+// that is. A tick still on its way keeps its bill (marked pending), so nothing says "paid" before the database does.
+export function todayBills(day = todayIso()) {
+  const states = Object.values(reads);
+  const state = states.includes("failed") ? "failed" : states.includes("pending") ? "pending" : states.includes("cache") ? "cache" : "ready";
+  if (!ctx || state === "pending" || state === "failed") return { state, candidates: [], plan: !!plan };
+  if (!plan) return { state, candidates: [], plan: false }; // no plan after the reads: no bills
+  const confirmed = Object.fromEntries(Object.entries(paid).filter(([, p]) => !p.pending));
+  const candidates = billCandidates(commitments, confirmed, day, payOf(plan)).map((c) => ({ ...c, pending: !!paid[c.key.slice(5)]?.pending }));
+  return { state, candidates, plan: true };
+}
+// For Today's household line: the shared bills and their ticks (no amounts are copied anywhere).
+export const billFacts = () => ({ paid: Object.fromEntries(Object.entries(paid).filter(([, p]) => !p.pending)), commitments });
+
+// Today's "Review in Ledger": open Bills this month on that bill's row, without writing anything. The person then taps
+// the row's own Paid button (a tick only: no money moves, no expense is added). Shown once the page and data are there.
+export function reviewBill(bill, month) { review = { bill, month, at: Date.now() }; setTimeout(showReview, 60); }
+function showReview() {
+  if (!review || !ctx || $("ledger")?.hidden || location.hash !== "#ledger") return;
+  if (Date.now() - review.at > 60000) { review = null; return; }
+  if (todayBills().state === "pending") return; // the plan and bills arrive: this runs again then
+  const { bill, month } = review; review = null;
+  const c = commitments.find((x) => x.id === bill), host = $("ledgerPlan");
+  // Someone is typing in the plan or a bill form: their typing wins; say where the bill is instead of redrawing.
+  if (host?.querySelector("[data-form][data-dirty]")) { toast(`Finish or cancel what you're typing first. ${c ? `${c.name} is in Bills this month.` : ""}`); return; }
+  const m = monthOf(ctx.today(), payOf(plan));
+  if (!c) billMsg = "That bill isn't in Ledger any more.";
+  else if (m !== month) billMsg = `It's a new pay month now. Check ${c.name} for ${monthName(m)} below.`;
+  else if (paid[paidKey(bill, m)] && !paid[paidKey(bill, m)].pending) billMsg = `${c.name} is already marked paid for ${monthName(m)}.`;
+  else billMsg = `${c.name}: ${rm(c.amountSen)}. Tap Paid once it's paid. This only ticks the bill; it doesn't move money or add an expense.`;
+  editing = null; manage = false;
+  const card = host?.querySelector('[data-card="bills"]');
+  if (card) unfold(card);
+  ctx.board.open?.("bills"); // a small or medium card opens large, so every row shows
+  renderPlan();
+  requestAnimationFrame(() => {
+    const row = c && document.querySelector(`#ledgerPlan [data-row="${CSS.escape(c.id)}"]`), el = row || document.querySelector('#ledgerPlan [data-card="bills"]');
+    if (!el) return;
+    el.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    if (row) { row.classList.add("lflash"); (row.querySelector('[data-lp="pay"]') || row).focus({ preventScroll: true }); }
+  });
 }
 
 export function renderPlan() {
@@ -199,15 +268,15 @@ function bills(v, size = "l") {
 function billRow(r, people) {
   const c = r.c, p = r.paid;
   const left = r.left == null ? "" : r.left === 0 ? "last one done" : `${r.left} left`;
-  if (!p) return `<div class="lpb">
+  if (!p) return `<div class="lpb" data-row="${esc(c.id)}">
     <span class="lpdue">${shortDate(r.due)}</span>
     <span class="lpbn"><b>${esc(c.name)}</b><small>${left || "every month"}</small></span>
     <b class="lpba">${rm(r.amountSen)}</b>
-    <button type="button" class="mini go" data-lp="pay" data-id="${c.id}">Paid</button>
+    <button type="button" class="mini go" data-lp="pay" data-id="${c.id}"${paying.has(c.id) ? ` disabled aria-busy="true"` : ""} aria-label="${esc(c.name)} is paid">${paying.has(c.id) ? "Saving…" : "Paid"}</button>
   </div>`;
-  return `<div class="lpb paid">
-    <span class="lpdue ok">✓ ${shortDate(p.date)}</span>
-    <span class="lpbn"><b>${esc(c.name)}</b><small>${p.source === "statement" ? `<span class="lptag ok">On statement</span>` : `<span class="lptag">Typed</span>`}${people[p.by] ? ` by ${esc(people[p.by])}` : ""}${left ? ` · ${left}` : ""}</small></span>
+  return `<div class="lpb paid" data-row="${esc(c.id)}">
+    <span class="lpdue ok">${p.pending ? "…" : "✓"} ${shortDate(p.date)}</span>
+    <span class="lpbn"><b>${esc(c.name)}</b><small>${p.pending ? `<span class="lptag">Saving…</span>` : p.source === "statement" ? `<span class="lptag ok">On statement</span>` : `<span class="lptag">Typed</span>`}${people[p.by] ? ` by ${esc(people[p.by])}` : ""}${left ? ` · ${left}` : ""}</small></span>
     <span class="lpba">${rm(r.amountSen)}</span>
     ${docsOn() ? `<button type="button" class="mini" data-lp="docs" data-id="${c.id}" aria-label="Receipts for ${esc(c.name)}">${ico("clip")}${p.docs?.length ? ` ${p.docs.length}` : ""}</button>` : ""}
     <button type="button" class="mini" data-lp="unpay" data-id="${c.id}" aria-label="Untick ${esc(c.name)}">Undo</button>
@@ -258,11 +327,23 @@ async function saveBill(id) {
   await ctx.commit(() => setDoc(ref, { ...r.c, created: old?.created ?? now, updated: now }), billMsg);
   renderPlan();
 }
+// Paid: one tap, one tick, and "ticked" only once the database says so (decision 02: a pending local copy, or the 2.5 s
+// race in commit(), isn't proof). Already paid (the other person, just now) writes nothing. A refusal puts the row back.
 async function pay(id) {
-  const c = commitments.find((x) => x.id === id); if (!c) return;
-  const day = ctx.today(), month = monthOf(day, payOf(plan));
-  billMsg = `${c.name} ticked as paid.`;
-  await ctx.commit(() => setDoc(doc(ctx.db(), "ledgerPaid", paidKey(id, month)), paidRecord(c, { month, date: day, by: ctx.me(), at: Date.now() })));
+  const c = commitments.find((x) => x.id === id); if (!c || paying.has(id)) return;
+  const day = ctx.today(), month = monthOf(day, payOf(plan)), key = paidKey(id, month);
+  if (paid[key]) { billMsg = `${c.name} is already marked paid${paid[key].pending ? " on this phone, waiting to sync" : ""}.`; renderPlan(); return; }
+  paying.add(id); billMsg = `Saving ${c.name}…`; renderPlan();
+  try {
+    await setDoc(doc(ctx.db(), "ledgerPaid", key), paidRecord(c, { month, date: day, by: ctx.me(), at: Date.now() }));
+    billMsg = `${c.name} ticked as paid.`;
+    const back = backAction();
+    toast(`${c.name} ticked as paid.`, back ? { action: back } : undefined);
+  } catch (e) {
+    console.error("Paid tick failed", e);
+    billMsg = e?.code === "permission-denied" ? `That wasn't allowed, so ${c.name} is still not paid. Reload the app and try again.` : `That didn't save, so ${c.name} is still not paid. Check your connection and tap Paid again.`;
+    toast(billMsg, { kind: "error" });
+  } finally { paying.delete(id); renderPlan(); ctx.billsChanged?.(); }
 }
 // Unticking deletes the paid record, so it asks first (safe-delete).
 async function unpay(id) {
