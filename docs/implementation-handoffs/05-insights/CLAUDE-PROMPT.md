@@ -1,0 +1,28 @@
+Claude Code, implement decision 05 — Insights locally in FaizGhazali/faiz-muna-journal. Help the signed-in person understand a week, examine the records behind each finding and optionally plan or share selected totals.
+
+Read the applicable repository instructions, README.md, CLAUDE.md, docs/design-coverage.md and docs/design-review/README.md. Inspect git status, branch, HEAD and relevant changes first. Preserve unrelated work. Reviewed main e8c171621035498b70a5ecd35c831b5c7bd9c4b8 includes app-wide Today. Check for newer approved guidance on target. The register was absent there at review. Read git show origin/docs/project-readiness:docs/project-readiness.md at d4fc6de5b2c1d97f2ef55a9cfb3bac3ed00a9d58. Compare current screens, readers, permissions and tests before editing.
+
+Read all companions in this order.
+
+- docs/implementation-handoffs/ROADMAP.md
+- docs/implementation-handoffs/05-insights/README.md
+- docs/implementation-handoffs/05-insights/prototype.html
+- docs/implementation-handoffs/05-insights/flows.md
+- docs/implementation-handoffs/05-insights/architecture.md
+- docs/implementation-handoffs/05-insights/acceptance-tests.md
+
+Use the prototype as a visual and behavioural reference. Never ship its fixtures, simulated editors, payment buttons, user switches or scenario controls. Use plain JS, the existing build-free module structure, paper theme, indigo actions, night styling, keyboard navigation and 44 px targets. Keep all five wheel slots, shared Calendar, Grow Today and current Today priorities intact. No new services or dependencies.
+
+Work in reviewable steps. Run focused tests after each and the full suite at completion.
+
+1. For 05-01 through 05-04 create the pure insights module and tests specified in the engineering plan. Use public/logic/baseline.js weekChange with four valid nights per closed week, public/logic/ledger.js isSpend with signed sen, and public/logic/diary.js live on self-only records. Connect existing readers in public/features/grow/baselinedata.js, public/features/training/trainui.js, public/features/meals/mealsui.js, public/features/ledger/ledgerui.js and public/features/diary/diaryui.js through public/app.js. Track completeness and pending writes. Suppress weak or stale comparisons. Never fill missing dates with zero.
+2. Build the proposed insights UI. Mount Weekly Reflection in Dearly under the hero at dyCheck. Recompute recent Sunday editions from source records. Include progress, logged spending, meals, memory counts and supported positive changes. Show dates, formula, denominators, gaps and owner source navigation. Keep public/features/mood/moodui.js reflection separate. Preserve existing returns via public/core/returnto.js. Retry only the failed source.
+3. For 05-05 expose the existing editor in public/features/calendar/calendarui.js. Use public/logic/calendar.js validation, explicit Save, household visibility notice, stable IDs and retained input on failure. Never save from viewing.
+4. For 05-06, 05-07 and 05-09 enforce public/core/owner.js selfId and checked-in firestore.rules. Add optional own settings in public/shell/prefs.js with field-scoped updates. Implement the exact allowlist and backup safeguards from the plan in public/shell/backup.js. Family reads already exist. Never represent display filtering as private storage. Require unchecked choices, named recipient preview, revalidation, explicit confirmation and acknowledged atomic replacement. Use public/core/confirm.js for withdrawal with Keep default. Never share diary text, personal details or raw references. Stop publishing if identity, consent, concurrency or restore safety cannot be proven. Continue the self-only work and report any mismatch.
+5. For 05-08 through 05-10 reuse the same evidence for contextual cards in public/features/grow/baselineui.js, Ledger and public/features/today/todayui.js. Respect category preferences, cross-surface dismissal and repeat suppression. Only then add the labelled unpaid projection via public/features/ledger/plan.js and public/logic/moneyplan.js. Exclude next payday and duplicates. Suppress without confirmed cycle and payment coverage. No money writes, meal-cost guesses, exercise and mood inference or causal language.
+6. For 05-11 through 05-13 reuse public/styles.css, escape output with public/core/util.js and register new modules in public/sw.js. Check both themes, phone sizes, focus, accessibility, cold start and account switches. Run npm test. Extend tools/rulestest.mjs and run npm run rules:test against firestore.rules. Use npm run dev for synthetic smoke checks only. Never treat firestore.dev.rules as production evidence. Test write paths only on isolated fixtures or emulators. Use no real household data.
+
+If repository drift conflicts with permissions, preserve permissions and isolate the affected path. Stop any step requiring broader household access, live data, destructive migration or an unapproved product choice. Continue safe independent work. Keep 06 and later decisions out of scope.
+
+Local changes only even if repository instructions normally auto-ship. Do not push, deploy, change authentication or live rules, publish or migrate data. Report changed files, behaviour, each 05-01 through 05-13 result, exact commands and outcomes, unrun checks, residual risks, documentation changes and rollback steps including continued withdrawal access. Never claim application verification from the prototype.
+Concurrent 03 work began adding runTransaction in public/core/fs.js and public/core/memdb.js after the reviewed commit. Verify that both adapters support it before reuse. Keep publishing off if atomic replacement is unavailable.

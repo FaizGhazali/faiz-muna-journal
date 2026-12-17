@@ -3,6 +3,7 @@
 import { collection, doc, setDoc, deleteDoc, onSnapshot, query, where, writeBatch } from "../../core/fs.js";
 import { $, esc, today, addDays, dayNum } from "../../core/util.js";
 import { confirmDelete } from "../../core/confirm.js";
+import { toast } from "../../core/toast.js";
 import { canEdit, viewOnly } from "../../core/owner.js";
 import {
   SYSTEM_CATEGORIES, PRESETS, toSen, rm, shortDate, norm, categorise, cycleOf, lastStatement, cycleView, computeRebate,
@@ -17,7 +18,7 @@ import { initRules, startRules, renderRules } from "./rules.js";
 import { ensureSeeds, addAccount, saveCycle } from "./seeds.js";
 import { initPlan, planSubs, renderPlan, planState, billEntry, spendLeft, stopPlanReads } from "./plan.js";
 // Today (decision 02, through app.js): bills due or overdue and how sure that is, the shared ticks, and opening a bill here.
-export { todayBills, billFacts, reviewBill, spendLeft } from "./plan.js";
+export { todayBills, billFacts, reviewBill, spendLeft, paydayFacts } from "./plan.js";
 import { payOf, monthOf, monthRange, addMonths, bucketsOf, txnBucket, ownBucket } from "../../logic/moneyplan.js";
 import { initSpend, renderSpend, shopHtml } from "./spend.js";
 export { allSpending, loadSpending, editShop } from "./spend.js";
@@ -112,6 +113,7 @@ let shopsChanged = () => {}, shopsSeen = "", changed = () => {};
 function checkShops() { const k = ledgerShops().join("|"); if (k !== shopsSeen) { shopsSeen = k; shopsChanged(); } }
 export function initLedger(opts) {
   ({ db, commit, people, me } = opts);
+  txnReads = opts.readsChanged || txnReads;
   if (opts.stocky) stocky = opts.stocky;
   if (opts.shopsChanged) shopsChanged = opts.shopsChanged;
   if (opts.changed) changed = opts.changed; // anything in Ledger changed (the Shops pop-up repaints)
@@ -150,13 +152,17 @@ export function startLedger() {
   });
   unsubs.push(onSnapshot(query(collection(db, "ledgerTxns"), where("date", ">=", addDays(today(), -LOAD_DAYS))), (s) => {
     txns = s.docs.map((d) => ({ id: d.id, ...d.data() })).filter((t) => /^\d{4}-\d{2}-\d{2}$/.test(t.date || "") && Number.isInteger(t.amountSen));
-    refreshLedger();
+    txnState = s.metadata?.fromCache ? "cached" : "ready";
+    refreshLedger(); txnReads();
     checkShops();
-  }));
+  }, () => { txnState = "failed"; txnReads(); }));
   unsubs.push(...planSubs(db));
   if (!seeded) { seeded = true; ensureSeeds(db).catch(() => { seeded = false; }); }
 }
-export function stopLedger() { unsubs.forEach((u) => u()); unsubs = []; stopPlanReads(); }
+export function stopLedger() { unsubs.forEach((u) => u()); unsubs = []; stopPlanReads(); txnState = "loading"; }
+// For Day Review (decision 03): whether spending has arrived ("loading" | "ready" | "cached" | "failed").
+let txnState = "loading", txnReads = () => {};
+export const txnsState = () => txnState;
 
 export function refreshLedger() {
   if (!$("ledgerAdd") || !people().length) return;
@@ -280,6 +286,17 @@ function openAdd(size) {
   formKey = ""; renderAdd();
   if (size) $("lgAmt")?.focus({ preventScroll: true });
   host.scrollIntoView({ block: "nearest" });
+}
+// Quick Add (decision 03): open Add spending on Ledger, with a recent shop in Where when one was picked. Nothing is saved
+// until the person types the amount, checks the card and taps Save; a form already being typed is kept as it is.
+export function openSpending({ where = "" } = {}) {
+  const go = () => {
+    const typed = !!(f.amount.trim() || f.raw.trim());
+    if (where && !typed) { f.type = "purchase"; formKey = ""; renderAdd(); setWhere(where); }
+    focusSpendingForm();
+    if (typed && where) toast("Your spending form already had something typed, so it's kept as it was.");
+  };
+  if (location.hash === "#ledger") go(); else { addEventListener("hashchange", () => setTimeout(go, 80), { once: true }); location.hash = "#ledger"; }
 }
 function clearSavedPurchase() {
   savedPurchase = null;

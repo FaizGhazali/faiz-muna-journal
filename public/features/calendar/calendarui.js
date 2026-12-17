@@ -44,6 +44,9 @@ let evState = "pending";
 let sel = today(), manual = false, lastToday = today(), mode = store.get(MODE_KEY, "month"), hidden = store.get(HIDDEN_KEY, []);
 let region = store.get(REGION_KEY, DEFAULT_REGION), prefs = null;
 let sheet = null, sheetMode = null, draft = null, editingId = null, baseUpdated = 0, saving = false, opener = null, flashKey = "";
+// A new plan keeps one id from opening to saved, so a retry after a slow or lost answer writes the same doc (never two);
+// onSaved hears the saved id when the editor was opened from elsewhere (Weekly Reflection's Plan next week).
+let newId = null, onSaved = null;
 let jumpOpen = false, regionOpen = false;
 
 // ---------- lifecycle ----------
@@ -435,6 +438,7 @@ async function payToggle(key, pay) {
 const evById = (id) => events.find((e) => e.id === id);
 function openSheet(btn) { opener = btn || document.activeElement; if (!sheet.open) sheet.showModal(); }
 function closeSheet() {
+  onSaved = null; newId = null;
   sheetMode = null; editingId = null; draft = null; saving = false;
   if (sheet.open) sheet.close();
   if (opener?.isConnected) opener.focus(); else $("calDayTitle")?.focus();
@@ -464,12 +468,20 @@ function openDetail(id, btn) {
 function blankDraft(date) {
   return { title: "", date, endDate: date, multi: false, allDay: true, start: "", end: "", owner: "both", repeat: "none", place: "", note: "", link: "", more: false };
 }
+// From another page (Dearly's Weekly Reflection): the same editor over that page, explicit Save only, nothing saved by
+// opening it. `id` = edit that saved plan; `done(id)` hears the saved plan's id.
+export function openPlan({ id = null, date = null, btn = null, done = null } = {}) {
+  if (!sheet) return;
+  openEditor(id, date, btn);
+  onSaved = sheetMode === "edit" ? done : null;
+}
 function openEditor(id, date, btn) {
+  onSaved = null;
   const me = selfId();
   if (!me) { toast("Sign in to add plans.", { kind: "info" }); return; }
   const e = id ? evById(id) : null;
   if (id && (!e || !mayEdit(e, me))) { toast("Only its owner can change this plan.", { kind: "info" }); return; }
-  sheetMode = "edit"; editingId = id || null; baseUpdated = e?.updated || 0;
+  sheetMode = "edit"; editingId = id || null; baseUpdated = e?.updated || 0; newId = null;
   const kept = session.get(DRAFT_KEY);
   let restored = false;
   if (e && kept?.person === me && kept.id === id && kept.draft) { draft = kept.draft; restored = true; }
@@ -508,7 +520,7 @@ function paintEditor(restored = false) {
       ${ownerLocked ? `<p class="note">${esc(d.owner === "both" ? "Both of you · either can change it" : ownerText(d.owner, H.nameOf))}</p>`
         : `<div class="seg"><input type="radio" name="owner" id="calOwnBoth" value="both" ${d.owner === "both" ? "checked" : ""}><label for="calOwnBoth">Both of us</label>
         <input type="radio" name="owner" id="calOwnMe" value="${esc(me)}" ${d.owner === me ? "checked" : ""}><label for="calOwnMe">Just ${esc(myName)}</label></div>
-        <p class="note" id="calOwnHint">${d.owner === "both" ? "Either of you can change it." : "Both of you can see it; only you can change it."}</p>`}
+        <p class="note" id="calOwnHint">${d.owner === "both" ? "Both of you can see it; either of you can change it." : "Both of you can see it; only you can change it."}</p>`}
     </fieldset>
     <label>Repeat<select name="repeat" ${d.multi ? "disabled" : ""}>
       ${[["none", "Never"], ["weekly", "Every week"], ["monthly", "Every month"], ["yearly", "Every year"]].map(([v, l]) => `<option value="${v}"${d.repeat === v ? " selected" : ""}>${l}</option>`).join("")}
@@ -555,7 +567,7 @@ function onSheetInput(ev) {
     f.elements.allDay.checked = draft.multi || draft.allDay; f.elements.allDay.disabled = draft.multi; f.elements.repeat.disabled = draft.multi;
   }
   if (n === "repeat") f.elements.multi.disabled = draft.repeat !== "none";
-  if (n === "owner" && $("calOwnHint")) $("calOwnHint").textContent = draft.owner === "both" ? "Either of you can change it." : "Both of you can see it; only you can change it.";
+  if (n === "owner" && $("calOwnHint")) $("calOwnHint").textContent = draft.owner === "both" ? "Both of you can see it; either of you can change it." : "Both of you can see it; only you can change it.";
   sheet.querySelector(".cal-times").hidden = draft.allDay || draft.multi;
   sheet.querySelector(".cal-ends").hidden = !draft.multi;
   $("calRepeatText").textContent = repeatNote(draft);
@@ -594,16 +606,20 @@ async function save({ asNew = false } = {}) {
   showErrors(errors);
   if (errors) return;
   saving = true; $("calSave").disabled = true;
-  const ref = old ? doc(H.db, "calendarEvents", editingId) : doc(col);
+  if (!old && !newId) newId = doc(col).id;
+  const ref = doc(H.db, "calendarEvents", old ? editingId : newId);
   try {
     await H.commit(() => setDoc(ref, body), old ? "Plan updated." : "Plan saved.");
   } catch (_) { saving = false; if ($("calSave")) $("calSave").disabled = false; keepDraft(); return; } // the draft stays as typed
   session.set(DRAFT_KEY, null);
+  newId = null;
+  const done = onSaved; onSaved = null;
+  done?.(ref.id);
   const shownNow = hidden.includes(body.link?.journal === "stocky" ? "stocky" : "event");
   if (shownNow) { hidden = hidden.filter((s) => s !== "event" && s !== "stocky"); store.set(HIDDEN_KEY, hidden); toast("Saved. Plans are showing again so you can see it."); }
   flashKey = `event:${ref.id}:${body.date}`;
   sel = body.date; manual = body.date !== today();
-  history.replaceState(null, "", calHash(sel));
+  if (isCalHash(location.hash)) history.replaceState(null, "", calHash(sel)); // opened from another page: it stays put
   closeSheet();
   subscribe(); render();
 }

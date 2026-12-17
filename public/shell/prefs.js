@@ -7,9 +7,10 @@
 //   and so does "Start over". The demo never reaches Firestore, so its starting layout is the one in code.
 // - Their profile (onboarding, handoff 01): prefs/{person}.profile → { name, cm?, born?, … } and .interest. Both people's
 //   are read (family reads, as before) so the roster can include someone named only here (logic/onboarding.js).
-import { doc, setDoc, getDoc, onSnapshot } from "../core/fs.js";
+import { doc, setDoc, getDoc, onSnapshot, runTransaction } from "../core/fs.js";
 import { IDS, profilePatch, alreadySaved } from "../logic/onboarding.js";
 import { cleanToday } from "../logic/today.js";
+import { insightsPatch, sameShare } from "../logic/insights.js";
 
 let db, commit, demo = false, pid = null, unsubs = [];
 let mine, family; // undefined = not loaded yet, then the doc's data ({} when there's none)
@@ -80,6 +81,29 @@ export async function saveToday(value, { base = null } = {}) {
   const now = Date.now();
   await setDoc(doc(db, "prefs", who), { person: who, today: value, updated: now, ...(cur?.created ? {} : { created: now }) }, { merge: true });
   return { saved: true };
+}
+
+// Insights (decision 05): prefs/{person}.insights → { muted: [categories], share: null | one snapshot }. Missing = every
+// category on and nothing shared. raw = undefined while loading, null when never saved.
+export const insightsPrefs = () => ({ raw: mine === undefined ? undefined : mine.insights ?? null, ready: mine !== undefined && !!sure[pid], who: pid });
+/** Changes muted categories or the share, online only, in one transaction that reads the saved copy first and replaces
+ *  the whole insights field (so a metric taken off a share is really gone; Firestore's merge would keep it). `base` =
+ *  the share the person previewed against: if the saved one differs now, nothing is written and { conflict } comes back.
+ *  Resolves only on the database's real answer (never the timed toast race). Other fields of the doc are untouched. */
+export async function saveInsights(change, { base } = {}) {
+  if (!pid) throw new Error("not-signed-in");
+  if (!demo && typeof navigator !== "undefined" && navigator.onLine === false) throw new Error("offline"); // a transaction needs the server
+  const who = pid, ref = doc(db, "prefs", who);
+  return runTransaction(db, async (tx) => {
+    const s = await tx.get(ref);
+    if (who !== pid) throw new Error("signed-out");
+    const cur = s.exists() ? s.data() : null;
+    if (base !== undefined && !sameShare(cur?.insights?.share ?? null, base ?? null)) return { conflict: cur?.insights?.share ?? null };
+    const now = Date.now(), insights = insightsPatch(cur?.insights, change);
+    if (cur) tx.update(ref, { insights, updated: now });
+    else tx.set(ref, { person: who, insights, created: now, updated: now });
+    return { saved: true };
+  });
 }
 
 // One more field of a person's own settings (e.g. "crochet": how far they've got with each design).

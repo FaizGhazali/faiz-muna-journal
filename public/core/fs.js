@@ -20,3 +20,6 @@ export const where = (...a) => impl.where(...a);
 export const arrayUnion = (...a) => impl.arrayUnion(...a);
 export const arrayRemove = (...a) => impl.arrayRemove(...a);
 export const increment = (...a) => impl.increment(...a);
+// A guarded read-then-write (decision 03: a meal edit saves only while the meal is still the one opened). Needs a
+// connection; the callback may run more than once, so it only reads and writes, never draws.
+export const runTransaction = (...a) => impl.runTransaction(...a);

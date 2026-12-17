@@ -102,6 +102,12 @@ export function todayBills(day = todayIso()) {
 }
 // For Today's household line: the shared bills and their ticks (no amounts are copied anywhere).
 export const billFacts = () => ({ paid: Object.fromEntries(Object.entries(paid).filter(([, p]) => !p.pending)), commitments });
+// For Insights' Before payday (through app.js): the plan, bills and confirmed ticks, and how sure all three reads are.
+export function paydayFacts() {
+  const v = Object.values(reads);
+  const state = v.includes("failed") ? "failed" : v.includes("pending") ? "pending" : v.includes("cache") ? "cache" : "ready";
+  return { state, plan, commitments, paid: Object.fromEntries(Object.entries(paid).filter(([, p]) => !p.pending)) };
+}
 
 // Today's "Review in Ledger": open Bills this month on that bill's row, without writing anything. The person then taps
 // the row's own Paid button (a tick only: no money moves, no expense is added). Shown once the page and data are there.

@@ -25,14 +25,19 @@ import { initTopBar } from "./shell/topbar.js";
 import { initInstall } from "./shell/install.js";
 import { initActivities, startActivities, stopActivities, resetPerson, resumePage, refresh as refreshActivities, refreshMove, currentPerson, habitFacts, datedTasks, focusActivity, identityLog, todayActivities } from "./features/activities/activities.js";
 import { initToday, refreshToday, stopToday, openMyToday } from "./features/today/todayui.js";
-import { initCalendar, startCalendar, stopCalendar, refreshCalendar, calendarNext, todayEvents, retryCalendar } from "./features/calendar/calendarui.js";
+import { initCalendar, startCalendar, stopCalendar, refreshCalendar, calendarNext, todayEvents, retryCalendar, openPlan } from "./features/calendar/calendarui.js";
+import { initInsights, refreshInsights, stopInsights, contextCard, wireContext } from "./features/insights/insightsui.js";
+import { withEntryRuns } from "./logic/training.js";
 import { initCrochet, refreshCrochet, crochetResume, restCrochet } from "./features/crochet/crochetui.js";
-import { initTraining, startTraining, stopTraining, refreshTraining, workoutList, workoutsState, trainToday, trainWeek, trainRange, quickLog, quickImport } from "./features/training/trainui.js";
+import { initTraining, startTraining, stopTraining, refreshTraining, workoutList, workoutsState, trainToday, trainWeek, trainRange, quickLog, quickImport, logSession } from "./features/training/trainui.js";
 import { initGrow, refreshGrow } from "./features/grow/growui.js";
-import { initBaselineData, startBaselineData, stopBaselineData, baselineChanged } from "./features/grow/baselinedata.js";
-import { initBaselineUI, openHealthCheckin } from "./features/grow/baselineui.js";
-import { initCheckin, closeCheckin } from "./features/grow/checkin.js";
+import { initBaselineData, startBaselineData, stopBaselineData, baselineChanged, onBaselineChange, readDay, availability, healthDays, healthMap, pendingDates, healthLoadedFrom } from "./features/grow/baselinedata.js";
+import { initBaselineUI, openHealthCheckin, refreshBaseline } from "./features/grow/baselineui.js";
+import { initCheckin, closeCheckin, openCheckin } from "./features/grow/checkin.js";
 import { initReturn, handOff, backAction } from "./core/returnto.js";
+import { initQuickAdd, resetQuickAdd } from "./shell/daily.js";
+import { initDayReview, refreshDayReview, resetDayReview, paintButtons as paintReview } from "./shell/dayreview.js";
+import { onEditChange, editHtml, editClick, editInput, editKey, editingId, canEditMeal } from "./features/meals/mealedit.js";
 import { placeName, areaOf } from "./logic/places.js";
 import { journalView } from "./core/journal.js";
 import { openingFor, cleanToday } from "./logic/today.js";
@@ -42,7 +47,7 @@ import { initBackup } from "./shell/backup.js";
 import { initFitDetail, refreshFitDetail } from "./features/weight/fitdetail.js";
 import { initMood, refreshMood } from "./features/mood/moodui.js";
 import { initMeals, startMeals, stopMeals, refreshMeals, refreshCalories, refreshMealCost, initWheel, openWheel, mealData, healthSource, putBurn, openMealsFor, mealsToday } from "./features/meals/mealsui.js";
-import { addGuideGroceries, groceryState, initStocky, startStocky, stopStocky, refreshStocky, stockOf, listFood, priceItems, costOf, stockyShops, stockyAtShop, stockySince, renameStockyShop, openStockyAddFromLedger, stockyData, openStockyPrices, openPriceBookAt, listCount } from "./features/stocky/stockyui.js";
+import { addGuideGroceries, groceryState, initStocky, startStocky, stopStocky, refreshStocky, stockOf, listFood, priceItems, costOf, stockyShops, stockyAtShop, stockySince, renameStockyShop, openStockyAddFromLedger, stockyData, openStockyPrices, openPriceBookAt, listCount, focusListAdd } from "./features/stocky/stockyui.js";
 import { initCollapse } from "./core/collapse.js";
 import { initZoom } from "./core/zoom.js";
 import { initMotion } from "./core/motion.js";
@@ -51,12 +56,12 @@ import { initDiscovery, resetDiscovery } from "./shell/discovery.js";
 import { initWidget } from "./shell/widget.js";
 import { initSettings } from "./shell/settings.js";
 import { passHtml, onPassClick } from "./features/ledger/setelpass.js";
-import { initDiary, startDiary, stopDiary, refreshDiary, diaryList, seedDiaryDate } from "./features/diary/diaryui.js";
-import { initLedger, startLedger, stopLedger, refreshLedger, refreshLedgerParts, billsDue, billsRange, payBill, undoPayBill, ledgerShops, ledgerData, allSpending, loadSpending, editShop, receiptLedger, todayBills, billFacts, reviewBill, spendLeft } from "./features/ledger/ledgerui.js";
+import { initDiary, startDiary, stopDiary, refreshDiary, diaryList, diaryState, seedDiaryDate } from "./features/diary/diaryui.js";
+import { initLedger, startLedger, stopLedger, refreshLedger, refreshLedgerParts, billsDue, billsRange, payBill, undoPayBill, ledgerShops, ledgerData, allSpending, loadSpending, editShop, receiptLedger, todayBills, billFacts, reviewBill, spendLeft, openSpending, txnsState, paydayFacts } from "./features/ledger/ledgerui.js";
 import { initShops, openShops, openStore, refreshShops } from "./features/shops/shopsui.js";
 import { setSelf, selfId } from "./core/owner.js";
 import { uploadsReady } from "./shell/onedrive.js";
-import { initPrefs, startPrefs, stopPrefs, profileDocs, selfPrefs, onPrefs, saveProfile, todayPrefs, saveToday } from "./shell/prefs.js";
+import { initPrefs, startPrefs, stopPrefs, profileDocs, selfPrefs, onPrefs, saveProfile, todayPrefs, saveToday, insightsPrefs, saveInsights } from "./shell/prefs.js";
 import { initHolidays, stopHolidays } from "./shell/holidays.js";
 import { initBrainDump } from "./shell/braindump.js";
 import { $, today } from "./core/util.js";
@@ -121,7 +126,7 @@ async function commit(write, ok) {
   await Promise.race([done, new Promise((res) => setTimeout(res, 2500))]);
   if (ok) { const back = backAction(); toast(navigator.onLine ? ok : `${ok} It'll sync when you're back online.`, back ? { action: back } : undefined); } // a page that sent them here offers the way back, never jumps
 }
-function render() { renderPeople(); renderFeed(); refreshFitDetail(); refreshMood(); refreshCalories(); refreshLedgerParts(); refreshGrow(); refreshCalendar(); baselineChanged(); refreshToday(); }
+function render() { renderPeople(); renderFeed(); refreshFitDetail(); refreshMood(); refreshCalories(); refreshLedgerParts(); refreshGrow(); refreshCalendar(); baselineChanged(); refreshToday(); refreshInsights(); }
 
 // ---------- wire the modules ----------
 const exercisedToday = (pid) => withTraining().some((e) => e.person === pid && e.date === today() && (e.minutes > 0 || e.run));
@@ -142,15 +147,15 @@ initGrow({ people, entries: allEntries, exercise: withTraining, me: currentPerso
 // check-in sheet. Weight, food and workouts open in their own forms on the same person and day, then come back.
 initBaselineData({ db, commit, sources: { people, entries: allEntries, entriesReady: () => entriesReady, workouts: workoutList, workoutsState, meals: healthSource, putBurn } });
 initCheckin({ people, handoffs: { weight: openEntryFor, meals: openMealsFor, workout: (date, back) => { handOff(back); quickLog(date); } } });
-initBaselineUI({ people, me: currentPerson });
+initBaselineUI({ people, me: currentPerson, insight: () => contextCard("grow"), wireInsight: wireContext });
 initBackup({ db });
-initMeals({ db, people, me: currentPerson, entries: withTraining, commit, healthChanged: () => { baselineChanged(); refreshToday(); }, stock: { addGroceries: addGuideGroceries, groceryState, of: stockOf, list: listFood, items: priceItems, cost: costOf, changed: () => { refreshStocky(); refreshToday(); } } });
+initMeals({ db, people, me: currentPerson, entries: withTraining, commit, healthChanged: () => { baselineChanged(); refreshToday(); refreshInsights(); }, stock: { addGroceries: addGuideGroceries, groceryState, of: stockOf, list: listFood, items: priceItems, cost: costOf, changed: () => { refreshStocky(); refreshToday(); } } });
 // Shared journals stamp who did it (a buy, a bill ticked, new spending): the one signed in, not who "For" shows.
 const doer = () => selfId() ?? currentPerson();
 initStocky({ db, people, me: doer, commit, mealData, pricesChanged: () => { refreshMealCost(); refreshShops(); }, listChanged: () => refreshToday(), ledgerShops, ledger: receiptLedger, demo: DEMO, token: async () => (auth?.currentUser ? auth.currentUser.getIdToken() : null) });
 initHolidays({ db }); // public holiday files and each person's region, for the Calendar and Dearly (shell/holidays.js)
 initPrefs({ db, commit, demo: DEMO }); // card layouts that follow each person (before the Ledger board uses it)
-initLedger({ db, people, me: doer, commit, token: DEMO ? null : () => auth?.currentUser?.getIdToken(), billsChanged: () => { refreshActivities(); refreshCalendar(); refreshToday(); }, readsChanged: refreshToday, stocky: { shops: stockyShops, at: stockyAtShop, since: stockySince, rename: renameStockyShop, addFromLedger: openStockyAddFromLedger }, shopsChanged: () => refreshStocky(), openStore, changed: () => { refreshShops(); refreshStocky(); } });
+initLedger({ db, people, me: doer, commit, token: DEMO ? null : () => auth?.currentUser?.getIdToken(), billsChanged: () => { refreshActivities(); refreshCalendar(); refreshToday(); refreshInsights(); }, readsChanged: () => { refreshToday(); refreshDayReview(); refreshInsights(); }, stocky: { shops: stockyShops, at: stockyAtShop, since: stockySince, rename: renameStockyShop, addFromLedger: openStockyAddFromLedger }, shopsChanged: () => refreshStocky(), openStore, changed: () => { refreshShops(); refreshStocky(); refreshInsights(); } });
 // Shops: one pop-up for a shop, the same from Stocky, Ledger and the wheel's ⋯ menu (features/shops/shopsui.js).
 initShops({ people, stocky: stockyData, ledger: ledgerData, spending: allSpending, loadSpending, editShop, openPrices: openStockyPrices, priceBook: openPriceBookAt });
 initWheel();
@@ -162,7 +167,7 @@ initReturn({ name: placeName, area: areaOf, home: () => "#" + journalView() }); 
 const findContext = () => ({ self: selfId(), viewed: currentPerson() });
 initGuides({ context: findContext, shops: openShops });
 initDiscovery({ context: findContext });
-initDiary({ db, people, me: currentPerson, commit, onChange: () => { refreshMood(); refreshCalendar(); }, demo: DEMO, token: async () => (auth?.currentUser ? auth.currentUser.getIdToken() : null) });
+initDiary({ db, people, me: currentPerson, commit, onChange: () => { refreshMood(); refreshCalendar(); refreshInsights(); }, demo: DEMO, token: async () => (auth?.currentUser ? auth.currentUser.getIdToken() : null) });
 initMood({ db, people, entries: withTraining, diary: diaryList, me: currentPerson, habitFacts, commit });
 // Calendar (#calendar): a shared view beside Dashboard. It writes only its own plans; every other journal's dates come
 // through these narrow getters and open in that journal (Ledger's Paid / Undo are Ledger's own).
@@ -182,8 +187,55 @@ const retryToday = () => {
 initToday({
   self: selfId, name: () => nameOf(selfId()), nameOf, otherName: () => PEOPLE.find((p) => p.id !== selfId())?.name || "",
   bills: todayBills, billFacts, reviewBill, spendLeft, events: todayEvents, activities: todayActivities, runs: trainToday,
-  listCount, meals: mealsToday, prefs: todayPrefs, save: saveToday, retry: retryToday,
+  listCount, meals: mealsToday, prefs: todayPrefs, save: saveToday, retry: retryToday, review: true,
+  insight: () => contextCard("today"), wireInsight: wireContext,
 });
+// Insights (decision 05): Dearly's Weekly reflection and one contextual card on Grow's Baseline, Ledger and Today, worked
+// out from the journals' own records (the signed-in person's own only). Its only writes: your own prefs.insights
+// (muted cards, one optional share) and a plan through the Calendar's own editor.
+const stateOf = (s) => ({ ready: "ready", cached: "cache", cache: "cache", failed: "failed" }[s] || "pending");
+initInsights({
+  self: selfId, viewed: currentPerson, nameOf, household: () => PEOPLE.map((p) => p.id),
+  sources: () => {
+    const me = selfId(), a = availability(), m = healthSource();
+    return {
+      health: { state: stateOf(a.health), map: me ? healthMap(me) : new Map(), pending: me ? pendingDates(me) : [] },
+      workouts: { state: entriesReady ? stateOf(workoutsState()) : "pending", list: me ? withEntryRuns(workoutList(), entries, me) : [] },
+      ledger: { state: stateOf(txnsState()), txns: ledgerData().txns },
+      meals: { state: m.failed.meals ? "failed" : m.ready.meals ? "ready" : "pending", list: m.meals },
+      diary: { state: diaryState(), list: diaryList() },
+    };
+  },
+  loadedFrom: healthLoadedFrom, payday: paydayFacts, prefs: insightsPrefs, docs: profileDocs, save: saveInsights,
+  openHealth: (date, btn) => openHealthCheckin(btn, null, date), openMeals: (pid, day, back) => openMealsFor(pid, day, back),
+  plan: (o) => openPlan(o), repaint: () => { refreshToday(); refreshBaseline(); },
+  retry: (src) => {
+    if (src === "health") { stopBaselineData(); startBaselineData(); } else if (src === "workouts") { stopTraining(); startTraining(); }
+    else if (src === "ledger") { stopLedger(); startLedger(); } else if (src === "meals") { stopMeals(); startMeals(); } else if (src === "diary") { stopDiary(); startDiary(); }
+  },
+});
+onBaselineChange(refreshInsights);
+onPrefs(refreshInsights);
+$("me")?.addEventListener("change", () => refreshInsights());
+// Daily logging (decision 03): Quick Add from any page and Day Review from Dearly and Today. Both only open the journals'
+// own forms (each journal stays the only writer of its records); meals are changed with Meals' own editor (mealedit.js).
+const dailyOpen = {
+  meal: (pid, day, back, pre) => openMealsFor(pid, day, back, pre),
+  weigh: (pid, day, back) => openEntryFor(pid, day, back),
+  spend: (o) => openSpending(o), list: () => focusListAdd(),
+  check: (o) => openCheckin(o), run: (day) => quickLog(day), session: (id) => logSession(id),
+};
+initQuickAdd({
+  context: findContext, name: nameOf, runs: trainToday, open: dailyOpen,
+  data: () => { const m = mealData(); return { meals: m.meals, sets: m.sets, foods: m.foods, entries, txns: ledgerData().txns, health: healthDays(), workouts: workoutList() }; },
+});
+initDayReview({
+  self: selfId, viewed: currentPerson, read: readDay, ready: availability, entries: () => entries, workouts: workoutList, txns: () => ledgerData().txns, txnsState,
+  healthDays, runs: trainToday, open: dailyOpen,
+  edit: { onEditChange, editHtml, editClick, editInput, editKey, editingId, canEditMeal },
+  retry: (src) => { if (src === "spend") { stopLedger(); startLedger(); } else if (src === "workouts") { stopTraining(); startTraining(); } else if (src === "health") { stopBaselineData(); startBaselineData(); } else { stopMeals(); startMeals(); } },
+});
+onBaselineChange(refreshDayReview);
 onPrefs(refreshToday);
 initFitDetail({
   people, entries: withTraining,
@@ -267,6 +319,7 @@ function refreshAll() {
   refreshStocky();
   refreshLedger();
   refreshCalendar();
+  paintReview();
 }
 // Their own opening choice (My Today, prefs/{person}.today) is read before the journal shows, so it never jumps after
 // loading. The prefs usually come from this phone's copy at once; OPEN_WAIT_MS is the most it waits, then the old flow.
@@ -302,7 +355,7 @@ function openApp() {
 function stop() {
   unsubs.forEach((u) => u()); unsubs = []; entries = []; rawEntries = []; entriesReady = false;
   PEOPLE = []; legacy = undefined; opened = false; landing = null; rosterKey = ""; clearTimeout(timer); clearTimeout(openWait); openWait = null;
-  resetSetup(); resetPerson(); resetDiscovery(); stopToday(); // no draft, roster or "For" choice carries over to whoever signs in next
+  resetSetup(); resetPerson(); resetDiscovery(); stopToday(); stopInsights(); resetQuickAdd(); resetDayReview(); // no draft, roster or "For" choice carries over to whoever signs in next
   closeCheckin(); stopBaselineData(); stopPrefs(); stopHolidays(); stopActivities(); stopTraining(); stopMeals(); stopDiary(); stopStocky(); stopLedger(); stopCalendar();
 }
 

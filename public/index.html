@@ -469,6 +469,8 @@ try {
   <section class="info" aria-labelledby="l-new">
     <h2 id="l-new">What's new</h2>
     <ol class="changes">
+      <li><time datetime="2026-12-17">17 Dec 2026</time> A weekly reflection in Dearly: last week's sleep, walks and runs, spending you logged, meals and diary entries on one page, with the dates, how each number was worked out and the records behind it. Sleep is compared only when both weeks have four nights; missing days stay unknown, never zero. Look back up to eight weeks, plan next week straight into the Calendar, and share just your exercise or meal totals with the other person if you want to. A small card on Today, Grow and Ledger says what's still to pay before payday.</li>
+      <li><time datetime="2026-12-17">17 Dec 2026</time> Quick add, from any page: your three most-used things first (a meal, your weight, an expense, a shopping item, a check-in or a workout), and the way back to where you were. Day review, from Dearly or Today, shows what you logged today; fix a meal's grams right there, skip what you don't know, and finish without filling every gap.</li>
       <li><time datetime="2026-12-17">17 Dec 2026</time> A scanned receipt now shows what it changed: the buys in Stocky, the shopping list and Ledger. You choose whether it ticks things off the shared list (ask me, automatically when you both agree, or never), money goes into Ledger only after you check the amount and card, a receipt scanned twice is caught, and Undo takes back only what nobody has changed since.</li>
       <li><time datetime="2026-12-16">16 Dec 2026</time> Dearly marks the public holidays in your state on each entry's day, beside your own tags, and you can search or filter your memories by holiday. Not right for that entry? Take the tag off with a tap. The Calendar now knows the holidays five years ahead.</li>
       <li><time datetime="2026-12-16">16 Dec 2026</time> Running reads your COROS picture with Gemini: every number, each lap and your time in each heart-rate zone, and tells you how the run went against the session you planned. Run pictures are no longer kept, only the numbers.</li>
@@ -617,6 +619,7 @@ try {
     <div class="actions">
       <button type="button" class="theme"></button>
       <button type="button" id="install" hidden>Install app</button>
+      <button type="button" class="quickbtn" data-quick><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg> Quick add</button>
       <button type="button" class="findbtn" data-find aria-keyshortcuts="Control+K Meta+K"><svg class="ico" aria-hidden="true"><use href="#i-search"/></svg> Search <kbd>Ctrl K</kbd></button>
       <button type="button" data-settings><svg class="ico" aria-hidden="true"><use href="#i-sliders"/></svg> Settings</button>
       <button type="button" id="signOut">Sign out</button>
@@ -681,6 +684,7 @@ try {
   </div>
   <div class="view lboard" id="ledger" hidden>
     <div class="bd-bar" id="ledgerBar"></div>
+    <div class="ins-host" id="ledgerInsight"></div>
     <div class="lplan" id="ledgerPlan"></div>
     <section class="panel lanalytics" id="ledgerAnalytics" aria-labelledby="laTitle" data-title="Analytics"></section>
     <section class="panel lfuel" id="ledgerFuel" aria-labelledby="fuTitle" data-title="Fuel"></section>
@@ -697,12 +701,13 @@ try {
   </div>
   <!-- Dearly's daily check-in: one card under the writing hero (moved there by diaryui.js), three parts. -->
   <section class="panel dycheck" id="dyCheck" aria-labelledby="dyCheckTitle" data-title="Daily check-in" hidden>
-    <h2 id="dyCheckTitle">Daily check-in</h2>
+    <div class="dyck-head"><h2 id="dyCheckTitle">Daily check-in</h2><button type="button" class="mini" data-review data-review-own hidden>Review your day</button></div>
     <div class="dyck">
       <div class="ck mood" id="moodCard" aria-label="Yesterday's mood"></div>
       <div class="ck reflect" id="reflectCard" aria-label="Reflection"></div>
       <div class="ck dyhealth" id="dyHealth" aria-label="Today's health"></div>
     </div>
+    <div class="ck-week" id="dyWeek" aria-labelledby="wkTitle"></div>
   </section>
   <div class="view diary" id="diary" hidden aria-label="Dearly, your diary"></div>
   <div class="view stocky" id="stocky" hidden aria-label="Stocky, your groceries"></div>

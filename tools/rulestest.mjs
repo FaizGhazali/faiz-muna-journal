@@ -142,5 +142,15 @@ await expect("p1 writes their own first weight", true, () => call("p1", "PATCH",
 for (const who of ["p1", "p2", "family"]) await expect(`${who} reads the other's prefs (family reads unchanged)`, true, async () => (await fetch(`${BASE}/prefs/${who === "p1" ? "p2" : "p1"}`, { headers: { Authorization: `Bearer ${token(who)}` } })).status);
 await expect("a stranger reads prefs", false, async () => (await fetch(`${BASE}/prefs/p1`, { headers: { Authorization: `Bearer ${token("stranger")}` } })).status);
 
+// ---------- Insights (decision 05): one optional share in your own prefs; nobody writes another person's ----------
+const ins = (person, share) => ({ person, insights: { muted: ["money"], share }, updated: 4 });
+const SHARE = { recipient: "p2", sunday: "2026-12-20", meals: { count: 6, loggedDays: 5 }, at: 1 };
+await expect("p1 shares meal totals with p2 (prefs/p1.insights)", true, () => call("p1", "PATCH", "p1", ins("p1", SHARE), "prefs"));
+await expect("p1 stops sharing (share null)", true, () => call("p1", "PATCH", "p1", ins("p1", null), "prefs"));
+await expect("p2 writes a share into p1's prefs", false, () => call("p2", "PATCH", "p1", ins("p1", { ...SHARE, recipient: "p2" }), "prefs"));
+await expect("p2 shares from their own prefs claiming p1", false, () => call("p2", "PATCH", "p2", ins("p1", SHARE), "prefs"));
+await expect("old widget login writes a share", false, () => call("family", "PATCH", "p1", ins("p1", SHARE), "prefs"));
+await expect("a stranger writes a share", false, () => call("stranger", "PATCH", "p1", ins("p1", SHARE), "prefs"));
+
 console.log(`\n${n - fails}/${n} rule checks passed.`);
 process.exit(fails ? 1 : 0);

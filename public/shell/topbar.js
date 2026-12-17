@@ -22,7 +22,11 @@ export function initTopBar() {
   const find = document.createElement("button");
   find.type = "button"; find.id = "findShort"; find.className = "calshort"; find.dataset.find = ""; find.setAttribute("aria-label", "Search features");
   find.innerHTML = `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"/></svg>`;
-  line.append(bar, find, cal);
+  // Quick add (shell/daily.js): the journal's own forms from any page, one tap away even while the bar is folded.
+  const quick = document.createElement("button");
+  quick.type = "button"; quick.id = "quickShort"; quick.className = "calshort"; quick.dataset.quick = ""; quick.setAttribute("aria-label", "Quick add");
+  quick.innerHTML = `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-plus"/></svg>`;
+  line.append(bar, quick, find, cal);
   app.querySelector("header.top").before(line);
   const set = (open) => { app.classList.toggle("top-open", open); bar.setAttribute("aria-expanded", String(open)); };
   bar.addEventListener("click", () => set(!app.classList.contains("top-open")));

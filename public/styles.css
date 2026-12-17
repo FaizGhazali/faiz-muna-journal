@@ -3321,3 +3321,102 @@ details > summary, .dy-fail summary, .sk-part summary, .sh-fold summary, .cal-mo
 .td-edit .actions { display: flex; flex-wrap: wrap; gap: 8px }
 .td-edit .actions button { min-height: 44px }
 @media (max-width: 380px) { .td-shorts { grid-template-columns: 1fr } .td-art { width: 60px } }
+
+/* ---------- Daily logging (decision 03): Quick add, Day review, a logged meal changed in place ----------
+   shell/daily.js, shell/dayreview.js, features/meals/mealedit.js. Shared tokens only; 44 px controls, 8 px gaps. */
+.quickbtn .ico { color: var(--accent) }
+.qa-sheet .gsin, .dr-sheet .gsin { max-height: min(86vh, 760px); overflow-y: auto; overscroll-behavior: contain }
+.qa-when { margin: 0 }
+.qa-band { margin: 0; padding: 10px 12px; border-radius: var(--r-ctl); background: var(--sky); font-size: 14px }
+.qa-lab { margin: 4px 0 0; font-size: 12px; font-weight: 750; letter-spacing: .04em; text-transform: uppercase; color: var(--muted) }
+.qa-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px }
+.qa-tile { display: grid; justify-items: start; align-content: start; gap: 2px; min-height: 96px; padding: 10px; text-align: left; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--surface); font-weight: 400 }
+.qa-tile b { color: var(--ink); font-size: 15px }
+.qa-tile small { color: var(--muted); font-size: 12px; line-height: 1.3 }
+.qa-tile:hover, .qa-row button:hover { border-color: var(--accent); background: var(--accent-soft) }
+.qa-spot { width: 32px; height: 32px; color: var(--spot-ink); flex: none }
+.qa-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px }
+.qa-row button { width: 100%; min-height: 56px; display: flex; gap: 12px; align-items: center; text-align: left; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--surface); font-weight: 400 }
+.qa-row button > .ico { width: 24px; height: 24px; color: var(--accent); flex: none }
+.qa-row span { display: grid; min-width: 0 }
+.qa-row b { color: var(--ink) }
+.qa-row small { color: var(--muted); font-size: 13px }
+.qa-repeat { display: grid; gap: 8px; padding: 12px; border-radius: var(--r-ctl); background: var(--butter) }
+.qa-repeat p { margin: 0 }
+.qa-repeat .note { display: block; margin-top: 2px }
+.qa-again { display: flex; flex-wrap: wrap; align-items: center; gap: 8px }
+.qa-again .note { margin: 0; font-size: 13px }
+@media (max-width: 380px) { .qa-tiles { grid-template-columns: 1fr } .qa-tile { min-height: 56px; grid-template-columns: auto 1fr; column-gap: 10px } .qa-tile .qa-spot { grid-row: span 2 } }
+
+.dyck-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px }
+.dyck-head h2 { margin: 0 }
+.dr-asks { display: grid; gap: 8px }
+.dr-ask { display: grid; gap: 8px; padding: 12px; border-radius: var(--r-ctl); background: var(--sky) }
+.dr-ask p { margin: 0 }
+.dr-sec { display: grid; gap: 6px; padding-top: 10px; border-top: 1px solid var(--line) }
+.dr-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px }
+.dr-head h4 { margin: 0; font-size: 16px }
+.dr-sum { font-weight: 750; color: var(--ink) }
+.dr-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px }
+.dr-row { display: flex; align-items: center; gap: 8px }
+.dr-row > span:first-child { display: grid; flex: 1; min-width: 0 }
+.dr-row small { color: var(--muted); font-size: 13px }
+.dr-k { font-weight: 700; white-space: nowrap }
+.dr-line, .dr-empty { margin: 0 }
+.dr-warn { margin: 0; padding: 10px 12px; border-radius: var(--r-ctl); background: var(--blush); font-size: 14px }
+.dr-add { justify-self: start }
+.dr-end { margin-top: 4px }
+.td-review { width: 100%; display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--surface); text-align: left; font-weight: 400 }
+.td-review span:not(.td-chev) { display: grid; flex: 1; min-width: 0 }
+.td-review b { color: var(--ink) }
+.td-review small { color: var(--muted); font-weight: 500 }
+.td-review:hover { background: var(--accent-soft); border-color: var(--accent) }
+
+.medit { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--accent); border-radius: var(--r-ctl); background: var(--surface) }
+.medit-h { margin: 0; display: grid }
+.medit-h small { color: var(--muted); font-size: 13px }
+.medit .prow.is-off .pname { text-decoration: line-through; color: var(--muted) }
+.medit-tot { margin: 0; font-size: 15px }
+.medit-tot small { color: var(--muted); margin-left: 6px }
+.medit-warn { margin: 0; padding: 10px 12px; border-radius: var(--r-ctl); background: var(--blush); display: grid; gap: 8px }
+.medit-warn p { margin: 0 }
+.mdup { display: grid; gap: 8px; padding: 10px 12px; border-radius: var(--r-ctl); background: var(--butter) }
+.mdup p { margin: 0 }
+
+/* ---------- Insights (decision 05, features/insights/insightsui.js; built 17 Dec 2026) ----------
+   Dearly's Weekly reflection inside the daily check-in (#dyWeek), and the one-line contextual card (.ins-ctx) on Grow's
+   Baseline, Ledger and Today. Tokens only; 44 px controls with 8 px between them come from the shared patterns. */
+.ck-week { padding-top: 16px; border-top: 1px solid var(--line) }
+.ck-week:empty { display: none }
+.wk { display: grid; gap: 12px }
+.wk-head h3 { margin: 0; font: 600 20px/1.2 var(--display) }
+.wk-dates { margin: 4px 0 0; color: var(--muted); font-size: 14px }
+.wk-arch { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: thin }
+.wk-arch .chip { flex: none }
+.wk-cards { display: grid; gap: 10px }
+@media (min-width: 750px) { .wk-cards { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
+.wk-card { padding: 14px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); min-width: 0 }
+.wk-card.is-off { background: var(--surface-2) }
+.wk-k { margin: 0; font-size: 13px; font-weight: 600; color: var(--muted); letter-spacing: .01em }
+.wk-v { margin: 4px 0; font-weight: 600; font-size: 17px; line-height: 1.35; color: var(--ink) }
+.wk-v.muted { color: var(--muted); font-weight: 400 }
+.wk-card .note { margin: 4px 0 }
+.wk-how { margin-top: 4px }
+.wk-detail { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line) }
+.wk-refs { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 0 }
+.wk-refs .link { min-height: 44px; text-align: left }
+.wk-actions { display: grid; gap: 10px }
+.wk-actions .btns { display: flex; flex-wrap: wrap; gap: 8px }
+.wk-shared { margin: 0; padding: 10px 12px; border-radius: var(--r-sm); background: var(--accent-soft); color: var(--ink) }
+.wk-share { display: grid; gap: 8px; padding: 14px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface-2) }
+.wk-share p { margin: 0 }
+.wk-tick { display: flex; align-items: center; gap: 12px; min-height: 48px; font-weight: 400; margin: 0; cursor: pointer }
+.wk-tick input { width: 22px; height: 22px; margin: 0; flex: none; accent-color: var(--accent) }
+.wk-err { color: var(--obese); font-weight: 600 }
+.wk-past { margin: 0 }
+.ins-host:empty { display: none }
+.ins-ctx { display: grid; gap: 2px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface) }
+.ins-ctx .note { margin: 2px 0 6px }
+.ins-ctx .btns { display: flex; flex-wrap: wrap; gap: 8px }
+.ins-ctx a.mini { display: inline-flex; align-items: center; text-decoration: none }
+.td-page .ins-ctx, .bl .ins-ctx { margin: 12px 0 }

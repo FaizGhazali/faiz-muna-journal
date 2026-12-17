@@ -12,7 +12,7 @@ import { view, settled, onBaselineChange, startWeek, sinceOf, isPending } from "
 import { openCheckin } from "./checkin.js";
 import { $, esc, fmt, addDays, today } from "../../core/util.js";
 
-let people = () => [], me = () => null;
+let people = () => [], me = () => null, insight = null; // insight(): Insights' one contextual card for Grow (sleep), or ""
 let pick = null; // { days, asOf } chosen on the page, or null for the default period (in memory only)
 const openRows = new Set(); // which "What we know" rows are expanded, kept through live redraws
 const nameOf = (pid) => people().find((p) => p.id === pid)?.name || "";
@@ -30,6 +30,8 @@ const MISS = { weight: "weigh-in", meals: "meals", movement: "movement", sleep: 
 
 export function initBaselineUI(o) {
   ({ people, me } = o);
+  insight = o.insight || null;
+  o.wireInsight?.($("baseline"));
   onBaselineChange(refreshBaseline);
   addEventListener("hashchange", () => { if (location.hash === "#baseline") scrollTo({ top: 0 }); refreshBaseline(); });
   $("baseline").addEventListener("click", pageClick);
@@ -108,7 +110,7 @@ function drawPage(pid) {
       ${v.life.stage === "before" && mine && v.since === null ? `<div class="bl-start"><p>Your weight, meals and workouts appear here as you log them. Start a first week to see seven days fill in.</p><button type="button" class="primary" data-bl="start">Start my first week</button></div>` : ""}
     </section>`;
   if (!ready && !r) { $("baseline").innerHTML = `<div class="bl">${head}<section class="panel"><p class="note">Loading your records…</p></section></div>`; return; }
-  $("baseline").innerHTML = `<div class="bl">${head}
+  $("baseline").innerHTML = `<div class="bl">${head}${mine && insight ? insight() : ""}
     ${v.strip ? weekHtml(v, mine) : ""}
     ${todayHtml(v, mine)}
     ${r ? knowHtml(v, r, mine) : `<section class="panel"><p class="note">Waiting for the first full day. Today's records are above; results start tomorrow.</p></section>`}

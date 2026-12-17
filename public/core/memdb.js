@@ -111,3 +111,20 @@ export function writeBatch() {
     },
   };
 }
+// Like Firestore's runTransaction: tx.get() reads, the writes are applied together once the callback returns.
+export async function runTransaction(_db, fn) {
+  const ops = [];
+  const tx = {
+    get: async (ref) => docSnap(ref),
+    update(ref, body) { noUndefined(body); ops.push({ ref, body, merge: true, requireExisting: true }); return tx; },
+    set(ref, body, opts) { noUndefined(body); ops.push({ ref, body, merge: !!opts?.merge }); return tx; },
+    delete(ref) { ops.push({ ref }); return tx; },
+  };
+  const out = await fn(tx);
+  if (ops.some((o) => o.requireExisting && !data[o.ref.col]?.[o.ref.id])) throw new Error("not-found");
+  for (const { ref, body, merge } of ops) {
+    if (body) write(ref, body, merge);
+    else { if (data[ref.col]) delete data[ref.col][ref.id]; touch(ref.col); }
+  }
+  return out;
+}

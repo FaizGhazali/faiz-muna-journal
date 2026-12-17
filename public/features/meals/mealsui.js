@@ -16,6 +16,8 @@ import { $, esc, iso, parse, addDays, dayNum, today, lastUsed } from "../../core
 import { currentJournal, setJournal, journalView } from "../../core/journal.js";
 import { viewOf, growTab } from "../../logic/grow.js";
 import { handOff } from "../../core/returnto.js";
+import { sameMealAs } from "../../logic/daily.js";
+import { initMealEdit, onEditChange, editHtml, editClick, editInput, editKey, editingId, checkEdit, canEditMeal, resetEdit } from "./mealedit.js";
 
 const num = (n) => (Math.round(n * 10) / 10).toLocaleString();
 
@@ -42,6 +44,10 @@ let editing = null, setRows = [], setSlots = [], libMsg = "", libAt = "food", fr
 // How the set being edited is made: "cooked" (ingredients from the Price book) or "bought" (a price per plate).
 let setMade = "", setIngr = [], setServes = "", setPrice = "";
 let setTitle = ""; // the name typed in the set form, kept when the form redraws
+// One plate = one meal (decision 03): its id is reserved on the first Add and kept through a refused save and its Retry,
+// so a retry can't log it twice; `saving` stops a double tap; `dup` = a same-grams meal already logged, waiting for
+// "Add it again" (dupOk = that meal's id once they said it's a separate one).
+let draftId = null, saving = false, dup = null, dupOk = null;
 
 export function initMeals(opts) {
   ({ commit, me, people, entries } = opts);
@@ -54,6 +60,8 @@ export function initMeals(opts) {
   mealsCol = collection(db, "meals");
   burnsCol = collection(db, "burns");
   prefsCol = collection(db, "prefs");
+  initMealEdit({ db, mealsCol, foods: () => foods, meals: () => meals });
+  onEditChange(() => renderDay(true));
   guide = initPregnancy({
     state: () => ({ pid: guidePerson(), people: people(), date, dues, swaps, meals, hasFoods: foods.length > 0, ready: prefsReady && mealsReady }),
     chooseDate: setDate, openPlate: openGuidePlate, unlogDish: deleteMeal,
@@ -74,14 +82,14 @@ export function startMeals() {
   unsubs.push(onSnapshot(foodsCol, (s) => { foods = s.docs.map((d) => ({ id: d.id, ...d.data() })).sort(byName); refreshMeals(); stock.changed(); }));
   unsubs.push(onSnapshot(setsCol, (s) => { sets = s.docs.map((d) => ({ id: d.id, ...d.data() })).sort(byName); refreshMeals(); stock.changed(); }));
   // A year and a bit: enough for the year strip and to learn usual portions.
-  unsubs.push(onSnapshot(query(mealsCol, where("date", ">=", addDays(today(), -380))), (s) => { meals = s.docs.map((d) => ({ id: d.id, ...d.data() })); mealsReady = true; failed.meals = false; renderPicker(); renderDay(); guide.draw(); refreshCalories(); stock.changed(); healthChanged(); }, () => { failed.meals = true; healthChanged(); }));
+  unsubs.push(onSnapshot(query(mealsCol, where("date", ">=", addDays(today(), -380))), (s) => { meals = s.docs.map((d) => ({ id: d.id, ...d.data() })); mealsReady = true; failed.meals = false; if (checkEdit()) redrawEditor = true; renderPicker(); renderDay(); guide.draw(); refreshCalories(); stock.changed(); healthChanged(); }, () => { failed.meals = true; healthChanged(); }));
   unsubs.push(onSnapshot(query(burnsCol, where("date", ">=", addDays(today(), -380))), (s) => { burns = Object.fromEntries(s.docs.map((d) => [d.id, d.data()])); burnsReady = true; failed.burns = false; refreshCalories(); healthChanged(); }, () => { failed.burns = true; healthChanged(); }));
 }
 // Foods, sets and meals for Stocky (it reads them, never writes meals).
 export const mealData = () => ({ foods, sets, meals });
 // For Today (decision 02, through app.js): which meals one person has logged today, in day order. null until loaded.
 export const mealsToday = (pid) => (mealsReady ? [...new Set(meals.filter((m) => m.person === pid && m.date === today()).map((m) => m.slot))] : null);
-export function stopMeals() { unsubs.forEach((u) => u()); unsubs = []; prefsReady = mealsReady = burnsReady = false; dues = {}; swaps = {}; since = {}; failed = {}; meals = []; burns = {}; closePlate(); }
+export function stopMeals() { unsubs.forEach((u) => u()); unsubs = []; prefsReady = mealsReady = burnsReady = false; dues = {}; swaps = {}; since = {}; failed = {}; meals = []; burns = {}; closePlate(); resetEdit(); draftId = null; saving = false; dup = dupOk = null; }
 
 // ---------- for Baseline (features/grow/baselinedata.js, through app.js): read only, plus the watch-total writer ----------
 // Meals stays the only writer of meals and burns. `since(pid)`: undefined while prefs load, null when never started.
@@ -105,18 +113,21 @@ export function putBurn(batch, pid, day, kcal) {
 }
 // Opens the meal card on someone's own day, coming back to `back` once a meal is logged. A plate already being put
 // together for another person or day is kept: the card just opens, and says so.
-export function openMealsFor(pid, day, back) {
-  const busy = (rows.length || guidePlate) && (who() !== pid || date !== day);
+// `pre` = { slot, set }: Quick Add's breakfast repeat, a starting plate the person checks before Add (only on an empty
+// plate: a plate already started, even for the same day, is never replaced).
+export function openMealsFor(pid, day, back, pre = null) {
+  const busy = (rows.length || guidePlate || saving) && (who() !== pid || date !== day || pre);
   if (!busy) {
     if (who() !== pid) chooseMealPerson(pid);
     setDate(day);
+    if (pre && SLOTS[pre.slot]) { slot = pre.slot; moreSets = false; renderCard(); if (sets.some((x) => x.id === pre.set)) pick(pre.set); }
   }
   if (back) handOff(back);
   location.hash = "#meals";
   setTimeout(() => {
     $("mealCard")?.scrollIntoView({ block: "start" });
     if (busy) toast("Finish or clear the plate you started first.", { kind: "error" });
-    else $("mealCard")?.querySelector("select, input, button")?.focus({ preventScroll: true });
+    else $("mealCard")?.querySelector("[data-act=log]:not([disabled]), [data-set], #mealDate")?.focus({ preventScroll: true });
   }, 120);
   return !busy;
 }
@@ -240,8 +251,10 @@ function renderPlate() {
     <p class="note mcost" id="mealCost">${plateCost()}</p>
     ${naming ? `<div class="addrow1"><input type="text" id="setName" maxlength="60" placeholder="Name, like Nasi + patin + sayur" aria-label="Set name"><button type="button" data-act="save-set" class="primary">Save set</button><button type="button" data-act="name-no">Cancel</button></div>` : ""}
     ${guidePlate ? `<label class="sk-check"><input type="checkbox" id="guideKeep"${guidePlate.remember ? " checked" : ""}> Remember these grams, so next time is one tap</label>` : ""}
+    ${dup ? `<div class="mdup" role="alert"><p>${esc(dup.name)} is already in ${esc(SLOTS[dup.slot].toLowerCase())} with the same grams. Was this another one?</p>
+      <div class="btns"><button type="button" data-act="dup-yes">Yes, add it again</button><button type="button" data-act="dup-no">No, keep just the one</button></div></div>` : ""}
     <div class="actions">
-      <button type="button" class="primary" data-act="log"${rows.length ? "" : " disabled"}>${guidePlate ? "Save grams" : "Add to " + SLOTS[slot].toLowerCase()}</button>
+      <button type="button" class="primary" data-act="log"${rows.length && !saving ? "" : " disabled"}>${saving ? "Saving…" : guidePlate ? "Save grams" : "Add to " + SLOTS[slot].toLowerCase()}</button>
       ${rows.length && changed() && !naming && !guidePlate ? `<button type="button" data-act="name">Save as a set</button>` : ""}
       <button type="button" data-act="clear">Cancel</button>
     </div></div>`;
@@ -289,7 +302,7 @@ function updateTotals() {
 
 function pick(id) {
   closePlate();
-  picked = id; naming = false; cardMsg = "";
+  picked = id; naming = false; cardMsg = ""; draftId = null; dup = dupOk = null;
   const s = sets.find((x) => x.id === id);
   rows = s ? plateOf(s, foods, meals, who()) : [];
   renderPicker(); renderPlate(); setMsg("");
@@ -297,7 +310,7 @@ function pick(id) {
 function setMsg(t) { cardMsg = t; const el = $("mealMsg"); if (el) el.textContent = t; }
 
 async function logMeal() {
-  if (ro()) return;
+  if (ro() || saving) return;
   const items = logItems(rows);
   if (!items.length) { setMsg("Put the grams in for at least one food."); return; }
   if (rows.some((r) => !(r.g >= 0 && r.g <= 3000))) { setMsg("Grams go from 0 to 3000."); return; }
@@ -307,10 +320,30 @@ async function logMeal() {
   const body = { person: who(), date, slot, name, items, at: Date.now() };
   if (s) body.set = s.id;
   const kcal = total(items).kcal, where = SLOTS[slot].toLowerCase(), day = date === today() ? "" : ` on ${parse(date).toLocaleDateString(undefined, { day: "numeric", month: "short" })}`;
-  picked = null; rows = []; naming = false;
-  renderPicker(); renderPlate();
-  setMsg(`Added to ${where}${day}: ${kcal} kcal.`);
-  try { await commit(() => setDoc(doc(mealsCol), body), `Added to ${where}${day}: ${kcal} kcal.`); } catch (_) { return; }
+  const done = (text) => { picked = null; rows = []; naming = false; draftId = null; dup = dupOk = null; renderPicker(); renderPlate(); setMsg(text); };
+  // An earlier try whose answer was lost may have saved it already: that's a success, never a second meal.
+  if (draftId && meals.some((m) => m.id === draftId)) { done(`Added to ${where}${day}: ${kcal} kcal.`); return; }
+  const twin = sameMealAs(meals, body, draftId);
+  if (twin && dupOk !== twin.id) { dup = twin; renderPlate(); $("mealCard").querySelector("[data-act=dup-yes]")?.focus(); return; }
+  dup = null;
+  draftId ||= doc(mealsCol).id;
+  const ref = doc(mealsCol, draftId), kept = { picked, rows, slot, date, who: who(), naming: false };
+  saving = true; renderPlate();
+  let settled = false, late = false;
+  const p = setDoc(ref, body);
+  p.then(() => { settled = true; }, (e) => { settled = true; if (late) lateRefusal(e, kept); });
+  try { await commit(() => p, `Added to ${where}${day}: ${kcal} kcal.`); }
+  catch (_) { saving = false; renderPlate(); setMsg("That didn't save. Your plate is still here: try again."); return; } // same id on Retry
+  saving = false;
+  late = !settled; // still on its way (offline or slow): shown from this phone, sent when it can be
+  done(late ? `Saved on this phone: ${where}${day}, ${kcal} kcal. It'll be sent when the connection allows.` : `Added to ${where}${day}: ${kcal} kcal.`);
+}
+// A queued meal refused later (rules, sign-out): put the plate back if nothing else was started, and say so.
+function lateRefusal(e, kept) {
+  console.error("Meal refused later", e);
+  if (!rows.length && !guidePlate && who() === kept.who) { ({ picked, rows, slot } = kept); if (date !== kept.date) setDate(kept.date); renderPicker(); renderPlate(); }
+  setMsg("A meal you added didn't save after all. It's back on the plate: try again.");
+  toast("A meal didn't save after all. It's back on the plate in Meals.", { kind: "error" });
 }
 
 async function saveSetFromPlate() {
@@ -326,8 +359,12 @@ async function saveSetFromPlate() {
 }
 
 // ---------- the day ----------
-function renderDay() {
+let redrawEditor = true;
+function renderDay(shape = false) {
   const host = $("mealDay"); if (!host) return;
+  if (shape) redrawEditor = true;
+  const old = host.querySelector("[data-medit]"), focus = old?.contains(document.activeElement) ? document.activeElement : null;
+  old?.remove();
   const mine = meals.filter((m) => m.person === who() && m.date === date).sort((a, b) => (a.at || 0) - (b.at || 0));
   const t = dayTotal(mine), label = date === today() ? "Today" : parse(date).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "short" });
   const unweighed = mine.some((m) => m.pregnancyDish && !m.items?.length);
@@ -338,13 +375,24 @@ function renderDay() {
     ${mine.length ? Object.keys(SLOTS).map((k) => {
       const ms = mine.filter((m) => m.slot === k);
       if (!ms.length) return "";
-      return `<div class="mslot"><h3>${SLOTS[k]}</h3>${ms.map((m) => `<div class="mlog">
+      return `<div class="mslot"><h3>${SLOTS[k]}</h3>${ms.map((m) => editingId("day") === m.id ? `<div data-medit-slot="${esc(m.id)}"></div>` : `<div class="mlog" data-mrow="${esc(m.id)}">
         <div><b>${esc(m.name)}</b><small>${esc((m.items || []).map((x) => `${x.name} ${x.g} g`).join(" · "))}</small></div>
         <span>${m.pregnancyDish && !m.items?.length ? "No grams" : total(m.items || []).kcal + " kcal"}</span>
         ${m.pregnancyDish && !m.items?.length && foods.length && canEdit(m.person) ? `<button type="button" class="mini" data-portions="${esc(m.id)}">Add grams</button>` : ""}
+        ${canEditMeal(m) ? `<button type="button" class="mini" data-me-open="${esc(m.id)}" data-host="day">Edit</button>` : ""}
         ${canEdit(m.person) ? `<button type="button" class="mini" data-ask-meal="${esc(m.id)}">Delete</button>` : ""}
       </div>`).join("")}</div>`;
-    }).join("") : `<p class="note">Nothing logged for this day yet.</p>`}`;
+    }).join("") : `<p class="note">Nothing logged for this day yet.</p>`}
+    ${editingId("day") && !mine.some((m) => m.id === editingId("day")) ? `<div data-medit-slot="${esc(editingId("day"))}"></div>` : ""}`;
+  placeEditor(host, old, focus);
+}
+// The meal being changed keeps its own element through redraws (live updates never wipe what's typed); it's drawn
+// fresh only when the editor itself changed shape (opened, a slot picked, a food taken off, a conflict).
+function placeEditor(host, old, focus) {
+  const slotEl = host.querySelector("[data-medit-slot]"); if (!slotEl) return;
+  if (old && old.dataset.medit === slotEl.dataset.meditSlot && !redrawEditor) { slotEl.replaceWith(old); focus?.focus({ preventScroll: true }); }
+  else slotEl.outerHTML = editHtml();
+  redrawEditor = false;
 }
 
 // The day so far, first on Meals: the totals and which meals are in, so logging (the card under it) answers it.
@@ -499,6 +547,8 @@ function wire() {
     const act = b.dataset.act;
     if (act === "drop") { rows.splice(+b.dataset.i, 1); renderPlate(); }
     if (act === "clear") pick(null);
+    if (act === "dup-yes") { dupOk = dup?.id; dup = null; logMeal(); }
+    if (act === "dup-no") { pick(null); setMsg("Kept the one already logged. Nothing new was added."); }
     if (act === "log") logMeal();
     if (act === "name") { naming = true; renderPlate(); $("setName")?.focus(); }
     if (act === "name-no") { naming = false; renderPlate(); }
@@ -507,6 +557,7 @@ function wire() {
   });
   card.addEventListener("input", (ev) => {
     if (guidePlate) guidePlate.touched = true; // tapping outside keeps it open
+    if (dup || dupOk) { dup = dupOk = null; const d = card.querySelector(".mdup"); if (d) d.remove(); } // changed grams: ask again next time
     const i = ev.target.dataset.i;
     if (i !== undefined && ev.target.type === "number") { rows[+i].g = Number(ev.target.value) || 0; updateTotals(); }
   });
@@ -520,7 +571,11 @@ function wire() {
   addEventListener("keydown", (ev) => { if (ev.key === "Escape" && guidePlate) pick(null); });
   addEventListener("hashchange", () => { if (guidePlate) pick(null); });
 
+  $("mealDay").addEventListener("input", editInput);
+  $("mealDay").addEventListener("change", editInput);
+  $("mealDay").addEventListener("keydown", editKey);
   $("mealDay").addEventListener("click", async (ev) => {
+    if (editClick(ev)) return;
     const b = ev.target.closest("button"); if (!b) return;
     if (b.dataset.portions) {
       const m = meals.find((x) => x.id === b.dataset.portions);

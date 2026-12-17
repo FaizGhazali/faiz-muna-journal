@@ -37,6 +37,7 @@ export function initToday(hooks) {
   const host = $("today"); if (!host) return;
   host.addEventListener("click", onClick);
   host.addEventListener("change", onChange);
+  H.wireInsight?.(host); // the one contextual Insights card (features/insights/insightsui.js) handles its own taps
   host.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && edit && !edit.busy) { ev.preventDefault(); cancelEdit(); } });
   // After the page switch (showView runs on the same event): leaving drops an unsaved My Today draft (nothing typed in it).
   addEventListener("hashchange", () => { if (location.hash !== "#today" && edit && !edit.busy) edit = null; setTimeout(refreshToday, 0); });
@@ -113,8 +114,10 @@ function render() {
     ${focusHtml(g, pick)}
     ${calendarHtml(g)}
     ${shortcutsHtml(prefs)}
+    ${reviewHtml()}
     ${favouritesHtml(prefs, g)}
     ${sharedHtml(g)}
+    ${H.insight?.() || ""}
     <p class="td-foot"><a href="#grow" class="td-link">${ico("sprout")} Grow Today: health, habits &amp; hobbies</a></p>`}
   </section>`;
   if (keepFocus) host.querySelector(keepFocus)?.focus({ preventScroll: true });
@@ -187,6 +190,11 @@ function shortcutsHtml(prefs) {
     `<a class="td-short" href="${SHORT[k].href}">${spot(SHORT[k].spot, "td-spot")}<span>${esc(SHORTCUT_NAMES[k])}</span></a>`).join("")}</div></section>`;
 }
 
+// Day Review (decision 03, shell/dayreview.js): its own row, never one of the two shortcuts.
+function reviewHtml() {
+  if (!H.review) return "";
+  return `<section class="td-sec"><button type="button" class="td-review" data-review><span><b>Review your day</b><small>Meals, weight, exercise and spending so far. Change anything; finishing saves nothing.</small></span><span class="td-chev" aria-hidden="true">›</span></button></section>`;
+}
 function favouritesHtml(prefs, g) {
   const head = `<div class="td-sechead"><h3>Favourites</h3><button type="button" class="mini" data-td="arrange">Arrange</button></div>`;
   if (!prefs.favourites.length) return `<section class="td-sec">${head}<p class="note">No cards. Arrange adds up to ${FAV_MAX}.</p></section>`;

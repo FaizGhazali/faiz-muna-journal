@@ -89,6 +89,13 @@ export function trainWeek() {
 }
 // Quick log: open the workout form (by hand) or the COROS picture picker, as Running's own buttons do.
 export function quickLog(date = today()) { startLog(null, date && date <= today() ? date : today()); }
+// Quick Add / Day Review (decision 03): log today's planned session. Checked again here: a session already done by a
+// workout opens a plain log instead, and nothing is ticked until the person types what they did and saves.
+export function logSession(id) {
+  const s = sessions().find((x) => x.id === id), done = doneMap(mineAll(), sessions());
+  if (!me() || !s || s.skipped || done[id] || s.date > today()) return quickLog();
+  startLog(id, s.date);
+}
 export function quickImport() { pendingSession = null; $("trFile")?.click(); }
 
 export function initTraining(o) {

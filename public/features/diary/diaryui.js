@@ -23,6 +23,8 @@ let unsubs = [], onChange = () => {};
 
 // Everyone's diary entries (deleted ones included, marked). The Mood page and reflections read moods from these.
 export const diaryList = () => S.list;
+// For Insights: whether the entries have arrived (an empty list before then isn't "no entries").
+export const diaryState = () => (S.ready ? "ready" : "pending");
 export { seedDiaryDate } from "./editor.js";
 
 export function initDiary(opts) {
@@ -41,7 +43,7 @@ export function initDiary(opts) {
 export function startDiary() {
   unsubs.push(onSnapshot(S.diaryCol, (s) => {
     S.list = s.docs.map((d) => ({ id: d.id, ...d.data() })).filter((e) => /^\d{4}-\d{2}-\d{2}$/.test(e.date || ""));
-    S.ready = true;
+    S.ready = true; S.failed = false;
     purge();
     render(true);
     onChange();

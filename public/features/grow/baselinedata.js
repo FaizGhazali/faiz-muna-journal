@@ -46,8 +46,13 @@ export function stopBaselineData() {
 const meals = () => src.meals();
 const profileOf = (pid) => src.people().find((p) => p.id === pid) || null;
 const healthList = () => [...docs.values()];
+export const healthDays = () => healthList(); // Quick Add counts and Day Review prompts (the signed-in person's own are filtered there)
 export const healthDoc = (pid, date) => docs.get(`${pid}_${date}`) || null;
 export const isPending = (pid, date) => pending.has(`${pid}_${date}`);
+// For Insights: one person's joined days (the same map Baseline reads) and the dates with a check-in still saving.
+export const healthMap = (pid) => dayMap(pid);
+export const pendingDates = (pid) => [...pending.keys()].filter((k) => k.startsWith(`${pid}_`)).map((k) => k.slice(pid.length + 1));
+export const healthLoadedFrom = () => loadedFrom;
 
 /** Per source: "ready" | "loading" | "failed" (health may also be "cached": shown from this phone's copy). */
 export function availability() {

@@ -872,6 +872,11 @@ async function removeGroup(id) {
   for (const r of rows) batch.delete(doc(cols.shopList, r.id));
   await commit(() => batch.commit(), left ? "Grocery list removed." : "All got. List cleared.");
 }
+// Quick Add (decision 03): the shared list's Add box, focused. Typing and saving stay Stocky's own (addTyped).
+export function focusListAdd() {
+  const go = () => { const i = $("stocky")?.querySelector('[data-skform="row"] input[name=name]'); i?.scrollIntoView({ block: "center" }); i?.focus({ preventScroll: true }); };
+  if (location.hash === "#stocky") go(); else { addEventListener("hashchange", () => setTimeout(go, 80), { once: true }); location.hash = "#stocky"; }
+}
 async function addTyped(f) {
   const name = f.elements.name.value.trim(), qty = Number(f.elements.qty.value) || 0;
   if (!name) return;
