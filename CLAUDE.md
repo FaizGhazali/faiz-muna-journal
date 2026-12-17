@@ -4,6 +4,8 @@ Repo: https://github.com/FaizGhazali/faiz-muna-journal · App title shown to use
 
 A private two-person weight / BMI / exercise journal. Installable PWA, hosted on Firebase, data in Firestore.
 
+**Product decisions.** Read [Project readiness and product decisions](docs/project-readiness.md) before planning roadmap work. Keep decisions, implementation and verification separate. When a decision or delivery status changes, update the relevant section and its evidence there.
+
 ## Stack
 
 - **No build step, no framework.** `public/` is served as-is: `index.html`, `app.js` (the entry ES module) plus the other modules described below, `styles.css`, `sw.js`, `manifest.webmanifest`.
