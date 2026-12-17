@@ -43,7 +43,7 @@ export function initStocky(opts) {
   if (opts.pricesChanged) pricesChanged = opts.pricesChanged;
   if (opts.ledgerShops) ledgerNames = opts.ledgerShops;
   for (const c of ["pantry", "buys", "prices", "shopList", "foods", "kinds", "ledgerShops"]) cols[c] = collection(opts.db, c);
-  initReceipts({ db: opts.db, commit, me, demo: opts.demo, token: opts.token, pantry: () => pantry, buys: () => buys, kinds: () => kinds, list: () => list,
+  initReceipts({ db: opts.db, commit, me, people, ledger: opts.ledger, demo: opts.demo, token: opts.token, pantry: () => pantry, buys: () => buys, kinds: () => kinds, list: () => list,
     ledgerShops: () => ledgerShops, lastKind: () => lastKind(), shopsHtml: () => datalist(), refresh: (force) => refreshStocky(force) });
   byShop = store.get("journal-stocky-byshop", "") === "1";
   try { shutGroups = new Set(JSON.parse(store.get("journal-stocky-shutgroups", "[]"))); } catch (_) { shutGroups = new Set(); }

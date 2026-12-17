@@ -15,12 +15,17 @@ import { DEMO, exitDemo } from "./demo.js";
 import { regionName, DEFAULT_REGION } from "../logic/holidays.js";
 import { cleanName, cleanInterest, readCm, NAME_MAX } from "../logic/onboarding.js";
 import { STARTS } from "./setup.js";
+import { ownPrefs, profileDocs, onPrefs } from "./prefs.js";
+import { IDS } from "../logic/onboarding.js";
+import { LINKS, MODES, MODE_TEXT, cleanLinked, cleanMode, modeWhy } from "../logic/linked.js";
 
 const REOPEN = "journal-settings-reopen"; // reopen Settings after Microsoft's sign-in brings us back (this tab only)
 const LOOKS = [["auto", "Like my phone"], ["light", "Day"], ["dark", "Night"]];
 let h = { name: () => "", setel: null, profile: null }, pwEdit = false;
 // My profile: your own name and where you like to start. `prof` = the draft while it's open (null = not editing).
 let prof = null, profBusy = false, profMsg = "";
+// Linked actions (decision 07): what one journal may change in another without asking, per person (prefs/{person}.linked).
+const LINKED = ownPrefs("linked");
 
 export function initSettings(hooks) {
   h = { ...h, ...hooks };
@@ -31,6 +36,7 @@ export function initSettings(hooks) {
   });
   sheet.addEventListener("click", onClick);
   sheet.addEventListener("submit", onClick);
+  onPrefs(() => { if (sheet.open && !prof && !pwEdit) paint(); }); // the other person's choice, or ours arriving
   sheet.addEventListener("input", (ev) => { if (!prof) return; const k = { stName: "name", stCm: "cm", stAge: "age" }[ev.target.id]; if (k) prof[k] = ev.target.value; });
   sheet.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && prof && !profBusy) { ev.preventDefault(); prof = null; profMsg = ""; paint(); sheet.querySelector("[data-st=profile]")?.focus(); } });
   addEventListener("hashchange", () => { if (sheet.open) sheet.close(); });
@@ -70,6 +76,11 @@ async function onClick(ev) {
   if (a === "pcancel" && !profBusy) { prof = null; profMsg = ""; paint(); sheet.querySelector("[data-st=profile]")?.focus(); }
   if (a === "pint" && prof && !profBusy) { prof.interest = prof.interest === b.dataset.k ? null : b.dataset.k; paint(); sheet.querySelector(`[data-st=pint][data-k="${b.dataset.k}"]`)?.focus(); }
   if (a === "look") { setTheme(b.dataset.k); paint(); }
+  if (a === "link") {
+    const cur = cleanLinked(LINKED.get()), kind = b.dataset.kind, mode = b.dataset.k;
+    if (cleanMode(cur[kind]) === mode) return;
+    LINKED.save({ ...cur, [kind]: mode }, `Saved: ${MODE_TEXT[mode]}.`).then(paint, paint);
+  }
   if (a === "connect") { try { sessionStorage.setItem(REOPEN, "1"); } catch (_) {} connect(location.hash); }
   if (a === "disconnect") {
     const ok = await confirmDelete({ title: "Disconnect OneDrive on this phone?", yes: "Disconnect", note: "You can connect again any time.",
@@ -140,6 +151,19 @@ function oneDriveHtml() {
     </div>`;
 }
 
+// Each linked change with Ask me / Automatically / Never. Shared things say what the other person chose, since
+// automatic needs both of you (logic/linked.js linkedMode).
+function linkedHtml() {
+  if (!selfId()) return "";
+  const otherId = IDS.find((id) => id !== selfId()), other = h.profile?.other?.() || "";
+  const mine = cleanLinked(LINKED.get()), theirs = other ? cleanLinked(profileDocs()[otherId]?.linked) : null;
+  return Object.entries(LINKS).map(([kind, l]) => `<div class="st-link"><b>${esc(l.label)}</b>
+    <div class="seg st-seg" role="group" aria-label="${esc(l.label)}">${MODES.map((k) =>
+      `<button type="button" class="chip" data-st="link" data-kind="${kind}" data-k="${k}" aria-pressed="${cleanMode(mine[kind]) === k}">${MODE_TEXT[k]}</button>`).join("")}</div>
+    <small>${theirs ? `${esc(other)}: ${MODE_TEXT[cleanMode(theirs[kind])]}. ` : ""}${esc(modeWhy(mine, theirs, kind, other || undefined))}</small></div>`).join("")
+    + `<p class="note">Used when a receipt is saved in Stocky. Money is never added to Ledger without you checking it, and a possible duplicate always asks.</p>`;
+}
+
 function paint() {
   const look = themeChoice();
   let region = DEFAULT_REGION; try { region = localStorage.getItem("journal-cal-region") || DEFAULT_REGION; } catch (_) {}
@@ -152,6 +176,7 @@ function paint() {
     ${sec("My profile", profileHtml())}
     ${sec("Look", `<div class="seg st-seg" role="group" aria-label="Look">${LOOKS.map(([k, l]) =>
       `<button type="button" class="chip" data-st="look" data-k="${k}" aria-pressed="${look === k}">${l}</button>`).join("")}</div>`)}
+    ${sec("Linked actions", linkedHtml())}
     ${sec("OneDrive", oneDriveHtml())}
     ${h.setel && selfId() ? sec("Setel statement", `<div class="lsetelpw">${h.setel.html(selfId(), { editing: pwEdit })}</div>`) : ""}
     ${sec("Set in their own place", [

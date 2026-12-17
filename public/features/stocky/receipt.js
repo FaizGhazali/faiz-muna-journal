@@ -2,14 +2,17 @@
 // shared) and #stocky/receipt/<id> (check the lines, then save them as buys). stockyui.js routes to these and
 // passes the Stocky data in through initReceipts(); the rules (reading, checking, matching, buys) are pure in
 // logic/receipt.js, the picture and the reader in receiptread.js. Plan: docs/receipt-scan-plan.md.
-import { collection, doc, setDoc, updateDoc, deleteDoc, onSnapshot } from "../../core/fs.js";
+import { collection, doc, setDoc, updateDoc, deleteDoc, onSnapshot, writeBatch, arrayUnion } from "../../core/fs.js";
 import { confirmDelete } from "../../core/confirm.js";
 import { $, esc, parse, today } from "../../core/util.js";
 import { ico } from "../../core/icons.js";
+import { toast } from "../../core/toast.js";
 import { UNITS, amount, money, readItem } from "../../logic/stocky.js";
 import { readReceipt, checkReceipt, matchAll, toBuys, newAliases, niceName, receiptList, buyQty, num, STATUS } from "../../logic/receipt.js";
 import { ledgerShopOf, shopLabel } from "../../logic/shops.js";
 import { readerReady, shrink, readPicture, readerErrorText, takeShared, hasScannerApp, scannerLink, SAMPLE } from "./receiptread.js";
+import { ownPrefs, profileDocs } from "../../shell/prefs.js";
+import { linkedMode, modeWhy, buyId, newItemId, nextGen, ledgerTxnId, dupReceipt, listTicks, effectsOf, undoPlan, ledgerNear, readAmount } from "../../logic/linked.js";
 
 const day = (d) => parse(d).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 let S, cols = {}, receipts = [], aliases = [], unsubs = [];
@@ -17,12 +20,21 @@ let scan = null; // { step: "reading" | "error", msg } while a picture is being 
 let filter = ""; // history filter: "" (all) | needs_review | confirmed (kept in memory)
 let scannerApp = false; // the widget app's scanner is on this phone
 const drafts = new Map(); // receipt id → the copy being checked; typing lives here until Save
+// Linked effects (decision 07): each person's choice for ticking the shopping list (prefs/{person}.linked).
+const LINKED = ownPrefs("linked");
+const busy = new Set(); // receipt ids being saved or undone: a second tap does nothing
+// The Ledger expense form on a saved receipt, per receipt id: { open, amount, account, msg, busy }. In memory, so a
+// failed save keeps what was typed and Retry sends it again.
+const lgForms = new Map();
+const when = (ms) => new Date(ms).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 
-// S: { db, commit, me, demo, token, pantry(), kinds(), list(), ledgerShops(), lastKind(), refresh(force), shopsHtml() }
+// S: { db, commit, me, people, ledger?, demo, token, pantry(), buys(), kinds(), list(), ledgerShops(), lastKind(), refresh(force), shopsHtml() }
+// ledger (receiptLedger from ledgerui.js through app.js): { accounts(), account(), txns(), me(), name(id), save(...) }
 export function initReceipts(opts) {
   S = opts;
   for (const c of ["receipts", "receiptAliases", "pantry", "buys", "shopList", "kinds"]) cols[c] = collection(S.db, c);
   hasScannerApp().then((on) => { scannerApp = on; });
+  LINKED.changed(() => S.refresh()); // a choice changed in Settings (yours or the other person's): the review says so
 }
 export function startReceipts() {
   const on = (c, set) => unsubs.push(onSnapshot(cols[c], (s) => { set(s.docs.map((d) => ({ id: d.id, ...d.data() }))); S.refresh(); }));
@@ -163,37 +175,119 @@ function lineHtml(d, l, i, bad, done) {
   </div>`;
 }
 
+// ---------- linked choices (decision 07) ----------
+// The other person's choices: null when there's nobody else, undefined while not heard yet (then it asks).
+function theirLinked() {
+  const other = S.people().find((p) => p.id !== S.me());
+  if (!other) return null;
+  const d = profileDocs()[other.id];
+  return d === undefined ? undefined : d?.linked ?? {};
+}
+const otherName = () => S.people().find((p) => p.id !== S.me())?.name || "the other person";
+const listMode = () => linkedMode(LINKED.get() ?? {}, theirLinked(), "list");
+const names = (ids) => ids.map((id) => S.pantry().find((p) => p.id === id)?.name).filter(Boolean);
+const listNames = (rows) => [...new Set(rows.map((x) => x.name || S.pantry().find((p) => p.id === x.item)?.name).filter(Boolean))];
+const andList = (xs) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
+
+// What saving would do to the shopping list, said before Save: a tick box (Ask me), or a line saying it will (both
+// chose Automatically) or won't (Never). Nothing is ticked off unless it says so here.
+function listChoiceHtml(d) {
+  const rec = asReceipt(d), rows = listTicks(S.list(), rec.lines.filter((l) => !l.skip && l.item && l.lineTotal > 0).map((l) => l.item));
+  if (!rows.length) return "";
+  const what = esc(andList(listNames(rows))), mode = listMode(), why = esc(modeWhy(LINKED.get() ?? {}, theirLinked(), "list", otherName()));
+  const set = `<button type="button" class="linkbtn" data-settings>Change in Settings</button>`;
+  if (mode === "never") return `<p class="note rc-link">${ico("ban")} ${what} stay${rows.length === 1 ? "s" : ""} on the shopping list. ${why} ${set}</p>`;
+  if (mode === "auto") return `<p class="note rc-link">${ico("check")} Also ticks ${what} off the shopping list. ${why} ${set}</p>`;
+  return `<label class="rc-tick"><input type="checkbox" data-rc-tick${d.tick ? " checked" : ""}> Tick ${what} off the shopping list</label>
+    <p class="note rc-link">The list is shared by you both. ${why || "To stop being asked, pick Automatically or Never."} ${set}</p>`;
+}
+
+// A receipt with the same shop, day and total: maybe the same paper scanned twice. Nothing is saved until it's settled.
+function dupHtml(r, d) {
+  const x = dupReceipt({ ...asReceipt(d), id: r.id, notDup: r.notDup }, receipts);
+  if (!x) return "";
+  const saved = x.status === STATUS.confirmed;
+  return `<div class="rc-dup" role="status"><p><b>${ico("alert")} Maybe already scanned.</b> A receipt from ${esc(x.shop || "this shop")} on ${esc(day(x.date))} for ${money(x.total)} is ${saved ? "already saved" : "waiting to be checked"} (scanned at ${esc(when(x.created ?? 0))}).</p>
+    <div class="actions"><a class="btn mini primary" href="#stocky/receipt/${esc(x.id)}">Open that receipt</a>
+    <button type="button" class="mini" data-rc="notdup" data-x="${esc(x.id)}">These are separate purchases</button></div></div>`;
+}
+
 export function receiptPage(id) {
   const r = receipts.find((x) => x.id === id);
   if (!r) return `<div class="fdtop"><a class="btn" href="#stocky/receipts">← Receipts</a></div><section class="panel"><p>${receipts.length ? "This receipt isn't here any more." : "Opening…"}</p></section>`;
   const done = r.status === STATUS.confirmed, d = draftOf(r), bad = new Set(checkReceipt(asReceipt(d)).badLines);
   const count = d.lines.filter((l, i) => num(l.lineTotal) > 0 && !l.skip && (l.item || d.news[i])).length;
+  const undone = !done && r.undone ? `<p class="rc-check good">${ico("ok")} Undone ${esc(day(new Date(r.undone.at).toISOString().slice(0, 10)))}.${r.undone.kept ? ` ${r.undone.kept} buy${r.undone.kept === 1 ? " was" : "s were"} changed later and stayed.` : ""} Check it and save again, or leave it.</p>` : "";
   return `<div class="fdtop"><a class="btn" href="#stocky/receipts">← Receipts</a></div>
   <form class="panel mform rc-review" data-rcform="${esc(r.id)}" aria-labelledby="rcTitle" data-title="Receipt" novalidate>
     <div class="mhead"><h2 id="rcTitle">${done ? esc(r.shop || "Receipt") : "Check your receipt"}</h2>${pill(r.status)}</div>
     ${done ? `<p class="note">${esc(day(r.date))}${r.total != null ? ` · ${money(r.total)}` : ""} · saved as ${r.buys ?? count} buy${(r.buys ?? count) === 1 ? "" : "s"}.</p>`
-      : `<div class="two3"><label>Shop<input type="text" name="shop" list="skShops" maxlength="60" value="${esc(d.shop)}"></label>
+      : `${undone}${dupHtml(r, d)}<div class="two3"><label>Shop<input type="text" name="shop" list="skShops" maxlength="60" value="${esc(d.shop)}"></label>
       <label>Date<input type="date" name="date" value="${esc(d.date)}" max="${today()}"></label>
       <label>Printed total, RM<input type="number" name="total" inputmode="decimal" step="0.01" value="${esc(d.total ?? "")}"></label></div>
       ${S.shopsHtml()}
       <div data-rc-check>${checkHtml(d)}</div>`}
     <div class="rc-lines">${d.lines.map((l, i) => lineHtml(d, l, i, bad.has(i), done)).join("")}</div>
-    ${done ? "" : `<p class="note sk-msg" role="status" data-rc-msg></p>
-    <div class="actions"><button type="submit" class="primary" data-rc-save>Save ${count} buy${count === 1 ? "" : "s"}</button></div>`}
+    ${done ? "" : `<div data-rc-list>${listChoiceHtml(d)}</div><p class="note sk-msg" role="status" data-rc-msg></p>
+    <div class="actions"><button type="submit" class="primary" data-rc-save${busy.has(r.id) ? " disabled" : ""}>${busy.has(r.id) ? "Saving…" : `Save ${count} buy${count === 1 ? "" : "s"}`}</button></div>`}
     <div class="actions"><button type="button" class="danger mini" data-rc="del">Delete this receipt</button></div>
-  </form>`;
+  </form>
+  ${done ? effectsHtml(r) : ""}`;
 }
+
+// ---------- what a saved receipt changed (decision 07: one line per journal it touched) ----------
+const receiptSen = (r) => (r.total != null ? Math.round(Number(r.total) * 100) : Math.round(r.lines.reduce((s, l) => s + (num(l.lineTotal) || 0), 0) * 100));
+function effectsHtml(r) {
+  const e = r.effects, row = (icon, label, body) => `<div class="rc-eff"><span class="rc-effi">${ico(icon)}</span><div><b>${label}</b>${body}</div></div>`;
+  const stock = e ? `<small>${e.buys.length} buy${e.buys.length === 1 ? "" : "s"} added${e.made.length ? `, ${e.made.length} new item${e.made.length === 1 ? "" : "s"}` : ""}.</small>` : `<small>Saved before linked changes were tracked.</small>`;
+  const ticked = e?.ticked?.length ? `<small>Ticked off: ${esc(andList(listNames(e.ticked)))}.</small>` : `<small>${e ? "Left as it was." : "Not tracked for this receipt."}</small>`;
+  const undo = e && (e.buys.length || e.ticked.length) ? `<div class="actions"><button type="button" class="mini" data-rc="undo"${busy.has(r.id) ? " disabled" : ""}>Undo what this saved…</button></div>` : "";
+  return `<section class="panel rc-effects" aria-labelledby="rcEffTitle" data-title="What this receipt changed">
+    <h2 id="rcEffTitle">What this receipt changed</h2>
+    ${row("cart", "Stocky", stock)}
+    ${row("check", "Shopping list", ticked)}
+    ${S.ledger ? row("wallet", "Ledger", ledgerHtml(r)) : ""}
+    ${undo}
+  </section>`;
+}
+function ledgerHtml(r) {
+  const L = S.ledger, sen = receiptSen(r), txn = r.ledger?.txn && L.txns().find((t) => t.id === r.ledger.txn), f = lgForms.get(r.id);
+  if (txn) {
+    const acct = L.accounts().find((a) => a.id === txn.account)?.name;
+    return `<small>${rm(Math.abs(txn.amountSen))} for ${esc(L.name(txn.spentBy) || "someone")}${acct ? ` on ${esc(acct)}` : ""}, ${esc(day(txn.date))}. Change or delete it in Ledger.</small>
+      <div class="actions"><a class="btn mini" href="#ledger">Open Ledger</a></div>`;
+  }
+  if (f?.open) {
+    const accts = L.accounts();
+    if (!accts.length) return `<small>Add a card or wallet in Ledger first.</small><div class="actions"><a class="btn mini" href="#ledger">Open Ledger</a><button type="button" class="mini" data-rc="lgcancel">Cancel</button></div>`;
+    return `<form class="rc-lgform" data-rclg="${esc(r.id)}" novalidate>
+      <div class="two"><label>Amount, RM<input type="text" name="lgAmount" inputmode="decimal" value="${esc(f.amount)}"${f.busy ? " disabled" : ""}></label>
+      <label>Paid with<select name="lgAccount"${f.busy ? " disabled" : ""}>${accts.map((a) => `<option value="${esc(a.id)}"${a.id === f.account ? " selected" : ""}>${esc(a.name)}</option>`).join("")}</select></label></div>
+      <p class="note">Saves one purchase at ${esc(r.shop || "this shop")} on ${esc(day(r.date))} as your spending, ${esc(L.name(L.me()))}. The whole receipt counts, skipped lines too.</p>
+      <p class="note err" role="alert">${esc(f.msg || "")}</p>
+      <div class="actions"><button type="submit" class="mini primary"${f.busy ? " disabled" : ""}>${f.busy ? "Saving…" : f.failed ? "Try again" : "Confirm expense"}</button><button type="button" class="mini" data-rc="lgcancel"${f.busy ? " disabled" : ""}>Cancel</button></div>
+    </form>`;
+  }
+  if (r.ledger?.skipped) return `<small>Not added.</small><div class="actions"><button type="button" class="mini" data-rc="lgopen">Add it after all</button></div>`;
+  const gone = r.ledger?.txn ? `<small>It was in Ledger, then deleted there.</small>` : "";
+  const near = ledgerNear(L.txns(), { date: r.date, amountSen: sen, person: L.me(), receiptId: r.id })[0];
+  const maybe = near ? `<p class="note">Already in Ledger? ${rm(near.amountSen)} at ${esc(near.merchant || near.raw || "a shop")} on ${esc(day(near.date))}. <button type="button" class="linkbtn" data-rc="lglink" data-t="${esc(near.id)}">It's this one</button></p>` : "";
+  return `${gone}<small>Not in Ledger yet. Money is never added without you checking it.</small>${maybe}
+    <div class="actions"><button type="button" class="mini primary" data-rc="lgopen">Add ${rm(sen)} to Ledger</button><button type="button" class="mini" data-rc="lgskip">Not needed</button></div>`;
+}
+const rm = (sen) => money(sen / 100);
 
 // ---------- saving ----------
 async function save(f) {
-  const r = receipts.find((x) => x.id === f.dataset.rcform); if (!r) return;
+  const r = receipts.find((x) => x.id === f.dataset.rcform); if (!r || busy.has(r.id) || r.status === STATUS.confirmed) return;
   const d = draftOf(r), say = (t) => { const m = f.querySelector("[data-rc-msg]"); if (m) m.textContent = t; };
   const rec = asReceipt(d);
   if (!rec.date) { say("Pick the receipt's date."); return; }
   const open = rec.lines.map((l, i) => ({ l, i })).filter(({ l, i }) => l.lineTotal > 0 && !l.skip && !l.item && !d.news[i]);
   if (open.length) { say(`Pick an item for ${open.length} line${open.length === 1 ? "" : "s"}, or Skip ${open.length === 1 ? "it" : "them"}.`); f.querySelector(`[data-i="${open[0].i}"] select`)?.focus(); return; }
-  // New items first, so their lines have ids.
-  const kinds = S.kinds().map((k) => k.id), made = [], pantry = [...S.pantry()];
+  if (dupReceipt({ ...rec, id: r.id, notDup: r.notDup }, receipts)) { say("This may be a receipt you already scanned. Open it, or say they're separate purchases."); f.querySelector(".rc-dup a")?.focus(); return; }
+  // Stable ids for everything this save writes (logic/linked.js): a retry after a failure writes the same docs.
+  const gen = nextGen(r), kinds = S.kinds().map((k) => k.id), made = [], pantry = [...S.pantry()];
   for (const [i, nw] of Object.entries(d.news)) {
     if (rec.lines[i].skip) continue;
     const same = pantry.find((p) => p.name.toLowerCase() === String(nw.name).trim().toLowerCase());
@@ -201,30 +295,94 @@ async function save(f) {
     if (!nw.unit) { say(`Pick what ${nw.name || "the new item"} is counted in.`); return; }
     const { item, error } = readItem({ name: nw.name, kind: S.lastKind() || "food", unit: nw.unit, pack: nw.pack || (nw.unit === "pcs" ? 1 : ""), links: [] }, kinds);
     if (error) { say(`${nw.name || "New item"}: ${error}`); return; }
-    const ref = doc(cols.pantry), body = { ...item, created: Date.now(), updated: Date.now() };
+    const ref = doc(cols.pantry, newItemId(r.id, gen, i)), body = { ...item, created: Date.now(), updated: Date.now() };
     made.push([ref, body]); pantry.push({ id: ref.id, ...body }); rec.lines[i].item = ref.id; rec.lines[i].match = "manual";
   }
-  const buys = toBuys(rec, pantry, r.id), now = Date.now(), al = newAliases(rec, aliases);
-  const bought = new Set(buys.map((b) => b.item)), ticked = S.list().filter((x) => x.item && bought.has(x.item));
+  const now = Date.now(), al = newAliases(rec, aliases);
+  const buys = toBuys(rec, pantry, r.id).map((b, k) => ({ id: buyId(r.id, gen, k), ...b }));
+  const mode = listMode(), tickRows = mode === "auto" || (mode === "ask" && d.tick) ? listTicks(S.list(), buys.map((b) => b.item)) : [];
   const lines = rec.lines.map((l) => strip(l));
-  drafts.delete(r.id);
+  const effects = strip(effectsOf({ buys, ticked: tickRows, made: made.map(([ref]) => ref.id), gen, at: now, by: S.me() }));
   const shopTxt = rec.shop ? ` from ${rec.shop}` : "";
-  await S.commit(() => Promise.all([
-    ...made.map(([ref, body]) => setDoc(ref, body)),
-    ...buys.map((b) => setDoc(doc(cols.buys), { ...b, by: S.me(), at: now })),
-    ...al.map((a) => setDoc(doc(cols.receiptAliases, a.id), { shop: a.shop, raw: a.raw, item: a.item, by: S.me(), created: aliases.find((x) => x.id === a.id)?.created || now, updated: now })),
-    ...ticked.map((x) => deleteDoc(doc(cols.shopList, x.id))),
-    updateDoc(doc(cols.receipts, r.id), { shop: rec.shop, date: rec.date, total: rec.total ?? null, lines, status: STATUS.confirmed, buys: buys.length, updated: now }),
-  ]), `Saved ${buys.length} buy${buys.length === 1 ? "" : "s"}${shopTxt}.${ticked.length ? ` ${ticked.length} ticked off the list.` : ""}`);
-  S.refresh(true);
-  $("stocky").querySelector(".rc-review")?.scrollIntoView({ behavior: "smooth", block: "start" }); // stay on it, now saved
+  busy.add(r.id); S.refresh(true);
+  try {
+    // One batch: all of it is saved, or none of it (then Save again writes the same ids).
+    await S.commit(() => {
+      const b = writeBatch(S.db);
+      for (const [ref, body] of made) b.set(ref, body);
+      for (const { id, ...x } of buys) b.set(doc(cols.buys, id), { ...x, by: S.me(), at: now });
+      for (const a of al) b.set(doc(cols.receiptAliases, a.id), { shop: a.shop, raw: a.raw, item: a.item, by: S.me(), created: aliases.find((x) => x.id === a.id)?.created || now, updated: now });
+      for (const x of tickRows) b.delete(doc(cols.shopList, x.id));
+      b.update(doc(cols.receipts, r.id), { shop: rec.shop, date: rec.date, total: rec.total ?? null, lines, status: STATUS.confirmed, buys: buys.length, saves: gen, effects, updated: now });
+      return b.commit();
+    }, `Saved ${buys.length} buy${buys.length === 1 ? "" : "s"}${shopTxt}.${tickRows.length ? ` ${tickRows.length} ticked off the list.` : ""}`);
+    drafts.delete(r.id); // only once it's saved: a refusal keeps every line as typed
+  } catch (_) {
+    say("That didn't save. Everything you checked is still here: tap Save to try again.");
+  } finally { busy.delete(r.id); S.refresh(true); }
+  $("stocky").querySelector(".rc-review")?.scrollIntoView({ behavior: "smooth", block: "start" }); // stay on it
 }
+
+// Undo what a save did, only where it's still as saved (logic/linked.js undoPlan). Asks first, names what goes and
+// what stays. The receipt stays, back to "To check", so it can be saved again.
+async function undo(id) {
+  const r = receipts.find((x) => x.id === id); if (!r?.effects || busy.has(id)) return;
+  const p = undoPlan(r.effects, S.buys(), S.list());
+  const li = (xs) => (xs.length ? `<ul>${xs.map((x) => `<li>${x}</li>`).join("")}</ul>` : "");
+  const goes = [
+    p.remove.length ? `${p.remove.length} buy${p.remove.length === 1 ? "" : "s"}: ${esc(andList(names(p.remove.map((b) => b.item))))}` : "",
+    p.restore.length ? `Put back on the shopping list: ${esc(andList(listNames(p.restore)))}` : "",
+  ].filter(Boolean);
+  const stays = [
+    p.kept.length ? `${esc(andList(names(p.kept.map((b) => b.item))))}: changed after this receipt, so it stays as you changed it` : "",
+    r.effects.made.length ? "The new items it made, and the shop names it learned" : "The shop names it learned",
+    r.ledger?.txn ? "The Ledger expense (change or delete it in Ledger)" : "",
+    "This receipt and its lines",
+  ].filter(Boolean);
+  if (!goes.length) { toast("Nothing to undo: everything it saved was changed or removed since."); return; }
+  const ok = await confirmDelete({ title: `Undo what the ${r.shop || "shop"} receipt saved?`, yes: "Undo it",
+    note: "The receipt stays, so you can check it and save it again.",
+    body: `<p>Goes:</p>${li(goes)}<p>Stays:</p>${li(stays)}` });
+  if (!ok) return;
+  const now = Date.now(), status = checkReceipt(asReceipt(r)).ok ? STATUS.parsed : STATUS.review;
+  busy.add(id); S.refresh(true);
+  try {
+    await S.commit(() => {
+      const b = writeBatch(S.db);
+      for (const x of p.remove) b.delete(doc(cols.buys, x.id));
+      for (const { id: rowId, ...row } of p.restore) b.set(doc(cols.shopList, rowId), row);
+      b.update(doc(cols.receipts, id), { status, buys: 0, effects: null, undone: { at: now, by: S.me(), kept: p.kept.length }, updated: now });
+      return b.commit();
+    }, `Undone: ${p.remove.length} buy${p.remove.length === 1 ? "" : "s"} removed${p.restore.length ? `, ${p.restore.length} back on the list` : ""}.`);
+  } catch (_) { /* commit showed the error; nothing changed */ }
+  finally { busy.delete(id); S.refresh(true); }
+}
+
+// ---------- Ledger (money: always the person's own Confirm) ----------
+async function ledgerSave(form) {
+  const r = receipts.find((x) => x.id === form.dataset.rclg), f = r && lgForms.get(r.id); if (!f || f.busy) return;
+  f.amount = form.lgAmount.value; f.account = form.lgAccount.value;
+  const sen = readAmount(f.amount);
+  if (sen == null) { f.msg = "Type the amount, like 12.50."; S.refresh(true); $("stocky").querySelector('[name="lgAmount"]')?.focus(); return; }
+  f.busy = true; f.msg = ""; S.refresh(true);
+  const txn = ledgerTxnId(r.id);
+  try {
+    await S.ledger.save({ id: txn, receiptId: r.id, shop: r.shop, date: r.date, amountSen: sen, account: f.account });
+    await S.commit(() => updateDoc(doc(cols.receipts, r.id), { ledger: { txn, amountSen: sen, by: S.me(), at: Date.now() }, updated: Date.now() }));
+    lgForms.delete(r.id);
+  } catch (_) {
+    f.busy = false; f.failed = true; f.msg = "That didn't save. Your amount and card are still here: try again. It will only be saved once.";
+  }
+  S.refresh(true);
+}
+
 // Every delete asks first (safe-delete skill). A saved receipt's buys go with it, so the stock guess forgets them too.
 async function remove(id) {
   const r = receipts.find((x) => x.id === id); if (!r) return;
   const mine = S.buys().filter((b) => b.receipt === id);
   const ok = await confirmDelete({ title: `Delete the ${r.shop || "shop"} receipt?`, yes: "Delete it",
-    body: mine.length ? `<p>Its ${mine.length} buy${mine.length === 1 ? "" : "s"} go too, and the days-left guesses are worked out again without them.</p>` : `<p>Nothing was saved from it yet.</p>` });
+    body: (mine.length ? `<p>Its ${mine.length} buy${mine.length === 1 ? "" : "s"} go too, and the days-left guesses are worked out again without them.</p>` : `<p>Nothing was saved from it yet.</p>`)
+      + (r.ledger?.txn ? `<p>Its Ledger expense stays: change or delete it in Ledger.</p>` : "") });
   if (!ok) return;
   drafts.delete(id);
   location.hash = "#stocky/receipts";
@@ -232,6 +390,7 @@ async function remove(id) {
 }
 
 // ---------- events (on #stocky; only data-rc / data-rcform things) ----------
+const openId = () => decodeURIComponent(location.hash.match(/^#stocky\/receipt\/([^/]+)/)?.[1] ?? "");
 export function wireReceipts(host) {
   const draftFor = (el) => { const f = el.closest("[data-rcform]"); const r = f && receipts.find((x) => x.id === f.dataset.rcform); return r && { f, d: draftOf(r) }; };
   host.addEventListener("click", async (ev) => {
@@ -240,11 +399,19 @@ export function wireReceipts(host) {
     if (act === "sample") readFile(null);
     if (act === "filter") { filter = b.dataset.v; S.refresh(true); }
     if (act === "del") await remove(b.closest("[data-rcform]").dataset.rcform);
+    const rid = openId(), r = rid && receipts.find((y) => y.id === rid);
+    if (r && act === "undo") await undo(rid);
+    if (r && act === "notdup") { await S.commit(() => updateDoc(doc(cols.receipts, rid), { notDup: arrayUnion(b.dataset.x) }), "Kept as a separate purchase.").catch(() => {}); S.refresh(true); }
+    if (r && act === "lgopen") { lgForms.set(rid, { open: true, amount: (receiptSen(r) / 100).toFixed(2), account: S.ledger.account(), msg: "" }); S.refresh(true); $("stocky").querySelector('[name="lgAmount"]')?.focus(); }
+    if (r && act === "lgcancel") { lgForms.delete(rid); S.refresh(true); $("stocky").querySelector('[data-rc="lgopen"]')?.focus(); }
+    if (r && act === "lgskip") { await S.commit(() => updateDoc(doc(cols.receipts, rid), { ledger: { skipped: true, by: S.me(), at: Date.now() }, updated: Date.now() }), "Left out of Ledger.").catch(() => {}); }
+    if (r && act === "lglink") { await S.commit(() => updateDoc(doc(cols.receipts, rid), { ledger: { txn: b.dataset.t, linked: true, by: S.me(), at: Date.now() }, updated: Date.now() }), "Linked to what's already in Ledger. Nothing new was added.").catch(() => {}); }
     if (!x) return;
     if (act === "yes") { x.d.lines[i].match = "manual"; x.f.dataset.dirty = "1"; S.refresh(true); }
     if (act === "skip") { x.d.lines[i].skip = !x.d.lines[i].skip; x.f.dataset.dirty = "1"; S.refresh(true); }
   });
   host.addEventListener("change", (ev) => {
+    if (ev.target.matches("[data-rc-tick]")) { const y = draftFor(ev.target); if (y) { y.d.tick = ev.target.checked; y.f.dataset.dirty = "1"; } return; }
     if (ev.target.matches("[data-rc-file]")) { const file = ev.target.files?.[0]; ev.target.value = ""; if (file) readFile(file); return; }
     const x = draftFor(ev.target); if (!x) return;
     const row = ev.target.closest("[data-i]"), i = row ? Number(row.dataset.i) : null, l = i != null ? x.d.lines[i] : null;
@@ -259,6 +426,7 @@ export function wireReceipts(host) {
     if (ev.target.name === "newUnit") x.d.news[i].unit = ev.target.value;
   });
   host.addEventListener("input", (ev) => {
+    if (ev.target.name === "lgAmount" || ev.target.name === "lgAccount") { const f = lgForms.get(openId()); if (f) f[ev.target.name === "lgAmount" ? "amount" : "account"] = ev.target.value; return; }
     const x = draftFor(ev.target); if (!x) return;
     x.f.dataset.dirty = "1";
     const n = ev.target.name, row = ev.target.closest("[data-i]"), i = row ? Number(row.dataset.i) : null;
@@ -271,5 +439,8 @@ export function wireReceipts(host) {
     if (i != null && n === "newPack") x.d.news[i].pack = ev.target.value;
     if (["total", "qty", "lineTotal"].includes(n)) { const c = x.f.querySelector("[data-rc-check]"); if (c) c.innerHTML = checkHtml(x.d); }
   });
-  host.addEventListener("submit", (ev) => { if (ev.target.matches("[data-rcform]")) { ev.preventDefault(); save(ev.target); } });
+  host.addEventListener("submit", (ev) => {
+    if (ev.target.matches("[data-rcform]")) { ev.preventDefault(); save(ev.target); }
+    if (ev.target.matches("[data-rclg]")) { ev.preventDefault(); ledgerSave(ev.target); }
+  });
 }

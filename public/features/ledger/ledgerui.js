@@ -78,6 +78,27 @@ const acct = () => live().find((a) => a.id === f.account) ?? live().find((a) => 
 const personName = (id) => people().find((p) => p.id === id)?.name ?? "";
 
 export { billsDue, billsRange, payBill, undoPayBill } from "./plan.js";
+
+// A saved Stocky receipt can become one Ledger purchase (decision 07, features/stocky/receipt.js through app.js).
+// Money always asks: the receipt page shows the amount and card and this only runs on its Confirm. The doc id is
+// fixed per receipt (ledgerTxnId), so a retry after a failure, or a double tap, saves it once. Always the signed-in
+// person's own spending (spentBy = me(), as the rules want).
+export const receiptLedger = {
+  accounts: () => live().map((a) => ({ id: a.id, name: a.name })),
+  account: () => acct()?.id ?? null,
+  txns: () => txns,
+  me: () => me(),
+  name: personName,
+  async save({ id, receiptId, shop, date, amountSen, account }) {
+    const a = live().find((x) => x.id === account);
+    if (!a) throw new Error("no-account");
+    const raw = String(shop || "Shop").trim(), r = categorise(raw, aliases);
+    const t = { ...manualTxn(a, { spentBy: me(), date, amount: (amountSen / 100).toFixed(2), type: "purchase", raw, cat: r.rule && r.cat !== "payment" ? r.cat : "groceries", merchant: r.merchant || raw }, Date.now()), receipt: receiptId };
+    store.set(ACCT_KEY, a.id);
+    await commit(() => Promise.all([setDoc(doc(db, "ledgerTxns", id), t), a.type === "credit_card" ? saveCycle(db, cycleOf(a, t.posted)) : Promise.resolve()]),
+      `Saved ${rm(amountSen)} at ${raw} in Ledger for ${personName(me())}.`);
+  },
+};
 // Stocky's side of the one shop list (from app.js): its shop names, what it bought at a shop, renaming its rows.
 let stocky = { shops: () => [], at: () => null, since: () => null, rename: async () => 0 };
 // For Stocky (through app.js): every shop Ledger has spending at, so one shop list serves both journals.
