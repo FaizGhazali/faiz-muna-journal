@@ -216,3 +216,34 @@ export function raceBody(scans, start, today) {
   }).filter(Boolean);
   return { single, from: single ? null : before.date, to: now.date, beforeStart: !single && before.date <= start, scale: now.body.scale, rows };
 }
+
+/** Everything since the first scan, for Health's "Since your first scan" picture. `split` = the weight cut into
+ *  fat mass, skeletal muscle and the rest of the fat-free mass (water, organs, bone), first scan and latest, from the
+ *  printed numbers or worked out from weight and body fat % (said by `worked`). `rows` = each measurement from the
+ *  first scan that has it to the latest that has it, with every reading between (`series`) for a small line.
+ *  null = no scan; `single` = one scan so far (nothing to compare yet). */
+export const SINCE_KEYS = ["weight", "fatKg", "fatPct", "skeletalKg", "leanKg", "visceral", "waterPct"];
+const dayGap = (a, b) => Math.round((Date.parse(b + "T12:00:00") - Date.parse(a + "T12:00:00")) / 864e5);
+export function splitOf(s) {
+  const w = fin(s.weight) ? s.weight : null, b = s.body;
+  const fat = fin(b.fatKg) ? b.fatKg : fin(b.fatPct) && w != null ? round((w * b.fatPct) / 100, 2) : null;
+  const lean = fin(b.leanKg) ? b.leanKg : fat != null && w != null ? round(w - fat, 2) : null;
+  if (fat == null || lean == null) return null;
+  const muscle = fin(b.skeletalKg) && b.skeletalKg <= lean ? b.skeletalKg : null;
+  return { date: s.date, fat, lean, muscle, other: muscle == null ? null : round(lean - muscle, 2), total: round(fat + lean, 2), worked: !fin(b.fatKg) || !fin(b.leanKg) };
+}
+export function sinceFirst(scans) {
+  if (!scans?.length) return null;
+  const first = scans[0], last = scans.at(-1), single = scans.length === 1;
+  const splits = scans.map(splitOf).filter(Boolean);
+  const a = splits[0], z = splits.at(-1);
+  const split = a && z && a !== z ? { from: a, to: z, muscle: a.muscle != null && z.muscle != null,
+    change: { fat: round(z.fat - a.fat, 2), lean: round(z.lean - a.lean, 2), muscle: a.muscle != null && z.muscle != null ? round(z.muscle - a.muscle, 2) : null, other: a.other != null && z.other != null ? round(z.other - a.other, 2) : null } } : null;
+  const rows = SINCE_KEYS.map((key) => {
+    const series = scans.filter((s) => fin(valueOf(s, key))).map((s) => ({ date: s.date, value: valueOf(s, key) }));
+    if (!series.length) return null;
+    const f = BODY_FIELDS[key], from = series[0], to = series.at(-1), dp = Math.max(1, Math.min(f.dp, 2));
+    return { key, label: f.label, unit: f.unit, lower: !!f.lower, series, from: from.value, fromDate: from.date, to: to.value, toDate: to.date, change: series.length > 1 ? round(to.value - from.value, dp) : null };
+  }).filter(Boolean);
+  return { single, n: scans.length, from: first.date, to: last.date, days: dayGap(first.date, last.date), split, rows };
+}

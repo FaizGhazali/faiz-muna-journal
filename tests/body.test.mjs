@@ -174,3 +174,22 @@ test("raceBody: the scan at the plan's start against the latest, or one scan so 
   assert.equal(raceBody([], "2026-10-12", "2026-12-18"), null);
   assert.equal(raceBody(scans, "2026-10-12", "2026-09-01"), null); // nothing yet by then
 });
+
+test("sinceFirst: the first scan against the latest, the weight split, every reading for the lines", async () => {
+  const { sinceFirst, splitOf } = await import("../public/logic/body.js");
+  const s = (date, weight, body) => ({ date, weight, body: { scale: "arboleaf", ...body } });
+  const scans = [s("2026-10-01", 84, { fatPct: 25, skeletalKg: 39.5 }), s("2026-10-20", 83, { fatPct: 24.6, visceral: 11 }),
+    s("2026-12-17", 81.1, { fatPct: 22.8, fatKg: 18.49, leanKg: 62.61, skeletalKg: 40.4, visceral: 10 })];
+  const r = sinceFirst(scans);
+  assert.equal(r.n, 3); assert.equal(r.days, 77); assert.equal(r.single, false);
+  assert.deepEqual(splitOf(scans[0]), { date: "2026-10-01", fat: 21, lean: 63, muscle: 39.5, other: 23.5, total: 84, worked: true });
+  assert.deepEqual(r.split.change, { fat: -2.51, lean: -0.39, muscle: 0.9, other: -1.29 });
+  const by = Object.fromEntries(r.rows.map((x) => [x.key, x]));
+  assert.equal(by.weight.change, -2.9); assert.equal(by.weight.series.length, 3);
+  assert.equal(by.visceral.fromDate, "2026-10-20"); assert.equal(by.visceral.change, -1); // from the first scan that has it
+  assert.equal(by.leanKg.change, null); assert.equal(by.fatPct.lower, true);
+  const one = sinceFirst(scans.slice(2));
+  assert.equal(one.single, true); assert.equal(one.split, null); assert.equal(one.rows[0].change, null);
+  assert.equal(sinceFirst([]), null);
+  assert.equal(sinceFirst([s("2026-10-01", 84, { visceral: 9 }), s("2026-10-02", 83, { visceral: 8 })]).split, null); // no fat: no split
+});

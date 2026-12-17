@@ -3456,3 +3456,22 @@ details > summary, .dy-fail summary, .sk-part summary, .sh-fold summary, .cal-mo
 .sc-table td { text-align: right } .sc-table thead th:not(:first-child) { text-align: right }
 .g-body .c-status { font-size: 11px; padding: 2px 8px; margin-left: 4px; color: var(--ink) }
 .c-status.s-under { background: var(--sky) } .c-status.s-normal { background: var(--sage) } .c-status.s-over { background: var(--butter) }
+
+/* Health › Body composition: "Since your first scan" (bodyui.js). Fat / muscle / other use the checked chart slots. */
+.bs-since { margin: 4px 0 14px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--surface) }
+.bs-h { margin: 0 0 2px; font-size: 15px }
+.bs-bar { margin-top: 10px }
+.bs-cap { font-size: 12px; color: var(--muted); margin-bottom: 4px; font-variant-numeric: tabular-nums } .bs-cap b { color: var(--ink); font-weight: 650 }
+.bs-track { display: flex; height: 26px; border-radius: 8px; overflow: hidden; gap: 2px }
+.bs-track span { display: flex; align-items: center; justify-content: center; min-width: 2px; font-size: 11px; font-weight: 650; color: #fff; white-space: nowrap; font-variant-numeric: tabular-nums; transition: width .46s var(--ease) }
+.bs-fat { background: var(--s2) } .bs-mus { background: var(--s1) } .bs-oth { background: var(--s-other) }
+.bs-key { list-style: none; padding: 0; margin: 10px 0 0; display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; font-variant-numeric: tabular-nums }
+.bs-key i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px }
+.bs-rows { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 8px }
+.bs-rows li { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding-top: 8px; border-top: 1px dashed var(--line) }
+.bs-l { font-size: 14px } .bs-l small { display: block; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums }
+.bs-c { font-size: 14px; font-weight: 650; font-variant-numeric: tabular-nums }
+.bs-spark { width: 96px; height: 28px; display: block }
+.bs-spark polyline { fill: none; stroke: var(--accent); stroke-width: 1.5; vector-effect: non-scaling-stroke }
+.bs-spark circle { fill: var(--surface); stroke: var(--accent); stroke-width: 1.5 } .bs-spark circle.on { fill: var(--accent) }
+@media (prefers-reduced-motion: reduce) { .bs-track span { transition: none } }
