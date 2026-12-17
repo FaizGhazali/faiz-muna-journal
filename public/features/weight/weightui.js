@@ -8,10 +8,19 @@ import { canEdit } from "../../core/owner.js";
 import { $, esc, iso, today, fmt } from "../../core/util.js";
 
 let people = () => [], entries = () => [], exercise = () => [];
+// The journal shows the latest FEED_DAYS days with entries; "Show older" adds FEED_MORE at a time (in memory, per visit).
+// Every day at once made Health over 21,000 px on a phone once the rows had real 44 px buttons (review, 17 Dec 2026).
+export const FEED_DAYS = 14, FEED_MORE = 30;
+let feedDays = FEED_DAYS;
 
 export function initWeight(opts) {
   ({ people, entries } = opts);
   exercise = opts.exercise || entries; // entries plus Running plan workouts, for minutes and the fitness score
+  $("feed").addEventListener("click", (ev) => {
+    if (!ev.target.closest('button[data-act="older"]')) return;
+    const first = feedDays; feedDays += FEED_MORE; renderFeed();
+    $("feed").querySelectorAll("section.day h3")[first]?.focus(); // carry on reading where the older days start
+  });
   let lastWidth = "";
   new ResizeObserver(() => { const w = `${$("people").clientWidth}`; if (w !== lastWidth) { lastWidth = w; drawCharts(); } }).observe($("people"));
   // The fitness chart is hidden in other journals; draw it again at its real width when it shows.
@@ -106,9 +115,12 @@ export function drawCharts() {
 export function renderFeed() {
   const feed = $("feed"), list = entries();
   if (!list.length) { feed.innerHTML = `<p class="note">No entries yet. Save your first entry with the form.</p>`; return; }
-  const days = [...new Set(list.map((e) => e.date))].sort().reverse();
-  feed.innerHTML = days.map((d) => `<section class="day"><h3>${esc(fmt(d, { weekday: "long", day: "numeric", month: "long", year: "numeric" }))}</h3>
-    ${list.filter((e) => e.date === d).sort((a, b) => a.person.localeCompare(b.person)).map(entryHtml).join("")}</section>`).join("");
+  const days = [...new Set(list.map((e) => e.date))].sort().reverse(), shown = days.slice(0, feedDays), rest = days.length - shown.length;
+  const next = Math.min(rest, FEED_MORE);
+  feed.innerHTML = shown.map((d) => `<section class="day"><h3 tabindex="-1">${esc(fmt(d, { weekday: "long", day: "numeric", month: "long", year: "numeric" }))}</h3>
+    ${list.filter((e) => e.date === d).sort((a, b) => a.person.localeCompare(b.person)).map(entryHtml).join("")}</section>`).join("")
+    + (rest ? `<div class="actions feedmore"><button type="button" data-act="older">Show ${next} older day${next === 1 ? "" : "s"}</button>
+      <span class="note">${rest} more, back to ${esc(fmt(days.at(-1), { day: "numeric", month: "short", year: "numeric" }))}</span></div>` : "");
 }
 function entryHtml(e) {
   const p = people().find((x) => x.id === e.person), facts = [];

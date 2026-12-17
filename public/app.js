@@ -101,10 +101,13 @@ const entriesCol = collection(db, "entries");
 // don't hold the form for that. `ok` (optional) is the "it worked" toast. A failed write shows the error
 // toast and rejects, so the caller stops (keeps the form as typed) instead of carrying on as if saved.
 const FAILED = "That didn't save. Check your connection and try again.";
+// Refused by the rules (not a connection problem): usually a change that isn't yours to make, or an app that needs reloading.
+const REFUSED = "That wasn't allowed, so it didn't save. Reload the app and try again.";
+const failText = (e) => (e?.code === "permission-denied" ? REFUSED : FAILED);
 async function commit(write, ok) {
   let done;
   try { done = Promise.resolve(write()); } catch (e) { done = Promise.reject(e); } // a bad field throws at once
-  done.catch((e) => { console.error("Save failed", e); toast(FAILED, { kind: "error" }); });
+  done.catch((e) => { console.error("Save failed", e); toast(failText(e), { kind: "error" }); });
   await Promise.race([done, new Promise((res) => setTimeout(res, 2500))]);
   if (ok) { const back = backAction(); toast(navigator.onLine ? ok : `${ok} It'll sync when you're back online.`, back ? { action: back } : undefined); } // a page that sent them here offers the way back, never jumps
 }

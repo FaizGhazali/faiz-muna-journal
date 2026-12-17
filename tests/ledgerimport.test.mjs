@@ -69,6 +69,17 @@ test("parsePasted: CSV lines in several date styles, credits, and statement-styl
   assert.deepEqual(r.bad, [6]);
 });
 
+test("parsePasted: an amount's own thousands commas don't split it", () => {
+  const text = ["23/10/2026, 21/10/2026, SPAYLATER REPAYMENT-EC SPKUALA L MY, 1,469.05", "11/11/2026, 11/11/2026, TRANSFER / TOP-UP THANK YOU-CLICKS, 3,520.47 CR",
+    "12/11/2026, 10/11/2026, BIG BUY, 1,234,567.89", "13/11/2026, 12/11/2026, SHOP 12, 345.00", "14/11/2026, 13/11/2026, KEDAI 7, 25.00"].join("\n");
+  const r = parsePasted(text, "2026-11-20", SEED_ALIASES);
+  assert.deepEqual(r.rows.map((x) => [x.raw, x.amountSen]), [
+    ["SPAYLATER REPAYMENT-EC SPKUALA L MY", 146905], ["TRANSFER / TOP-UP THANK YOU-CLICKS", -352047], ["BIG BUY", 123456789],
+    ["SHOP 12", 34500], ["KEDAI 7", 2500],
+  ]);
+  assert.deepEqual(r.bad, []);
+});
+
 test("suggestPattern keeps the stable start of a shop name", () => {
   const cases = {
     "CARING PHARMACY-S.CITY SHAH ALAM MY": "CARING PHARMACY", "ECS* SETEL VENTURES Kuala Lumpur MY": "ECS* SETEL",

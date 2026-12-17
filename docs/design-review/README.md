@@ -38,20 +38,32 @@ Automated checks on every "after" page (96 / 96 pass): no sideways scrolling, no
 | Delete: Stocky list row, Meals meal | Asks first, Keep focused, Enter keeps |
 | `npm test` | 529 / 529 |
 
+## Regression sprint (17 Dec 2026, after the 87 / 100 review froze the design)
+
+| Check | How | Result |
+| --- | --- | --- |
+| Real Firestore rules | `npm run rules:test` (throwaway emulator, the real `firestore.rules`) | 75 / 75 passed |
+| Refused save | Emulator: signed in as a made-up p1, then the emulator's rules swapped to refuse every write | Error toast, typing kept in the form; the same save works once writes are allowed. **Fixed:** a refusal said "Check your connection"; it now says "That wasn't allowed, so it didn't save. Reload the app and try again." (`failText()` in `app.js`) |
+| Late rejection | Same, saved while offline, then back online | "It'll sync when you're back online", then the refusal toast. The typed weight isn't put back in the form (has to be typed again) |
+| Clicks CSV import | Demo, made-up CSV from `tests/cimbcsv.test.mjs` | Review (New / Different amount / the fixture's deliberately bad line), Save "5 added, 1 fixed", importing again adds nothing |
+| Setel zip import | Demo, made-up statement from the test fixture, zipped with 7-Zip ZipCrypto | Wrong password says so, right one opens the review, Save adds 6, they show on Fuel, a second import finds all 6, an unticked password isn't kept |
+| Statement lines (paste) | Demo, the 59 made-up rows of `tests/fixtures/cimb-2026-11.mjs` | **Fixed:** an amount like `1,469.05` split on its own comma and came in as RM469.05 (the total check caught it). `joinThousands()` in `logic/ledgerimport.js` puts the groups back (tested); the lines now add up and Save closes the statement. The RM0 rebate is right (balance RM132.42 = 0% tier, already tested) |
+| Receipt review | Demo, "Try a sample receipt" | Unmatched line: "Pick an item for 1 line, or Skip it" with focus on it; Skip, then "Saved 4 buys from Pasar Raya Segar" |
+| Health length | Demo at 393 px | **Fixed:** the journal shows the latest 14 days and "Show N older days" (30 at a time, focus moves to the first new day). 21,223 → 7,622 px at 393 px, 7,786 at 360 px night, 4,569 at 1440 px. Buttons stay 44 px |
+| Floating buttons | Demo, 16 pages scrolled to the end, 393 px | No text or control under ✎ or the wheel at any page end |
+| Calendar discard on `main` | Same scripted test, `main` and this branch | Both ask "Discard this plan?" with Keep focused; the earlier miss was the test |
+
 ## Not verified
 
-- A physical phone or tablet (touch was emulated in Chrome).
-- Screen readers (names and roles were checked, not announced speech).
-- The **production** Firestore rules (the emulator ran `firestore.dev.rules`; no rules changed on this branch).
-- The service worker and offline reopen (not registered on localhost); the offline test was a live tab losing the network.
-- Error toasts from a refused write, late rejection of a queued write.
-- Ledger statement / CSV / Setel import reviews, Stocky's receipt review and scan, Dearly's AI writer running a model,
-  OneDrive sign-in, the Android widget: their screens were styled through the shared rules but not walked through.
-- The Calendar's discard prompt did not appear on `main` (`edd5b40`) in the same scripted test; not investigated.
-- Health is ~1,350 px longer at 393 px (21,223 vs 19,870) because its weight log's Edit / Delete buttons are now 44 px.
+- **Offline reopen through the service worker.** Served on `app.localhost` (so it registers), the install was killed about 5 s in, in headless and in an off-screen Chrome window alike, and the same happened with `main`'s worker. Requests on this machine's loopback take ~160 ms each, so 166 files can't be fetched in time. Static checks instead: every file in `SHELL` exists, every app file is listed, no duplicates, `CACHE` bumped to `journal-v180`. Check on a real phone: open once online, switch to airplane mode, reopen.
+- A physical phone or tablet (touch was emulated in Chrome), and screen readers (names and roles were checked, not announced speech).
+- The statement **PDF** reader (pdf.js on a real CIMB PDF): only the paste path was walked through, because a real statement can't go in the repo.
+- Receipt **scanning** with the camera / Android scanner and the Gemini reader, Dearly's AI writer running a model, OneDrive sign-in, the Android widget.
+- The production project itself: nothing here touched it.
 
 ## Pictures
 
+- [health-older-small-dark](health-older-small-dark.png) (17 Dec: Show older)
 - [analytics-desktop-light](analytics-desktop-light.jpg)
 - [analytics-phone-light](analytics-phone-light.jpg)
 - [baseline-desktop-light](baseline-desktop-light.jpg)

@@ -109,7 +109,7 @@ export function parsePasted(text, statement, rules = []) {
   };
   lines.forEach((l, i) => {
     if (!l.trim() || /^\d{2} [A-Z]{3} \d{2} [A-Z]{3} /.test(l.trim().toUpperCase())) return;
-    const parts = l.split(/[,\t;]/).map((p) => p.trim());
+    const parts = joinThousands(l.split(/[,\t;]/).map((p) => p.trim()));
     if (parts.length < 4) { bad.push(i + 1); return; }
     const amt = parts.at(-1).toUpperCase(), credit = /CR$/.test(amt) || amt.startsWith("-");
     const sen = Math.abs(toSen(amt.replace(/CR$/, "").trim()));
@@ -119,6 +119,14 @@ export function parsePasted(text, statement, rules = []) {
     rows.push({ posted, date, raw, amountSen: credit ? -sen : sen, type, card: null });
   });
   return { rows, bad };
+}
+// "…, SHOP, 1,469.05" splits on the amount's own commas: put "1" and "469.05" (and "3" + "520.47 CR") back together.
+// Only a lone 1–3 digit part followed by exactly three digits is a thousands group, so a shop name is never eaten.
+function joinThousands(parts) {
+  while (parts.length > 4 && /^-?\d{1,3}$/.test(parts.at(-2)) && /^\d{3}(\d{3})*(\.\d{1,2})?\s*(CR)?$/i.test(parts.at(-1))) {
+    parts.splice(-2, 2, parts.at(-2) + parts.at(-1));
+  }
+  return parts;
 }
 const fmtLong = (iso) => `${iso.slice(8, 10)} ${MONTHS[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}`;
 
