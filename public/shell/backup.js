@@ -4,6 +4,7 @@ import { collection, doc, getDoc, getDocs, writeBatch } from "../core/fs.js";
 import { mayWrite, selfId } from "../core/owner.js";
 import { restoreEvent } from "../logic/calendar.js";
 import { cleanHealthDay, restorePrefs } from "../logic/baseline.js";
+import { keepProfile } from "../logic/onboarding.js";
 import { $, today } from "../core/util.js";
 
 const APP = "our-journal";
@@ -98,10 +99,10 @@ async function readFile(file) {
         if (!ok) continue;
         writes.push({ name, id, body: ok }); continue;
       }
-      if (name === "prefs" && body.baselineSince === undefined) { // an older backup never wipes the first-week start this account has
+      if (name === "prefs") { // an older backup never wipes the first-week start, the profile or the start choice this account has
         let existing = null;
         try { const s = await getDoc(doc(db, name, id)); existing = s.exists() ? s.data() : null; } catch (_) {}
-        writes.push({ name, id, body: restorePrefs(body, existing) }); continue;
+        writes.push({ name, id, body: keepProfile(restorePrefs(body, existing), existing) }); continue;
       }
       writes.push({ name, id, body });
     }

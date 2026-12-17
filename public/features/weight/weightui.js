@@ -58,7 +58,9 @@ function fitHtml(p) {
 }
 
 function goalHtml(p, w) {
-  const { lo, hi } = range(p);
+  const r = range(p);
+  if (!r) return canEdit(p.id) ? `<strong>No goal range yet</strong><p>Add your height on Health (View BMI) to see the normal range for you.</p>` : `<strong>No goal range yet</strong><p>${esc(p.name)} hasn't added a height.</p>`;
+  const { lo, hi } = r;
   if (w == null) return `<strong>Goal: ${lo.toFixed(1)} to ${hi.toFixed(1)} kg</strong><p>Add a weigh-in to see the distance left.</p>`;
   const first = weighIns(p)[0], change = r1(w - first.weight);
   const since = change === 0 ? "" : ` ${change < 0 ? "Down" : "Up"} ${Math.abs(change).toFixed(1)} kg since ${fmt(first.date, { day: "numeric", month: "short" })}.`;
@@ -80,7 +82,7 @@ export function renderPeople() {
     const pos = b == null ? 0 : Math.max(0, Math.min(100, ((b - 15) / 20) * 100));
     return `<article class="person">
       <div class="who"><h2><i class="pav" aria-hidden="true">${esc(p.name.trim().charAt(0).toUpperCase())}</i>${esc(p.name)}</h2>
-        <span class="pmeta" data-journal="weight">${esc(p.age)} · ${esc(p.sex)} · ${esc(p.cm)} cm</span>
+        ${metaOf(p) ? `<span class="pmeta" data-journal="weight">${esc(metaOf(p))}</span>` : ""}
         ${s ? `<span class="pmeta pill" data-journal="meals" style="--c:var(${s.c})">BMI ${b.toFixed(1)} · ${s.t}</span>` : ""}</div>
       <div class="stats">
         <div class="stat"><small>Weight</small><b>${w == null ? "–" : w.toFixed(1)}</b><i>kg</i></div>
@@ -124,7 +126,8 @@ export function renderFeed() {
 }
 function entryHtml(e) {
   const p = people().find((x) => x.id === e.person), facts = [];
-  if (typeof e.weight === "number") facts.push(`${e.weight.toFixed(1)} kg, BMI ${bmiOf(p, e.weight).toFixed(1)}`);
+  if (!p) return "";
+  if (typeof e.weight === "number") { const b = bmiOf(p, e.weight); facts.push(`${e.weight.toFixed(1)} kg${b == null ? "" : `, BMI ${b.toFixed(1)}`}`); }
   if (e.run) facts.push(`${e.run.km} km run in ${clock(e.run.secs)}${e.run.hr ? `, ${e.run.hr} bpm` : ""}`);
   else if (typeof e.minutes === "number") facts.push(`${e.minutes} min exercise`);
   if (isMood(e.mood)) facts.push(`${facts.length ? "felt" : "Felt"} ${MOODS[e.mood].word.toLowerCase()}`);
@@ -134,8 +137,15 @@ function entryHtml(e) {
     <div class="btns">${btns}</div></div>`;
 }
 
+// "68.0 kg for Sam and 58.6 kg for Aya", only for people with a height.
+function asianLine() {
+  const parts = people().filter((p) => range(p)).map((p) => `${range(p).asian.toFixed(1)} kg for ${esc(p.name)}`);
+  return parts.length ? `, which is ${parts.join(" and ")}` : "";
+}
+// "34 · Male · 170 cm", leaving out whatever hasn't been given (someone who joined with only a name has none).
+const metaOf = (p) => [p.age, p.sex, typeof p.cm === "number" ? `${p.cm} cm` : ""].filter((x) => x != null && x !== "").join(" · ");
 export function renderFoot() {
-  $("foot").innerHTML = `<p>BMI is weight in kg divided by height in metres squared. Ranges follow the WHO adult cut-offs. Many Asian guidelines, including Malaysia's, put the top of normal lower at 22.9, which is ${people().map((p) => `${range(p).asian.toFixed(1)} kg for ${esc(p.name)}`).join(" and ")}.</p>
+  $("foot").innerHTML = `<p>BMI is weight in kg divided by height in metres squared. Ranges follow the WHO adult cut-offs. Many Asian guidelines, including Malaysia's, put the top of normal lower at 22.9${asianLine()}.</p>
     <p>The fitness score compares how fast a run was with how hard the heart worked for it, with a small bonus for quick heart rate recovery. Faster at the same heart rate, or the same pace at a lower one, moves it up. It's an estimate for watching your own trend, not a medical measure.</p>
     <p>BMI doesn't separate muscle from fat, so read it alongside how you feel and what a doctor tells you.</p>`;
 }

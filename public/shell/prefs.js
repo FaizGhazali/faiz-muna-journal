@@ -5,10 +5,16 @@
 // - The family's starting layout: config/boards → { boards: { <journal>: [{ id, size }] }, by, created, updated },
 //   set by either person with "Make this the starting layout". A layout nobody has arranged starts from it,
 //   and so does "Start over". The demo never reaches Firestore, so its starting layout is the one in code.
-import { doc, setDoc, onSnapshot } from "../core/fs.js";
+// - Their profile (onboarding, handoff 01): prefs/{person}.profile → { name, cm?, born?, … } and .interest. Both people's
+//   are read (family reads, as before) so the roster can include someone named only here (logic/onboarding.js).
+import { doc, setDoc, getDoc, onSnapshot } from "../core/fs.js";
+import { IDS, profilePatch, alreadySaved } from "../logic/onboarding.js";
 
 let db, commit, demo = false, pid = null, unsubs = [];
 let mine, family; // undefined = not loaded yet, then the doc's data ({} when there's none)
+// Each person's prefs doc for the roster: undefined = not heard yet, null = none, else its data; `sure` = the server said so
+// (not only this phone's cache, and no write of ours still on its way).
+let docs = {}, sure = {}, failed = false;
 const subs = new Set();
 const tell = () => subs.forEach((fn) => fn());
 
@@ -19,12 +25,40 @@ export function startPrefs(person) {
   stopPrefs();
   pid = person;
   unsubs = [
-    onSnapshot(doc(db, "prefs", pid), (s) => { mine = s.exists() ? s.data() : {}; tell(); }, () => {}),
+    ...IDS.map((id) => onSnapshot(doc(db, "prefs", id), { includeMetadataChanges: true }, (s) => {
+      const data = s.exists() ? s.data() : null, ok = !s.metadata?.fromCache && !s.metadata?.hasPendingWrites;
+      const same = docs[id] !== undefined && sure[id] === ok && JSON.stringify(docs[id]) === JSON.stringify(data);
+      docs[id] = data; sure[id] = ok;
+      if (id === pid) { mine = data || {}; failed = false; }
+      if (!same) tell(); // only a metadata change (cache → server with the same data) that changes nothing: stay quiet
+    }, () => { if (id === pid) { docs[id] = undefined; sure[id] = false; failed = true; tell(); } })),
     onSnapshot(doc(db, "config", "boards"), (s) => { family = s.exists() ? s.data() : {}; tell(); }, () => {}),
   ];
   tell(); // a different person on this phone: the board switches to their phone copy straight away
 }
-export function stopPrefs() { unsubs.forEach((u) => u()); unsubs = []; pid = null; mine = family = undefined; }
+export function stopPrefs() { unsubs.forEach((u) => u()); unsubs = []; pid = null; mine = family = undefined; docs = {}; sure = {}; failed = false; }
+
+// For the roster (app.js): both people's prefs docs, and whether the signed-in person's own is confirmed.
+export const profileDocs = () => ({ ...docs });
+export const selfPrefs = () => ({ doc: pid ? docs[pid] ?? null : null, confirmed: !!pid && docs[pid] !== undefined && !!sure[pid], failed });
+export const onPrefs = (fn) => subs.add(fn);
+
+// Save part of the signed-in person's own profile (and interest). Waits for the database's real answer (not the 2.5 s
+// toast race in commit): the caller moves on only once it's saved, and keeps what was typed when it isn't.
+// { profile: { name? cm? born? }, interest? }. Reads the saved copy first: when it already says this (a Retry after a
+// lost answer) nothing is written again; with `guardName`, a different name already saved comes back as { conflict }.
+export async function saveProfile(fields, { guardName = false } = {}) {
+  if (!pid) throw new Error("not-signed-in");
+  const who = pid;
+  let cur = docs[who];
+  try { const s = await getDoc(doc(db, "prefs", who)); cur = s.exists() ? s.data() : null; } catch (_) { /* offline: the live copy */ }
+  if (who !== pid) throw new Error("signed-out");
+  if (alreadySaved(cur, fields)) return { saved: true, already: true };
+  const name = fields.profile?.name;
+  if (guardName && name && cur?.profile?.name && cur.profile.name !== name) return { conflict: cur.profile.name };
+  await setDoc(doc(db, "prefs", who), profilePatch(who, cur, fields, Date.now()), { merge: true });
+  return { saved: true };
+}
 
 // One more field of a person's own settings (e.g. "crochet": how far they've got with each design).
 export function ownPrefs(field) {

@@ -111,7 +111,9 @@ export function drawFit(host, p, all) {
 export function drawWeight(host, p, all) {
   const W = host.clientWidth || 320, H = 170;
   if (!all.length) { host.innerHTML = `<p class="note">Your weight line starts with the first weigh-in.</p>`; return; }
-  const { lo, hi } = range(p), m = { l: 34, r: 10, t: 22, b: 24 };
+  // No height yet = no normal range: the line is drawn from the weights alone, with no band or goal.
+  const r = range(p), m = { l: 34, r: 10, t: 22, b: 24 };
+  const ws0 = all.map((e) => e.weight), lo = r ? r.lo : Math.min(...ws0), hi = r ? r.hi : Math.max(...ws0);
   // the time axis runs to today, so a long gap since the last weigh-in shows as a gap
   const f0 = dayNum(all[0].date), f1 = Math.max(dayNum(all[all.length - 1].date), dayNum(iso(new Date())), f0 + 28);
   const z = zoomSpan(host, all, f0, f1), pts = z.vis, seen = pts.length ? pts : z.line;
@@ -129,20 +131,20 @@ export function drawWeight(host, p, all) {
   for (let i = 0; yMin + i * step <= yMax + 1e-9; i++) { const v = yMin + i * step; g += `<line class="grid" x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}"/><text x="${m.l - 6}" y="${Y(v) + 4}" text-anchor="end">${+v.toFixed(1)}</text>`; }
   let band = "";
   const bt = Y(Math.min(hi, yMax)), bb = Y(Math.max(lo, yMin));
-  if (bb > bt) band = `<rect class="band" x="${m.l}" width="${W - m.l - m.r}" y="${bt}" height="${bb - bt}"/>`;
-  if (wMax > hi && hi > yMin && hi < yMax) band += `<line class="goalline" x1="${m.l}" x2="${W - m.r}" y1="${bt}" y2="${bt}"/><text x="${W - m.r}" y="${bt - 5}" text-anchor="end">Goal ${hi.toFixed(1)} kg</text>`;
-  else if (bb - bt > 20) band += `<text x="${W - m.r}" y="${bt + 15}" text-anchor="end">Normal range</text>`;
+  if (r && bb > bt) band = `<rect class="band" x="${m.l}" width="${W - m.l - m.r}" y="${bt}" height="${bb - bt}"/>`;
+  if (r && wMax > hi && hi > yMin && hi < yMax) band += `<line class="goalline" x1="${m.l}" x2="${W - m.r}" y1="${bt}" y2="${bt}"/><text x="${W - m.r}" y="${bt - 5}" text-anchor="end">Goal ${hi.toFixed(1)} kg</text>`;
+  else if (r && bb - bt > 20) band += `<text x="${W - m.r}" y="${bt + 15}" text-anchor="end">Normal range</text>`;
   const path = z.line.map((e, i) => `${i ? "L" : "M"}${X(e.date).toFixed(1)} ${Y(e.weight).toFixed(1)}`).join("");
   const last = all[all.length - 1], tag = z.zoomed ? pts[pts.length - 1] : last;
   const dots = pts.length <= 40 ? pts.filter((e) => e !== tag).map((e) => `<circle class="pt" cx="${X(e.date)}" cy="${Y(e.weight)}" r="4"/>`).join("") : "";
   const lx = tag ? X(tag.date) : 0, ly = tag ? Y(tag.weight) : 0, clip = `clip-${host.id}`;
-  host.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(p.name)}'s weight over time. Latest ${last.weight.toFixed(1)} kg. Normal range ${lo.toFixed(1)} to ${hi.toFixed(1)} kg.">
+  host.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(p.name)}'s weight over time. Latest ${last.weight.toFixed(1)} kg. ${r ? `Normal range ${lo.toFixed(1)} to ${hi.toFixed(1)} kg.` : ""}">
     ${clipRect(clip, m, W, H)}${band}${g}${dateMarks(z.x0, z.x1, H, m, W)}
     <g clip-path="url(#${clip})"><path class="ln" d="${path}"/>${dots}</g>
     ${tag ? `<circle class="pt" cx="${lx}" cy="${ly}" r="5"/>
     <text class="val" x="${lx}" y="${ly - 10}" text-anchor="${lx > W / 2 ? "end" : "start"}">${tag.weight.toFixed(1)} kg</text>` : ""}
     <line class="cross" y1="${m.t}" y2="${H - m.b}" visibility="hidden"/>
   </svg><div class="tip" hidden></div>`;
-  hover(host, W, pts, X, (e) => `${e.weight.toFixed(1)} kg, BMI ${bmiOf(p, e.weight).toFixed(1)}`);
+  hover(host, W, pts, X, (e) => { const b = bmiOf(p, e.weight); return `${e.weight.toFixed(1)} kg${b == null ? "" : `, BMI ${b.toFixed(1)}`}`; });
   zoomable(host, m.l, W - m.r, () => drawWeight(host, p, all));
 }

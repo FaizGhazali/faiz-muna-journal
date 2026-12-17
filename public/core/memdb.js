@@ -46,7 +46,7 @@ export const increment = (by) => ({ [ADD]: by });
 
 function docSnap(ref) {
   const d = data[ref.col]?.[ref.id];
-  return { id: ref.id, exists: () => !!d, data: () => (d ? clone(d) : undefined), metadata: { fromCache: false } };
+  return { id: ref.id, exists: () => !!d, data: () => (d ? clone(d) : undefined), metadata: { fromCache: false, hasPendingWrites: false } };
 }
 function colSnap(q) {
   const rows = Object.entries(data[q.name] || {}).filter(([, d]) => (q.wheres || []).every((w) => OPS[w.op](d[w.field], w.value)));
@@ -54,7 +54,10 @@ function colSnap(q) {
   return { docs, size: docs.length, empty: !docs.length, forEach: (f) => docs.forEach(f) };
 }
 
-export function onSnapshot(target, next) {
+// Like Firestore, an options object ({ includeMetadataChanges }) may come before the callbacks.
+export function onSnapshot(target, ...rest) {
+  if (rest[0] && typeof rest[0] === "object") rest.shift();
+  const [next] = rest;
   const l = { col: target.kind === "doc" ? target.col : target.name, fire: () => next(target.kind === "doc" ? docSnap(target) : colSnap(target)) };
   listeners.add(l);
   setTimeout(() => { if (listeners.has(l)) l.fire(); }, 0);

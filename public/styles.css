@@ -175,8 +175,7 @@ header.top #jline { font-size: 15px; max-width: 46ch }
   padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)) }
 .gate form { width: min(100%, 420px); display: grid; gap: 14px }
 .gate h1 { font-size: 30px }
-#loginMsg, #npMsg, #setupMsg { font-size: 14px; margin: 0; min-height: 21px }
-#setupPeople { display: grid; gap: 14px }
+#loginMsg, #npMsg { font-size: 14px; margin: 0; min-height: 21px }
 fieldset { border: 1px solid var(--line); border-radius: var(--r-sm); padding: 14px; margin: 0; display: grid; gap: 12px; min-width: 0 }
 legend { font-weight: 700; font-size: 14px; padding: 0 6px }
 select { appearance: none; -webkit-appearance: none; padding-right: 38px; cursor: pointer;
@@ -3191,3 +3190,34 @@ details > summary, .dy-fail summary, .sk-part summary, .sh-fold summary, .cal-mo
 .wslot[data-j="meals"] { --ch-base-w: var(--ch-meals) } .wslot[data-j="weight"] { --ch-base-w: var(--ch-grow) } .wslot[data-j="diary"] { --ch-base-w: var(--ch-dearly) }
 .wslot[data-j="stocky"] { --ch-base-w: var(--ch-stocky) } .wslot[data-j="ledger"] { --ch-base-w: var(--ch-ledger) }
 @media (prefers-reduced-motion: reduce) { .wring::before, .wring::after { transition: none } }
+
+/* Onboarding (shell/setup.js): a name, then one optional place to start. Paper card, tokens only. */
+.gate form.su { width: min(100%, 460px); padding: 22px }
+#setupBody { display: grid; gap: 14px; min-width: 0 }
+.su h1 { font-size: 28px; overflow-wrap: anywhere }
+.su .note { margin: 0 }
+.su .err { min-height: 21px; color: var(--ink); font-weight: 600 }
+.su .err:empty { min-height: 0 }
+.su-art { display: flex; gap: 6px; justify-content: flex-start }
+.su-art svg { width: 40px; height: 40px; color: var(--spot-ink, var(--ink)) }
+.su-picks { display: grid; gap: 8px }
+.su-pick { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 14px; text-align: left; width: 100%;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-ctl); color: var(--ink) }
+.su-pick[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent) }
+.su-spot svg { width: 36px; height: 36px; display: block; color: var(--spot-ink, var(--ink)) }
+.su-txt { display: grid; min-width: 0 }
+.su-txt small { color: var(--muted); font-weight: 500 }
+.su .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center }
+.su .actions button { min-height: 44px }
+.su-clash { padding: 12px 14px; border-radius: var(--r-sm); background: var(--butter) }
+.su-clash p { margin: 0 0 8px }
+/* Grow → Health: the height asked alone for BMI (growui.js). */
+.g-height { display: grid; gap: 10px; margin-top: 12px; padding: 14px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface-2) }
+.g-height .g-h { margin: 0 }
+.g-height .note { margin: 0 }
+.g-height .err:empty { display: none }
+.g-height .actions { display: flex; gap: 8px; flex-wrap: wrap }
+.g-height input { max-width: 12ch }
+/* Settings → My profile (shell/settings.js) */
+.st-picks { display: flex; flex-wrap: wrap; gap: 8px }
+#meBox.solo { display: none !important }

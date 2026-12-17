@@ -67,6 +67,8 @@ export function startActivities() {
 }
 // The journal calls this when entries change, so "already exercised today" stays current.
 export function refreshMove() { if (people().length && me) { renderMove(); renderResume(); renderLead(); } }
+// Signed out or another person signing in: "For" starts again from whoever signs in (journal-me), not the last one shown.
+export function resetPerson() { me = null; }
 export function stopActivities() { unsubs.forEach((u) => u()); unsubs = []; movesReady = nextReady = false; published = {}; sent = {}; }
 
 // Called once the people are known, and again on every data change.
@@ -77,6 +79,7 @@ export function refresh() {
   if (!ps.some((p) => p.id === me)) me = ps.some((p) => p.id === store.get("journal-me")) ? store.get("journal-me") : ps[0].id;
   $("me").innerHTML = ps.map((p) => `<input type="radio" name="me" id="me-${p.id}" value="${p.id}"${p.id === me ? " checked" : ""}><label for="me-${p.id}">${esc(p.name)}</label>`).join("");
   $("meRo").hidden = !ro(); // looking at the other person's journal: theirs to change, not yours
+  $("meBox")?.classList.toggle("solo", ps.length < 2); // only one of you so far: nothing to switch between
   $("addForm").hidden = ro();
   if (!addTypeTouched && !$("addTitle").value.trim()) setAddType(lastType()); // an empty Add box starts on the last type
   showView();

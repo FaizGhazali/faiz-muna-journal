@@ -81,8 +81,12 @@ export function rankSets(sets, meals, person) {
 export const ACTIVITY = 1.35; // light daily movement on top of resting burn; runs are added on their own
 export const PACE_KCAL = 550; // about 0.5 kg a week, the journal's goal pace
 
-// Resting burn (Mifflin-St Jeor), kcal a day.
+// Can this person get an estimate? Needs height, age and Male / Female (never guessed: a missing sex is not "Male").
+export const canEstimate = (p) => typeof p?.cm === "number" && p.cm >= 100 && p.cm <= 250
+  && typeof p.age === "number" && p.age >= 1 && p.age <= 120 && (p.sex === "Male" || p.sex === "Female");
+// Resting burn (Mifflin-St Jeor), kcal a day; null without the profile it needs.
 export function bmr(p, kg) {
+  if (!canEstimate(p) || !(kg > 0)) return null;
   return 10 * kg + 6.25 * p.cm - 5 * p.age + (p.sex === "Female" ? -161 : 5);
 }
 // A typed watch total (burns/{person}_{date}.kcal): the day's whole burn, active plus resting. Still an estimate.
@@ -95,11 +99,14 @@ export function readBurn(text) {
 // The day's burn: what the watch said if typed, else an estimate plus any run's kcal.
 export function burnOf(p, kg, { runKcal = 0, measured } = {}) {
   if (measured > 0) return { kcal: Math.round(measured), measured: true };
+  if (bmr(p, kg) == null) return { kcal: null, measured: false };
   return { kcal: Math.round((bmr(p, kg) * ACTIVITY + runKcal) / 10) * 10, measured: false };
 }
 // How much to eat: below the burn when BMI is over 25, above it under 18.5, close to it in the normal range.
 // Never below a safe floor. { lo, hi, goal: "lose" | "keep" | "gain" }
+// null without the profile (height and sex) or a burn to aim at.
 export function intakeRange(p, kg, burn) {
+  if (!canEstimate(p) || !(kg > 0) || !(burn > 0)) return null;
   const b = kg / (p.cm / 100) ** 2, floor = p.sex === "Female" ? 1200 : 1500;
   const [goal, a, z] = b >= 25 ? ["lose", -PACE_KCAL - 150, -PACE_KCAL + 250] : b < 18.5 ? ["gain", 250, 500] : ["keep", -200, 200];
   const r10 = (n) => Math.round(n / 10) * 10;

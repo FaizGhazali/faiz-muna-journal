@@ -591,13 +591,8 @@ try {
 <dialog class="gsheet cr-scope" id="crPeek" aria-labelledby="crPeekTitle"></dialog>
 
 <div class="gate" id="setup" hidden>
-  <form class="panel" id="setupForm" novalidate>
-    <h1>Set up your journal</h1>
-    <p class="note">Only signed-in family members can see this. You only do this once.</p>
-    <div id="setupPeople"></div>
-    <label for="startDate">Date of these weights<input type="date" id="startDate" required></label>
-    <button type="submit" class="primary" id="setupSave">Start journal</button>
-    <p id="setupMsg" role="status"></p>
+  <form class="panel su" id="setupForm" novalidate aria-labelledby="suTitle">
+    <div id="setupBody"></div>
   </form>
 </div>
 

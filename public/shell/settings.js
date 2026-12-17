@@ -13,10 +13,14 @@ import { available, connection, connect, disconnect } from "./onedrive.js";
 import { canWidget, offerWidget } from "./widget.js";
 import { DEMO, exitDemo } from "./demo.js";
 import { regionName, DEFAULT_REGION } from "../logic/holidays.js";
+import { cleanName, cleanInterest, readCm, NAME_MAX } from "../logic/onboarding.js";
+import { STARTS } from "./setup.js";
 
 const REOPEN = "journal-settings-reopen"; // reopen Settings after Microsoft's sign-in brings us back (this tab only)
 const LOOKS = [["auto", "Like my phone"], ["light", "Day"], ["dark", "Night"]];
-let h = { name: () => "", setel: null }, pwEdit = false;
+let h = { name: () => "", setel: null, profile: null }, pwEdit = false;
+// My profile: your own name and where you like to start. `prof` = the draft while it's open (null = not editing).
+let prof = null, profBusy = false, profMsg = "";
 
 export function initSettings(hooks) {
   h = { ...h, ...hooks };
@@ -27,6 +31,8 @@ export function initSettings(hooks) {
   });
   sheet.addEventListener("click", onClick);
   sheet.addEventListener("submit", onClick);
+  sheet.addEventListener("input", (ev) => { if (!prof) return; const k = { stName: "name", stCm: "cm", stAge: "age" }[ev.target.id]; if (k) prof[k] = ev.target.value; });
+  sheet.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && prof && !profBusy) { ev.preventDefault(); prof = null; profMsg = ""; paint(); sheet.querySelector("[data-st=profile]")?.focus(); } });
   addEventListener("hashchange", () => { if (sheet.open) sheet.close(); });
   // Back from connecting OneDrive: open Settings again once the app is showing.
   let back = false; try { back = sessionStorage.getItem(REOPEN) === "1"; sessionStorage.removeItem(REOPEN); } catch (_) {}
@@ -39,7 +45,7 @@ export function initSettings(hooks) {
 }
 
 export function openSettings() {
-  pwEdit = false;
+  pwEdit = false; prof = null; profMsg = "";
   paint();
   const s = $("setSheet"); if (!s.open) s.showModal();
 }
@@ -55,9 +61,14 @@ async function onClick(ev) {
     if (did === "removed") { pwEdit = false; paint(); toast("Setel password removed from this phone."); }
     return;
   }
+  if (ev.type === "submit" && ev.target.id === "stProfile") { ev.preventDefault(); saveProf(); return; }
   const b = ev.target.closest("button[data-st]"); if (!b) return;
   const a = b.dataset.st;
   if (a === "close") sheet.close();
+  if (a === "profile") { const p = h.profile.get(); prof = { name: p.name || "", interest: p.interest ?? null, cm: p.cm == null ? "" : String(p.cm), age: p.age == null ? "" : String(p.age), sex: p.sex ?? null }; profMsg = ""; paint(); $("stName")?.focus(); }
+  if (a === "psex" && prof && !profBusy) { prof.sex = prof.sex === b.dataset.k ? null : b.dataset.k; paint(); sheet.querySelector(`[data-st=psex][data-k="${b.dataset.k}"]`)?.focus(); }
+  if (a === "pcancel" && !profBusy) { prof = null; profMsg = ""; paint(); sheet.querySelector("[data-st=profile]")?.focus(); }
+  if (a === "pint" && prof && !profBusy) { prof.interest = prof.interest === b.dataset.k ? null : b.dataset.k; paint(); sheet.querySelector(`[data-st=pint][data-k="${b.dataset.k}"]`)?.focus(); }
   if (a === "look") { setTheme(b.dataset.k); paint(); }
   if (a === "connect") { try { sessionStorage.setItem(REOPEN, "1"); } catch (_) {} connect(location.hash); }
   if (a === "disconnect") {
@@ -71,6 +82,44 @@ async function onClick(ev) {
   if (a === "tips") { try { localStorage.setItem("journal-tip-more", "0"); localStorage.removeItem("journal-foldhint"); } catch (_) {} toast("The tips will show again."); }
   if (a === "signout") { sheet.close(); $("signOut").click(); }
   if (a === "exitdemo") exitDemo();
+}
+
+// Save only what changed in your own profile, waiting for the real answer; a refusal keeps the draft.
+async function saveProf() {
+  if (!prof || profBusy) return;
+  const name = cleanName(prof.name), was = h.profile.get();
+  if (!name) { profMsg = "Type the name you'd like the journal to use."; paint(); $("stName")?.focus(); return; }
+  const fields = {}, profile = {};
+  if (name !== was.name) profile.name = name;
+  // Optional numbers for BMI and calorie estimates: blank = leave as it is (never saved as 0).
+  const cmText = String(prof.cm ?? "").trim(), ageText = String(prof.age ?? "").trim();
+  if (cmText) { const c = readCm(cmText); if (c.error) { profMsg = c.error; paint(); $("stCm")?.focus(); return; } if (c.cm !== was.cm) profile.cm = c.cm; }
+  if (ageText) { const n = Number(ageText); if (!Number.isInteger(n) || n < 1 || n > 120) { profMsg = "Age is a whole number of years, 1 to 120."; paint(); $("stAge")?.focus(); return; } if (n !== was.age) profile.age = n; }
+  if (prof.sex && prof.sex !== was.sex) profile.sex = prof.sex;
+  if (Object.keys(profile).length) fields.profile = profile;
+  if (cleanInterest(prof.interest) !== (was.interest ?? null)) fields.interest = prof.interest;
+  if (!Object.keys(fields).length) { prof = null; paint(); toast("Nothing changed."); return; }
+  profBusy = true; profMsg = ""; paint();
+  try { await h.profile.save(fields); prof = null; profBusy = false; paint(); toast("Your profile is saved."); $("setSheet").querySelector("[data-st=profile]")?.focus(); }
+  catch (_) { profBusy = false; profMsg = "That didn't save. What you typed is still here: try again."; paint(); }
+}
+function profileHtml() {
+  if (!h.profile || !selfId()) return "";
+  const p = h.profile.get(), start = STARTS.find((s) => s.id === p.interest);
+  if (!prof) return `<div class="st-row"><div><b>${esc(p.name || "No name yet")}</b><small>${start ? `Likes to start in ${esc(start.name)}` : "No favourite journal"} · only you can change this</small></div>
+    <button type="button" class="mini" data-st="profile">Change</button></div>`;
+  const busy = profBusy ? " disabled" : "";
+  return `<form id="stProfile" class="st-prof" novalidate>
+    <label for="stName">Your name<input id="stName" type="text" maxlength="${NAME_MAX}" autocomplete="given-name" value="${esc(prof.name)}"></label>
+    <p class="note">Where you like to start (optional)</p>
+    <div class="st-picks" role="group" aria-label="Where you like to start">${STARTS.map((s) => `<button type="button" class="chip" data-st="pint" data-k="${s.id}" aria-pressed="${prof.interest === s.id}"${busy}>${esc(s.name)}</button>`).join("")}</div>
+    <p class="note">For BMI and calorie estimates, only if you want them. ${esc(h.profile.other?.() || "The other person")} can see these too.</p>
+    <div class="two"><label for="stCm">Height, cm<input id="stCm" type="number" inputmode="numeric" min="100" max="250" step="1" value="${esc(prof.cm)}"></label>
+      <label for="stAge">Age<input id="stAge" type="number" inputmode="numeric" min="1" max="120" step="1" value="${esc(prof.age)}"></label></div>
+    <div class="st-picks" role="group" aria-label="Sex, for calorie estimates">${["Female", "Male"].map((k) => `<button type="button" class="chip" data-st="psex" data-k="${k}" aria-pressed="${prof.sex === k}"${busy}>${k}</button>`).join("")}</div>
+    <p class="note err" role="alert">${esc(profMsg)}</p>
+    <div class="actions"><button type="submit" class="mini primary"${busy}>${profBusy ? "Saving…" : "Save"}</button><button type="button" class="mini" data-st="pcancel"${busy}>Cancel</button></div>
+  </form>`;
 }
 
 // "about 5 hours left", "less than an hour left"
@@ -100,6 +149,7 @@ function paint() {
   $("setBody").innerHTML = `
     <div class="mhead"><h3 id="setTitle">${ico("sliders")} Settings</h3><button type="button" class="mini lsx" data-st="close" aria-label="Close">✕</button></div>
     ${name ? `<p class="note">Signed in as ${esc(name)}${DEMO ? " (demo)" : ""}</p>` : ""}
+    ${sec("My profile", profileHtml())}
     ${sec("Look", `<div class="seg st-seg" role="group" aria-label="Look">${LOOKS.map(([k, l]) =>
       `<button type="button" class="chip" data-st="look" data-k="${k}" aria-pressed="${look === k}">${l}</button>`).join("")}</div>`)}
     ${sec("OneDrive", oneDriveHtml())}

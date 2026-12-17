@@ -10,7 +10,7 @@ const UID = { p1: "anhTfDbP4NS3efUYf1VnBTuXVTy2", p2: "EeSDAXmlrtYRKL2uN3ANhXp9W
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
 const token = (who) => (who === "owner" ? "owner" : `${b64({ alg: "none", typ: "JWT" })}.${b64({ sub: UID[who], user_id: UID[who], iss: "x", aud: PROJECT, iat: 0, exp: 9e9, firebase: { sign_in_provider: "password" } })}.`);
 const val = (v) => (v === null ? { nullValue: null } : typeof v === "string" ? { stringValue: v } : Number.isInteger(v) ? { integerValue: String(v) }
-  : typeof v === "number" ? { doubleValue: v } : typeof v === "boolean" ? { booleanValue: v } : { mapValue: { fields: Object.fromEntries(Object.entries(v).map(([k, x]) => [k, val(x)])) } });
+  : typeof v === "number" ? { doubleValue: v } : typeof v === "boolean" ? { booleanValue: v } : Array.isArray(v) ? { arrayValue: { values: v.map(val) } } : { mapValue: { fields: Object.fromEntries(Object.entries(v).map(([k, x]) => [k, val(x)])) } });
 const body = (o) => JSON.stringify({ fields: Object.fromEntries(Object.entries(o).map(([k, v]) => [k, val(v)])) });
 
 async function call(who, method, id, data, col = "calendarEvents") {
@@ -105,6 +105,42 @@ await expect("p2 deletes p1's day", false, () => hcall("p2", "DELETE", `p1_${D}`
 await expect("old widget login deletes a day", false, () => hcall("family", "DELETE", `p1_${D}`));
 await expect("p1 deletes their own day", true, () => hcall("p1", "DELETE", `p1_${D}`));
 await expect("p2 creates their own day", true, () => hcall("p2", "POST", "p2_2026-12-16", hd({ person: "p2", hunger: 2 })));
+
+// ---------- Onboarding (handoff 01): the old two-person setup batch vs own-only profile saves ----------
+// The old first-run setup wrote config/people plus BOTH people's starting weights in one batch. Neither person can own
+// both entries, so the whole batch must be refused and nothing of it saved. The new setup writes only prefs/{me}.
+const NAME = `projects/${PROJECT}/databases/(default)/documents`;
+const fields = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, val(v)]));
+async function commitAs(who, writes) {
+  const res = await fetch(`${BASE.replace(/\/documents$/, "")}/documents:commit`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token(who)}` },
+    body: JSON.stringify({ writes: writes.map(([path, data]) => ({ update: { name: `${NAME}/${path}`, fields: fields(data) } })) }) });
+  return res.status;
+}
+const SD = "2026-12-17";
+const oldBatch = [
+  ["config/people", { people: [{ id: "p1", name: "Sam", age: 34, sex: "Male", cm: 170 }, { id: "p2", name: "Aya", age: 31, sex: "Female", cm: 160 }], created: 1, updated: 1 }],
+  [`entries/p1_${SD}`, { person: "p1", date: SD, weight: 70, note: "Starting weight.", created: 1, updated: 1 }],
+  [`entries/p2_${SD}`, { person: "p2", date: SD, weight: 55, note: "Starting weight.", created: 1, updated: 1 }],
+];
+const exists = async (path) => (await fetch(`${BASE}/${path}`, { headers: { Authorization: "Bearer owner" } })).status === 200;
+for (const who of ["p1", "p2"]) {
+  await expect(`old setup batch as ${who} is refused`, false, () => commitAs(who, oldBatch));
+  for (const [path] of oldBatch) await expect(`  …and saved nothing: ${path}`, true, async () => ((await exists(path)) ? 409 : 200));
+}
+const prof = (person, o = {}) => ({ person, profile: { name: person === "p1" ? "Sam" : "Aya" }, interest: "ledger", updated: 2, created: 1, ...o });
+await expect("p1 saves their own name and interest (prefs/p1)", true, () => call("p1", "PATCH", "p1", prof("p1"), "prefs"));
+await expect("p2 saves their own name alone, no partner (prefs/p2)", true, () => call("p2", "PATCH", "p2", prof("p2", { interest: null }), "prefs"));
+await expect("p2 adds their height later (prefs/p2)", true, () => call("p2", "PATCH", "p2", prof("p2", { profile: { name: "Aya", cm: 160 }, updated: 3 }), "prefs"));
+await expect("p1 writes p2's prefs", false, () => call("p1", "PATCH", "p2", prof("p2"), "prefs"));
+await expect("p1 writes their prefs claiming person p2", false, () => call("p1", "PATCH", "p1", prof("p2"), "prefs"));
+await expect("old widget login writes prefs", false, () => call("family", "PATCH", "p1", prof("p1"), "prefs"));
+await expect("a stranger writes prefs", false, () => call("stranger", "PATCH", "p1", prof("p1"), "prefs"));
+await expect("nobody signed in writes prefs", false, () => call(null, "PATCH", "p1", prof("p1"), "prefs"));
+await expect("p1 writes an entry under p2's day id", false, () => call("p1", "PATCH", `p2_${SD}`, { person: "p1", date: SD, weight: 70 }, "entries"));
+await expect("p1 writes p2's entry", false, () => call("p1", "PATCH", `p2_${SD}`, { person: "p2", date: SD, weight: 55 }, "entries"));
+await expect("p1 writes their own first weight", true, () => call("p1", "PATCH", `p1_${SD}`, { person: "p1", date: SD, weight: 60, created: 1, updated: 1 }, "entries"));
+for (const who of ["p1", "p2", "family"]) await expect(`${who} reads the other's prefs (family reads unchanged)`, true, async () => (await fetch(`${BASE}/prefs/${who === "p1" ? "p2" : "p1"}`, { headers: { Authorization: `Bearer ${token(who)}` } })).status);
+await expect("a stranger reads prefs", false, async () => (await fetch(`${BASE}/prefs/p1`, { headers: { Authorization: `Bearer ${token("stranger")}` } })).status);
 
 console.log(`\n${n - fails}/${n} rule checks passed.`);
 process.exit(fails ? 1 : 0);

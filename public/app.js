@@ -9,7 +9,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import { initPassFields } from "./core/passfield.js";
 import "./core/icons.js"; // adds the icon sprite every page uses
-import { collection, doc, setDoc, getDoc, onSnapshot, useMemory } from "./core/fs.js";
+import { collection, doc, getDoc, onSnapshot, useMemory } from "./core/fs.js";
 import { initAccount, signIn, personOf, mustChoosePassword, choosePassword } from "./shell/account.js";
 import { signInError } from "./logic/account.js";
 import { openMemory } from "./core/memdb.js";
@@ -17,12 +17,13 @@ import { sampleData } from "./shell/sample.js";
 import { DEMO, initDemo, exitDemo } from "./shell/demo.js";
 import { initWeight, renderPeople, renderFeed, renderFoot } from "./features/weight/weightui.js";
 import { initEntryForm, setPeople, openEntryFor } from "./features/weight/entryform.js";
-import { initSetup, buildSetup } from "./shell/setup.js";
+import { initSetup, buildSetup, resetSetup, setupBusy, STARTS } from "./shell/setup.js";
+import { resolvePeople, selfState, initialDestination } from "./logic/onboarding.js";
 import { visitors } from "./shell/visitors.js";
 import { initTheme } from "./shell/theme.js";
 import { initTopBar } from "./shell/topbar.js";
 import { initInstall } from "./shell/install.js";
-import { initActivities, startActivities, stopActivities, refresh as refreshActivities, refreshMove, currentPerson, habitFacts, datedTasks, focusActivity, identityLog } from "./features/activities/activities.js";
+import { initActivities, startActivities, stopActivities, resetPerson, refresh as refreshActivities, refreshMove, currentPerson, habitFacts, datedTasks, focusActivity, identityLog } from "./features/activities/activities.js";
 import { initCalendar, startCalendar, stopCalendar, refreshCalendar, calendarNext } from "./features/calendar/calendarui.js";
 import { initCrochet, refreshCrochet, crochetResume, restCrochet } from "./features/crochet/crochetui.js";
 import { initTraining, startTraining, stopTraining, refreshTraining, workoutList, workoutsState, trainToday, trainWeek, trainRange, quickLog, quickImport } from "./features/training/trainui.js";
@@ -38,7 +39,7 @@ import { initPeek, showPeek } from "./features/crochet/peek.js";
 import { initBackup } from "./shell/backup.js";
 import { initFitDetail, refreshFitDetail } from "./features/weight/fitdetail.js";
 import { initMood, refreshMood } from "./features/mood/moodui.js";
-import { initMeals, startMeals, stopMeals, refreshMeals, refreshCalories, refreshMealCost, initWheel, mealData, healthSource, putBurn, openMealsFor } from "./features/meals/mealsui.js";
+import { initMeals, startMeals, stopMeals, refreshMeals, refreshCalories, refreshMealCost, initWheel, openWheel, mealData, healthSource, putBurn, openMealsFor } from "./features/meals/mealsui.js";
 import { addGuideGroceries, groceryState, initStocky, startStocky, stopStocky, refreshStocky, stockOf, listFood, priceItems, costOf, stockyShops, stockyAtShop, stockySince, renameStockyShop, openStockyAddFromLedger, stockyData, openStockyPrices, openPriceBookAt } from "./features/stocky/stockyui.js";
 import { initCollapse } from "./core/collapse.js";
 import { initZoom } from "./core/zoom.js";
@@ -52,7 +53,7 @@ import { initLedger, startLedger, stopLedger, refreshLedger, refreshLedgerParts,
 import { initShops, openStore, refreshShops } from "./features/shops/shopsui.js";
 import { setSelf, selfId } from "./core/owner.js";
 import { uploadsReady } from "./shell/onedrive.js";
-import { initPrefs, startPrefs, stopPrefs } from "./shell/prefs.js";
+import { initPrefs, startPrefs, stopPrefs, profileDocs, selfPrefs, onPrefs, saveProfile } from "./shell/prefs.js";
 import { initHolidays, stopHolidays } from "./shell/holidays.js";
 import { initBrainDump } from "./shell/braindump.js";
 import { $, today } from "./core/util.js";
@@ -88,8 +89,11 @@ if (DEMO) {
   }
 }
 
-// The two people (config/people) and every entry (entries/{person}_{date}), kept live while signed in.
-let PEOPLE = [], entries = [], entriesReady = false, unsubs = [];
+// The people (config/people rows with each person's own prefs profile over them, logic/onboarding.js) and every entry
+// (entries/{person}_{date}), kept live while signed in. rawEntries keeps everyone's, so someone who joins later (their
+// name arrives after their entries) still has their history; entries = rawEntries for the people in the roster.
+let PEOPLE = [], entries = [], rawEntries = [], entriesReady = false, unsubs = [];
+let legacy, opened = false, landing = null, askedHash = ""; // legacy: undefined = not heard, null = no config/people, else its rows
 const people = () => PEOPLE, allEntries = () => entries;
 // What the read-only pages see (fitness score, weekly minutes, mood, calories): entries with the day's Running plan
 // workouts folded in (withWorkouts in logic/training.js). Forms and the feed keep the real entries.
@@ -118,7 +122,8 @@ const exercisedToday = (pid) => withTraining().some((e) => e.person === pid && e
 initWeight({ people, entries: allEntries, exercise: withTraining });
 const readerToken = DEMO ? null : async () => (auth?.currentUser ? auth.currentUser.getIdToken() : null); // the Gemini reader (core/reader.js); the demo reads on the phone
 initEntryForm({ entriesCol, people, entries: allEntries, commit, token: readerToken, });
-initSetup({ db, entriesCol });
+// First run for one person: their name and one optional place to start, saved to their own prefs only (shell/setup.js).
+initSetup({ save: (fields, opts) => saveProfile(fields, opts), done: (out) => { landing = out; resolveRoster(); } });
 // Grow's next move also offers today's planned run and a crochet design in progress (the signed-in person's own only).
 initActivities({ db, people, commit, exercisedToday, entries: withTraining, diary: () => diaryList(), onChange: () => { refreshMood(); refreshGrow(); refreshCalendar(); baselineChanged(); }, bills: { due: billsDue, pay: payBill, undo: undoPayBill }, plans: { run: trainToday, craft: crochetResume, rest: restCrochet } });
 initBrainDump({ db, commit }); // ✎ above the wheel: a bug or idea straight into your Ideas, from any page
@@ -126,7 +131,7 @@ initTraining({ db, commit, people, entries: allEntries, token: readerToken, onCh
 initCrochet({ peek: DEMO, signIn: (id) => exitDemo(`#crochet/${id}`), onChange: () => refreshMove() }); // a section of Activities (#crochet); the demo only gets a sneak peek
 initPeek(); // the same sneak peek on the landing page
 // Grow (the journal that was Weight): Today's intro, Quick log, the focus line and Health's summary cards.
-initGrow({ people, entries: allEntries, exercise: withTraining, me: currentPerson, train: { week: trainWeek, log: quickLog, import: quickImport }, calendar: calendarNext, checkin: (opener) => openHealthCheckin(opener) });
+initGrow({ people, entries: allEntries, exercise: withTraining, me: currentPerson, saveHeight: (cm) => saveProfile({ profile: { cm } }), train: { week: trainWeek, log: quickLog, import: quickImport }, calendar: calendarNext, checkin: (opener) => openHealthCheckin(opener) });
 // Baseline (Grow → Health → Baseline): reads what the journals keep live, owns one bounded listener (healthDays) and one
 // check-in sheet. Weight, food and workouts open in their own forms on the same person and day, then come back.
 initBaselineData({ db, commit, sources: { people, entries: allEntries, entriesReady: () => entriesReady, workouts: workoutList, workoutsState, meals: healthSource, putBurn } });
@@ -160,42 +165,40 @@ initCalendar({
 });
 initFitDetail({
   people, entries: withTraining,
-  saveBorn: (pid, born) => commit(() => setDoc(doc(db, "config", "people"), { people: PEOPLE.map((p) => (p.id === pid ? { ...p, born } : p)), updated: Date.now() }, { merge: true })),
+  // Your own birth date goes in your own profile (prefs), never by rewriting the shared roster with the other person in it.
+  saveBorn: (pid, born) => (pid === selfId() ? commit(() => saveProfile({ profile: { born } })) : Promise.resolve()),
 });
 
 // ---------- signed in: keep people and entries live ----------
+// The roster comes from config/people (older households) and both prefs/{p1|p2} profiles (shell/prefs.js). The journal
+// opens once the signed-in person has a name; the name step shows only when the server has confirmed they have none.
+onPrefs(() => { if (unsubs.length) resolveRoster(); });
+let timer = null;
+function waitNote(text) {
+  $("loading").innerHTML = `<p class="note">${text}</p><p><button type="button" id="loadRetry">Try again</button></p>`;
+  $("loadRetry").addEventListener("click", () => location.reload());
+}
 function startApp() {
-  let timer = setTimeout(() => { if (!$("loading").hidden) $("loading").innerHTML = `<p class="note">Still connecting. Check your internet connection.</p>`; }, 10000);
+  legacy = undefined; opened = false; landing = null; askedHash = location.hash;
+  $("loading").innerHTML = `<p class="note">Opening your journal…</p>`;
+  clearTimeout(timer);
+  timer = setTimeout(() => { if (!$("loading").hidden) waitNote("Still connecting. Check your internet connection."); }, 10000);
   const denied = async () => { clearTimeout(timer); stop(); await signOut(auth); $("loginMsg").textContent = "This account can't open the journal."; };
-  unsubs.push(onSnapshot(doc(db, "config", "people"), (snap) => {
-    clearTimeout(timer);
+  if (!DEMO) startPrefs(selfId()); // both people's profiles and your own settings (shell/prefs.js)
+  // With metadata changes: an absence first read from this phone's cache isn't sent again when the server agrees,
+  // so without them a household with no config/people would wait on "Opening…" for ever.
+  unsubs.push(onSnapshot(doc(db, "config", "people"), { includeMetadataChanges: true }, (snap) => {
     if (!snap.exists()) {
-      if (snap.metadata.fromCache) return;
-      buildSetup(); show("setup"); return;
-    }
-    PEOPLE = snap.data().people;
-    if (DEMO) setSelf(PEOPLE[0]?.id, nameOf); // the demo plays the first person, so the other one shows view-only
-    startPrefs(selfId()); // the signed-in person's own settings (shell/prefs.js)
-    uploadsReady(); // run pictures that waited for OneDrive go up now (shell/onedrive.js)
-    $("heading").textContent = `${PEOPLE.map((p) => p.name).join(" & ")}'s Journal`;
-    document.title = DEMO ? "Demo – Our Journal" : $("heading").textContent;
-    setPeople(PEOPLE);
-    renderFoot();
-    show("app");
-    render();
-    refreshActivities();
-    refreshCrochet();
-    refreshTraining();
-    refreshMeals();
-    refreshDiary();
-    refreshStocky();
-    refreshLedger();
-    refreshCalendar();
+      if (snap.metadata.fromCache) return; // only the server can say there's none
+      legacy = null;
+    } else legacy = snap.data().people;
+    if (DEMO && Array.isArray(legacy)) { setSelf(legacy[0]?.id, nameOf); startPrefs(selfId()); } // the demo plays the first person
+    resolveRoster();
   }, denied));
   unsubs.push(onSnapshot(entriesCol, (snap) => {
-    entries = snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((e) => /^\d{4}-\d{2}-\d{2}$/.test(e.date || ""));
+    rawEntries = snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((e) => /^\d{4}-\d{2}-\d{2}$/.test(e.date || ""));
     entriesReady = true;
-    if (PEOPLE.length) { entries = entries.filter((e) => PEOPLE.some((p) => p.id === e.person)); render(); refreshMove(); }
+    if (PEOPLE.length) { applyEntries(); render(); refreshMove(); }
   }, denied));
   startActivities();
   startTraining();
@@ -206,7 +209,63 @@ function startApp() {
   startCalendar();
   startBaselineData();
 }
-function stop() { unsubs.forEach((u) => u()); unsubs = []; entries = []; entriesReady = false; closeCheckin(); stopBaselineData(); stopPrefs(); stopHolidays(); stopActivities(); stopTraining(); stopMeals(); stopDiary(); stopStocky(); stopLedger(); stopCalendar(); }
+const applyEntries = () => { entries = rawEntries.filter((e) => PEOPLE.some((p) => p.id === e.person)); };
+
+function resolveRoster() {
+  if (legacy === undefined || setupBusy()) return; // a name being saved: wait for the database's real answer
+  const { people: ps, error } = resolvePeople(legacy, profileDocs());
+  if (error) { clearTimeout(timer); if (!opened) { show("loading"); waitNote("The journal's names couldn't be read, so nothing was changed. Try again, or ask for help."); } return; }
+  const state = selfState(selfId(), legacy, selfPrefs(), ps);
+  if (state === "named" || (opened && ps.length)) { setRoster(ps); if (!opened) openApp(); return; }
+  if (state === "unknown") { if (selfPrefs().failed) { clearTimeout(timer); show("loading"); waitNote("Your profile couldn't be loaded. Check your connection and try again."); } return; }
+  clearTimeout(timer);
+  if ($("setup").hidden) { buildSetup(); show("setup"); }
+}
+// The roster changed (or arrived): redraw only when it really changed, e.g. the other person added their name.
+let rosterKey = "";
+function setRoster(ps) {
+  const key = JSON.stringify(ps);
+  if (key === rosterKey && opened) return;
+  rosterKey = key;
+  PEOPLE = ps;
+  $("heading").textContent = `${PEOPLE.map((p) => p.name).join(" & ")}'s Journal`;
+  document.title = DEMO ? "Demo – Our Journal" : $("heading").textContent;
+  setPeople(PEOPLE);
+  applyEntries();
+  if (opened) refreshAll();
+}
+function refreshAll() {
+  renderFoot();
+  render();
+  refreshActivities();
+  refreshCrochet();
+  refreshTraining();
+  refreshMeals();
+  refreshDiary();
+  refreshStocky();
+  refreshLedger();
+  refreshCalendar();
+}
+function openApp() {
+  clearTimeout(timer);
+  opened = true;
+  uploadsReady(); // run pictures that waited for OneDrive go up now (shell/onedrive.js)
+  show("app");
+  refreshAll();
+  if (!landing) return;
+  // Just named: a link they opened wins; else the journal they picked; else the journal picker over the usual dashboard.
+  const { name, interest } = landing; landing = null;
+  const dest = initialDestination(interest, askedHash), start = STARTS.find((s) => s.id === interest);
+  if (dest && dest !== location.hash) location.hash = dest;
+  if (!dest) setTimeout(() => openWheel(), 300);
+  toast(start ? `Welcome, ${name}. ${start.intro}` : `Welcome, ${name}. Pick a journal to start; the round button brings this back any time.`);
+}
+function stop() {
+  unsubs.forEach((u) => u()); unsubs = []; entries = []; rawEntries = []; entriesReady = false;
+  PEOPLE = []; legacy = undefined; opened = false; landing = null; rosterKey = ""; clearTimeout(timer);
+  resetSetup(); resetPerson(); // no draft, roster or "For" choice carries over to whoever signs in next
+  closeCheckin(); stopBaselineData(); stopPrefs(); stopHolidays(); stopActivities(); stopTraining(); stopMeals(); stopDiary(); stopStocky(); stopLedger(); stopCalendar();
+}
 
 initDemo();
 if (DEMO) {
@@ -227,6 +286,7 @@ if (DEMO) {
     if (await mustChoosePassword(db, pid)) {
       let name = "";
       try { name = (await getDoc(doc(db, "config", "people"))).data()?.people?.find((p) => p.id === pid)?.name || ""; } catch (_) {}
+      if (!name) try { name = (await getDoc(doc(db, "prefs", pid))).data()?.profile?.name || ""; } catch (_) {}
       await choosePassword({ auth, db, pid, name, show });
       if (auth.currentUser?.uid !== user.uid) return; // they signed out instead
       show("loading");
@@ -263,5 +323,8 @@ initTopBar();
 initPassFields();
 initInstall();
 initWidget();
-initSettings({ name: () => nameOf(selfId()), setel: { html: passHtml, click: onPassClick } }); // the Settings pop-up (shell/settings.js)
+initSettings({ name: () => nameOf(selfId()),
+  profile: { get: () => { const p = PEOPLE.find((x) => x.id === selfId()) || {}; return { name: p.name || "", cm: p.cm, age: p.age, sex: p.sex, interest: selfPrefs().doc?.interest ?? null }; },
+    other: () => PEOPLE.find((x) => x.id !== selfId())?.name || "", save: (fields) => saveProfile(fields) },
+  setel: { html: passHtml, click: onPassClick } }); // the Settings pop-up (shell/settings.js)
 if ("serviceWorker" in navigator && !LOCAL) navigator.serviceWorker.register("/sw.js");

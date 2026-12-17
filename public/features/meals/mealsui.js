@@ -4,7 +4,7 @@ import { spot, hasSpot } from "../../core/spots.js";
 import { collection, doc, setDoc, deleteDoc, writeBatch, onSnapshot, query, where } from "../../core/fs.js";
 import { initPregnancy } from "./pregnancyui.js";
 import { guideStats } from "../../logic/pregnancy.js";
-import { SLOTS, LEARN_AFTER, slotAt, portion, total, dayTotal, plateOf, rowFor, logItems, rankSets, readFood, fitsSlot, burnOf, intakeRange, weightOn, verdict, shadeOf, yearStats, readBurn, BURN_MIN, BURN_MAX } from "../../logic/meals.js";
+import { SLOTS, LEARN_AFTER, slotAt, portion, total, dayTotal, plateOf, rowFor, logItems, rankSets, readFood, fitsSlot, burnOf, intakeRange, canEstimate, weightOn, verdict, shadeOf, yearStats, readBurn, BURN_MIN, BURN_MAX } from "../../logic/meals.js";
 
 import { money, SERVES_MAX } from "../../logic/stocky.js";
 import { ico } from "../../core/icons.js";
@@ -597,6 +597,7 @@ function dayInfo(p, d) {
   const run = entries().find((e) => e.person === p.id && e.date === d && e.run)?.run;
   const b = burnOf(p, kg, { runKcal: run?.kcal || 0, measured: burns[`${p.id}_${d}`]?.kcal });
   const range = intakeRange(p, kg, b.kcal);
+  if (!range) return null; // no height, age or sex yet: no range is invented (the meal log itself still works)
   const eaten = dayTotal(meals.filter((m) => m.person === p.id && m.date === d)).kcal;
   return { d, kg, burn: b, range, eaten, v: verdict(eaten, range) };
 }
@@ -646,7 +647,14 @@ function calHtml(p, pregnancy) {
   }
   const now = dayInfo(p, date);
   const head = `<div class="calhead"><h3 class="ptitle">Calories</h3><div class="chips" role="group" aria-label="Show">${[["14", "14 days"], ["year", "Year"]].map(([k, v]) => `<button type="button" class="chip" data-calview="${k}" aria-pressed="${calView === k}">${v}</button>`).join("")}</div></div>`;
-  if (!now) return `${head}<p class="note">Add a weigh-in to see a calorie range.</p>`;
+  if (!now) {
+    if (!canEstimate(p)) {
+      const miss = [typeof p.cm === "number" ? "" : "height", typeof p.age === "number" ? "" : "age", p.sex === "Male" || p.sex === "Female" ? "" : "sex"].filter(Boolean);
+      const what = miss.join(", ").replace(/, ([^,]*)$/, " and $1") + (weightOn(entries(), p.id, date) == null ? ", plus a weigh-in" : "");
+      return `${head}<p class="note">${canEdit(p.id) ? `A calorie range needs your ${esc(what)}. Your meals are logged either way. <button type="button" class="link" data-settings>Add in Settings</button>` : `${esc(p.name)} hasn't added what a calorie range needs.`}</p>`;
+    }
+    return `${head}<p class="note">Add a weigh-in to see a calorie range.</p>`;
+  }
   const days = calDays(p), logged = days.filter((x) => x.eaten), inRange = logged.filter((x) => x.v === "in").length;
   const avg = logged.length ? Math.round(logged.reduce((a, x) => a + x.eaten, 0) / logged.length) : 0;
   const goalWord = { lose: "a little under the burn, to lose about 0.5 kg a week", keep: "close to the burn, to stay where you are", gain: "a little over the burn, to gain slowly" }[now.range.goal];
@@ -763,6 +771,9 @@ const store = {
 // How many times the "More lives here" tip shows before it stops by itself (journal-tip-more: count, or "off").
 const TIP_VIEWS = 5, TIP_KEY = "journal-tip-more";
 
+// Open the journal picker from code (the first run's Skip), over whatever page is showing.
+let wheelOpener = null;
+export const openWheel = () => wheelOpener?.();
 export function initWheel() {
   const fab = $("wheelBtn"), wheel = $("wheel"), ring = $("wheelRing"), hub = $("wheelHub");
   const R = () => Math.min(120, innerWidth / 2 - 50);
@@ -863,6 +874,7 @@ export function initWheel() {
   ring.addEventListener("focusin", (ev) => { const s = ev.target.closest(".wslot"); if (s && !dragging) setHot(s); });
   fab.addEventListener("contextmenu",(ev) => ev.preventDefault()); // long press on Android
   fab.addEventListener("click", (ev) => { if (ev.detail === 0) { show(); slots[0].focus(); } }); // keyboard
+  wheelOpener = () => { show(); slots[0].focus({ preventScroll: true }); };
   ring.addEventListener("click", (ev) => { const s = ev.target.closest(".wslot"); if (s && !(ev.detail && ghost())) choose(s.dataset.j); });
   wheel.addEventListener("click", (ev) => {
     if ((ev.target === wheel || ev.target === hub) && !(ev.detail && ghost())) { if (!menu.hidden) setMenu(false); else hide(); }

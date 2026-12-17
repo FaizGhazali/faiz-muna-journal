@@ -13,13 +13,16 @@ import { handOff } from "../../core/returnto.js";
 import { toast } from "../../core/toast.js";
 import { ico } from "../../core/icons.js";
 import { bmiOf, statusOf, range, WEEKLY_MINUTES } from "../../logic/bmi.js";
+import { readCm } from "../../logic/onboarding.js";
 import { PERIODS, weightTrend, trendScale, changeText, greeting, cleanFocus, FOCUS_MAX, minutesThisWeek } from "../../logic/grow.js";
 import { $, esc, fmt, today, dayNum } from "../../core/util.js";
 
 const focusPref = ownPrefs("focus");
 const PERIOD_KEY = "journal-grow-period";
-let people = () => [], entries = () => [], exercise = () => [], me = () => null, train = {}, calendar = () => null, checkin = null;
+let people = () => [], entries = () => [], exercise = () => [], me = () => null, train = {}, calendar = () => null, checkin = null, saveHeight = null;
 let editingFocus = false;
+// View BMI without a height: the one missing number is asked for in place (never age, sex or a partner's).
+let heightEdit = false, heightBusy = false, heightDraft = "", heightMsg = "";
 
 const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (_) { return d; } },
@@ -30,7 +33,7 @@ const own = () => !!me() && me() === selfId(); // looking at your own Grow (the 
 const nameOf = (pid) => people().find((p) => p.id === pid)?.name || "";
 
 export function initGrow(o) {
-  ({ people, entries, exercise = entries, me, train = {}, calendar = () => null, checkin = null } = o);
+  ({ people, entries, exercise = entries, me, train = {}, calendar = () => null, checkin = null, saveHeight = null } = o);
   focusPref.changed(() => {
     if (editingFocus) return;
     const had = $("growFocus").contains(document.activeElement); // keep the keyboard where it was
@@ -43,6 +46,9 @@ export function initGrow(o) {
   $("growFocus").addEventListener("submit", (ev) => { ev.preventDefault(); saveFocus(); });
   $("growFocus").addEventListener("keydown", (ev) => { if (ev.key === "Escape" && editingFocus) { ev.preventDefault(); editingFocus = false; renderFocus(); $("growFocus").querySelector("button")?.focus(); } });
   $("healthSum").addEventListener("click", healthClick);
+  $("healthSum").addEventListener("submit", (ev) => { ev.preventDefault(); submitHeight(); });
+  $("healthSum").addEventListener("input", (ev) => { if (ev.target.id === "ghCm") heightDraft = ev.target.value; });
+  $("healthSum").addEventListener("keydown", (ev) => { if (ev.key === "Escape" && heightEdit) { ev.preventDefault(); closeHeight(); } });
   $("healthRun").addEventListener("click", (ev) => { const b = ev.target.closest("[data-g]"); if (b) quickAction(b.dataset.g); });
   // A new day: the date and the greeting move on with the rest of Today.
   document.addEventListener("visibilitychange", () => { if (!document.hidden) renderIntro(); });
@@ -162,27 +168,78 @@ function sparkline(points, from, to) {
 function renderHealth() {
   const pid = me(), p = people().find((x) => x.id === pid);
   if (!p) return;
+  if (pid !== selfId()) heightEdit = false; // the height form is only ever your own
   const days = period(), t = weightTrend(entries(), pid, days, today()), w = t.latest?.weight;
-  const b = w == null ? null : bmiOf(p, w), s = b == null ? null : statusOf(b), r = range(p);
-  const goal = w == null ? "" : w > r.hi ? `${(w - r.hi).toFixed(1)} kg above the normal range (up to ${r.hi.toFixed(1)} kg)`
+  const r = range(p), b = w == null ? null : bmiOf(p, w), s = b == null ? null : statusOf(b), mine = canEdit(pid);
+  const goal = w == null || !r ? "" : w > r.hi ? `${(w - r.hi).toFixed(1)} kg above the normal range (up to ${r.hi.toFixed(1)} kg)`
     : w < r.lo ? `${(r.lo - w).toFixed(1)} kg under the normal range (from ${r.lo.toFixed(1)} kg)` : `In the normal range, ${r.lo.toFixed(1)} to ${r.hi.toFixed(1)} kg`;
   const when = t.latest ? (t.ago === 0 ? "today" : t.ago === 1 ? "yesterday" : fmt(t.latest.date, { day: "numeric", month: "short" })) : "";
+  const bmiBtn = mine && saveHeight && !heightEdit ? `<button type="button" class="link" data-g="bmi">View BMI</button>` : "";
+  const bmiCell = b != null ? `${b.toFixed(1)}${s ? ` <span class="pill" style="--c:var(${s.c})">${s.t}</span>` : ""}` : mine ? bmiBtn || "–" : "–";
+  const cmCell = r ? `${esc(p.cm)} cm${mine && saveHeight && !heightEdit ? ` <button type="button" class="link" data-g="height">Edit</button>` : ""}` : mine ? "Not added" : "–";
   $("healthSum").innerHTML = `<div class="hhead"><h2 class="g-h">${own() ? "Your weight" : `${esc(p.name)}'s weight`}</h2>
-      ${canEdit(pid) ? `<button type="button" class="g-pill" data-g="log">${ico("plus")} Log entry</button>` : ""}</div>
-    ${w == null ? `<p class="note">No weigh-ins yet.${canEdit(pid) ? " Log one to start the trend." : ""}</p>` : `
+      ${mine ? `<button type="button" class="g-pill" data-g="log">${ico("plus")} Log entry</button>` : ""}</div>
+    ${w == null ? `<p class="note">No weigh-ins yet.${mine ? " Log one to start the trend." : ""}</p>${mine && !r && saveHeight ? `<p class="note">BMI needs your weight and height. ${bmiBtn}</p>` : ""}` : `
     <p class="g-big">${w.toFixed(1)} <span>kg</span></p>
     <p class="note">Last weighed ${esc(when)}${t.change != null ? ` · <b class="ink">${esc(changeText(t.change, days))}</b>` : ""}</p>
     <div class="g-switch" role="group" aria-label="Trend period">${PERIODS.map((d) => `<button type="button" data-period="${d}" aria-pressed="${d === days}">${d} days</button>`).join("")}</div>
     ${sparkline(t.points, t.from, today())}
-    <dl class="g-kv"><div><dt>BMI</dt><dd>${b.toFixed(1)}${s ? ` <span class="pill" style="--c:var(${s.c})">${s.t}</span>` : ""}</dd></div><div><dt>Height</dt><dd>${esc(p.cm)} cm</dd></div><div><dt>Goal</dt><dd>${esc(goal)}</dd></div></dl>`}
-    <p class="g-foot"><button type="button" class="link" data-g="detail">BMI scale, goal and longer charts ↓</button></p>`;
+    <dl class="g-kv"><div><dt>BMI</dt><dd>${bmiCell}</dd></div><div><dt>Height</dt><dd>${cmCell}</dd></div>${goal ? `<div><dt>Goal</dt><dd>${esc(goal)}</dd></div>` : ""}</dl>`}
+    ${heightEdit ? heightForm(p) : ""}
+    ${r ? `<p class="g-foot"><button type="button" class="link" data-g="detail">BMI scale, goal and longer charts ↓</button></p>` : `<p class="g-foot"><button type="button" class="link" data-g="detail">Longer charts ↓</button></p>`}`;
   renderRun(p);
+}
+// Height, asked alone, in place on Health. Cancel or Escape saves nothing.
+function heightForm(p) {
+  return `<form class="g-height" data-form novalidate aria-labelledby="ghTitle">
+    <p class="g-h" id="ghTitle">${typeof p.cm === "number" ? "Change your height" : "Your height, for BMI"}</p>
+    <p class="note">Only you can change it. ${esc(otherName() || "The other person")} can see it too.</p>
+    <label for="ghCm">Height in cm<input id="ghCm" type="number" inputmode="numeric" min="100" max="250" step="1" value="${esc(heightDraft)}" aria-describedby="ghMsg"${heightMsg ? ' aria-invalid="true"' : ""}></label>
+    <p class="note err" id="ghMsg" role="alert">${esc(heightMsg)}</p>
+    <div class="actions"><button type="submit" class="primary"${heightBusy ? " disabled" : ""}>${heightBusy ? "Saving…" : "Save height"}</button><button type="button" data-g="hcancel"${heightBusy ? " disabled" : ""}>Cancel</button></div>
+  </form>`;
+}
+const otherName = () => people().find((x) => x.id !== selfId())?.name || "";
+function openHeight() {
+  const p = people().find((x) => x.id === selfId());
+  heightEdit = true; heightMsg = ""; heightDraft = typeof p?.cm === "number" ? String(p.cm) : "";
+  renderHealth();
+  $("ghCm")?.focus();
+}
+function closeHeight() {
+  if (heightBusy) return;
+  heightEdit = false; heightMsg = ""; heightDraft = "";
+  renderHealth();
+  $("healthSum").querySelector("[data-g=bmi], [data-g=height]")?.focus();
+}
+async function submitHeight() {
+  if (heightBusy || !saveHeight) return;
+  const v = readCm(heightDraft);
+  if (v.error) { heightMsg = v.error; renderHealth(); $("ghCm")?.focus(); return; }
+  heightBusy = true; heightMsg = ""; renderHealth();
+  try {
+    await saveHeight(v.cm);
+    heightBusy = false; heightEdit = false; heightDraft = "";
+    renderHealth();
+    toast("Height saved. Your BMI is up to date.");
+    $("healthSum").querySelector(".g-kv")?.classList.add("lflash");
+  } catch (_) {
+    heightBusy = false; heightMsg = "That didn't save. Your height is still here: try again.";
+    renderHealth(); $("ghCm")?.focus();
+  }
 }
 function healthClick(ev) {
   const per = ev.target.closest("[data-period]");
   if (per) { store.set(PERIOD_KEY, Number(per.dataset.period)); renderHealth(); $("healthSum").querySelector(`[data-period="${per.dataset.period}"]`)?.focus(); return; }
   const b = ev.target.closest("[data-g]"); if (!b) return;
   if (b.dataset.g === "log") { openEntryForm(); return; }
+  if (b.dataset.g === "bmi") {
+    // BMI needs a weight first: the usual entry form (the way back is offered there), then this button again.
+    if (weightTrend(entries(), me(), period(), today()).latest?.weight == null) { openEntryForm(); return; }
+    openHeight(); return;
+  }
+  if (b.dataset.g === "height") { openHeight(); return; }
+  if (b.dataset.g === "hcancel") { closeHeight(); return; }
   if (b.dataset.g === "detail") { $("people").scrollIntoView({ block: "start" }); $("people").querySelector("h2")?.setAttribute("tabindex", "-1"); $("people").querySelector("h2")?.focus({ preventScroll: true }); }
 }
 // Movement: this week's minutes for whoever "For" shows; the running plan only for your own (it's private).

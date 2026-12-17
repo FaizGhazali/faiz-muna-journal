@@ -1,0 +1,118 @@
+<!doctype html><html lang="en" data-theme="light"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'"><title>Our Journal · Connected activity</title>
+<style>
+:root {
+  /* Design studio visual contract (16 Dec 2026): paper, surface, ink, muted, border, action, action soft. */
+  --bg: #f7f4ed; --surface: #fffcf7; --surface-2: oklch(95.2% .008 85); --ink: #27283a; --muted: #65666f; --line: #dedbd3;
+  --accent: #414475; --on-accent: #ffffff; --accent-soft: #eeedf7;
+  /* Chapter accents: decorative only (labels, hero tints), never actions or status. #app[data-chapter] picks one. */
+  --ch-dearly: #9a6273; --ch-dearly-soft: #f5e8eb; --ch-grow: #55765d; --ch-grow-soft: #e6eee4; --ch-ledger: #8b6b35; --ch-ledger-soft: #f3ecdc;
+  --ch-meals: #a46249; --ch-meals-soft: #f7e9df; --ch-stocky: #526d86; --ch-stocky-soft: #e6edf3;
+  --chapter: var(--accent); --chapter-soft: var(--accent-soft);
+  /* Small text in a chapter colour: darkened toward ink so 11–14 px labels pass 4.5:1 on paper and on the tint. */
+  --chapter-ink: color-mix(in oklch, var(--chapter) 72%, var(--ink));
+  --under: #4b86c4; --good: #2c9a68; --over: #d99a1c; --obese: #c9483f; --good-soft: #d8f0e4; --gold: oklch(80% .15 85); --on-gold: oklch(28% .06 70);
+  --peach: oklch(93.5% .032 50); --sage: oklch(93.5% .03 140); --butter: oklch(95% .045 95); --sky: oklch(93.5% .028 240); --blush: oklch(93.5% .028 0);
+  --shadow: 0 1px 2px oklch(30% .03 275 / .05);
+  --shadow-lg: 0 2px 4px oklch(25% .03 275 / .06), 0 18px 40px -12px oklch(25% .03 275 / .28);
+  --scrim: oklch(20% .02 275 / .55);
+  --r: 18px; --r-sm: 10px; --r-ctl: 12px;
+  --ease: cubic-bezier(.16, 1, .3, 1);
+  --spot-ink: #353969;
+  --display: "Fraunces", Georgia, serif;
+  --body: "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif;
+}
+:root[data-theme="dark"] {
+  --spot-ink: oklch(80% .06 275);
+  --bg: oklch(17.5% .014 275); --surface: oklch(21.5% .016 275); --surface-2: oklch(25.5% .018 275); --ink: oklch(94.5% .008 80); --muted: oklch(75% .014 275); --line: oklch(31% .018 275);
+  --accent: oklch(78% .11 275); --on-accent: oklch(20% .04 275); --accent-soft: oklch(32% .06 275);
+  --under: #6ea6de; --good: #4cbb88; --over: #e6b144; --obese: #e4736a; --good-soft: #1c3a2e; --gold: oklch(82% .14 85); --on-gold: oklch(24% .05 70);
+  --peach: oklch(32% .035 50); --sage: oklch(31% .03 140); --butter: oklch(33% .035 95); --sky: oklch(31% .03 240); --blush: oklch(31% .03 0);
+  --shadow: 0 1px 2px oklch(0% 0 0 / .3);
+  --shadow-lg: 0 2px 4px oklch(0% 0 0 / .3), 0 18px 40px -12px oklch(0% 0 0 / .7);
+  --scrim: oklch(8% .01 275 / .7);
+  color-scheme: dark }
+*{box-sizing:border-box}body{background:var(--bg);color:var(--ink);font:16px/1.5 var(--body);margin:0 auto;padding:16px;max-width:512px;overflow-wrap:anywhere}
+header,nav,.row,aside{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}header{font: bold 22px var(--display);margin-bottom:24px}main{background:var(--surface);padding:20px;border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow)}
+h1,h2{font: bold 32px/1.13 var(--display);margin:8px 0 14px;letter-spacing:-.025em}h2{font-size:23px}p{color:var(--muted);margin:10px 0 18px}small,aside{font-size:14px;color:var(--muted)}aside{margin:26px 0;border-top:1px dashed var(--muted);padding-top:14px}aside label{flex:1;margin:0}aside button{align-self:end}
+button,input,select{min-height:46px;min-width:44px;max-width:100%;padding:9px 13px;background:var(--surface);color:var(--accent);font:600 16px/1.35 var(--body);border:1px solid var(--line);border-radius:var(--r-ctl);cursor:pointer}
+input,select{display:block;width:100%;margin-top:5px;border-radius:10px;border-color:var(--muted);color:var(--ink);font-weight:400}input{cursor:text}label{display:block;font-weight:600;margin:14px 0}
+button:hover,button[aria-pressed=true],.band{background:var(--accent-soft);border-color:var(--accent)}.primary{background:var(--accent);color:var(--on-accent);width:100%;margin-top:10px}.primary:hover{background:var(--accent)}:focus-visible{outline:3px solid var(--accent);outline-offset:2px}h1:focus{outline:none}
+.spot{width:56px;color:var(--spot-ink);vertical-align:middle}.art{display:flex;justify-content:center;gap:0;margin:8px 0 24px}.art svg{width:19%}.art svg:nth-child(even){transform:translateY(-10px)}
+.list{display:grid;gap:8px}.list button{text-align:left;display:flex;align-items:center;gap:12px;padding:7px 12px}.list button:after{content:"›";margin-left:auto}.list button[aria-pressed=true]:after{content:"✓"}.list small{font-weight:400;display:block;color:var(--ink)}.band{padding:12px;border-radius:10px;margin:12px 0;color:var(--ink)}nav{margin:14px 0}nav button,.row button{flex:auto}button+button{margin:0}form>.row{margin-top:10px}#error:empty{display:none}#error{margin:12px 0;font-weight:600}hr{border:0;border-top:1px solid var(--line);margin:20px 0}
+button{margin-top:8px}main>button{display:block;width:100%} .tick{display:flex;align-items:center;gap:10px}.tick input{width:24px;min-width:24px;height:24px;min-height:24px;margin:0;accent-color:var(--accent)}.tick{min-height:48px;cursor:pointer}.row{margin:8px 0}#err{color:var(--ink)} </style>
+<header>Our Journal<button id="theme">Night</button></header><main id="page"></main><nav id="menu"></nav>
+<aside><label>Offline demo · scenario<select id="scenario"><option>Receipt review</option><option>Possible duplicate</option><option>Ledger failure</option><option>Pregnancy groceries</option></select></label><button id="reset">Reset</button><button hidden id="again">Preview next receipt</button><button hidden id="edit">Simulate later milk edit</button><small>Sample data only. Changing scenario or reloading clears this run.</small></aside>
+<script>
+// One small picture per journal (the "spots", Dec 2026 artwork): drawn beside the journal name in the header, the
+// phone top bar and the wheel hub. Outlines are currentColor, so .spot sets them from --spot-ink and they follow day / night;
+// the pastel fills are artwork, like the crochet drawings. Keys are the wheel ids (weight = Grow). spot(id) gives "" for others.
+const ROOT = `viewBox="0 0 160 120" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"`;
+const SPOTS = {
+  meals: '<ellipse cx="80" cy="104" rx="62" ry="6" fill="#8682ae" opacity=".22" stroke="none"/><path fill="none" d="M20 65v10m-5-5h10M137 48v10m-5-5h10"/><circle cx="27" cy="86" r="2" fill="#efb65f"/><path fill="#efb65f" d="M80 69L122 16L126 19L92 71ZM87 74L136 27L139 31L98 74Z"/><path fill="#fff8e8" d="M35 63Q37 45 52 48Q56 33 71 42Q86 31 94 49Q108 44 121 64Z"/><path fill="#a3bf90" d="M34 62Q48 40 67 62Z"/><circle cx="83" cy="55" r="10" fill="#efb65f"/><path fill="#fff8e8" d="M65 95V105H95V95Z"/><path fill="#b5bce7" d="M29 62H131Q123 100 80 100Q37 100 29 62Z"/><path fill="#fff8e8" d="M54 76q6 13 13 0q6 13 13 0q6 13 13 0q6 13 13 0"/>',
+  weight: '<ellipse cx="80" cy="104" rx="62" ry="6" fill="#8682ae" opacity=".22" stroke="none"/><path fill="none" d="M20 65v10m-5-5h10M137 48v10m-5-5h10"/><circle cx="27" cy="86" r="2" fill="#efb65f"/><path fill="none" d="M77 80Q76 46 99 25M80 60L60 42"/><path fill="#a3bf90" d="M80 55Q76 18 119 18Q116 55 80 55ZM76 58Q42 60 40 30Q72 28 76 58Z"/><path fill="none" d="M80 55L103 31M76 58L54 41"/><path fill="#ea9473" d="M54 77H104L97 105H61Z"/><path fill="#fff8e8" d="M50 69H108V79H50Z"/><path fill="none" d="M71 88l7 7 10-10"/>',
+  diary: '<ellipse cx="80" cy="104" rx="62" ry="6" fill="#8682ae" opacity=".22" stroke="none"/><path fill="none" d="M20 65v10m-5-5h10M137 48v10m-5-5h10"/><circle cx="27" cy="86" r="2" fill="#efb65f"/><path fill="#b5bce7" d="M31 39H128V103H31Z"/><path fill="#fff8e8" d="M80 40Q59 24 35 32V94Q58 87 80 101Q101 87 124 94V32Q99 24 80 40Z"/><path fill="none" d="M80 40V101M45 49l23 4M45 60l23 4M45 71l15 3"/><path fill="#ea9473" d="M102 73C75 55 98 45 102 55C111 43 128 56 102 73Z"/><path fill="#efb65f" d="M88 36V23H98V34L93 40Z"/>',
+  stocky: '<ellipse cx="80" cy="104" rx="62" ry="6" fill="#8682ae" opacity=".22" stroke="none"/><path fill="none" d="M20 65v10m-5-5h10M137 48v10m-5-5h10"/><circle cx="27" cy="86" r="2" fill="#efb65f"/><path fill="#efb65f" d="M40 74L27 32Q31 16 43 24L74 69Z"/><path fill="none" d="M34 42l13-7M41 54l13-7"/><path fill="#a3bf90" d="M77 66Q48 25 72 22Q87 15 90 49Q104 12 118 27Q135 42 103 65Z"/><path fill="none" d="M82 57L74 34M91 59l20-25"/><circle cx="111" cy="58" r="16" fill="#ea9473"/><path fill="#fff8e8" d="M32 57H128L120 104H40Z"/><path fill="none" d="M53 71Q79 113 107 71M32 65H128"/><circle cx="53" cy="71" r="3" fill="#efb65f"/><circle cx="107" cy="71" r="3" fill="#efb65f"/>',
+  ledger: '<ellipse cx="80" cy="104" rx="62" ry="6" fill="#8682ae" opacity=".22" stroke="none"/><path fill="none" d="M20 65v10m-5-5h10M137 48v10m-5-5h10"/><circle cx="27" cy="86" r="2" fill="#efb65f"/><path fill="currentColor" d="M36 49V40Q36 33 45 33H113V53Z"/><path fill="#a3bf90" d="M52 47L64 15L110 32L104 52Z"/><path fill="#fff8e8" d="M62 44L95 16L120 44L108 58Z"/><path fill="#b5bce7" d="M36 42Q37 48 47 48H121V102H45Q36 102 36 93Z"/><path fill="#fff8e8" d="M125 63H102a11 11 0 0 0 0 22h23Z"/><circle cx="103" cy="74" r="3" fill="currentColor"/><circle cx="44" cy="91" r="15" fill="#efb65f"/><path fill="none" stroke-width="2.2" d="M36.5 97V85h3.5q3 0 3 3t-3 3h-3.5m3.5 0l3 6M46 97V85l3.5 6 3.5-6v12"/>',
+};
+const hasSpot = (id) => Object.hasOwn(SPOTS, id);
+const spot = (id, cls = "") => (hasSpot(id) ? `<svg class="spot${cls ? " " + cls : ""}" ${ROOT} aria-hidden="true" focusable="false">${SPOTS[id]}</svg>` : "");
+
+const $=k=>document.getElementById(k),button=(k,t,p=false)=>'<button data-a="'+k+'" class="'+(p?'primary':'')+'">'+t+'</button>',band=t=>'<div class="band" role="status">'+t+'</div>',row=(a,b)=>'<div class="row"><span>'+a+'</span><strong>'+b+'</strong></div>',money=x=>'RM'+(x/100).toFixed(2);
+let both,scenario,screen,prev,stock,list,remember,pref,paid,amount,method,failed,error,lp,applied,changed,closed,duplicate,group,actor,price,done,skipped,verified;
+function reset(){
+scenario=$('scenario').selectedIndex;both=false;error=false;lp='Ask me';stock=list=remember=paid=applied=changed=closed=price=done=skipped=false;verified=true;amount='12.50';method='';failed=scenario===2;duplicate=scenario===1;group=true;actor=true;pref='Ask me';draw(scenario===3?'Shopping list':duplicate?'Possible duplicate':'Check your receipt')
+}
+const check=(k,t,v)=>'<label class="tick"><input id="'+k+'" type="checkbox" '+(v?'checked':'')+'>'+t+'</label>';
+const select=(k,t,opts,val)=>'<label>'+t+'<select id="'+k+'">'+opts.map(x=>'<option '+(val===x?'selected':'')+'>'+x+'</option>').join('')+'</select></label>';
+function draw(s,n=''){
+screen=s;let h='',nav='',icon='stocky',cancel=button('back','Back'),safe=price&&!changed;
+if(s==='Possible duplicate')h=band('Same shop, date and total as a saved receipt.')+'<h2>Kedai Pagi</h2>'+row('17 Dec 2026','RM12.50')+'<p>Earlier receipt · 9:10 am<br>Milk and oats · Paid in cash</p><p>New scan · 1:30 pm<br>Milk and bread · Payment unknown</p>'+button('existing','Use saved receipt',true)+button('distinct','These are separate purchases');
+if(s==='Saved receipt')h=band('No new records created.')+row('Milk and oats','RM12.50')+'<p>9:10 am · Cash</p>'+button('duplicate','Back');
+if(s==='Check your receipt'){
+h='<h2>Kedai Pagi</h2><small>17 Dec 2026 · 2 lines</small><hr>'+row('Milk · 1 bottle','RM8.00')+check('verified','Verified milk price and quantity',verified)+row('Bread · unmatched','RM4.50')+'<p>Skipped in Stocky. The full amount stays on the receipt.</p><hr>'+row('Printed total','RM12.50')+button('options','Review changes',true);
+if(duplicate)h+=button('duplicate','Back')}
+if(s==='Next receipt'){let outcome=v=>v==='Never'?'Leave unchanged':v==='Automatic'&&both?'Automatic':'Ask me';h='<p>Preview only � One exact match on a different receipt.</p>'+row('Stock',outcome(pref))+row('List',outcome(lp))+row('Ledger','Always confirm')+band('Lina � '+(both?'Automatic':'Ask me'))+button('both',both?'Simulate Lina choosing Ask me':'Simulate Lina agreeing to both')+button('activity','Back')}if(s==='Review changes'){
+h=band('Price book · Milk at RM8.00 once. Bread stays unmatched.')+check('stock','Add 1 bottle of milk to stock',stock)+check('list','Tick Milk off the shopping list',list)+'<small>Both changes affect the shared kitchen. Eggs will stay on the list.</small><hr>'+select('pref','Future stock updates',['Ask me','Automatic','Never'],pref)+check('remember','Remember my choice',remember)+'<small>Automatic needs both people to agree. Lina currently prefers Ask me. List changes are reviewed separately.</small>'+button('apply','Apply to Stocky',true)+cancel}
+if(s==='Connected activity'){
+h='<small>Settings · 17 Dec 2026 · Amir</small><h2>Kedai Pagi</h2>'+row('Receipt','RM12.50')+row('Milk price',price?'RM8.00':'Reversed')+row('Stock',changed?'2 bottles · edited':price&&stock?'1 bottle added':'No addition')+row('Still to buy',done?'Eggs':'Milk, Eggs')+row('Ledger',paid?money(paid)+' · '+method:skipped?'Skipped':error?'Needs retry':'Not recorded');
+if(remember)h+=band('Stock preference · '+pref+(pref==='Automatic'||lp==='Automatic'?' · Ask until both agree':''));
+if(changed)h+=band('Milk was edited later. Keep the edited purchase and its price. Review it in Stocky.');
+if(!actor)h+=band('Lina · Viewing Amir’s activity. Only Amir can reverse it.');
+else if(!closed){
+if(!paid&&!skipped)h+=button('ledger',error?'Retry Ledger':'Review expense',true)+button('skip','Skip Ledger');
+h+='<hr>'+button('retry','Retry Stocky')+button('undo','Review undo')
+}else h+=band('Undo finished. Receipt history kept.'+(paid?' Ledger unchanged.':''));
+if(changed)h+=button('inspect','View milk');
+nav=(actor?button('settings','Settings'):'')+button('switch',actor?'View as Lina':'View as Amir')}
+if(s==='Add spending'){
+icon='ledger';h='<p>Kedai Pagi · 17 Dec 2026 · Amir</p><label>Amount (RM)<input id="amount" inputmode="decimal" value="'+amount.replace(/[^0-9.]/g,'')+'"></label>'+select('method','Payment method',['Choose','Cash','Debit card'],method)+'<small>Includes the skipped bread. Saving adds one purchase to Ledger.</small><div id="err" role="alert"></div>'+button('pay','Confirm expense',true)+button('activity','Cancel')}
+if(s==='Settings')h=button('activity','Connected activity',true)+button('prefs','Linked actions');
+if(s==='Linked actions')h=select('lp','My list updates',['Ask me','Automatic','Never'],lp)+select('pref','My stock updates',['Ask me','Automatic','Never'],pref)+'<p>Lina · Ask me. Shared automatic changes need both people’s agreement. Money always needs confirmation.</p>'+button('savepref','Save preference',true)+button('settings','Cancel');
+if(s==='Review undo')h=(safe?band('Remove the milk '+(stock?'purchase and its price.':'price observation.')):band('Keep the later milk edit for review.'))+'<p>'+(done?'Restore Milk to the shopping list. ':'')+'Keep Eggs, the receipt and any confirmed Ledger expense.</p>'+button('activity','Keep',true)+(safe||done?button('reverse','Undo listed changes'):'');
+if(s==='Milk')h=band('2 bottles · RM8.00 total · Edited after this receipt.')+button('activity','Back');
+if(s==='Shopping list')h='<h2>Already on the list</h2>'+row('Milk · regular list','1 bottle')+(group?'<hr><h2>Pregnancy menu</h2>'+row('Milk','1 bottle')+row('Rice','1 bag')+button('remove','Remove this list'):band('Group removed. Your original Milk is still here.'));
+if(s==='Remove this list?')h='<p>Remove Milk and Rice from the pregnancy menu group only. Your original Milk stays.</p>'+button('group','Keep',true)+button('confirm','Remove group');
+$('page').innerHTML='<div class="row">'+spot(icon)+'<small>Our Journal · '+(icon==='ledger'?'Ledger':s==='Settings'||s==='Connected activity'||s==='Linked actions'?'Settings':'Stocky')+'</small></div><h1 tabindex="-1">'+s+'</h1>'+(n?band(n):'')+h;
+$('menu').innerHTML=nav;$('again').hidden=!(actor&&applied&&s==='Connected activity');$('edit').hidden=!(applied&&stock&&price&&!changed&&!closed&&s==='Connected activity'&&actor);
+$('page').querySelector(s==='Review undo'||s==='Remove this list?'?'.primary':'h1').focus()
+}
+function activity(n){draw('Connected activity',n)}
+document.onclick=e=>{
+const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return;
+if(a==='both'){both=!both;return draw('Next receipt')}if(a==='options'){verified=$('verified').checked;return verified?draw('Review changes'):draw(screen,'Check the milk line before continuing.')}
+if(a==='back'||a==='apply'){stock=$('stock').checked;list=$('list').checked;remember=$('remember').checked;pref=$('pref').value;if(a==='back')return draw('Check your receipt');if(!remember)pref='Ask me';done=list;applied=price=true;return activity('Saved in Stocky. Ledger needs your confirmation.')}
+if(a==='retry')return activity('Already applied. No second price, purchase or tick.');
+if(a==='switch'){actor=!actor;return activity()}
+if(a==='skip'){error=false;skipped=true;return activity('Ledger skipped.')}
+if(a==='activity'&&screen==='Next receipt')both=false;if(a==='activity'&&screen==='Add spending'){if(error){amount=$('amount').value;method=$('method').value}else{amount='12.50';method=''}}if(a==='pay'){let entered=$('amount').value;let chosen=$('method').value;if(!/^\d+(\.\d{1,2})?$/.test(entered)||!(Number(entered)>0&&Number(entered)<1000000)||chosen==='Choose')return $('err').textContent='Enter a positive amount and choose how you paid.';amount=entered;method=chosen;if(failed){failed=false;error=true;return draw(screen,'Ledger failed. Stocky is saved. Check your details and confirm again.')}paid=Math.round(Number(amount)*100);return activity('Saved once in Ledger.')}
+if(a==='reverse'){closed=true;done=false;if(!changed)price=false;return activity('Only unchanged effects reversed.')}
+if(a==='confirm'){group=false;return draw('Shopping list')}
+if(a==='savepref'){lp=$('lp').value;pref=$('pref').value;remember=true;return activity('Preference saved for Amir.')}
+draw(({duplicate:'Possible duplicate',existing:'Saved receipt',distinct:'Check your receipt',ledger:'Add spending',activity:'Connected activity',settings:'Settings',prefs:'Linked actions',undo:'Review undo',inspect:'Milk',remove:'Remove this list?',group:'Shopping list'})[a])
+};
+document.onkeydown=e=>{if(e.key==='Escape'){let k=({'Review undo':'activity','Remove this list?':'group','Add spending':'activity','Review changes':'back','Linked actions':'settings','Milk':'activity','Saved receipt':'duplicate'})[screen];if(k)document.querySelector('[data-a="'+k+'"]').click()}};
+$('again').onclick=()=>draw('Next receipt');$('edit').onclick=()=>{changed=true;activity('Simulated a later correction to 2 bottles.')};
+$('scenario').onchange=$('reset').onclick=reset;
+$('theme').onclick=()=>{let d=document.documentElement.dataset;d.theme=d.theme==='dark'?'light':'dark';$('theme').textContent=d.theme==='dark'?'Day':'Night'};reset()
+</script></html>
+
