@@ -1,6 +1,8 @@
 # Faiz & Muna's Journal
 
-A private two-person journal for weight, BMI, exercise and daily notes. It installs on a phone like an app and works offline.
+A private, installable journal for two people. Grow, Meals, Stocky, Ledger and Dearly bring together health, food, groceries, household money and memories alongside a shared Calendar.
+
+[Project readiness and product decisions](docs/project-readiness.md) tracks agreed directions, open questions, evidence and what to check next. See [the review report](docs/design-review/README.md) for tested behaviour and offline limitations.
 
 **Live site:** [faiz-muna-journal-c43ab.web.app](https://faiz-muna-journal-c43ab.web.app/)
 
