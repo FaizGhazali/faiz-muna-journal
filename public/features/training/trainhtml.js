@@ -1,7 +1,7 @@
 // Running plan pages, as HTML: the overview (race, suggestions, the week), a session, the session editor, a
 // workout, the log / review form, history, training types and plans. Draws only; trainui.js owns the data and
 // the taps (data-tr="<action>"). Every user string goes through esc().
-import { KINDS, INTENSITY, typeOf, pickable, weekday, weekStart, dayTotals, doneMap, partMap, raceView, HALF_KM, setupOf, DAYS_MIN, DAYS_MAX, DEFAULT_DAYS, DEFAULT_LONG_DAY } from "../../logic/training.js";
+import { KINDS, INTENSITY, typeOf, pickable, heartLoad, weekday, weekStart, dayTotals, doneMap, partMap, raceView, HALF_KM, setupOf, DAYS_MIN, DAYS_MAX, DEFAULT_DAYS, DEFAULT_LONG_DAY } from "../../logic/training.js";
 import { clock } from "../../logic/fitness.js";
 import { ico } from "../../core/icons.js";
 import { esc, fmt, addDays } from "../../core/util.js";
@@ -349,7 +349,7 @@ export function workoutFormHtml({ w, flags = {}, match, dup, reading, title, bac
   const fl = (k) => flags[k], t = (s) => (s ? clock(s) : "");
   return `<div class="fdtop"><a class="btn" href="${back}">← Back</a></div>
   <section class="panel" aria-labelledby="trWf"><h2 id="trWf">${title}</h2>
-  ${flags._by === "fit" ? `<p class="note">${ico("check")} Read from your watch's own file, so the numbers are exact.${w.load == null || w.hrr == null ? " Training load and HR recovery aren't in the file: copy them from the COROS app under More numbers if you want them." : ""}</p>` : ""}
+  ${flags._by === "fit" ? `<p class="note">${ico("check")} Read from your watch's own file, so the numbers are exact.${w.load == null || w.hrr == null ? " COROS's training load and HR recovery aren't in the file. You don't need them: the app works out its own heart-rate load from your zones, and HR recovery needs the minute after you stop, which the watch doesn't record." : ""}</p>` : ""}
   ${flags._by === "phone" && flags._why ? `<p class="viewonly" role="note">${ico("eye")} ${esc(flags._why)}, so it was read on this phone: check the numbers closely.</p>` : ""}
   ${flags._missing?.length ? `<p class="viewonly" role="note">${ico("eye")} Not in the picture: ${esc(flags._missing.join(", "))}. Fill them in if you know them, or leave them empty.</p>` : ""}
   ${flags._conflicts?.length ? `<p class="viewonly" role="note">${ico("alert")} The pictures disagree on ${esc(flags._conflicts.join(", "))}. The first picture's number is shown: check it.</p>` : ""}
@@ -435,7 +435,7 @@ export function workoutHtml(w, session, custom, weight, check = null) {
   const t = (s) => (s ? clock(s) : null);
   const rows = [["Started", w.time], ["Distance", w.km && kmText(w.km)], ["Time", t(w.secs) && `${t(w.secs)}${w.elapsed ? ` moving (${t(w.elapsed)} in all)` : ""}`], ["Average pace", w.pace && paceText(w.pace)],
     ["Effort pace", w.effort && paceText(w.effort)], ["Best km", w.best && paceText(w.best)],
-    ["Average heart rate", w.hr && `${w.hr} bpm`], ["Max heart rate", w.hrMax && `${w.hrMax} bpm`], ["HR recovery", w.hrr && `${w.hrr} bpm`], ["Training load", w.load], ["Calories", w.kcal && `${w.kcal} kcal`], ["Power", w.power && `${w.power} W`]].filter((r) => r[1]);
+    ["Average heart rate", w.hr && `${w.hr} bpm`], ["Max heart rate", w.hrMax && `${w.hrMax} bpm`], ["HR recovery", w.hrr && `${w.hrr} bpm`], ["Training load (COROS)", w.load], ["Heart-rate load", heartLoad(w) != null && `${heartLoad(w)} (the app's estimate from your zones)`], ["Calories", w.kcal && `${w.kcal} kcal`], ["Power", w.power && `${w.power} W`]].filter((r) => r[1]);
   const pics = [w.pic, ...(w.pics || [])].filter((p) => p?.url);
   return `<div class="fdtop"><a class="btn" href="#train/history">← History</a></div>
   <section class="panel tr-one" aria-labelledby="trW"><p class="eyebrow">${esc(day(w.date))}${w.via === "fit" ? " · from the watch file" : w.source === "coros" ? " · from COROS" : ""}</p>

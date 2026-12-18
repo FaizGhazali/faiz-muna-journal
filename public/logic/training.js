@@ -451,6 +451,14 @@ export function dayTotals(workouts, date) {
   ["km", "runKm", "walkKm", "longest"].forEach((k) => { out[k] = r2(out[k]); });
   return out;
 }
+// Heart-rate load (Edwards' zone method): minutes in each heart-rate zone × the zone's number (1..5), from the zones a
+// workout carries (a .fit file or a Gemini-read picture). The app's own estimate, worked out when drawing and never
+// stored; it isn't on COROS's training-load scale, so the two are never added together. null without zones.
+export function heartLoad(w) {
+  const z = w?.zones;
+  if (!Array.isArray(z) || !z.some((s) => s > 0)) return null;
+  return Math.round(z.reduce((a, s, i) => a + (s > 0 ? s : 0) / 60 * (i + 1), 0));
+}
 const counts = (s, custom) => !s.optional && typeOf(s.type, custom).kind !== "rest";
 // One week (Monday `from`): planned vs done, distances, longest single session.
 export function weekStats(workouts, sessions, from, today, custom = []) {
@@ -458,10 +466,11 @@ export function weekStats(workouts, sessions, from, today, custom = []) {
   const ws = workouts.filter((w) => w.date >= from && w.date <= to);
   const plan = sessions.filter((s) => s.date >= from && s.date <= to && counts(s, custom));
   const out = { from, to, planned: plan.length, done: plan.filter((s) => done[s.id]).length, skipped: plan.filter((s) => !done[s.id] && s.skipped).length,
-    missed: plan.filter((s) => !done[s.id] && !s.skipped && s.date < today).length, workouts: ws.length, km: 0, runKm: 0, walkKm: 0, secs: 0, longest: 0, load: 0 };
+    missed: plan.filter((s) => !done[s.id] && !s.skipped && s.date < today).length, workouts: ws.length, km: 0, runKm: 0, walkKm: 0, secs: 0, longest: 0, load: 0, hload: 0, noZones: 0 };
   for (const w of ws) {
     const km = movesKm(w);
     out.km += km; out.secs += w.secs || 0; out.load += w.load || 0;
+    const h = heartLoad(w); if (h != null) out.hload += h; else if (w.secs) out.noZones++;
     if (KINDS[w.kind]?.running) out.runKm += km;
     if (KINDS[w.kind]?.walking) out.walkKm += km;
     out.longest = Math.max(out.longest, km);

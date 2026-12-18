@@ -397,3 +397,12 @@ test("a session with a distance ticks off only once the runs naming it reach it;
   // both set: the distance leads
   assert.equal(sessionProgress([{ ...short, secs: 3000 }], [{ ...s, mins: 30 }]).s1.reached, false);
 });
+
+test("heartLoad: minutes in each zone × the zone number; none without zones", async () => {
+  const { heartLoad, weekStats } = await import("../public/logic/training.js");
+  assert.equal(heartLoad({ zones: [600, 1200, 600, 0, 0] }), 10 + 40 + 30);
+  assert.equal(heartLoad({ zones: [0, 0, 0, 0, 0] }), null);
+  assert.equal(heartLoad({ secs: 1800 }), null);
+  const wk = weekStats([{ id: "a", date: "2026-12-07", kind: "run", km: 5, secs: 2400, zones: [0, 2400, 0, 0, 0] }, { id: "b", date: "2026-12-08", kind: "run", km: 3, secs: 1200, load: 40 }], [], "2026-12-07", "2026-12-09");
+  assert.equal(wk.hload, 80); assert.equal(wk.noZones, 1); assert.equal(wk.load, 40);
+});
