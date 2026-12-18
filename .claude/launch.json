@@ -39,6 +39,32 @@
       ],
       "port": 5057,
       "autoPort": false
+    },
+    {
+      "name": "static-daily",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "5072",
+        "--directory",
+        "public"
+      ],
+      "port": 5072,
+      "autoPort": false
+    },
+    {
+      "name": "static-insights",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "5091",
+        "--directory",
+        "public"
+      ],
+      "port": 5091,
+      "autoPort": false
     }
   ]
 }
