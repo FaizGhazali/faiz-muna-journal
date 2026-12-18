@@ -3045,6 +3045,17 @@ span.bl-cell { cursor: default; border-style: dashed; color: var(--muted) }
 .body-detail p { margin: 12px 0; line-height: 1.45 }
 .body-detail strong { display: block; font-size: 14px; color: var(--accent) }
 .body-detail .body-action { padding: 12px; border-radius: var(--r-sm); background: var(--accent-soft) }
+.body-ai { margin: 16px 0; padding-top: 12px; border-top: 1px solid var(--line) }
+.body-ai h3 { margin: 0 0 8px; font-size: 16px }
+.body-ai ul { margin: 6px 0 0; padding-left: 18px }
+.body-ai li { margin: 6px 0; line-height: 1.45 }
+.body-ai li b { color: var(--ink) }
+.body-ai .bai-part { margin: 10px 0; padding: 10px 12px; border-radius: var(--r-sm) }
+.body-ai .bai-less { background: var(--peach) }
+.body-ai .bai-more { background: var(--sage) }
+.body-ai .bai-swap { color: var(--muted); white-space: nowrap }
+.body-ai .bai-why summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--accent) }
+.body-ai button { min-height: 44px }
 .bl-lines li, .bl-lines .body-hit { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 8px 0 0; border-top: 1px dashed var(--line) }
 .bl-l { color: var(--muted); font-size: 14px } .bl-v { font-weight: 700; text-align: right } .bl-v i { font-weight: 400; color: var(--muted) }
 .bl-c, .bl-why, .bl-cmp, .bl-src { grid-column: 1 / -1; font-size: 13px; color: var(--muted) }

@@ -4,6 +4,8 @@ import { reviewBody, LEVELS } from "../../logic/bodyReview.js";
 import { bodyAdvice } from "../../logic/bodyAdvice.js";
 import { scansOf } from "../../logic/body.js";
 import { bodyDetail, chartSvg } from "../../logic/bodyGuide.js";
+import { showBodyAI } from "./bodyai.js";
+import { selfId } from "../../core/owner.js";
 
 export function openBodyDetail(entries, pid, key, minutes, context) {
   const scans = scansOf(entries, pid);
@@ -28,9 +30,11 @@ export function openBodyDetail(entries, pid, key, minutes, context) {
     ${flags.filter(i => i.level >= 2).map(i => `<p class="note">${esc(i.text)}</p>`).join("")}
     ${contextText ? `<p class="note">${esc(contextText)}</p>` : ""}
     <p class="body-action"><strong>What to try</strong>${esc(action)}</p>
+    <section class="body-ai" aria-live="polite" hidden></section>
     <p class="note">Flags describe entry consistency and scale ranges. They cannot assess medical risk. Scale estimates can shift with hydration. Compare scans taken under similar conditions.</p>
     </div>`;
   d.showModal();
   d.scrollTop = 0;
   showArt(d.querySelector(".body-art"), key);
+  if (pid === selfId() && context.ai) showBodyAI(d.querySelector(".body-ai"), { pid, key, detail, scan: latest, level, context, minutes, ...context.ai });
 }

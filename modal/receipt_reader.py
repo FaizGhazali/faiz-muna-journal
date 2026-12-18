@@ -41,6 +41,8 @@ PAYSLIP_MODEL = "gemini-3.5-flash-lite"
 MODEL_FALLBACK = "gemini-3.5-flash"  # when it doesn't set GEMINI_MODEL_FALLBACK
 PER_HOUR = 20  # reads per hour for the family together
 PER_DAY = 60  # reads per day (receipts, payslips and run pictures together)
+ADVICE_PER_DAY = 20  # Grow's body-advice asks a day, family together; its own count so it can't use up the scans
+ADVICE_MAX = 24_000  # the summary the phone sends (text, never a picture)
 LEGACY_RECEIPT_MODELS = {"gemini-2.5-flash-lite", "gemini-2.5-flash"}
 MAX_BYTES = 4_000_000  # the picture; the app sends ~1600 px receipt JPEGs and ≤1080 px wide run screenshots
 
@@ -214,6 +216,41 @@ PAYSLIP_SCHEMA = {
     "required": ["net_pay_sen", "payment_date", "pay_period", "employer", *PAYROLL_SEN_FIELDS],
 }
 
+ADVICE_PROMPT = """You help one adult in Malaysia understand one smart-scale reading through what they already eat.
+The JSON below is a summary built on their phone: the measurement, the scale's own reference range, the trend,
+their logged meals for the last 14 days (food names as they typed them, how often, kcal and protein per serving) and
+the foods they keep in their food list. Logging is optional, so the log may be incomplete.
+
+goal says the direction: "lower-fat" (a fat measurement is above the scale's range or rising), "build-muscle"
+(a muscle measurement is below its range or falling) or "protein" (a protein estimate is low).
+
+Answer with:
+- eatLess: up to 3 foods FROM logged.foods (copy the name exactly) that work against the goal, most important first.
+  why = one short sentence with their own numbers (how often, kcal). swap = a lighter everyday Malaysian alternative,
+  preferably from choices (copy the name exactly). Leave eatLess empty for build-muscle / protein unless a food
+  clearly crowds out protein.
+- eatMore: up to 3 foods, preferably from choices (copy the name exactly), else a common Malaysian food (eggs, tofu,
+  tempeh, ikan kembung, chicken breast, dhal, sayur, ulam, plain yoghurt, oats, fruit). why = one short sentence.
+- action: ONE small step for this week, concrete and doable (e.g. swap 3 of the 9 teh tarik for teh O kosong).
+- why: one sentence saying which numbers you used.
+Rules: plain, kind, short. Never mention supplements, protein powder, pills, medicine, diagnoses, diets with names,
+fasting, calorie or weight targets, or kg to lose. Never invent foods they ate. Never shame. English only.
+Summary:
+"""
+
+ADVICE_SCHEMA = {
+    "type": "OBJECT",
+    "properties": {
+        "eatLess": {"type": "ARRAY", "items": {"type": "OBJECT", "properties": {
+            "food": {"type": "STRING"}, "why": {"type": "STRING"}, "swap": {"type": "STRING"}}, "required": ["food", "why"]}},
+        "eatMore": {"type": "ARRAY", "items": {"type": "OBJECT", "properties": {
+            "food": {"type": "STRING"}, "why": {"type": "STRING"}}, "required": ["food", "why"]}},
+        "action": {"type": "STRING"},
+        "why": {"type": "STRING"},
+    },
+    "required": ["eatLess", "eatMore", "action", "why"],
+}
+
 limits = modal.Dict.from_name("receipt-limits", create_if_missing=True)
 image = modal.Image.debian_slim(python_version="3.11").pip_install(
     "fastapi[standard]==0.115.6", "google-auth==2.37.0", "requests==2.32.3"
@@ -240,18 +277,16 @@ class GeminiRequestError(Exception):
     pass
 
 
-def ask_gemini(data: bytes, model: str, key: str, mime="image/jpeg", prompt=PROMPT, schema=SCHEMA, json_schema=None) -> dict:
+def ask_gemini(data: bytes, model: str, key: str, mime="image/jpeg", prompt=PROMPT, schema=SCHEMA, json_schema=None, temperature=0) -> dict:
     import requests
 
     # json_schema: the schema is plain JSON Schema (lower-case types), whatever the document is; default by the mime.
     use_json = mime == "application/pdf" if json_schema is None else json_schema
     schema_key = "responseJsonSchema" if use_json else "responseSchema"
+    parts = ([{"inline_data": {"mime_type": mime, "data": base64.b64encode(data).decode()}}] if data else []) + [{"text": prompt}]
     body = {
-        "contents": [{"role": "user", "parts": [
-            {"inline_data": {"mime_type": mime, "data": base64.b64encode(data).decode()}},
-            {"text": prompt},
-        ]}],
-        "generationConfig": {"temperature": 0, "responseMimeType": "application/json", schema_key: schema},
+        "contents": [{"role": "user", "parts": parts}],
+        "generationConfig": {"temperature": temperature, "responseMimeType": "application/json", schema_key: schema},
     }
     r = requests.post(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
                       headers={"x-goog-api-key": key, "Content-Type": "application/json"}, json=body, timeout=90)
@@ -342,6 +377,35 @@ def web():
             raise HTTPException(502, "couldn't read it")
         print(f"read {kind} with {model}")
         return {"model": model, kind: answer}
+
+    @api.post("/advise-body")
+    async def advise_body(request: Request):
+        """Grow: food-based suggestions for one body measurement, from a summary the phone built (no picture, no
+        name). The phone checks every food against the person's own log and food list before showing it."""
+        family_only(request)
+        raw = await request.body()
+        if len(raw) > ADVICE_MAX:
+            raise HTTPException(413, "summary too big")
+        try:
+            summary = json.loads(raw)["summary"]
+            if not isinstance(summary, dict) or summary.get("goal") not in ("lower-fat", "build-muscle", "protein"):
+                raise ValueError
+        except (KeyError, TypeError, ValueError):
+            raise HTTPException(400, "bad request")
+        if not bump(f"advice:{time.strftime('%Y-%m-%d', time.gmtime())}", ADVICE_PER_DAY):
+            raise HTTPException(429, "enough suggestions for today")
+        model = receipt_model()
+        prompt = ADVICE_PROMPT + json.dumps(summary, ensure_ascii=False)
+        try:
+            answer = await run_in_threadpool(ask_gemini, b"", model, os.environ["GEMINI_API_KEY"], "text/plain",
+                                             prompt, ADVICE_SCHEMA, False, 0.4)
+        except RuntimeError:
+            raise HTTPException(429, "the reader is busy, try again later")
+        except Exception as e:
+            print(f"advice failed: {type(e).__name__}")  # never the summary
+            raise HTTPException(502, "couldn't suggest")
+        print(f"advice with {model}")
+        return {"model": model, "advice": answer}
 
     @api.post("/read")
     async def read(request: Request):

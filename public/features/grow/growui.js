@@ -60,6 +60,7 @@ export function initGrow(o) {
       const pid = me(), date = today(), ready = o.workoutsState() === "ready";
       const ctx = adviceContext(pid, date, o.healthSource(), o.workoutList(), ready);
       ctx.cm = people().find(p => p.id === pid)?.cm;
+      if (o.mealData) { const m = o.mealData(); ctx.ai = { meals: o.healthSource().meals, foods: m.foods, sets: m.sets, token: o.token, today: date }; }
       return openBodyDetail(entries(), pid, item.dataset.body, ready ? minutesThisWeek(exercise(), pid, date) : null, ctx);
     }
     if (ev.target.closest("[data-g=scale]")) { openEntryForm(); setTimeout(() => $("scalePick")?.focus({ preventScroll: true }), 400); }
