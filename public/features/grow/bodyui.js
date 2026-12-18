@@ -25,7 +25,7 @@ function barHtml(label, sp, max, muscle) {
   const w = (v) => `${((v / max) * 100).toFixed(2)}%`;
   const parts = muscle ? [["fat", sp.fat, "Fat"], ["mus", sp.muscle, "Skeletal muscle"], ["oth", sp.other, "Other fat-free"]] : [["fat", sp.fat, "Fat"], ["mus", sp.lean, "Fat-free"]];
   return `<div class="bs-bar"><div class="bs-cap"><b>${esc(label)}</b> ${esc(short(sp.date))} · ${esc(kg(sp.total))}</div>
-    <div class="bs-track">${parts.map(([c, v]) => `<button type="button" aria-haspopup="dialog" data-body="${({fat:"fatKg",mus:muscle?"skeletalKg":"leanKg",oth:"other"})[c]}" aria-label="${esc(n + " " + kg(v))}" class="bs-${c}" style="width:${w(v)}">${v / max > 0.16 ? esc(kg(v)) : ""}</button>`).join("")}</div></div>`;
+    <div class="bs-track">${parts.map(([c, v, n]) => `<button type="button" aria-haspopup="dialog" data-body="${({fat:"fatKg",mus:muscle?"skeletalKg":"leanKg",oth:"other"})[c]}" aria-label="${esc(n + " " + kg(v))}" class="bs-${c}" style="width:${w(v)}">${v / max > 0.16 ? esc(kg(v)) : ""}</button>`).join("")}</div></div>`;
 }
 // A small line through every scan of one measurement (no axis: the numbers sit beside it).
 function sparkHtml(series) {
