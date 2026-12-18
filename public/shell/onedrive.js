@@ -213,19 +213,20 @@ export async function dropHeld(kind) {
     for (const j of jobs.filter((x) => x.kind === kind)) await idb("readwrite", (s) => s.delete(j.id));
   } catch (_) { /* no IndexedDB: nothing waiting */ }
 }
-// fn(data, files) sends one waiting job (throws if it can't).
-export function onResume(kind, fn) { handlers[kind] = fn; }
+// fn(data, files) sends one waiting job (throws if it can't). can() says whether that kind can go now (default: this
+// phone's own OneDrive connection; Dearly's photos go through the family server, shell/drive.js, instead).
+export function onResume(kind, fn, can = connected) { handlers[kind] = Object.assign(fn, { can }); }
 // Called by app.js once someone is signed in, so the links can be saved on their records.
 export function uploadsReady() { ready = true; resumeUploads(); }
 
 // Sends everything waiting, one at a time; what fails stays for next time.
 export function resumeUploads() {
-  if (!ready || DEMO || !connected() || running) return running;
+  if (!ready || DEMO || running || !Object.values(handlers).some((h) => h.can())) return running;
   running = (async () => {
     try {
       const jobs = (await idb("readonly", (s) => s.getAll())) ?? [];
       for (const j of jobs) {
-        const fn = handlers[j.kind]; if (!fn) continue;
+        const fn = handlers[j.kind]; if (!fn || !fn.can()) continue;
         try { await fn(j.data, j.files); await idb("readwrite", (s) => s.delete(j.id)); }
         catch (e) {
           if (e.gone) { await idb("readwrite", (s) => s.delete(j.id)); continue; } // its record was deleted meanwhile

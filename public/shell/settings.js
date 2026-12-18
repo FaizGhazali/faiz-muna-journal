@@ -10,6 +10,7 @@ import { confirmDelete } from "../core/confirm.js";
 import { selfId } from "../core/owner.js";
 import { themeChoice, setTheme } from "./theme.js";
 import { available, connection, connect, disconnect } from "./onedrive.js";
+import * as drive from "./drive.js";
 import { canWidget, offerWidget } from "./widget.js";
 import { DEMO, exitDemo } from "./demo.js";
 import { regionName, DEFAULT_REGION } from "../logic/holidays.js";
@@ -41,6 +42,7 @@ export function initSettings(hooks) {
   sheet.addEventListener("input", (ev) => { if (!prof) return; const k = { stName: "name", stCm: "cm", stAge: "age" }[ev.target.id]; if (k) prof[k] = ev.target.value; });
   sheet.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && prof && !profBusy) { ev.preventDefault(); prof = null; profMsg = ""; paint(); sheet.querySelector("[data-st=profile]")?.focus(); } });
   addEventListener("hashchange", () => { if (sheet.open) sheet.close(); });
+  drive.onDrive(() => { if (sheet.open && !prof && !pwEdit) paint(); });
   // Back from connecting OneDrive: open Settings again once the app is showing.
   let back = false; try { back = sessionStorage.getItem(REOPEN) === "1"; sessionStorage.removeItem(REOPEN); } catch (_) {}
   if (back) {
@@ -88,6 +90,12 @@ async function onClick(ev) {
     const ok = await confirmDelete({ title: "Disconnect OneDrive on this phone?", yes: "Disconnect", note: "You can connect again any time.",
       body: "<p>Everything already in OneDrive stays there. New receipts and payslips will ask you to connect first.</p>" });
     if (ok) { disconnect(); paint(); toast("OneDrive disconnected on this phone."); }
+  }
+  if (a === "fconnect") { b.disabled = true; (() => { try { sessionStorage.setItem(REOPEN, "1"); } catch (_) {} return drive.connect(location.hash || "#"); })().catch((e) => { b.disabled = false; toast(e.message, { kind: "error" }); }); }
+  if (a === "fdisconnect") {
+    const ok = await confirmDelete({ title: "Disconnect the family OneDrive?", yes: "Disconnect", note: "Either of you can connect it again any time.",
+      body: "<p>The photos already in OneDrive stay there. Until it's connected again, photos you've both already seen still show; new ones wait on the phone they were added on.</p>" });
+    if (ok) drive.disconnect().then(() => toast("The family OneDrive is disconnected."), (e) => toast(e.message, { kind: "error" }));
   }
   if (a === "go") { sheet.close(); location.hash = b.dataset.to; }
   if (a === "install") { sheet.close(); $("install").click(); }
@@ -149,10 +157,27 @@ function leftText(until) {
   return hrs >= 1 ? `about ${hrs} hour${hrs === 1 ? "" : "s"} left` : "less than an hour left";
 }
 
+// The family server's one connection (shell/drive.js): Dearly's photos, for both of you.
+function familyHtml() {
+  if (!drive.available()) return "";
+  const st = drive.driveState(), on = st?.connected === true, unknown = !st;
+  if (unknown) drive.refresh().catch(() => {});
+  const by = st?.by ? (st.by === selfId() ? "you" : h.profile?.other?.() || "the other person") : "";
+  const since = st?.since ? new Date(st.since * 1000).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "";
+  return `<h3 class="st-h">Family OneDrive: Dearly photos</h3>
+    <p class="st-status"><span class="st-dot${on ? " is-on" : ""}" aria-hidden="true"></span>
+      ${unknown ? "Checking…" : on ? `Connected${by ? ` by ${esc(by)}` : ""}${since ? ` on ${esc(since)}` : ""}` : "Not connected"}</p>
+    <p class="note">One connection for both of you that stays on: you each see every Dearly photo without signing in to Microsoft. Photos go to Apps › Our Journal › Dearly in that OneDrive, and whoever owns it can see them there.</p>
+    <div class="actions">
+      <button type="button" class="mini${on ? "" : " primary"}" data-st="fconnect">${on ? "Connect again" : "Connect the family OneDrive"}</button>
+      ${on ? `<button type="button" class="mini danger" data-st="fdisconnect">Disconnect</button>` : ""}
+    </div>${available() ? `<h3 class="st-h">This phone: Ledger receipts</h3>` : ""}`;
+}
+
 function oneDriveHtml() {
-  if (!available()) return DEMO ? `<p class="note">OneDrive isn't used in the demo.</p>` : "";
+  if (!available()) return DEMO ? `<p class="note">OneDrive isn't used in the demo.</p>` : familyHtml();
   const c = connection();
-  return `<p class="st-status"><span class="st-dot${c.on ? " is-on" : ""}" aria-hidden="true"></span>
+  return `${familyHtml()}<p class="st-status"><span class="st-dot${c.on ? " is-on" : ""}" aria-hidden="true"></span>
       ${c.on ? `Connected${c.until ? ` · ${leftText(c.until)}` : ""}` : "Not connected"}</p>
     <p class="note">Ledger's receipts and payslips go to OneDrive › Apps › Our Journal. Microsoft keeps the connection for a day, then asks again.</p>
     <div class="actions">

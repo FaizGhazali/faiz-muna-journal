@@ -61,7 +61,8 @@ import { initDiary, startDiary, stopDiary, refreshDiary, diaryList, diaryState, 
 import { initLedger, startLedger, stopLedger, refreshLedger, refreshLedgerParts, billsDue, billsRange, payBill, undoPayBill, ledgerShops, ledgerData, allSpending, loadSpending, editShop, receiptLedger, todayBills, billFacts, reviewBill, spendLeft, openSpending, txnsState, paydayFacts } from "./features/ledger/ledgerui.js";
 import { initShops, openShops, openStore, refreshShops } from "./features/shops/shopsui.js";
 import { setSelf, selfId } from "./core/owner.js";
-import { uploadsReady } from "./shell/onedrive.js";
+import { uploadsReady, resumeUploads } from "./shell/onedrive.js";
+import { initDrive, finishDrive, onDrive } from "./shell/drive.js";
 import { initPrefs, startPrefs, stopPrefs, profileDocs, selfPrefs, onPrefs, saveProfile, todayPrefs, saveToday, insightsPrefs, saveInsights, retentionPrefs, saveRetention, memoryDoc } from "./shell/prefs.js";
 import { visibleMemories, memoryState } from "./logic/retention.js";
 import { initHolidays, stopHolidays } from "./shell/holidays.js";
@@ -134,6 +135,11 @@ function render() { renderPeople(); renderFeed(); refreshFitDetail(); refreshMoo
 const exercisedToday = (pid) => withTraining().some((e) => e.person === pid && e.date === today() && (e.minutes > 0 || e.run));
 initWeight({ people, entries: allEntries, exercise: withTraining });
 const readerToken = DEMO ? null : async () => (auth?.currentUser ? auth.currentUser.getIdToken() : null); // the Gemini reader (core/reader.js); the demo reads on the phone
+// The family OneDrive server (shell/drive.js): Dearly's photos for both of you; back from Microsoft it says how it went.
+const driveBack = finishDrive();
+const DRIVE_SAY = { connected: "The family OneDrive is connected. Photos waiting on this phone go up now.", cancelled: "OneDrive wasn't connected: the sign-in was cancelled.", failed: "OneDrive couldn't be connected. Try again in Settings." };
+initDrive({ token: async () => (auth?.currentUser ? auth.currentUser.getIdToken() : null) });
+onDrive((s) => { if (s.connected) resumeUploads(); });
 initEntryForm({ entriesCol, people, entries: allEntries, commit, token: readerToken, });
 // First run for one person: their name and one optional place to start, saved to their own prefs only (shell/setup.js).
 initSetup({ save: (fields, opts) => saveProfile(fields, opts), done: (out) => { landing = out; resolveRoster(); } });
@@ -353,6 +359,7 @@ function openApp() {
   clearTimeout(timer); clearTimeout(openWait); openWait = null;
   opened = true;
   uploadsReady(); // run pictures that waited for OneDrive go up now (shell/onedrive.js)
+  if (driveBack) setTimeout(() => toast(DRIVE_SAY[driveBack] || DRIVE_SAY.failed, driveBack === "connected" ? undefined : { kind: "error" }), 600);
   applyOpening();
   show("app");
   refreshAll();

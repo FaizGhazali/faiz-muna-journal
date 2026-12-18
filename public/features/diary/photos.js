@@ -7,7 +7,12 @@
 //   - "Move my photos to OneDrive" copies older photos across, checks each copy and only then swaps the JPEG for the link;
 //   - deleting forever also deletes the OneDrive file (or queues it until OneDrive is connected).
 // The demo and a phone without OneDrive set up keep the old way: the JPEG in the database.
-import { available, connected, connect, upload, download, thumbnail, thumbnailUrl, remove as removeItem, hold, onResume, resumeUploads } from "../../shell/onedrive.js";
+// Since 18 Dec 2026 the family server (shell/drive.js, modal/onedrive_drive.py) carries the bytes when it's set up:
+// one household connection that doesn't run out, and both people see every photo. Without it, each phone's own
+// OneDrive connection (shell/onedrive.js) as before.
+import * as od from "../../shell/onedrive.js";
+import * as dr from "../../shell/drive.js";
+import { hold, onResume, resumeUploads } from "../../shell/onedrive.js";
 import { photoPath, linkDoc, blurEncode, blurDecode, photoState, isOneDrive, isInline, toMove, PROVIDER, BIG_PX, BIG_Q, THUMB_PX, COLS, ROWS } from "../../logic/photos.js";
 import { doc, getDocs, query, where, runTransaction, updateDoc } from "../../core/fs.js";
 import { toast } from "../../core/toast.js";
@@ -19,9 +24,14 @@ const ORDER = { thumb: ["thumb", "large", "full"], large: ["large", "full", "thu
 const urls = new Map(); // cache key → blob URL, while the app is open
 const docs = new Map(); // photo id → its doc, for the boxes drawn on screen
 
-export const useOneDrive = () => available() && !S.demo;
+const B = () => (dr.available() ? dr : od); // which way the bytes go
+const connected = () => B().connected();
+const upload = (blob, path) => B().upload(blob, path), download = (item) => B().download(item);
+const thumbnail = (item, size) => B().thumbnail(item, size), removeItem = (item) => B().remove(item);
+export const viaServer = () => dr.available();
+export const useOneDrive = () => B().available() && !S.demo;
 export const onedriveOn = () => useOneDrive() && connected();
-export const reconnect = () => connect(location.hash);
+export const reconnect = () => B().connect(location.hash);
 
 // ---------- this phone's copy ----------
 const keyOf = (id, size) => `${location.origin}/__dearly/${encodeURIComponent(id)}/${size}`;
@@ -114,8 +124,8 @@ async function sendOne({ id, date, entry }, blob) {
   if (e?.coverPhoto === id && !e.coverItem) await updateDoc(doc(S.diaryCol, entry), { coverItem: item.id }).catch(() => {});
   return item;
 }
-onResume("dearly", (data, files) => sendOne(data, files[0]));
-onResume("dearly-del", (data) => removeItem(data.item));
+onResume("dearly", (data, files) => sendOne(data, files[0]), connected);
+onResume("dearly-del", (data) => removeItem(data.item), connected);
 
 // New photos of a saved entry: kept on this phone at once, then sent (or left waiting) without holding up the page.
 export async function sendNew(list, entryId, date) {
@@ -167,7 +177,8 @@ export async function fillPhotos(root) {
       catch (e) {
         if (e.connect) { say(box, "connect"); continue; }
         // The bytes couldn't be fetched here (some browsers block the redirect): show OneDrive's address, uncached.
-        try { url = await thumbnailUrl(p.item, size === "thumb" ? "medium" : "large"); } catch (_) { say(box, "failed"); continue; }
+        if (viaServer()) { say(box, e.offline ? "offline" : "failed"); continue; }
+        try { url = await od.thumbnailUrl(p.item, size === "thumb" ? "medium" : "large"); } catch (_) { say(box, "failed"); continue; }
       }
     }
     if (!url) { say(box, st); continue; }
@@ -182,11 +193,11 @@ function show(box, url) {
 }
 const SAY = {
   connect: ["Connect OneDrive to see it", true], pending: ["Still on its way from the phone it was added on", false],
-  failed: ["Couldn't open it from OneDrive", true], unavailable: ["Photos need OneDrive, which isn't set up here", false], missing: ["This photo isn't here", false],
+  failed: ["Couldn't open it from OneDrive", true], offline: ["Shows once you're online", true], unavailable: ["Photos need OneDrive, which isn't set up here", false], missing: ["This photo isn't here", false],
 };
 function say(box, st) {
   if (box.classList.contains("is-thumb") || box.querySelector(".ph-say")) return; // lists stay quiet: just the blur
-  const [text, btn] = SAY[st] || SAY.missing;
+  const [text, btn] = st === "connect" && viaServer() ? ["The family OneDrive needs connecting", true] : SAY[st] || SAY.missing;
   box.insertAdjacentHTML("beforeend", `<span class="ph-say">${esc(text)}${btn ? ` <button type="button" class="mini" data-dy="${st === "connect" ? "odconnect" : "odretry"}">${st === "connect" ? "Connect" : "Try again"}</button>` : ""}</span>`);
 }
 export function retry(root) { root?.querySelectorAll(".ph-say").forEach((x) => x.remove()); fillPhotos(root); }

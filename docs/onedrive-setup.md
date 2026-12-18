@@ -99,3 +99,30 @@ To keep annual documents together, add them to the appropriate year. New attachm
 Ledger/Income Tax/<person>/<year>/EA forms/
 Ledger/Income Tax/<person>/<year>/Relief evidence/
 ```
+
+
+## The family server (Dearly photos, 18 Dec 2026)
+
+Dearly's photos go through a small private server, `modal/onedrive_drive.py`, so the household connects **one**
+OneDrive **once** and it stays connected (Microsoft's limit for a server is 90 days *unused*, renewed each time it's
+used). Both people then see every photo with only their journal sign-in. Ledger's 📎 keeps each phone's own connection.
+
+Already done: the server is deployed at `https://faizghazali21--journal-onedrive-web.us-east.modal.run`, the Modal
+secret `onedrive` holds its random `TOKEN_KEY` (it encrypts the stored Microsoft token), and `DRIVE_URL` in
+`public/shell/drive.js` points at it.
+
+**One step in Microsoft Entra (once):**
+
+1. https://entra.microsoft.com › App registrations › **Our Journal** › **Authentication**.
+2. **Add a platform** › **Mobile and desktop applications**.
+3. Custom redirect URI: `https://faizghazali21--journal-onedrive-web.us-east.modal.run/callback` › **Configure**.
+4. Save. (No client secret is needed, so nothing expires. If you'd rather use one, add `MS_CLIENT_SECRET` to the
+   Modal secret `onedrive`, add the redirect under the **Web** platform instead, and redeploy.)
+
+**Then, in the app:** Settings › OneDrive › **Connect the family OneDrive**, and sign in with the **same Microsoft
+account** the first photos went to (its files keep their ids). Either of you can do it; it's for both.
+
+- Re-deploy after changing the server: `modal deploy modal/onedrive_drive.py` (on Windows set `PYTHONUTF8=1`).
+- Checks without Modal: `python modal/onedrive_drive_test.py`.
+- If Microsoft ever ends the connection (password change, 90 days unused), photos already seen still show, new ones
+  wait on the phone, and the app asks for Connect again.
