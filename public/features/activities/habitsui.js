@@ -14,6 +14,7 @@ import {
   HABITS_MAX, LOOK_BACK, dayState, monthHabits, habitColors, monthSummary, weekdayRates, slipDay, monthTrend, goesWith,
   usualHour, monthDays, monthOf, shiftMonth, nextTick, canTick, habitStart,
 } from "../../logic/habits.js";
+import { initBecoming, becomingHtml, becomingClick, becomingInput, becomingKey, becomingSubmit } from "./becoming.js";
 
 let hooks, month = null, adding = "", menuFor = null, manage = false; // menuFor: the habit whose ⋯ menu is open; manage: phone's Your habits open
 const WEEK = [1, 2, 3, 4, 5, 6, 0]; // Monday first
@@ -23,12 +24,15 @@ const hourText = (h) => `${h % 12 || 12} ${h < 12 ? "am" : "pm"}`;
 const NAV = ""; // Habits is one of Grow's tabs now (the tab row above every Grow page)
 
 // hooks: { data() → { pid, name, readOnly, today, acts, logs, moves }, tick(h, state, date), add(title),
-//          graduate(h), again(h), edit(h), entries(), diary() }
+//          graduate(h), again(h), edit(h), entries(), diary(), retention: { prefs, save }, retry(), otherName() }
 export function initHabits(h) {
   hooks = h;
-  $("hbview").addEventListener("click", onClick);
-  $("hbview").addEventListener("submit", onSubmit);
-  $("hbview").addEventListener("input", (ev) => { if (ev.target.id === "hbNew") adding = ev.target.value; });
+  initBecoming(h, () => refreshHabits());
+  $("hbview").addEventListener("click", (ev) => { if (ev.target.closest("[data-rt]")) { becomingClick(ev, hooks.data()); return; } onClick(ev); });
+  $("hbview").addEventListener("submit", async (ev) => { if (await becomingSubmit(ev, hooks.data())) return; onSubmit(ev); });
+  $("hbview").addEventListener("input", (ev) => { if (ev.target.id === "hbNew") adding = ev.target.value; becomingInput(ev.target); });
+  $("hbview").addEventListener("change", (ev) => becomingInput(ev.target));
+  $("hbview").addEventListener("keydown", (ev) => becomingKey(ev));
   document.addEventListener("click", (ev) => { if (menuFor && !ev.target.closest(".act-more")) closeMenu(); });
   document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && menuFor) closeMenu(); });
 }
@@ -48,12 +52,13 @@ export function refreshHabits() {
   const habits = d.acts.filter((a) => a.type === "habit");
   const { shown, extra } = monthHabits(habits, d.logs, month, d.today);
   const colors = habitColors(shown.length ? shown : habits);
-  const typing = document.activeElement?.id === "hbNew";
+  const typing = document.activeElement?.id === "hbNew", typingRt = document.activeElement?.id === "rtLabel" ? document.activeElement.selectionStart : null;
   const swipe = statsCards(d, shown, colors);
-  el.innerHTML = NAV + `<div class="hb-grid${swipe.n === 3 ? " hb-n3" : ""}">${wheelCard(d, shown, extra, colors, now, habits)}${listCard(d, habits, colors)}${swipe.html
+  el.innerHTML = NAV + becomingHtml(d) + `<div class="hb-grid${swipe.n === 3 ? " hb-n3" : ""}">${wheelCard(d, shown, extra, colors, now, habits)}${listCard(d, habits, colors)}${swipe.html
     ? `<div class="hb-swipe" aria-label="Your numbers, swipe for more">${swipe.html}</div><p class="hb-dots" aria-hidden="true">${"<i></i>".repeat(swipe.n + 1)}</p>` : ""}</div>`;
   wireSwipe(el);
   if (typing) { const box = $("hbNew"); box.focus(); box.setSelectionRange(box.value.length, box.value.length); }
+  if (typingRt != null && $("rtLabel")) { const box = $("rtLabel"); box.focus(); box.setSelectionRange(typingRt, typingRt); }
 }
 
 // Phone: the dots under the swiped cards follow the card in view.

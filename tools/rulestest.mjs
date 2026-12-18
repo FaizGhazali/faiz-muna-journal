@@ -152,5 +152,14 @@ await expect("p2 shares from their own prefs claiming p1", false, () => call("p2
 await expect("old widget login writes a share", false, () => call("family", "PATCH", "p1", ins("p1", SHARE), "prefs"));
 await expect("a stranger writes a share", false, () => call("stranger", "PATCH", "p1", ins("p1", SHARE), "prefs"));
 
+// ---------- Retention (decision 06): identity, hidden memories and reminders live in your own prefs only ----------
+const ret = (person, hiddenIds) => ({ person, retention: { identity: { label: "Someone who walks", habitId: "h1" }, hiddenIds, reminders: false }, updated: 5 });
+await expect("p1 hides a memory and sets an identity (prefs/p1.retention)", true, () => call("p1", "PATCH", "p1", ret("p1", ["d1"]), "prefs"));
+await expect("p1 shows it again (hiddenIds emptied)", true, () => call("p1", "PATCH", "p1", ret("p1", []), "prefs"));
+await expect("p2 hides one of p1's memories in p1's prefs", false, () => call("p2", "PATCH", "p1", ret("p1", ["d1"]), "prefs"));
+await expect("p2 writes retention in their own prefs claiming p1", false, () => call("p2", "PATCH", "p2", ret("p1", ["d1"]), "prefs"));
+await expect("old widget login writes retention", false, () => call("family", "PATCH", "p1", ret("p1", ["d1"]), "prefs"));
+await expect("a stranger writes retention", false, () => call("stranger", "PATCH", "p1", ret("p1", ["d1"]), "prefs"));
+
 console.log(`\n${n - fails}/${n} rule checks passed.`);
 process.exit(fails ? 1 : 0);

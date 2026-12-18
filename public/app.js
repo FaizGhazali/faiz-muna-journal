@@ -61,7 +61,8 @@ import { initLedger, startLedger, stopLedger, refreshLedger, refreshLedgerParts,
 import { initShops, openShops, openStore, refreshShops } from "./features/shops/shopsui.js";
 import { setSelf, selfId } from "./core/owner.js";
 import { uploadsReady } from "./shell/onedrive.js";
-import { initPrefs, startPrefs, stopPrefs, profileDocs, selfPrefs, onPrefs, saveProfile, todayPrefs, saveToday, insightsPrefs, saveInsights } from "./shell/prefs.js";
+import { initPrefs, startPrefs, stopPrefs, profileDocs, selfPrefs, onPrefs, saveProfile, todayPrefs, saveToday, insightsPrefs, saveInsights, retentionPrefs, saveRetention, memoryDoc } from "./shell/prefs.js";
+import { visibleMemories, memoryState } from "./logic/retention.js";
 import { initHolidays, stopHolidays } from "./shell/holidays.js";
 import { initBrainDump } from "./shell/braindump.js";
 import { $, today } from "./core/util.js";
@@ -136,7 +137,11 @@ initEntryForm({ entriesCol, people, entries: allEntries, commit, token: readerTo
 // First run for one person: their name and one optional place to start, saved to their own prefs only (shell/setup.js).
 initSetup({ save: (fields, opts) => saveProfile(fields, opts), done: (out) => { landing = out; resolveRoster(); } });
 // Grow's next move also offers today's planned run and a crochet design in progress (the signed-in person's own only).
-initActivities({ db, people, commit, exercisedToday, entries: withTraining, diary: () => diaryList(), onChange: () => { refreshMood(); refreshGrow(); refreshCalendar(); baselineChanged(); refreshToday(); }, bills: { due: billsDue, pay: payBill, undo: undoPayBill }, plans: { run: trainToday, craft: crochetResume, rest: restCrochet } });
+// Retention (decision 06): diary entries their writer hid from lookbacks (prefs/{person}.retention.hiddenIds) never come
+// back in Mood, the Calendar, Insights, habit insights, On this day or chapters; a writer whose settings aren't known yet
+// is held back. The raw list stays for deliberate reading (Dearly's memories and reading view) and the backup.
+function lookbackDiary() { return visibleMemories(diaryList(), (p) => memoryState(memoryDoc(p)), today()); }
+initActivities({ db, people, commit, exercisedToday, entries: withTraining, diary: lookbackDiary, retention: { prefs: retentionPrefs, save: saveRetention }, onChange: () => { refreshMood(); refreshGrow(); refreshCalendar(); baselineChanged(); refreshToday(); }, bills: { due: billsDue, pay: payBill, undo: undoPayBill }, plans: { run: trainToday, craft: crochetResume, rest: restCrochet } });
 initBrainDump({ db, commit }); // ✎ above the wheel: a bug or idea straight into your Ideas, from any page
 initTraining({ db, commit, people, entries: allEntries, token: readerToken, onChange: () => { render(); refreshMove(); } }); // render() also redraws the Calendar // Running plan, a section of Activities (#train)
 initCrochet({ peek: DEMO, signIn: (id) => exitDemo(`#crochet/${id}`), onChange: () => refreshMove() }); // a section of Activities (#crochet); the demo only gets a sneak peek
@@ -167,14 +172,14 @@ initReturn({ name: placeName, area: areaOf, home: () => "#" + journalView() }); 
 const findContext = () => ({ self: selfId(), viewed: currentPerson() });
 initGuides({ context: findContext, shops: openShops });
 initDiscovery({ context: findContext });
-initDiary({ db, people, me: currentPerson, commit, onChange: () => { refreshMood(); refreshCalendar(); refreshInsights(); }, demo: DEMO, token: async () => (auth?.currentUser ? auth.currentUser.getIdToken() : null) });
-initMood({ db, people, entries: withTraining, diary: diaryList, me: currentPerson, habitFacts, commit });
+initDiary({ db, people, me: currentPerson, commit, lookback: lookbackDiary, retention: { prefs: retentionPrefs, save: saveRetention, memoryDoc }, onChange: () => { refreshMood(); refreshCalendar(); refreshInsights(); }, demo: DEMO, token: async () => (auth?.currentUser ? auth.currentUser.getIdToken() : null) });
+initMood({ db, people, entries: withTraining, diary: lookbackDiary, me: currentPerson, habitFacts, commit });
 // Calendar (#calendar): a shared view beside Dashboard. It writes only its own plans; every other journal's dates come
 // through these narrow getters and open in that journal (Ledger's Paid / Undo are Ledger's own).
 initCalendar({
   db, commit, changed: () => { refreshGrow(); refreshToday(); }, nameOf,
   bills: billsRange, payBill, undoPayBill, runs: trainRange, tasks: datedTasks, focusTask: focusActivity,
-  diary: diaryList, seedDiary: seedDiaryDate, identity: identityLog,
+  diary: lookbackDiary, seedDiary: seedDiaryDate, identity: identityLog,
   forSelf: () => { const r = $(`me-${selfId()}`); if (r && !r.checked) r.click(); }, // Dearly writes for whoever "For" shows: make it you
 });
 // Today (#today, decision 02): one priority and a few cards for the signed-in person, read through these hooks only.
@@ -189,6 +194,7 @@ initToday({
   bills: todayBills, billFacts, reviewBill, spendLeft, events: todayEvents, activities: todayActivities, runs: trainToday,
   listCount, meals: mealsToday, prefs: todayPrefs, save: saveToday, retry: retryToday, review: true,
   insight: () => contextCard("today"), wireInsight: wireContext,
+  retention: { prefs: retentionPrefs, diary: lookbackDiary, identity: identityLog, complete: () => todayActivities(selfId()).state === "ready" },
 });
 // Insights (decision 05): Dearly's Weekly reflection and one contextual card on Grow's Baseline, Ledger and Today, worked
 // out from the journals' own records (the signed-in person's own only). Its only writes: your own prefs.insights
@@ -203,7 +209,7 @@ initInsights({
       workouts: { state: entriesReady ? stateOf(workoutsState()) : "pending", list: me ? withEntryRuns(workoutList(), entries, me) : [] },
       ledger: { state: stateOf(txnsState()), txns: ledgerData().txns },
       meals: { state: m.failed.meals ? "failed" : m.ready.meals ? "ready" : "pending", list: m.meals },
-      diary: { state: diaryState(), list: diaryList() },
+      diary: { state: diaryState(), list: lookbackDiary() },
     };
   },
   loadedFrom: healthLoadedFrom, payday: paydayFacts, prefs: insightsPrefs, docs: profileDocs, save: saveInsights,
@@ -237,6 +243,8 @@ initDayReview({
 });
 onBaselineChange(refreshDayReview);
 onPrefs(refreshToday);
+// A memory hidden or shown again (or someone's settings arriving) changes every lookback at once.
+onPrefs(() => { refreshMood(); refreshCalendar(); refreshDiary(); refreshActivities(); });
 initFitDetail({
   people, entries: withTraining,
   // Your own birth date goes in your own profile (prefs), never by rewriting the shared roster with the other person in it.

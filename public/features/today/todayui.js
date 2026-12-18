@@ -18,6 +18,8 @@ import {
   cleanToday, checkToday, upcoming, sharedUpdates, OPENINGS, OPENING_NAMES, SHORTCUTS, SHORTCUT_NAMES, FAVOURITES,
   FAVOURITE_NAMES, FAV_MAX,
 } from "../../logic/today.js";
+import { todayCard, cleanDismissed, anniversary, newMilestone, cleanRetention } from "../../logic/retention.js";
+import { titleOf, preview } from "../../logic/diary.js";
 
 let H = null; // hooks from app.js
 let gen = 0, queued = false, stale = true, ticker = null, expiry = null;
@@ -56,7 +58,7 @@ export function refreshToday() {
   setTimeout(() => { queued = false; if (my === gen && shown()) render(); }, 0);
 }
 // Signed out: nothing of the last person stays (draft, timers, set-aside memory).
-export function stopToday() { gen++; edit = null; memHidden = {}; clearTimeout(expiry); expiry = null; stale = true; const h = $("today"); if (h) h.innerHTML = ""; }
+export function stopToday() { gen++; edit = null; memHidden = {}; memDismissed = {}; clearTimeout(expiry); expiry = null; stale = true; const h = $("today"); if (h) h.innerHTML = ""; }
 // From Settings: open My Today on the Today page.
 export function openMyToday() {
   if (location.hash !== "#today") location.hash = "#today";
@@ -118,6 +120,7 @@ function render() {
     ${favouritesHtml(prefs, g)}
     ${sharedHtml(g)}
     ${H.insight?.() || ""}
+    ${memoryHtml()}
     <p class="td-foot"><a href="#grow" class="td-link">${ico("sprout")} Grow Today: health, habits &amp; hobbies</a></p>`}
   </section>`;
   if (keepFocus) host.querySelector(keepFocus)?.focus({ preventScroll: true });
@@ -282,6 +285,7 @@ function onClick(ev) {
   if (a === "go") { go(k); return; }
   if (a === "later" || a === "dismiss") { setAside(k, a); return; }
   if (a === "retry") { H.retry(); toast("Checking again…"); refreshToday(); return; }
+  if (a === "rtdismiss") { dismissMemory(k); return; }
   if (a === "arrange") { startEdit(); render(); $("tdOpening")?.focus(); return; }
   if (!edit) return;
   if (a === "cancel") { cancelEdit(); return; }
@@ -298,6 +302,38 @@ function onClick(ev) {
   }
   if (a === "remove") { edit.favourites = edit.favourites.filter((x) => x !== k); render(); $("today").querySelector('[data-td="add"]')?.focus(); return; }
   if (a === "add" && edit.favourites.length < FAV_MAX && FAVOURITES.includes(k) && !edit.favourites.includes(k)) { edit.favourites.push(k); render(); $("today").querySelector(`[data-td="remove"][data-k="${k}"]`)?.focus(); }
+}
+
+// ---------- one optional memory or milestone (decision 06) ----------
+// Only with reminders on (prefs.retention.reminders, off until the person turns it on), only from the lookback list (hidden
+// memories never), only the signed-in person's own; below everything else on the page. Dismiss = gone for today on this
+// phone; nothing missed is queued. Grow Today is separate.
+const rtKey = () => `journal-retention-dismiss-${H.self()}`;
+let memDismissed = {};
+function readDismissed(day) { try { const v = localStorage.getItem(rtKey()); return cleanDismissed(v ? JSON.parse(v) : memDismissed, day); } catch (_) { return cleanDismissed(memDismissed, day); } }
+function memoryCard() {
+  const self = H.self(), rp = H.retention?.prefs?.();
+  if (!self || !rp?.ready || rp.who !== self) return null;
+  const r = cleanRetention(rp.raw), day = today();
+  if (!r.reminders) return null;
+  const memory = anniversary(H.retention.diary().filter((e) => e.person === self), day);
+  const id = H.retention.identity(self), habit = r.identity ? id.habits.find((h) => h.id === r.identity.habitId && h.status === "active") : null;
+  const milestone = habit ? newMilestone(habit, id.logs, day, H.retention.complete()) : null;
+  return todayCard({ reminders: true, self, today: day, memory, milestone, habit, dismissed: readDismissed(day) });
+}
+function memoryHtml() {
+  const c = memoryCard(); if (!c) return "";
+  const yrs = c.entry ? +today().slice(0, 4) - +c.entry.date.slice(0, 4) : 0;
+  const body = c.kind === "anniversary"
+    ? `<p class="eyebrow">${yrs === 1 ? "One year ago" : `${yrs} years ago`}</p><h3>${esc(titleOf(c.entry))}</h3><p class="note">${esc(preview(c.entry, 110))}</p><a class="btn" href="#diary/read/${esc(c.entry.id)}">Read it</a>`
+    : `<p class="eyebrow">${esc(c.habit.title)}</p><h3>${c.kind === "first" ? "First one logged today" : `${c.milestone.count} logged in seven days, your most yet`}</h3><a class="btn" href="#habits">See it in Habits</a>`;
+  return `<section class="td-sec td-memory" aria-label="${c.kind === "anniversary" ? "A memory" : "A milestone"}">${body}<button type="button" class="mini" data-td="rtdismiss" data-k="${esc(c.key)}">Dismiss for today</button></section>`;
+}
+function dismissMemory(key) {
+  const day = today(), map = { ...readDismissed(day), [key]: day };
+  memDismissed = map; try { localStorage.setItem(rtKey(), JSON.stringify(map)); } catch (_) {}
+  render();
+  toast("Dismissed for today.", { action: { label: "Undo", run: () => { const m = readDismissed(today()); delete m[key]; memDismissed = m; try { localStorage.setItem(rtKey(), JSON.stringify(m)); } catch (_) {} render(); } } });
 }
 
 // Open the priority's own page, offering the way back to Today. A bill opens on its row in Ledger's Bills this month;

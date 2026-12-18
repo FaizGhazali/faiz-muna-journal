@@ -11,6 +11,7 @@ import { doc, setDoc, getDoc, onSnapshot, runTransaction } from "../core/fs.js";
 import { IDS, profilePatch, alreadySaved } from "../logic/onboarding.js";
 import { cleanToday } from "../logic/today.js";
 import { insightsPatch, sameShare } from "../logic/insights.js";
+import { cleanRetention, retentionPatch } from "../logic/retention.js";
 
 let db, commit, demo = false, pid = null, unsubs = [];
 let mine, family; // undefined = not loaded yet, then the doc's data ({} when there's none)
@@ -38,7 +39,7 @@ export function startPrefs(person) {
   ];
   tell(); // a different person on this phone: the board switches to their phone copy straight away
 }
-export function stopPrefs() { unsubs.forEach((u) => u()); unsubs = []; pid = null; mine = family = undefined; docs = {}; sure = {}; failed = false; }
+export function stopPrefs() { unsubs.forEach((u) => u()); unsubs = []; pid = null; holding.clear(); mine = family = undefined; docs = {}; sure = {}; failed = false; }
 
 // For the roster (app.js): both people's prefs docs, and whether the signed-in person's own is confirmed.
 export const profileDocs = () => ({ ...docs });
@@ -104,6 +105,48 @@ export async function saveInsights(change, { base } = {}) {
     else tx.set(ref, { person: who, insights, created: now, updated: now });
     return { saved: true };
   });
+}
+
+// Retention (decision 06): prefs/{person}.retention → { identity: { label, habitId } | null, hiddenIds, reminders }.
+// raw = undefined while loading, null when never saved; `sure` = the server's answer (not only this phone's copy).
+export const retentionPrefs = () => ({ raw: mine === undefined ? undefined : mine.retention ?? null, ready: mine !== undefined, sure: !!pid && !!sure[pid], who: pid });
+// Memories hidden on this phone whose save hasn't been confirmed (refused, offline): they stay out of lookbacks for this
+// session, whatever the saved copy says, until a save goes through.
+const holding = new Set();
+/** Whose memories may come back: the person's prefs doc (undefined = not known yet: hold them back), plus, for the
+ *  signed-in person, the hides still on their way. */
+export function memoryDoc(person) {
+  const d = docs[person];
+  if (person !== pid || !holding.size || d === undefined) return d;
+  const r = d?.retention && typeof d.retention === "object" && !Array.isArray(d.retention) ? d.retention : {};
+  if (r.hiddenIds !== undefined && !Array.isArray(r.hiddenIds)) return d; // malformed stays malformed (held back anyway)
+  return { ...(d || {}), retention: { ...r, hiddenIds: [...new Set([...(r.hiddenIds || []), ...holding])] } };
+}
+export const holdingHides = () => [...holding];
+/** One change to your own retention field ({ identity } / { hide } / { unhide } / { reminders }), in a transaction that
+ *  reads the saved copy first and replaces only that field (so a hide from another phone in between is kept). With
+ *  `base` (the identity when the editor opened) a different saved identity comes back as { conflict } and nothing is
+ *  written. Resolves only on the database's real answer. A hide is held on this phone straight away and stays held if
+ *  the save fails; an unhide only shows the memory again once it's saved. */
+export async function saveRetention(change, { base } = {}) {
+  if (!pid) throw new Error("not-signed-in");
+  const who = pid, ref = doc(db, "prefs", who);
+  if (change.hide) { holding.add(change.hide); tell(); }
+  if (!demo && typeof navigator !== "undefined" && navigator.onLine === false) throw new Error("offline");
+  const out = await runTransaction(db, async (tx) => {
+    const s = await tx.get(ref);
+    if (who !== pid) throw new Error("signed-out");
+    const cur = s.exists() ? s.data() : null, saved = cleanRetention(cur?.retention);
+    if (base !== undefined && JSON.stringify(saved.identity) !== JSON.stringify(base ?? null)) return { conflict: saved.identity };
+    const now = Date.now(), retention = retentionPatch(cur?.retention, change);
+    if (cur) tx.update(ref, { retention, updated: now });
+    else tx.set(ref, { person: who, retention, created: now, updated: now });
+    return { saved: true };
+  });
+  if (out.saved && change.hide) holding.delete(change.hide);
+  if (out.saved && change.unhide) holding.delete(change.unhide);
+  tell();
+  return out;
 }
 
 // One more field of a person's own settings (e.g. "crochet": how far they've got with each design).

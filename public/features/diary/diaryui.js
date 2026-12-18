@@ -16,8 +16,9 @@ import * as read from "./read.js";
 import * as editor from "./editor.js";
 import * as writer from "./writer.js";
 import * as settings from "./settings.js";
+import * as chapters from "./chapters.js";
 
-const PAGES = [editor, writer, settings, dashboard, read]; // each may handle clicks, input and changes
+const PAGES = [editor, writer, settings, dashboard, read, chapters]; // each may handle clicks, input and changes
 const ACTIONS = Object.assign({}, ...PAGES.map((m) => m.actions || {})); // data-dy="<name>" -> handler
 let unsubs = [], onChange = () => {};
 
@@ -29,6 +30,8 @@ export { seedDiaryDate } from "./editor.js";
 
 export function initDiary(opts) {
   Object.assign(S, { db: opts.db, commit: opts.commit, people: opts.people, me: opts.me, getToken: opts.token || (async () => null), demo: !!opts.demo });
+  if (opts.lookback) S.lookback = opts.lookback;
+  if (opts.retention) S.retention = opts.retention;
   onChange = opts.onChange || onChange;
   S.diaryCol = collection(opts.db, "diary");
   S.photosCol = collection(opts.db, "diaryPhotos");
@@ -74,6 +77,7 @@ export function render(data = false) {
   else if (r.page === "read") read.renderRead(r.id);
   else if (r.page === "write" || r.page === "edit") editor.renderEditor(r.page === "edit" ? r.id : null);
   else if (r.page === "ai") settings.renderSettings();
+  else if (r.page === "chapters") chapters.renderChapters(/^\d{4}-\d{2}$/.test(r.id || "") ? r.id : null);
   S.painted = key;
 }
 

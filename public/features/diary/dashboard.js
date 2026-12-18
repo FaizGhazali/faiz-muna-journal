@@ -17,7 +17,7 @@ export function renderDash(fresh) {
     host.innerHTML = `<section class="panel paper dy-hero" id="dyHero" aria-label="Today" data-title="Dearly"></section>
       <section class="panel paper dy-otd" id="dyOtd" aria-labelledby="dyOtdTitle" hidden></section>
       <section class="panel dy-mem" aria-labelledby="dyMemTitle" data-title="Your memories">
-        <div class="dy-memhead"><h2 id="dyMemTitle">${ro() ? "Memories" : "Your memories"}</h2>${ro() ? "" : `<a class="btn mini" href="#diary/ai">${ico("sparkle")} AI &amp; privacy<span class="dy-badge" id="dyBadge" hidden></span></a>`}</div>
+        <div class="dy-memhead"><h2 id="dyMemTitle">${ro() ? "Memories" : "Your memories"}</h2><span class="dy-memlinks"><a class="btn mini" href="#diary/chapters">${ico("book")} Chapters</a>${ro() ? "" : `<a class="btn mini" href="#diary/ai">${ico("sparkle")} AI &amp; privacy<span class="dy-badge" id="dyBadge" hidden></span></a>`}</span></div>
         <div class="dy-tools" id="dyTools">
           <input type="search" id="dyQ" class="gsearch" placeholder="Search your diary" aria-label="Search your diary" autocomplete="off" enterkeyhint="search" value="${esc(filt.q)}">
           <div class="dy-filters">
@@ -52,7 +52,8 @@ function paintHero() {
 }
 
 function paintOtd() {
-  const host = $("dyOtd"), items = onThisDay(mine(), today());
+  // Lookbacks leave out what the writer hid (decision 06): S.lookback(), not the raw list.
+  const host = $("dyOtd"), items = onThisDay(S.lookback().filter((e) => e.person === pid()), today());
   host.hidden = !items.length;
   if (!items.length) { host.innerHTML = ""; return; }
   const yr = +today().slice(0, 4);

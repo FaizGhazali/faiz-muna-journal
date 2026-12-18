@@ -3475,3 +3475,60 @@ details > summary, .dy-fail summary, .sk-part summary, .sh-fold summary, .cal-mo
 .bs-spark polyline { fill: none; stroke: var(--accent); stroke-width: 1.5; vector-effect: non-scaling-stroke }
 .bs-spark circle { fill: var(--surface); stroke: var(--accent); stroke-width: 1.5 } .bs-spark circle.on { fill: var(--accent) }
 @media (prefers-reduced-motion: reduce) { .bs-track span { transition: none } }
+
+/* ---------- Retention (decision 06): Who I'm becoming, Dearly chapters, the optional Today card ---------- */
+.rt-card { margin-bottom: 16px; padding: 18px }
+.rt-card h2 { font-size: 22px; margin: 2px 0 6px; overflow-wrap: anywhere }
+.rt-card.is-intro { background: var(--ch-grow-soft, var(--sage)) }
+.rt-intro { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px }
+.rt-intro > div { flex: 1 1 260px; min-width: 0 }
+.rt-habit { margin: 0 0 12px; font-weight: 600 }
+.rt-habit small { color: var(--muted); font-weight: 400 }
+.rt-today { max-width: 560px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border-radius: var(--r-ctl); background: var(--surface-2); margin-bottom: 14px }
+.rt-today.is-done { background: var(--good-soft) }
+.rt-today span { display: inline-flex; align-items: center; gap: 6px; font-weight: 600 }
+.rt-today .note { font-weight: 400; margin: 0 }
+.rt-act { margin-bottom: 14px }
+.rt-period { max-width: 280px; margin-bottom: 8px }
+.rt-range { margin: 0; color: var(--muted); font-size: 13px }
+.rt-big { margin: 4px 0 10px }
+.rt-big b { font: 600 30px/1.1 var(--display); color: var(--accent); margin-right: 4px }
+.rt-strip { max-width: 560px; list-style: none; padding: 0; margin: 0 0 8px; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px }
+.rt-strip li { height: 18px; border-radius: 5px; border: 1px solid var(--line); background: var(--bg); display: grid; place-items: center }
+.rt-strip:not(.is-long) li { height: 34px; align-content: end; padding-bottom: 2px }
+.rt-strip small { font-size: 11px; color: var(--muted) }
+.rt-strip .is-hit, .rt-key .is-hit { background: var(--accent); border-color: var(--accent) }
+.rt-strip .is-hit small { color: var(--on-accent) }
+.rt-strip .is-planned, .rt-strip .is-today, .rt-key .is-planned { border-color: var(--accent); border-width: 2px }
+.rt-strip .is-today { border-style: dashed }
+.rt-strip .is-rest, .rt-key .is-rest { background: var(--surface-2); border-style: dashed }
+.rt-strip .is-extra { background: var(--accent-soft) }
+.rt-strip .is-off { opacity: .55 }
+.rt-key { display: flex; flex-wrap: wrap; gap: 14px; margin: 0 0 10px; font-size: 12px; color: var(--muted) }
+.rt-key span { display: inline-flex; align-items: center; gap: 6px }
+.rt-key i { width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--line); display: inline-block }
+.rt-more { border-top: 1px solid var(--line); padding: 4px 0 }
+.rt-more summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; color: var(--accent) }
+.rt-proof, .rt-marks { list-style: none; padding: 0; margin: 4px 0 }
+.rt-proof li, .rt-marks li { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line) }
+.rt-marks li { flex-wrap: wrap }
+.rt-sum { font-weight: 600 }
+.rt-foot { margin-top: 8px }
+.rt-form .field { display: grid; gap: 6px; margin: 12px 0; font-weight: 600 }
+.rt-form input, .rt-form select { min-height: 44px; width: 100%; font-weight: 400 }
+.rt-err { min-height: 1em; margin: 4px 0; color: var(--over); font-weight: 600 }
+.rt-err:empty { display: none }
+.dy-memlinks { display: flex; flex-wrap: wrap; gap: 8px }
+.dy-look { margin-top: 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px }
+.dy-look .note { flex-basis: 100%; margin: 0 }
+.dy-years h3 { margin: 18px 0 2px; font-family: var(--display) }
+.dy-months { list-style: none; padding: 0; margin: 8px 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px }
+.dy-months a { display: grid; gap: 2px; min-height: 44px; padding: 10px 12px; border: 1px solid var(--paper-line, var(--line)); border-radius: 14px; color: inherit; text-decoration: none }
+.dy-months a:hover, .dy-months a:focus-visible { border-color: var(--accent) }
+.dy-months span { color: var(--muted); font-size: 13px }
+.dy-hidset h3 { margin: 16px 0 4px; font-size: 16px }
+.dy-hidlist { list-style: none; padding: 0; margin: 6px 0 0; display: flex; flex-wrap: wrap; gap: 8px }
+.dy-hidlist a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--r-ctl); text-decoration: none }
+.td-memory { display: grid; gap: 6px; justify-items: start; padding: 14px; border-radius: var(--r); background: var(--ch-dearly-soft, var(--blush)) }
+.td-memory h3 { margin: 0 }
+.td-memory .note { margin: 0 }

@@ -34,20 +34,21 @@ const store = {
 };
 const TABS = { inbox: "Ideas", active: "Active", paused: "Paused", done: "Done" };
 
-let db, people, commit, exercisedToday, onChange, bills, plans, entries, diary, actsCol, daysCol, movesCol, nextCol;
+let db, people, commit, exercisedToday, onChange, bills, plans, entries, diary, retention, actsCol, daysCol, movesCol, nextCol;
 let acts = [], dayDocs = [], moves = [], movesReady = false, nextReady = false, unsubs = [];
 let reads = { acts: "pending", days: "pending" }; // for Today (decision 02): pending, ready or failed
 let me = null, tab = "inbox", typeFilter = "", editing = null, draft = null, menuFor = null; // menuFor: the row whose ⋯ menu is open
 let moveMsg = "", undoFn = null, undoId = null, addTypeTouched = false, lastDay = today(), moveMenu = false; // moveMenu: the next move's ⋯ menu is open
 
 export function initActivities(opts) {
-  ({ db, people, commit, exercisedToday, onChange, bills, plans, entries, diary } = opts);
+  ({ db, people, commit, exercisedToday, onChange, bills, plans, entries, diary, retention } = opts);
   actsCol = collection(db, "activities");
   daysCol = collection(db, "habitDays");
   movesCol = collection(db, "moves");
   nextCol = collection(db, "nextMove");
   wire();
-  initHabits({ data: habitData, tick: tickHabit, add: addHabit, graduate: graduateHabit, again: trackAgain, edit: editHabit, entries, diary });
+  initHabits({ data: habitData, tick: tickHabit, add: addHabit, graduate: graduateHabit, again: trackAgain, edit: editHabit, entries, diary,
+    retention, retry: () => { stopActivities(); startActivities(); }, otherName: () => people().find((p) => p.id !== selfId())?.name || "" });
   // Open where you left off is decided once per sign-in by app.js (resumePage() below, logic/today.js openingFor), so a
   // page restored before anyone signs in isn't mistaken for a link they opened (decision 02).
   window.addEventListener("hashchange", showView);
@@ -731,7 +732,7 @@ async function listAction(act, id) {
 // ---------- Habits page hooks (habitsui.js): the same habits and ticks as the list and the checklist ----------
 // At most HABITS_MAX habits going at once: once one is part of you ("Part of me now"), it no longer needs tracking.
 const FULL = `You have ${HABITS_MAX} habits going, the most at once. When one feels like part of you, tap "Part of me now" on it to make room, or pause one.`;
-const habitData = () => ({ pid: me, name: people().find((p) => p.id === me)?.name, readOnly: ro(), today: today(), acts: mine(), logs: logs(), moves: moves.filter((m) => m.owner === me) });
+const habitData = () => ({ self: selfId(), logsState: reads.days, pid: me, name: people().find((p) => p.id === me)?.name, readOnly: ro(), today: today(), acts: mine(), logs: logs(), moves: moves.filter((m) => m.owner === me) });
 async function tickHabit(h, state, date) {
   if (ro()) return;
   const when = date === today() ? "today" : fmt(date);

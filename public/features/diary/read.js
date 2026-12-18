@@ -12,6 +12,9 @@ import { regionName } from "../../logic/holidays.js";
 import { regionOf } from "../../shell/holidays.js";
 import { canEdit, viewOnly } from "../../core/owner.js";
 import { loadPhotos } from "./data.js";
+import { memoryState } from "../../logic/retention.js";
+import { calHash } from "../../logic/calendar.js";
+import { setHide } from "./chapters.js";
 
 function paras(body) {
   return bodyText(body).split(/\n\s*\n/).filter(Boolean).map((p) => `<p>${esc(p).replace(/\n/g, "<br>")}</p>`).join("");
@@ -41,6 +44,7 @@ export function renderRead(id) {
       ${tagsHtml(e, own)}
       <p class="dy-meta">${[e.ai ? "Written with Dearly's helper, from your notes" : "", e.noStyle ? "Not used to learn your style" : "", `${words(bodyText(e.body))} words`].filter(Boolean).map(esc).join(" · ")}</p>
       ${own ? `<div class="actions" id="dyReadActs"><a class="btn" href="#diary/edit/${esc(e.id)}">Edit</a><button type="button" data-dy="del">Delete</button></div>` : viewOnly(e.person, "diary")}
+      ${lookbackHtml(e, own)}
       ${S.flash?.id === id ? `<p class="note dy-flash" role="status">${esc(S.flash.text)}</p>` : ""}
     </article>
     <nav class="dy-nav" aria-label="More entries">
@@ -75,8 +79,19 @@ async function setHidden(id, hide) {
   toast(hide ? `${title} tag taken off.` : `${title} tag is back.`, { action: { label: "Undo", run: () => { const x = find(eid); if (x) { x.hideHol = before; if (parseRoute().id === eid) renderRead(eid); } write(before); } } });
 }
 
+// Revisit the day in the Calendar, and (your own) hide it from lookbacks or let it come back (decision 06). Hiding stops it
+// resurfacing; the entry itself stays here, in the household backup, and readable by the family as before.
+function lookbackHtml(e, own) {
+  const hidden = memoryState(S.retention.memoryDoc(e.person)).hidden.has(e.id);
+  return `<div class="dy-look"><a class="btn mini" href="${esc(calHash(e.date))}">${ico("calendar")} Revisit in Calendar</a>
+    ${own ? `<button type="button" class="mini" data-dy="${hidden ? "unhide" : "hide"}" aria-pressed="${hidden}">${hidden ? "Show in lookbacks again" : "Hide from lookbacks"}</button>` : ""}
+    ${own ? `<p class="note">${hidden ? "Hidden from On this day, chapters, Mood, the Calendar and Today." : "Hiding keeps it out of On this day, chapters, Mood, the Calendar and Today."} The entry stays in your diary and the household backup.</p>` : ""}</div>`;
+}
+
 // ---------- events (dispatched from diaryui.js) ----------
 export const actions = {
+  async hide() { const e = find(parseRoute().id); if (e && canEdit(e.person)) await setHide(e.id, true); },
+  async unhide() { const e = find(parseRoute().id); if (e && canEdit(e.person)) await setHide(e.id, false); },
   async fav() {
     const id = parseRoute().id, e = find(id); if (!e || !canEdit(e.person)) return;
     e.fav = !e.fav; renderRead(id);

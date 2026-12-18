@@ -15,6 +15,8 @@ export const store = {
 export const S = {
   // Set once by initDiary().
   db: null, commit: null, people: () => [], me: () => null, getToken: async () => null, demo: false,
+  // Retention (decision 06): the entries allowed in lookbacks (hidden ones left out) and your own retention settings.
+  lookback: () => [], retention: { prefs: () => ({ raw: null, ready: false }), save: async () => ({}), memoryDoc: () => undefined },
   diaryCol: null, photosCol: null, styleCol: null,
   // Live data from Firestore: everyone's entries (deleted ones included, marked) and each person's style settings.
   list: [], styles: {}, ready: false,
@@ -36,9 +38,9 @@ export const mine = () => S.list.filter((e) => e.person === pid());
 export const find = (id) => S.list.find((e) => e.id === id);
 export const styleOf = (p = pid()) => S.styles[p] || { on: false };
 
-// #diary, #diary/write, #diary/edit/<id>, #diary/read/<id>, #diary/ai
+// #diary, #diary/write, #diary/edit/<id>, #diary/read/<id>, #diary/ai, #diary/chapters, #diary/chapters/YYYY-MM
 export function parseRoute() {
-  const m = location.hash.match(/^#diary\/(write|edit|read|ai)(?:\/([\w-]+))?$/);
+  const m = location.hash.match(/^#diary\/(write|edit|read|ai|chapters)(?:\/([\w-]+))?$/);
   if (!m) return { page: "dash" };
   return { page: m[1], id: m[2] || null };
 }
