@@ -5,6 +5,7 @@ import { runsWithWeight, linearRegression, runEntries, similarEffort, weightBand
 import { clock } from "../../logic/fitness.js";
 import { zoomable, xWindow, isZoomed } from "../../core/zoom.js";
 import { canEdit } from "../../core/owner.js";
+import { initJourney, drawJourney } from "./journeyui.js";
 import { $, esc, iso, parse, dayNum, fmt } from "../../core/util.js";
 
 const short = (s) => fmt(s, { day: "numeric", month: "short" });
@@ -60,12 +61,14 @@ export function initFitDetail(opts) {
     pid = null;
     editingBorn = false;
     refreshFitDetail();
+    if (location.hash.split("/")[2] === "journey") setTimeout(() => $("fdJourney").scrollIntoView({ block: "start" }), 150); // from Health's "My journey"
   });
+  initJourney();
   $("fdBack").addEventListener("click", () => { if (fromApp) { fromApp = false; history.back(); } else location.hash = ""; });
   $("fdWho").addEventListener("change", (ev) => {
     pid = ev.target.value;
     editingBorn = false;
-    history.replaceState(null, "", "#fitness/" + encodeURIComponent(pid));
+    history.replaceState(null, "", "#fitness/" + encodeURIComponent(pid) + (location.hash.split("/")[2] ? "/" + location.hash.split("/")[2] : ""));
     refreshFitDetail();
   });
   $("fdPick").addEventListener("click", (ev) => {
@@ -133,6 +136,7 @@ function draw() {
   const p = people().find((x) => x.id === pid);
   if (!p || !onFitnessPage()) return;
   if (!editingBorn) drawAge();
+  drawJourney(pid); // Fitness Match: the animals, score line and timeline (journeyui.js)
   const all = entries(), runs = runEntries(all, pid), rows = runsWithWeight(all, pid);
   const similar = $("fdSimilar").checked;
   const kept = similar ? similarEffort(rows, runs.map((e) => ({ date: e.date, hr: e.run.hr }))) : rows;

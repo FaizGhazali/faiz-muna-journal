@@ -5,7 +5,8 @@
 //   Health   #health      the weight card and movement card drawn here, then the person cards, the entry form and the
 //                         journal (weightui.js / entryform.js); Running (#train) and fitness detail (#fitness/…) are inside it
 //   Habits   #habits      habitsui.js;  Pursuits  #activities (My list) and #crochet
-// This file draws only the Today intro, the Quick log sheet, the focus line and Health's two summary cards.
+// This file draws only the Today intro, the Quick log sheet, the focus line and Health's summary cards (Fitness Match
+// comes from matchui.js, Body composition from bodyui.js).
 // The focus line follows the signed-in person: prefs/{person}.focus through ownPrefs (shell/prefs.js).
 import { ownPrefs } from "../../shell/prefs.js";
 import { canEdit, selfId, viewOnly } from "../../core/owner.js";
@@ -17,6 +18,7 @@ import { readCm } from "../../logic/onboarding.js";
 import { PERIODS, weightTrend, trendScale, changeText, greeting, cleanFocus, FOCUS_MAX, minutesThisWeek } from "../../logic/grow.js";
 import { $, esc, fmt, today, dayNum } from "../../core/util.js";
 import { bodyCardHtml } from "./bodyui.js";
+import { matchCardHtml, wireMatch } from "./matchui.js";
 
 const focusPref = ownPrefs("focus");
 const PERIOD_KEY = "journal-grow-period";
@@ -51,6 +53,7 @@ export function initGrow(o) {
   $("healthSum").addEventListener("input", (ev) => { if (ev.target.id === "ghCm") heightDraft = ev.target.value; });
   $("healthSum").addEventListener("keydown", (ev) => { if (ev.key === "Escape" && heightEdit) { ev.preventDefault(); closeHeight(); } });
   $("healthBody").addEventListener("click", (ev) => { if (ev.target.closest("[data-g=scale]")) { openEntryForm(); setTimeout(() => $("scalePick")?.focus({ preventScroll: true }), 400); } });
+  wireMatch($("healthMatch"), () => { const p = people().find((x) => x.id === me()); if (p) $("healthMatch").innerHTML = matchCardHtml(p); });
   $("healthRun").addEventListener("click", (ev) => { const b = ev.target.closest("[data-g]"); if (b) quickAction(b.dataset.g); });
   // A new day: the date and the greeting move on with the rest of Today.
   document.addEventListener("visibilitychange", () => { if (!document.hidden) renderIntro(); });
@@ -194,6 +197,7 @@ function renderHealth() {
   const bodyHtml = bodyCardHtml(entries(), p, { mine: canEdit(pid) }); // the smart scale's latest reading (bodyui.js)
   $("healthBody").hidden = !bodyHtml;
   $("healthBody").innerHTML = bodyHtml;
+  $("healthMatch").innerHTML = matchCardHtml(p); // today's animal from the last 28 days of runs (matchui.js)
 }
 // Height, asked alone, in place on Health. Cancel or Escape saves nothing.
 function heightForm(p) {

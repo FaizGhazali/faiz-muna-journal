@@ -31,6 +31,7 @@ import { withEntryRuns } from "./logic/training.js";
 import { initCrochet, refreshCrochet, crochetResume, restCrochet } from "./features/crochet/crochetui.js";
 import { initTraining, startTraining, stopTraining, refreshTraining, workoutList, workoutsState, trainToday, trainWeek, trainRange, quickLog, quickImport, logSession } from "./features/training/trainui.js";
 import { initGrow, refreshGrow } from "./features/grow/growui.js";
+import { initMatch, resetMatch } from "./features/grow/matchui.js";
 import { initBaselineData, startBaselineData, stopBaselineData, baselineChanged, onBaselineChange, readDay, availability, healthDays, healthMap, pendingDates, healthLoadedFrom } from "./features/grow/baselinedata.js";
 import { initBaselineUI, openHealthCheckin, refreshBaseline } from "./features/grow/baselineui.js";
 import { initCheckin, closeCheckin, openCheckin } from "./features/grow/checkin.js";
@@ -147,6 +148,9 @@ initTraining({ db, commit, people, entries: allEntries, token: readerToken, onCh
 initCrochet({ peek: DEMO, signIn: (id) => exitDemo(`#crochet/${id}`), onChange: () => refreshMove() }); // a section of Activities (#crochet); the demo only gets a sneak peek
 initPeek(); // the same sneak peek on the landing page
 // Grow (the journal that was Weight): Today's intro, Quick log, the focus line and Health's summary cards.
+// Fitness Match (Health card + My journey): each person's own runs, watch workouts and journal entry runs joined once by
+// withEntryRuns on the raw entries (never the folded dashboard list); only once both have loaded.
+initMatch({ people, source: (pid) => ({ state: !entriesReady ? "loading" : workoutsState(), rows: withEntryRuns(workoutList(), entries, pid) }) });
 initGrow({ people, entries: allEntries, exercise: withTraining, me: currentPerson, saveHeight: (cm) => saveProfile({ profile: { cm } }), train: { week: trainWeek, log: quickLog, import: quickImport }, calendar: calendarNext, checkin: (opener) => openHealthCheckin(opener) });
 // Baseline (Grow → Health → Baseline): reads what the journals keep live, owns one bounded listener (healthDays) and one
 // check-in sheet. Weight, food and workouts open in their own forms on the same person and day, then come back.
@@ -361,7 +365,7 @@ function openApp() {
   toast(start ? `Welcome, ${name}. ${start.intro}` : `Welcome, ${name}. Pick a journal to start; the round button brings this back any time.`);
 }
 function stop() {
-  unsubs.forEach((u) => u()); unsubs = []; entries = []; rawEntries = []; entriesReady = false;
+  unsubs.forEach((u) => u()); unsubs = []; entries = []; rawEntries = []; entriesReady = false; resetMatch();
   PEOPLE = []; legacy = undefined; opened = false; landing = null; rosterKey = ""; clearTimeout(timer); clearTimeout(openWait); openWait = null;
   resetSetup(); resetPerson(); resetDiscovery(); stopToday(); stopInsights(); resetQuickAdd(); resetDayReview(); // no draft, roster or "For" choice carries over to whoever signs in next
   closeCheckin(); stopBaselineData(); stopPrefs(); stopHolidays(); stopActivities(); stopTraining(); stopMeals(); stopDiary(); stopStocky(); stopLedger(); stopCalendar();

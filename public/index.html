@@ -470,6 +470,7 @@ try {
   <section class="info" aria-labelledby="l-new">
     <h2 id="l-new">What's new</h2>
     <ol class="changes">
+      <li><time datetime="2026-12-18">18 Dec 2026</time> Fitness Match on Health: your last 28 days of runs, with heart rate, as one of ten animals, from a tortoise to a cheetah, with the points to the next one and what you could cover in 1, 3 or 5 km. My journey, on Fitness detail, replays every run you have logged: when each animal was first reached, your best score, a dated score line, a month or year at a glance, and the exact 28 days behind any milestone. A quiet patch never takes an animal away. A game scale for fun, not an age or a target.</li>
       <li><time datetime="2026-12-18">18 Dec 2026</time> Coming back after a break: on Habits, name who you're becoming in your own words and link it to a habit. It shows how many of its planned days you logged in the last 7 or 28 days, one tap to log today or rest, how it was worked out, and its milestones. No catch-up, no streaks. In Dearly, Year in Review and a chapter for each month, and "Hide from lookbacks" on any entry keeps it out of On this day, Mood, the Calendar and chapters (it stays in your diary). An optional memory or milestone on Today, off until you turn it on.</li>
       <li><time datetime="2026-12-17">17 Dec 2026</time> Add your smart scale's report (an Arboleaf PDF or screenshot) with a weigh-in: body fat, muscle, water, visceral fat and each arm and leg are saved and shown on Health with the change since last time. Baseline, the calorie range in Meals and the race card in Running use your fat-free mass for your resting burn.</li>
       <li><time datetime="2026-12-17">17 Dec 2026</time> A weekly reflection in Dearly: last week's sleep, walks and runs, spending you logged, meals and diary entries on one page, with the dates, how each number was worked out and the records behind it. Sleep is compared only when both weeks have four nights; missing days stay unknown, never zero. Look back up to eight weeks, plan next week straight into the Calendar, and share just your exercise or meal totals with the other person if you want to. A small card on Today, Grow and Ledger says what's still to pay before payday.</li>
@@ -776,6 +777,7 @@ try {
     <section class="panel g-base" id="baselineRow" aria-label="Baseline" data-title="Baseline"></section>
     <section class="panel g-sum" id="healthSum" aria-label="Weight" data-title="Weight"></section>
     <section class="panel g-body" id="healthBody" aria-label="Body composition" data-title="Body composition" hidden></section>
+    <section class="panel g-match" id="healthMatch" aria-label="Fitness Match" data-title="Fitness Match"></section>
     <section class="panel g-run" id="healthRun" aria-label="Movement" data-title="Movement"></section>
   </div>
   <div class="jslot" data-slot="weight"><p class="eyebrow jhead">Weight, BMI and fitness, each of you</p><section class="people" id="people" aria-label="Progress"></section></div>
@@ -881,6 +883,7 @@ try {
       <div class="fdpick"><span class="note" id="fdPickLbl">Graphs to show</span><div class="chips" id="fdPick" role="group" aria-labelledby="fdPickLbl"></div></div>
       <div id="fdAge"></div>
     </section>
+    <section class="panel fj" id="fdJourney" aria-labelledby="fjTitle"></section>
     <div class="fdcards" id="fdBody"></div>
     <p class="note">Heat, hills, sleep and how hard you push change pace and distance more than weight does. "Similar effort only" keeps runs within ±5 bpm of your usual average heart rate. Read these graphs as a rough guide.</p>
   </div>
