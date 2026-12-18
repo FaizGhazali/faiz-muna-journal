@@ -3,8 +3,8 @@
 // phone in localStorage journal-bodyai-<pid>); worked out on the phone in the demo, offline or when Gemini can't.
 import { esc } from "../../core/util.js";
 import { askReader, readerReady } from "../../core/reader.js";
-import { aiGoal, mealSummary, foodChoices, adviceSummary, cacheKey, checkAdvice, localAdvice, aiOffer } from "../../logic/bodyAI.js";
-import { rangeWord } from "../../logic/body.js";
+import { aiGoal, mealSummary, foodChoices, adviceSummary, cacheKey, checkAdvice, localAdvice, aiOffer, outOfRange, GOAL_TEXT } from "../../logic/bodyAI.js";
+import { rangeWord, BODY_FIELDS } from "../../logic/body.js";
 
 const KEEP = 30; // answers kept per person
 const store = (pid) => `journal-bodyai-${pid}`;
@@ -29,6 +29,7 @@ export function showBodyAI(box, ctx) {
   const summary = adviceSummary({
     key, label: detail.label, value: detail.points.at(-1).value, suffix: detail.suffix, range, band, trend: pts, goal,
     minutes, strengthDays: context.strengthDays, logged: mealSummary(meals, pid, today), choices: foodChoices(foods, sets),
+    outOfRange: outOfRange(scan.body, BODY_FIELDS, rangeWord),
   });
   const offer = aiOffer(goal, summary, context, level);
   if (!offer.ok) {
@@ -44,11 +45,12 @@ export function showBodyAI(box, ctx) {
     box.hidden = false;
     const list = (rows, swap) => rows.length ? `<ul>${rows.map((r) => `<li><b>${esc(r.food)}</b> ${esc(r.why)}${swap && r.swap ? ` <span class="bai-swap">→ try ${esc(r.swap)}</span>` : ""}</li>`).join("")}</ul>` : "";
     const used = summary.logged.foods.slice(0, 8).map((f) => `${f.name} ${f.times}×`).join(", ");
-    box.innerHTML = `<h3>From your meals</h3>
+    box.innerHTML = `<h3>From your meals</h3><p class="note bai-aim">${esc(GOAL_TEXT[goal])}</p>
       ${answer.eatLess.length ? `<div class="bai-part bai-less"><strong>Eat less</strong>${list(answer.eatLess, true)}</div>` : ""}
       ${answer.eatMore.length ? `<div class="bai-part bai-more"><strong>Eat more</strong>${list(answer.eatMore)}</div>` : ""}
       ${answer.action ? `<p class="body-action"><strong>This week</strong>${esc(answer.action)}</p>` : ""}
       <details class="bai-why"><summary>Why this?</summary>
+        ${summary.goal === "balance" ? `<p>${summary.outOfRange.length ? `The score is the scale’s own mix. On this scan these were outside its range: ${esc(summary.outOfRange.map((o) => `${o.label} ${o.value}${o.unit === "%" ? "%" : ""} (${o.band === "over" ? "high" : "low"})`).join(", "))}.` : "Every reading on this scan is inside the scale’s range, so this is about a steady, balanced plate."}</p>` : ""}
         ${answer.why ? `<p>${esc(answer.why)}</p>` : ""}
         <p>Your last 14 days: ${summary.logged.meals} meals on ${summary.logged.days} days, about ${summary.logged.perDay.kcal} kcal and ${summary.logged.perDay.protein} g protein a logged day. Most logged: ${esc(used)}.</p>
         <p>Only foods you logged can be on “Eat less”; “Eat more” comes from your food list or everyday foods. Logging is optional, so this may miss meals.</p>

@@ -221,14 +221,22 @@ The JSON below is a summary built on their phone: the measurement, the scale's o
 their logged meals for the last 14 days (food names as they typed them, how often, kcal and protein per serving) and
 the foods they keep in their food list. Logging is optional, so the log may be incomplete.
 
-goal says the direction: "lower-fat" (a fat measurement is above the scale's range or rising), "build-muscle"
-(a muscle measurement is below its range or falling) or "protein" (a protein estimate is low).
+goal says what food can do for this reading:
+- "lower-fat": a fat reading is above the scale's range or rising.
+- "build-muscle": a muscle reading is below its range or falling. "protein": a protein estimate is low.
+- "keep": the reading is in range and steady. Praise what already works in their log, suggest one small upgrade;
+  eatLess at most one food and only if it is clearly heavy (fried, santan, sweet drinks many times).
+- "hydrate": body water. eatMore water-rich foods and plain drinks; eatLess sweet drinks they logged.
+- "bone": bone mass (a scale can't measure bone well). eatMore calcium-rich everyday foods; no eatLess.
+- "balance": the scale's own mix (score, body age, BMR, ideal weight). Aim at outOfRange.
+outOfRange lists the scan's readings outside the scale's own range: use it as context for every goal.
 
 Answer with:
 - eatLess: up to 3 foods FROM logged.foods (copy the name exactly) that work against the goal, most important first.
   why = one short sentence with their own numbers (how often, kcal). swap = a lighter everyday Malaysian alternative,
   preferably from choices (copy the name exactly). Leave eatLess empty for build-muscle / protein unless a food
-  clearly crowds out protein.
+  clearly crowds out protein. For balance, use eatLess only when a fat reading in outOfRange is high. For bone,
+  leave eatLess empty.
 - eatMore: up to 3 foods, preferably from choices (copy the name exactly), else a common Malaysian food (eggs, tofu,
   tempeh, ikan kembung, chicken breast, dhal, sayur, ulam, plain yoghurt, oats, fruit). why = one short sentence.
 - action: ONE small step for this week, concrete and doable (e.g. swap 3 of the 9 teh tarik for teh O kosong).
@@ -388,7 +396,7 @@ def web():
             raise HTTPException(413, "summary too big")
         try:
             summary = json.loads(raw)["summary"]
-            if not isinstance(summary, dict) or summary.get("goal") not in ("lower-fat", "build-muscle", "protein"):
+            if not isinstance(summary, dict) or summary.get("goal") not in ("lower-fat", "build-muscle", "protein", "keep", "hydrate", "bone", "balance"):
                 raise ValueError
         except (KeyError, TypeError, ValueError):
             raise HTTPException(400, "bad request")

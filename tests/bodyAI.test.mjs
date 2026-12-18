@@ -20,12 +20,16 @@ const make = (goal = "lower-fat") => adviceSummary({
 test("goal follows the measurement, its band and its trend", () => {
   assert.equal(aiGoal("visceral", "over"), "lower-fat");
   assert.equal(aiGoal("fatPct", null, true), "lower-fat");
-  assert.equal(aiGoal("fatPct", "normal", true), null);
+  assert.equal(aiGoal("fatPct", "normal", true), "keep");
   assert.equal(aiGoal("skeletalKg", "under"), "build-muscle");
   assert.equal(aiGoal("skeletalKg", "normal", false, true), "build-muscle");
   assert.equal(aiGoal("proteinPct", "under"), "protein");
-  assert.equal(aiGoal("boneKg", "under"), null);
-  assert.equal(aiGoal("fat-trunk", "over"), null);
+  assert.equal(aiGoal("boneKg", "under"), "bone");
+  assert.equal(aiGoal("waterPct", "normal"), "hydrate");
+  assert.equal(aiGoal("bmr"), "balance");
+  assert.equal(aiGoal("fat-trunk", "over"), "lower-fat");
+  assert.equal(aiGoal("muscle-la", "normal"), "keep");
+  assert.equal(aiGoal("skeletalKg", "normal"), "keep");
 });
 
 test("meal summary: own meals in the last 14 days, most often first", () => {
@@ -89,4 +93,40 @@ test("offer: needs a goal, a clean reading, no pregnancy and a few meals", () =>
   assert.equal(aiOffer("lower-fat", s, { pregnancy: "yes" }, 0).ok, false);
   const few = { ...s, logged: { ...s.logged, meals: MIN_MEALS - 1 } };
   assert.match(aiOffer("lower-fat", few, { pregnancy: "no" }, 0).why, /Log a few meals/);
+});
+
+test("score and body age aim at the readings outside the scale's range", async () => {
+  const { outOfRange } = await import("../public/logic/bodyAI.js");
+  const { rangeWord, BODY_FIELDS } = await import("../public/logic/body.js");
+  assert.equal(aiGoal("score", null), "balance");
+  assert.equal(aiGoal("metaAge", null), "balance");
+  const body = { fatPct: 26, skeletalKg: 30, waterPct: 55, ranges: { fatPct: [10, 20], skeletalKg: [32, 40], waterPct: [50, 65] } };
+  const off = outOfRange(body, BODY_FIELDS, rangeWord);
+  assert.deepEqual(off.map((o) => [o.key, o.band]), [["fatPct", "over"], ["skeletalKg", "under"]]);
+  const withFat = localAdvice({ ...make("balance"), outOfRange: off });
+  assert.equal(withFat.eatLess[0].food, "Nasi lemak");
+  assert.match(withFat.why, /Body fat high/);
+  const lowMuscleOnly = localAdvice({ ...make("balance"), outOfRange: off.filter((o) => o.key !== "fatPct") });
+  assert.deepEqual(lowMuscleOnly.eatLess, []);
+  const kept = checkAdvice({ eatLess: [{ food: "Teh tarik", why: "often" }], eatMore: [{ food: "Eggs", why: "protein" }], action: "a", why: "b" }, make("balance"));
+  assert.equal(kept.eatLess.length, 1);
+});
+
+test("hydrate cuts sweet drinks, bone adds calcium, keep cuts nothing", () => {
+  const h = localAdvice(make("hydrate"));
+  assert.deepEqual(h.eatLess.map((f) => [f.food, f.swap]), [["Teh tarik", "Water"]]);
+  assert.match(h.action, /^Swap 2 Teh tarik for water\.$/);
+  const b = localAdvice(make("bone"));
+  assert.equal(b.eatMore[0].food, "Tofu");
+  assert.deepEqual(b.eatLess, []);
+  const k = localAdvice(make("keep"));
+  assert.deepEqual(k.eatLess, []);
+  assert.match(k.action, /^Keep your usual meals/);
+  assert.deepEqual(checkAdvice({ eatLess: [{ food: "Teh tarik", why: "x" }], eatMore: [{ food: "Milk", why: "calcium" }], action: "", why: "" }, make("bone")).eatLess, []);
+});
+
+test("water-rich match is by whole word (goreng is not oren)", () => {
+  const s = make("hydrate");
+  const out = localAdvice({ ...s, logged: { ...s.logged, foods: [...s.logged.foods, { name: "Ayam goreng", times: 3, g: 100, kcal: 260, protein: 24, kcalTotal: 780 }] } });
+  assert.ok(!out.eatMore.some((f) => f.food === "Ayam goreng"));
 });
