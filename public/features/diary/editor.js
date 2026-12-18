@@ -8,8 +8,8 @@ import { confirmDelete } from "../../core/confirm.js";
 import { $, esc, today, tagKey } from "../../core/util.js";
 import { S, store, pid, person, mine, find } from "./state.js";
 import { loadPhotos, photoCache } from "./data.js";
-import { preparePhoto, photoBox, fillPhotos, pendingDoc, sendNew, dropItems, thumbDataOf } from "./photos.js";
-import { isOneDrive, isInline } from "../../logic/photos.js";
+import { preparePhoto, photoBox, fillPhotos, pendingDoc, sendNew, dropItems, thumbDataOf, relabel } from "./photos.js";
+import { isOneDrive, isInline, cleanLabel, labelStats, pickLabel, labelMatches, LABEL_MAX } from "../../logic/photos.js";
 import { paintAi, useCloud, wakeCloud, probe, device, aiState } from "./writer.js";
 import { render } from "./diaryui.js";
 import { ico } from "../../core/icons.js";
@@ -26,9 +26,9 @@ export function seedDiaryDate(date) {
   const ed = S.ed; // a new page already open but still untouched takes the day too
   if (seed && ed && !ed.id && !ed.title && !ed.notes && ed.body === `${OPENING}\n\n` && !store.get(draftKey(null), null)) { ed.date = seed; seed = null; }
 }
-function blank() { const d = seed || today(); seed = null; return { id: null, date: d, title: "", notes: "", body: `${OPENING}\n\n`, mood: null, tags: "", noStyle: false, ai: false, mode: "ai", photos: [], removed: [] }; }
+function blank() { const d = seed || today(); seed = null; return { id: null, date: d, title: "", notes: "", body: `${OPENING}\n\n`, mood: null, tags: "", photoLabel: "", noStyle: false, ai: false, mode: "ai", photos: [], removed: [] }; }
 function fromEntry(e) {
-  return { id: e.id, date: e.date, title: e.title || "", notes: e.notes || "", body: e.body || "", mood: isMood(e.mood) ? e.mood : null, tags: (e.tags || []).join(", "),
+  return { id: e.id, date: e.date, title: e.title || "", notes: e.notes || "", body: e.body || "", mood: isMood(e.mood) ? e.mood : null, tags: (e.tags || []).join(", "), photoLabel: e.photoLabel || "",
     noStyle: !!e.noStyle, ai: !!e.ai, mode: "self", photos: [], removed: [] };
 }
 
@@ -71,13 +71,16 @@ export function renderEditor(id) {
         <div class="dy-tagsug" id="dyTagSug" aria-live="polite"></div></div>
       <div class="lbl"><span>Photos <small>Optional, up to ${MAX_PHOTOS}. Made smaller before saving.</small></span>
         <div class="dy-edphotos" id="dyEdPhotos"></div>
-        <input type="file" id="dyPhotoIn" accept="image/*" multiple hidden></div>
+        <input type="file" id="dyPhotoIn" accept="image/*" multiple hidden>
+        <label for="dyLabel" class="dy-labelfield">Photo label <small>Optional. Goes into the photos' file names, so you can find them by searching OneDrive: zayn growth.</small>
+          <input type="text" id="dyLabel" maxlength="${LABEL_MAX}" value="${esc(ed.photoLabel || "")}" placeholder="e.g. zayn growth" autocomplete="off" autocapitalize="off" enterkeyhint="done" aria-describedby="dyLabelSug"></label>
+        <div class="dy-tagsug" id="dyLabelSug" aria-live="polite"></div></div>
       <label class="inline dy-nostyle"><input type="checkbox" id="dyNoStyle"${ed.noStyle ? " checked" : ""}> Don't use this entry to learn my writing style</label>
       <div class="actions"><button type="button" class="primary" data-dy="save" id="dySave">${id ? "Save changes" : "Save entry"}</button>
         ${!id ? `<button type="button" data-dy="discard">Discard draft</button>` : ""}</div>
       <p class="note" id="dyEdMsg" role="status"></p>
     </section>`;
-  count(); paintPhotos(); paintTags(); paintAi();
+  count(); paintPhotos(); paintTags(); paintLabel(); paintAi();
   if (ed.mode === "ai") { if (useCloud()) wakeCloud(); else if (!device) probe(); }
 }
 
@@ -120,6 +123,19 @@ function paintTags() {
   }
   if (list.length) html += `<p class="dy-sughead">${text ? "Or one of yours:" : "Your tags:"}</p><div class="dy-sugrow">${list.map((s) => btn(s)).join("")}</div>`;
   sug.innerHTML = html;
+}
+
+// ---------- the photo label: one per entry, only for the photo file names (logic/photos.js) ----------
+let labelOpen = false; // suggestions show while the box is in use
+function paintLabel() {
+  const sug = $("dyLabelSug"); if (!sug || !S.ed) return;
+  const text = S.ed.photoLabel || "", stats = labelStats(mine());
+  const list = labelOpen ? labelMatches(text, stats, text.trim() ? 5 : 6) : [];
+  const same = text.trim() && stats.find((s) => s.label !== text && pickLabel(text, stats) === s.label);
+  const btn = (s) => `<button type="button" class="dy-sugtag" data-dy="uselabel" data-label="${esc(s.label)}">${esc(s.label)}<small>${s.n}</small></button>`;
+  const clean = cleanLabel(text), note = text.trim() && clean !== text.trim().replace(/\s+/g, " ") ? `<p class="note">Saved as "${esc(clean)}": only letters, numbers, spaces and dashes go in a file name.</p>` : "";
+  sug.innerHTML = (same ? `<p class="dy-sughead">Same as one you've used:</p><div class="dy-sugrow">${btn(same)}</div>` : "")
+    + (list.length && !same ? `<p class="dy-sughead">${text.trim() ? "Labels you've used:" : "Your labels:"}</p><div class="dy-sugrow">${list.map(btn).join("")}</div>` : "") + note;
 }
 
 // ---------- photos ----------
@@ -173,6 +189,8 @@ async function saveEntry() {
     created: old?.created || now, updated: now,
   };
   if (ed.title.trim()) entry.title = ed.title.trim();
+  const label = pickLabel(ed.photoLabel, labelStats(mine()));
+  if (label) entry.photoLabel = label;
   if (isMood(ed.mood)) entry.mood = ed.mood;
   if (ed.ai) { entry.ai = true; if (ed.notes.trim()) entry.notes = ed.notes.trim(); }
   if (ed.noStyle) entry.noStyle = true;
@@ -189,7 +207,9 @@ async function saveEntry() {
       dropItems(gone.filter((g) => g.item).map((g) => g.item)); // and their OneDrive files (or later, once connected)
     }
   } finally { const b = $("dySave"); if (b) b.disabled = false; }
-  sendNew(fresh, ref.id, ed.date); // the new photos go up to OneDrive (or wait on this phone) without holding up the page
+  // A changed label or day renames the photos already in OneDrive (pending ones take it when they go up).
+  if (old && ((old.photoLabel || "") !== label || old.date !== ed.date)) relabel(ref.id, ed.photos.filter((p) => p.old && isOneDrive(p)).map((p) => p.id));
+  sendNew(fresh, ref.id, ed.date, label); // the new photos go up to OneDrive (or wait on this phone) without holding up the page
   photoCache.delete(ref.id);
   store.del(draftKey(ed.id));
   S.ed = null;
@@ -227,6 +247,7 @@ export function click(ev) {
     saveDraft(); return true;
   }
   if (ev.target.id === "dyTagBox" || ev.target.id === "dyChips") { $("dyTags").focus(); return true; }
+  if (ev.target.id === "dyLabel" && !labelOpen) { labelOpen = true; paintLabel(); return false; }
   return false;
 }
 
@@ -235,6 +256,7 @@ export const actions = {
   addtag(b) { const typed = !!(S.ed.tagText || "").trim(); addTag(b.dataset.tag); S.ed.tagText = ""; $("dyTags").value = ""; paintTags(); saveDraft(); if (typed) $("dyTags").focus(); },
   untag(b) { const have = chosenTags(); have.splice(+b.dataset.i, 1); S.ed.tags = have.join(", "); paintTags(); saveDraft(); },
   photo() { $("dyPhotoIn").click(); },
+  uselabel(b) { S.ed.photoLabel = b.dataset.label; const el = $("dyLabel"); el.value = S.ed.photoLabel; labelOpen = false; paintLabel(); saveDraft(); el.focus(); },
   async unphoto(b) {
     const i = +b.dataset.i, ph = S.ed?.photos[i]; if (!ph) return;
     const ok = await confirmDelete({ title: `Remove photo ${i + 1}?`, yes: "Remove photo", note: ph.old ? "It goes when you save the entry. Cancel the edit to keep it." : "To get it back you'd add it again.",
@@ -260,17 +282,20 @@ export function input(t) {
   if (t.id === "dyNotes") { ed.notes = t.value; if (aiState.msg) { aiState.msg = ""; paintAi(); } }
   if (t.id === "dyBody") { ed.body = t.value; count(); }
   if (t.id === "dyTitle") ed.title = t.value;
+  if (t.id === "dyLabel") { ed.photoLabel = t.value; labelOpen = true; paintLabel(); }
   if (t.id === "dyTags") {
     // A comma or # ends a tag (spaces don't: "part time" stays one tag).
     const parts = t.value.split(/[,;#\n]/);
     if (parts.length > 1) { addTag(parts.slice(0, -1).join(",")); t.value = parts[parts.length - 1].trimStart(); }
     ed.tagText = t.value; paintTags();
   }
-  if (["dyNotes", "dyBody", "dyTitle", "dyTags"].includes(t.id)) saveDraft();
+  if (["dyNotes", "dyBody", "dyTitle", "dyTags", "dyLabel"].includes(t.id)) saveDraft();
 }
 
 export function keydown(ev) {
-  const t = ev.target, ed = S.ed; if (t.id !== "dyTags" || !ed) return;
+  const t = ev.target, ed = S.ed;
+  if (t.id === "dyLabel" && ev.key === "Enter" && !ev.isComposing) { ev.preventDefault(); labelOpen = false; paintLabel(); t.blur(); return; }
+  if (t.id !== "dyTags" || !ed) return;
   if (ev.key === "Enter" && !ev.isComposing) { ev.preventDefault(); if (t.value.trim()) { addTag(t.value); t.value = ""; ed.tagText = ""; paintTags(); saveDraft(); } }
   if (ev.key === "Backspace" && !t.value) { const have = chosenTags(); if (have.length) { have.pop(); ed.tags = have.join(", "); paintTags(); saveDraft(); } }
 }

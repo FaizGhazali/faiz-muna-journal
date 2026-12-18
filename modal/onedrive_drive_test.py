@@ -41,4 +41,9 @@ assert d.under_folder({"file": {}, "parentReference": {"path": "/drive/root:/App
 assert not d.under_folder({"file": {}, "parentReference": {"path": "/drive/root:/Apps/Our%20Journal/Ledger/2026"}})
 assert not d.under_folder({"parentReference": {"path": "/drive/root:/Apps/Our%20Journal/Dearly"}})  # a folder, not a file
 assert d.ITEM_OK.match("01ABCDEF!123") and not d.ITEM_OK.match("../x")
+assert d.NAME_OK.match("2026-12-18 zayn growth DjIFak4x.jpg")
+assert d.NAME_OK.match("2026-12-18 Zayn é growth DjIFak4x.jpg")
+assert not d.NAME_OK.match("../x.jpg") or ".." in "../x.jpg"
+assert not d.NAME_OK.match("Dearly/x.jpg")
+assert not d.NAME_OK.match("x.png")
 print("onedrive_drive helpers: all checks passed")

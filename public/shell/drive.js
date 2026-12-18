@@ -1,7 +1,7 @@
 // The family's OneDrive through the private server (modal/onedrive_drive.py; built 18 Dec 2026, "Build the Modal
 // server"). The household connects one OneDrive once and the server keeps it connected (no 24-hour limit), so both
 // people see every Dearly photo with only their journal sign-in. Same calls as shell/onedrive.js for what Dearly uses
-// (upload, thumbnail, download, remove); errors carry `connect` (the server isn't connected) and `status`.
+// (upload, thumbnail, download, rename, remove); errors carry `connect` (the server isn't connected) and `status`.
 // DRIVE_URL empty = no server: Dearly falls back to each phone's own OneDrive connection (shell/onedrive.js).
 const DEMO = sessionStorage.getItem("journal-demo") === "1";
 export const DRIVE_URL = "https://faizghazali21--journal-onedrive-web.us-east.modal.run";
@@ -62,6 +62,11 @@ export async function upload(blob, path) {
 }
 export const thumbnail = async (item, size = "large") => (await call(`/thumb/${encodeURIComponent(item)}?size=${size}`)).blob();
 export const download = async (item) => (await call(`/content/${encodeURIComponent(item)}`)).blob();
+// A new name for a file (same folder); OneDrive adds " 1" if it's taken. → { id, name }
+export async function rename(item, name) {
+  const r = await call(`/item/${encodeURIComponent(item)}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name }) });
+  return r.json();
+}
 export async function remove(item) {
   try { await call(`/item/${encodeURIComponent(item)}`, { method: "DELETE" }); }
   catch (e) { if (e.status !== 404) throw e; }

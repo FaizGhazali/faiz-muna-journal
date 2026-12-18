@@ -166,6 +166,14 @@ export async function thumbnailUrl(itemId, size = "large") {
   if (!url) throw new Error("No preview yet.");
   return url;
 }
+// A new name for a file (same folder); OneDrive adds " 1" if it's taken. → { id, name }
+export async function rename(itemId, name) {
+  const r = await fetch(`${ITEMS}/${encodeURIComponent(itemId)}?@microsoft.graph.conflictBehavior=rename`, { method: "PATCH",
+    headers: { Authorization: `Bearer ${await token()}`, "Content-Type": "application/json" }, body: JSON.stringify({ name }) });
+  if (!r.ok) throw await failed(r);
+  const j = await r.json();
+  return { id: j.id, name: j.name };
+}
 // Deletes a file (to OneDrive's recycle bin). Already gone counts as done.
 export async function remove(itemId) {
   const r = await fetch(`${ITEMS}/${encodeURIComponent(itemId)}`, { method: "DELETE", headers: { Authorization: `Bearer ${await token()}` } });

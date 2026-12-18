@@ -3607,3 +3607,7 @@ details > summary, .dy-fail summary, .sk-part summary, .sh-fold summary, .cal-mo
 .dy-cover.ph { width: 64px; height: 64px; flex: none; border-radius: 12px; aspect-ratio: 1 }
 .dy-thumb .ph { width: 72px; height: 72px; border-radius: 12px; aspect-ratio: 1 }
 @media (prefers-reduced-motion: reduce) { .ph img { transition: none } }
+
+/* Dearly: the photo label under the photos (editor) and in the reading view */
+.dy-labelfield { display: block; margin-top: 14px; }
+.dy-phlabel { margin: 6px 0 0; }

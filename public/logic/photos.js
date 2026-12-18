@@ -23,12 +23,61 @@ export const isInline = (p) => typeof p?.data === "string" && /^data:image\//.te
 // Still to move: the writer's own photos whose JPEG is in the database.
 export const toMove = (photos, person) => photos.filter((p) => p.person === person && isInline(p) && !isOneDrive(p));
 
+// ---------- the photo label (built 18 Dec 2026, "zayn growth") ----------
+// One optional label per entry (`photoLabel` on the diary doc), only for the photo files' names, so the family can
+// search OneDrive by it: "growth" finds every child's, "zayn growth" only Zayn's. Letters, numbers, spaces and dashes
+// only (safe in a filename and on the photo server), at most LABEL_MAX.
+export const LABEL_MAX = 40;
+export const CODE_LEN = 8; // the photo id's start, keeping a labelled name unique and short
+export function cleanLabel(s) {
+  return String(s ?? "").normalize("NFC").replace(/[^\p{L}\p{N} -]+/gu, " ").replace(/\s+/g, " ")
+    .replace(/^[ -]+|[ -]+$/g, "").slice(0, LABEL_MAX).replace(/[ -]+$/, "");
+}
+// Near-copies are one label: case, extra spaces and dashes don't count.
+export const labelKey = (s) => cleanLabel(s).toLowerCase().replace(/[\s-]+/g, " ").trim();
+// Labels used on these entries, most used first, each in its most used spelling: [{ label, n }].
+export function labelStats(entries) {
+  const by = new Map();
+  for (const e of entries || []) {
+    const label = cleanLabel(e?.photoLabel); if (!label) continue;
+    const k = labelKey(label), g = by.get(k) || { n: 0, spell: new Map() };
+    g.n++; g.spell.set(label, (g.spell.get(label) || 0) + 1); by.set(k, g);
+  }
+  return [...by.values()].map((g) => ({ label: [...g.spell].sort((a, b) => b[1] - a[1])[0][0], n: g.n }))
+    .sort((a, b) => b.n - a.n || a.label.localeCompare(b.label));
+}
+// What's typed → the label saved: the known spelling when it's a near-copy of one, else tidied.
+export function pickLabel(text, stats = []) {
+  const k = labelKey(text); if (!k) return "";
+  return stats.find((s) => labelKey(s.label) === k)?.label || cleanLabel(text);
+}
+// Suggestions while typing: labels whose words start with what's typed (all of them when nothing is), not the same one.
+export function labelMatches(text, stats = [], n = 5) {
+  const k = labelKey(text);
+  const hit = (s) => { const lk = labelKey(s.label); return !k || lk.startsWith(k) || lk.split(" ").some((w) => w.startsWith(k)) || lk.includes(` ${k}`); };
+  return stats.filter((s) => labelKey(s.label) !== k && hit(s)).slice(0, n);
+}
+
+// A photo's file name: "<date> <id>.jpg", or with a label "<date> <label> <id start>.jpg".
+export function photoName(date, id, label = "") {
+  const d = /^\d{4}-\d{2}-\d{2}$/.test(date || "") ? date : "undated";
+  const code = String(id).replace(/[^\w-]/g, ""), l = cleanLabel(label);
+  return l ? `${d} ${l} ${code.slice(0, CODE_LEN)}.jpg` : `${d} ${code}.jpg`;
+}
 // Where a photo goes inside the app folder: by the entry's day, named so a person browsing OneDrive can tell.
-export function photoPath(date, id) {
+export function photoPath(date, id, label = "") {
   const d = /^\d{4}-\d{2}-\d{2}$/.test(date || "") ? date : "undated";
   const folder = d === "undated" ? "Dearly/Undated" : `Dearly/${d.slice(0, 4)}/${d.slice(0, 7)}`;
-  return `${folder}/${d} ${String(id).replace(/[^\w-]/g, "")}.jpg`;
+  return `${folder}/${photoName(date, id, label)}`;
 }
+// The new name for a photo already in OneDrive (it stays in its folder), or null when its name is already right.
+export function renameTo(p, date, label) {
+  if (!isOneDrive(p)) return null;
+  const want = photoName(date, p.id, label), now = String(p.path || "").split("/").pop();
+  return now === want ? null : want;
+}
+// The same folder with a new name (the doc's `path` after a rename).
+export const withName = (path, name) => `${String(path || "").split("/").slice(0, -1).join("/")}/${name}`;
 
 // The link that replaces the JPEG once OneDrive has it (and the doc's other fields are kept).
 export function linkDoc(p, item, blur, now) {

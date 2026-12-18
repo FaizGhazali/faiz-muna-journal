@@ -1,13 +1,52 @@
 // Dearly photos in OneDrive (logic/photos.js).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { photoPath, blurEncode, blurDecode, linkDoc, toMove, isOneDrive, isPending, photoState, itemsOf } from "../public/logic/photos.js";
+import { photoPath, photoName, cleanLabel, labelKey, labelStats, pickLabel, labelMatches, renameTo, withName, LABEL_MAX, blurEncode, blurDecode, linkDoc, toMove, isOneDrive, isPending, photoState, itemsOf } from "../public/logic/photos.js";
 
 const JPEG = "data:image/jpeg;base64,AAAA";
 
 test("path: by the entry's day, safe name", () => {
   assert.equal(photoPath("2026-12-18", "abC12"), "Dearly/2026/2026-12/2026-12-18 abC12.jpg");
   assert.equal(photoPath("nope", "x/y"), "Dearly/Undated/undated xy.jpg");
+});
+
+test("label: tidied for a filename, near-copies are one", () => {
+  assert.equal(cleanLabel("  Zayn   growth  "), "Zayn growth");
+  assert.equal(cleanLabel("zayn/growth: 1?"), "zayn growth 1");
+  assert.equal(cleanLabel("Hari Raya — Aidilfitri"), "Hari Raya Aidilfitri");
+  assert.equal(cleanLabel("..--"), "");
+  assert.equal(cleanLabel(null), "");
+  assert.ok(cleanLabel("a".repeat(60)).length <= LABEL_MAX);
+  assert.equal(labelKey("Zayn-Growth"), labelKey("zayn  growth"));
+});
+
+test("label: suggestions and the known spelling", () => {
+  const entries = [{ photoLabel: "zayn growth" }, { photoLabel: "Zayn growth" }, { photoLabel: "zayn growth" }, { photoLabel: "aisyah growth" }, { photoLabel: "" }, {}];
+  const stats = labelStats(entries);
+  assert.deepEqual(stats, [{ label: "zayn growth", n: 3 }, { label: "aisyah growth", n: 1 }]);
+  assert.equal(pickLabel("ZAYN-growth", stats), "zayn growth");
+  assert.equal(pickLabel(" zayn first steps ", stats), "zayn first steps");
+  assert.equal(pickLabel("  ", stats), "");
+  assert.deepEqual(labelMatches("gro", stats).map((s) => s.label), ["zayn growth", "aisyah growth"]);
+  assert.deepEqual(labelMatches("zay", stats).map((s) => s.label), ["zayn growth"]);
+  assert.deepEqual(labelMatches("zayn growth", stats), []);
+  assert.equal(labelMatches("", stats).length, 2);
+});
+
+test("name: the label goes in, the plain name stays as before", () => {
+  assert.equal(photoName("2026-12-18", "DjIFak4xSFfM0hRTpYkH"), "2026-12-18 DjIFak4xSFfM0hRTpYkH.jpg");
+  assert.equal(photoName("2026-12-18", "DjIFak4xSFfM0hRTpYkH", "zayn growth"), "2026-12-18 zayn growth DjIFak4x.jpg");
+  assert.equal(photoPath("2026-12-18", "DjIFak4xSFfM0hRTpYkH", "zayn growth"), "Dearly/2026/2026-12/2026-12-18 zayn growth DjIFak4x.jpg");
+  // The photo server's own path check (modal/onedrive_drive.py PATH_OK) takes letters, digits, spaces, dashes and dots.
+  assert.match(photoPath("2026-12-18", "abc", "Zayn é growth"), /^Dearly\/[\p{L}\p{N}\- ./]+\.jpg$/u);
+});
+
+test("rename: only a OneDrive photo whose name is wrong, kept in its folder", () => {
+  const p = { id: "DjIFak4xSFfM0hRTpYkH", provider: "onedrive", item: "I1", path: "Dearly/2026/2026-12/2026-12-18 DjIFak4xSFfM0hRTpYkH.jpg" };
+  assert.equal(renameTo(p, "2026-12-18", ""), null);
+  assert.equal(renameTo(p, "2026-12-18", "zayn growth"), "2026-12-18 zayn growth DjIFak4x.jpg");
+  assert.equal(renameTo({ ...p, item: null, pending: true }, "2026-12-18", "zayn growth"), null);
+  assert.equal(withName(p.path, "x.jpg"), "Dearly/2026/2026-12/x.jpg");
 });
 
 test("blur code: 32 characters that come back as the same colours (within RGB565)", () => {

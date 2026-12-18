@@ -42,6 +42,7 @@ export function renderRead(id) {
       <p class="dy-dear">${esc(OPENING)}</p>
       <div class="dy-text">${paras(e.body)}</div>
       <div class="dy-photos" id="dyPhotos"></div>
+      ${e.photoLabel && (e.photos || []).length ? `<p class="note dy-phlabel">Photo label: <b>${esc(e.photoLabel)}</b>, in the photos' names in OneDrive</p>` : ""}
       ${tagsHtml(e, own)}
       <p class="dy-meta">${[e.ai ? "Written with Dearly's helper, from your notes" : "", e.noStyle ? "Not used to learn your style" : "", `${words(bodyText(e.body))} words`].filter(Boolean).map(esc).join(" · ")}</p>
       ${own ? `<div class="actions" id="dyReadActs"><a class="btn" href="#diary/edit/${esc(e.id)}">Edit</a><button type="button" data-dy="del">Delete</button></div>` : viewOnly(e.person, "diary")}

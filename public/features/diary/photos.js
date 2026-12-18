@@ -13,8 +13,8 @@
 import * as od from "../../shell/onedrive.js";
 import * as dr from "../../shell/drive.js";
 import { hold, onResume, resumeUploads } from "../../shell/onedrive.js";
-import { photoPath, linkDoc, blurEncode, blurDecode, photoState, isOneDrive, isInline, toMove, PROVIDER, BIG_PX, BIG_Q, THUMB_PX, COLS, ROWS } from "../../logic/photos.js";
-import { doc, getDocs, query, where, runTransaction, updateDoc } from "../../core/fs.js";
+import { photoPath, renameTo, withName, linkDoc, blurEncode, blurDecode, photoState, isOneDrive, isInline, toMove, PROVIDER, BIG_PX, BIG_Q, THUMB_PX, COLS, ROWS } from "../../logic/photos.js";
+import { doc, getDoc, getDocs, query, where, runTransaction, updateDoc } from "../../core/fs.js";
 import { toast } from "../../core/toast.js";
 import { esc } from "../../core/util.js";
 import { S } from "./state.js";
@@ -28,6 +28,7 @@ const B = () => (dr.available() ? dr : od); // which way the bytes go
 const connected = () => B().connected();
 const upload = (blob, path) => B().upload(blob, path), download = (item) => B().download(item);
 const thumbnail = (item, size) => B().thumbnail(item, size), removeItem = (item) => B().remove(item);
+const renameItem = (item, name) => B().rename(item, name);
 export const viaServer = () => dr.available();
 export const useOneDrive = () => B().available() && !S.demo;
 export const onedriveOn = () => useOneDrive() && connected();
@@ -110,8 +111,9 @@ export const pendingDoc = (entryId, p, now) => ({ entry: entryId, person: S.me()
 
 // Uploads one photo and swaps its pending doc for the link. If the photo or entry was deleted meanwhile, the file is
 // taken back out of OneDrive and the job is dropped (`gone`).
-async function sendOne({ id, date, entry }, blob) {
-  const item = await upload(blob, photoPath(date, id));
+async function sendOne({ id, date, entry, label }, blob) {
+  const e = S.list.find((x) => x.id === entry); // the entry as it is now: a label or day changed meanwhile wins
+  const item = await upload(blob, photoPath(e?.date || date, id, e ? e.photoLabel : label));
   const ref = doc(S.photosCol, id);
   const ok = await runTransaction(S.db, async (tx) => {
     const snap = await tx.get(ref);
@@ -120,24 +122,45 @@ async function sendOne({ id, date, entry }, blob) {
     return true;
   });
   if (!ok) { await removeItem(item.id).catch(() => {}); throw Object.assign(new Error("deleted"), { gone: true }); }
-  const e = S.list.find((x) => x.id === entry);
   if (e?.coverPhoto === id && !e.coverItem) await updateDoc(doc(S.diaryCol, entry), { coverItem: item.id }).catch(() => {});
   return item;
 }
 onResume("dearly", (data, files) => sendOne(data, files[0]), connected);
 onResume("dearly-del", (data) => removeItem(data.item), connected);
+onResume("dearly-ren", (data) => renameOne(data), connected);
+
+// ---------- the photo label in the file names ----------
+// Renames one photo's file to match its entry's day and label now (nothing when it already does), then the doc's path.
+async function renameOne({ id, entry }) {
+  const e = S.list.find((x) => x.id === entry); if (!e) return;
+  const snap = await getDoc(doc(S.photosCol, id)); if (!snap.exists()) return;
+  const p = { id, ...snap.data() }, name = renameTo(p, e.date, e.photoLabel);
+  if (!name) return;
+  const out = await renameItem(p.item, name);
+  await updateDoc(doc(S.photosCol, id), { path: withName(p.path, out.name || name), updated: Date.now() });
+}
+// After an entry's label or day changed: its photos already in OneDrive get the new name (or wait until connected).
+// Pending ones take the label when they go up (sendOne).
+export async function relabel(entryId, ids) {
+  let waiting = 0;
+  for (const id of ids) {
+    if (connected()) { try { await renameOne({ id, entry: entryId }); continue; } catch (e) { if (e.status === 404) continue; } }
+    if (await hold("dearly-ren", id, { id, entry: entryId }, [])) waiting++;
+  }
+  if (waiting) toast(`The photo label is saved. ${waiting === 1 ? "The photo gets" : `${waiting} photos get`} the new name in OneDrive once it's connected.`, { action: { label: "Try again", run: () => resumeUploads() } });
+}
 
 // New photos of a saved entry: kept on this phone at once, then sent (or left waiting) without holding up the page.
-export async function sendNew(list, entryId, date) {
+export async function sendNew(list, entryId, date, label = "") {
   if (!list.length) return;
   for (const { id, p } of list) { await keep(id, "thumb", p.thumb); await keep(id, "full", p.big); }
   let waiting = 0, why = null;
   for (const { id, p } of list) {
     if (connected()) {
-      try { await sendOne({ id, date, entry: entryId }, p.big); continue; }
+      try { await sendOne({ id, date, entry: entryId, label }, p.big); continue; }
       catch (e) { if (e.gone) continue; why = e; }
     }
-    if (await hold("dearly", id, { id, date, entry: entryId }, [p.big])) waiting++;
+    if (await hold("dearly", id, { id, date, entry: entryId, label }, [p.big])) waiting++;
   }
   if (!waiting) return;
   const pics = waiting === 1 ? "photo is" : `${waiting} photos are`;
@@ -231,7 +254,7 @@ export async function moveMine(onStep = () => {}) {
       const blob = await (await fetch(p.data)).blob();
       const bmp = await createImageBitmap(blob), blur = codeOf(bmp); bmp.close?.();
       const e = S.list.find((x) => x.id === p.entry);
-      item = await upload(blob, photoPath(e?.date, p.id));
+      item = await upload(blob, photoPath(e?.date, p.id, e?.photoLabel));
       let back = null;
       try { back = await download(item.id); } catch (err) { if (err.connect) throw err; }
       if (back ? !(await sameBytes(blob, back)) : item.size !== blob.size) throw new Error("The copy in OneDrive didn't match.");

@@ -10,7 +10,7 @@ then see every Dearly photo while signed in to the journal, with no Microsoft si
     Microsoft sending the browser back and is tied to a one-time state made by a signed-in request.
   * Scope Files.ReadWrite.AppFolder: only OneDrive › Apps › Our Journal, nothing else in that OneDrive.
   * Reads and writes are limited to the Dearly folder in it. Uploads are recorded with who made them, and only that
-    person can delete them (a file from before this server, with no record, can be deleted by either of you).
+    person can rename (the photo label) or delete them (a file from before this server, with no record, can be deleted by either of you).
   * Photos pass through and are never stored here. Logs say only what kind of request it was.
   * The token key (and a Microsoft client secret, if one is used) live only in the Modal secret "onedrive".
     Never in the app or repo.
@@ -49,6 +49,7 @@ GRAPH = "https://graph.microsoft.com/v1.0/me/drive"
 SCOPE = "Files.ReadWrite.AppFolder offline_access"
 FOLDER = "Dearly"                 # everything this server reads or writes sits under Apps/Our Journal/Dearly
 PATH_OK = re.compile(r"^Dearly/[\w\- ./]{1,200}\.jpe?g$")
+NAME_OK = re.compile(r"^[\w\- .]{1,120}\.jpe?g$")  # a new file name (no folders)
 ITEM_OK = re.compile(r"^[\w!\-.]{4,120}$")
 MAX_BYTES = 12_000_000            # one photo (the app sends ~1600 px JPEGs of a few hundred KB)
 SIMPLE_MAX = 4_000_000            # Graph's limit for a one-shot upload
@@ -95,7 +96,7 @@ def web():
     from starlette.concurrency import run_in_threadpool
 
     api = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-    api.add_middleware(CORSMiddleware, allow_origins=ORIGINS, allow_methods=["GET", "POST", "DELETE"], allow_headers=["Authorization", "Content-Type"])
+    api.add_middleware(CORSMiddleware, allow_origins=ORIGINS, allow_methods=["GET", "POST", "PATCH", "DELETE"], allow_headers=["Authorization", "Content-Type"])
     google_req = grequests.Request()
     box = Fernet(fernet_key(os.environ["TOKEN_KEY"]))
     secret = os.environ.get("MS_CLIENT_SECRET", "")  # optional: without it the app is a public client (no secret to expire)
@@ -281,6 +282,28 @@ def web():
         who(request)
         await run_in_threadpool(item_info, item)
         return await run_in_threadpool(stream, f"{GRAPH}/items/{urllib.parse.quote(item)}/content")
+
+    @api.patch("/item/{item}")
+    async def rename(item: str, request: Request):
+        """A new name for a Dearly photo (the photo label, 18 Dec 2026). It stays in its folder."""
+        pid = who(request)
+        body = await request.json() if request.headers.get("content-type", "").startswith("application/json") else {}
+        name = body.get("name", "")
+        if not isinstance(name, str) or not NAME_OK.match(name) or ".." in name:
+            raise HTTPException(400, "bad name")
+        owner = store.get(f"owner:{item}")
+        if owner and owner != pid:
+            raise HTTPException(403, "only the person who added it")
+        await run_in_threadpool(item_info, item)
+        r = await run_in_threadpool(graph, "PATCH", f"{GRAPH}/items/{urllib.parse.quote(item)}?@microsoft.graph.conflictBehavior=rename", json={"name": name})
+        if r.status_code == 404:
+            raise HTTPException(404, "not there")
+        if not r.ok:
+            print(f"rename failed: {r.status_code}")
+            raise HTTPException(502, "OneDrive said no")
+        j = r.json()
+        print(f"rename by {pid}")
+        return {"id": j["id"], "name": j["name"]}
 
     @api.delete("/item/{item}")
     async def delete(item: str, request: Request):
