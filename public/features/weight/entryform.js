@@ -11,6 +11,7 @@ import { dropHeld } from "../../shell/onedrive.js";
 import { toast } from "../../core/toast.js";
 import { isMood } from "../../logic/mood.js";
 import { r1 } from "../../logic/bmi.js";
+import { reviewBody, LEVELS } from "../../logic/bodyReview.js";
 import { entryBody } from "../../logic/grow.js";
 import { confirmDelete } from "../../core/confirm.js";
 import { canEdit } from "../../core/owner.js";
@@ -151,15 +152,45 @@ function startEdit(id) {
   $("formPanel").scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
 
+function confirmMeasurements(issues) {
+  const dialog = document.createElement("dialog");
+  dialog.className = "gsheet body-review";
+  dialog.setAttribute("aria-labelledby", "review-title");
+  dialog.innerHTML = `<form method="dialog" class="gsin">
+    <h2 id="review-title">Check your measurements</h2>
+    <p>Check the date, decimal point and units. These flags help catch entry errors. They don’t diagnose health problems.</p>
+    <ul>${issues.map(i => `<li><b class="body-flag flag-${i.level}">${LEVELS[i.level]}</b> ${esc(i.text)}</li>`).join("")}</ul>
+    <div class="actions"><button class="primary" autofocus value="edit">Correct entry</button>
+    <button class="mini" value="confirm">Confirm anyway</button></div></form>`;
+  document.body.append(dialog);
+  return new Promise(resolve => {
+    dialog.addEventListener("click", ev => { if (ev.target === dialog) dialog.close(); });
+    dialog.addEventListener("close", () => {
+      const confirmed = dialog.returnValue === "confirm";
+      dialog.remove();
+      if (!confirmed) {
+        const k = issues[0].focus;
+        const el = k === "weight" ? $("weight") : $("sc-"+k) || $("sc-"+k+"-kg") || $("weight");
+        const fold = el.closest("details");
+        if (fold) fold.open = true;
+        el.focus();
+      }
+      resolve(confirmed);
+    }, { once:true });
+    dialog.showModal();
+  });
+}
+
 async function save(ev) {
   ev.preventDefault();
+  if ($("save").disabled) return;
   const all = entries(), msg = $("formMsg"), person = selectedPerson(), date = $("date").value;
   const ws = $("weight").value.trim(), note = $("note").value.trim();
   const weight = ws === "" ? null : r1(Number(ws));
   const typed = $("runFields").hidden ? {} : readRun();
   if (!person || !canEdit(person)) { msg.textContent = "You can only write your own entries."; return; }
   if (!date) { msg.textContent = "Pick a date for this entry."; return; }
-  if (weight !== null && !(weight >= 30 && weight <= 250)) { msg.textContent = "Enter a weight between 30 and 250 kg."; return; }
+  if ($("weight").validity.badInput || (weight !== null && !(Number(ws) >= 30 && Number(ws) <= 250))) { msg.textContent = "Enter a weight between 30 and 250 kg."; return; }
   if (typed.error) { msg.textContent = typed.error; return; }
   const scale = readScaleBoxes(weight);
   if (scale.error) { msg.textContent = scale.error; return; }
@@ -172,7 +203,17 @@ async function save(ev) {
   if (!body) { msg.textContent = "Add a weight, a run, a scale report or a note first."; return; }
   if (body.mood != null && !isMood(body.mood)) delete body.mood;
   $("save").disabled = true;
-  const who = people().find((p) => p.id === person).name;
+  const profile = people().find(p => p.id === person);
+  const issues = reviewBody(body, all, { saving:true, original:was, cm:scale.profile?.cm ?? profile?.cm });
+  if (issues.length) {
+    const confirmed = await confirmMeasurements(issues);
+    if (!confirmed || !canEdit(person) || selectedPerson() !== person || $("date").value !== date || wasEditing !== editingId) {
+      $("save").disabled = false;
+      msg.textContent = "Nothing saved. Check your entry and save again.";
+      return;
+    }
+  }
+  const who = profile.name;
   const done = `${existing || wasEditing ? "Updated" : "Saved"} ${who}'s entry for ${fmt(date, { day: "numeric", month: "short" })}.`;
   try { await commit(() => setDoc(doc(entriesCol, id), body), done); } catch (_) { $("save").disabled = false; return; }
   if (wasEditing && wasEditing !== id) await commit(() => deleteDoc(doc(entriesCol, wasEditing)));

@@ -157,7 +157,7 @@ initPeek(); // the same sneak peek on the landing page
 // Fitness Match (Health card + My journey): each person's own runs, watch workouts and journal entry runs joined once by
 // withEntryRuns on the raw entries (never the folded dashboard list); only once both have loaded.
 initMatch({ people, source: (pid) => ({ state: !entriesReady ? "loading" : workoutsState(), rows: withEntryRuns(workoutList(), entries, pid) }) });
-initGrow({ people, entries: allEntries, exercise: withTraining, me: currentPerson, saveHeight: (cm) => saveProfile({ profile: { cm } }), train: { week: trainWeek, log: quickLog, import: quickImport }, calendar: calendarNext, checkin: (opener) => openHealthCheckin(opener) });
+initGrow({ people, healthSource, workoutList, workoutsState, entries: allEntries, exercise: withTraining, me: currentPerson, saveHeight: (cm) => saveProfile({ profile: { cm } }), train: { week: trainWeek, log: quickLog, import: quickImport }, calendar: calendarNext, checkin: (opener) => openHealthCheckin(opener) });
 // Baseline (Grow → Health → Baseline): reads what the journals keep live, owns one bounded listener (healthDays) and one
 // check-in sheet. Weight, food and workouts open in their own forms on the same person and day, then come back.
 initBaselineData({ db, commit, sources: { people, entries: allEntries, entriesReady: () => entriesReady, workouts: workoutList, workoutsState, meals: healthSource, putBurn } });

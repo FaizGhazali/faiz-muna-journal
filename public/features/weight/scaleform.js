@@ -41,9 +41,16 @@ const pairs = (keys, body) => { let h = ""; for (let i = 0; i < keys.length; i +
 
 function segHtml(seg) {
   if (!seg) return "";
-  const cell = (o, unit) => (o ? `${o.kg != null ? `${o.kg} kg` : ""}${o.kg != null && o.pct != null ? " · " : ""}${o.pct != null ? `${o.pct}%` : ""}` : "–");
+  const cell = (kind, part) => {
+    const o = seg[kind]?.[part];
+    if (!o) return "–";
+    return ["kg","pct"].filter(u => o[u] != null).map(u => {
+      const key = kind+"-"+part+"-"+u, unit = u === "kg" ? "kg" : "%";
+      return `<label class="seg-edit">${unit}<input type="number" id="sc-${key}" data-seg="${key}" inputmode="decimal" step="any" aria-label="${esc(SEGMENT_PARTS[part]+" "+kind+" "+unit)}" value="${esc(o[u])}"></label>`;
+    }).join("");
+  };
   return `<details class="sc-seg"><summary>Arms, trunk and legs</summary><table class="sc-table"><thead><tr><th scope="col">Part</th><th scope="col">Muscle</th><th scope="col">Fat</th></tr></thead><tbody>
-    ${Object.entries(SEGMENT_PARTS).map(([p, name]) => `<tr><th scope="row">${esc(name)}</th><td>${esc(cell(seg.muscle?.[p]))}</td><td>${esc(cell(seg.fat?.[p]))}</td></tr>`).join("")}
+    ${Object.entries(SEGMENT_PARTS).map(([p, name]) => `<tr><th scope="row">${esc(name)}</th><td>${cell("muscle",p)}</td><td>${cell("fat",p)}</td></tr>`).join("")}
   </tbody></table><p class="note">The % is the scale's own: this part against its normal for you.</p></details>`;
 }
 
@@ -124,7 +131,7 @@ async function readFile() {
 export function readScaleBoxes(weight) {
   if ($("scaleFields").hidden || !kept) return { body: undefined }; // none added (a new entry keeps the day's), or taken off
   for (const i of document.querySelectorAll("#scaleFields input[data-k]")) {
-    if (i.value.trim() !== "" && fieldValue(i.dataset.k, i.value) == null) return { error: `Check the ${BODY_FIELDS[i.dataset.k].label.toLowerCase()} from the scale.` };
+    if (i.validity.badInput || (i.value.trim() !== "" && fieldValue(i.dataset.k, i.value) == null)) return { error: `Check the ${BODY_FIELDS[i.dataset.k].label.toLowerCase()} from the scale.` };
   }
   const b = current(); delete b.weight;
   if (!Object.keys(b).length) return { error: "The scale reading has no numbers left. Remove it or fill one in." };
@@ -133,7 +140,14 @@ export function readScaleBoxes(weight) {
   const body = { ...b, scale: kept.scale || "scale", by: kept.by || "typed" };
   if (scaleKg != null) body.weight = scaleKg;
   if (kept.time) body.time = kept.time;
-  if (kept.seg) body.seg = kept.seg;
+  for (const i of document.querySelectorAll("#scaleFields input[data-seg]")) {
+    const [kind,part,u] = i.dataset.seg.split("-");
+    if (i.value === "" && !i.validity.badInput) continue;
+    const v = Number(i.value);
+    if (!(v > 0 && v < (u === "kg" ? 80 : 1000))) return { error: "Check " + SEGMENT_PARTS[part] + " " + kind + " " + (u === "kg" ? "kg" : "%") + "." };
+    const group = ((body.seg ||= {})[kind] ||= {});
+    (group[part] ||= {})[u] = v;
+  }
   if (kept.ranges) body.ranges = kept.ranges;
   body.at = kept.at || Date.now();
   const t = $("scProfile");

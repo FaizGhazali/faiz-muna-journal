@@ -3029,6 +3029,15 @@ span.bl-cell { cursor: default; border-style: dashed; color: var(--muted) }
 .body-hit:hover, .body-cell:hover { background: var(--surface-2) }
 .body-hit .bl-l::after, .body-hit .bs-l::before { content: " ›"; color: var(--accent); font-weight: bold; margin-right: 4px }
 .body-cell { text-decoration: underline dotted; text-underline-offset: 4px }
+.body-review ul { margin: 0; padding: 0; list-style: none; max-height: 42dvh; overflow: auto }
+.body-review li { padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px; line-height: 1.55 }
+.body-review p, .body-review h2 { margin: 0 }
+.body-flag { display: inline-block; padding: 2px 8px; border-radius: 8px; color: var(--ink); background: var(--sage); font-size: 13px }
+.body-flag.flag-1 { background: var(--butter) }
+.body-flag.flag-2 { background: #ffe0b1; color: #754407 }
+.body-flag.flag-3 { background: #fbd7d5; color: #842a2a }
+.sc-table .seg-edit { display: block; font-size: 12px; margin-bottom: 4px }
+.sc-table .seg-edit input { display: block; width: 100%; min-width: 0; padding: 6px; font-size: 16px }
 .body-art:not(:empty) { margin: 10px 0; text-align: center }
 .body-picture { margin: 0 auto 6px; max-width: 276px; aspect-ratio: 3/2; overflow: hidden; border-radius: 14px }
 .body-picture img { display: block; width: 100%; max-width: none; height: auto }

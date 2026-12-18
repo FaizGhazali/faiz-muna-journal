@@ -17,6 +17,7 @@ import { bmiOf, statusOf, range, WEEKLY_MINUTES } from "../../logic/bmi.js";
 import { readCm } from "../../logic/onboarding.js";
 import { PERIODS, weightTrend, trendScale, changeText, greeting, cleanFocus, FOCUS_MAX, minutesThisWeek } from "../../logic/grow.js";
 import { $, esc, fmt, today, dayNum } from "../../core/util.js";
+import { adviceContext } from "../../logic/bodyAdvice.js";
 import { openBodyDetail } from "./bodydetail.js";
 import { bodyCardHtml } from "./bodyui.js";
 import { matchCardHtml, wireMatch } from "./matchui.js";
@@ -55,7 +56,12 @@ export function initGrow(o) {
   $("healthSum").addEventListener("keydown", (ev) => { if (ev.key === "Escape" && heightEdit) { ev.preventDefault(); closeHeight(); } });
   $("healthBody").addEventListener("click", (ev) => {
     const item = ev.target.closest("[data-body]");
-    if (item) return openBodyDetail(entries(), me(), item.dataset.body, minutesThisWeek(exercise(), me(), today()));
+    if (item) {
+      const pid = me(), date = today(), ready = o.workoutsState() === "ready";
+      const ctx = adviceContext(pid, date, o.healthSource(), o.workoutList(), ready);
+      ctx.cm = people().find(p => p.id === pid)?.cm;
+      return openBodyDetail(entries(), pid, item.dataset.body, ready ? minutesThisWeek(exercise(), pid, date) : null, ctx);
+    }
     if (ev.target.closest("[data-g=scale]")) { openEntryForm(); setTimeout(() => $("scalePick")?.focus({ preventScroll: true }), 400); }
   });
   wireMatch($("healthMatch"), () => { const p = people().find((x) => x.id === me()); if (p) $("healthMatch").innerHTML = matchCardHtml(p); });
