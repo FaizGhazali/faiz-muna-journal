@@ -59,11 +59,11 @@ export function bodyDetail(scans, key) {
   if (!guide || !label) return;
   const points = scans.map(s => ({ date: s.date, value: read(s) })).filter(p => Number.isFinite(p.value) && /^\d{4}-\d{2}-\d{2}$/.test(p.date) && Number.isFinite(dayNum(p.date)));
   if (!points.length) return;
-  const suffix = unit === "level" ? " level" : unit.startsWith("/") || unit === "%" ? unit : " " + unit.replace(" (≈ L)", "");
+  const suffix = unit === "level" ? "" : unit.startsWith("/") || unit === "%" ? unit : " " + unit.replace(" (≈ L)", "");
   return { label, guide, points, suffix: key === "bmi" || key === "whr" ? "" : suffix };
 }
 
-// A standalone graphic, also used as the OneDrive file. Dates determine horizontal spacing.
+// A standalone graphic, drawn locally from the current scans. Dates determine horizontal spacing.
 export function chartSvg({ label, points, suffix }) {
   const first = points[0], last = points.at(-1), days = dayNum(last.date) - dayNum(first.date);
   const values = points.map(p => p.value), lo = Math.min(...values), hi = Math.max(...values);
@@ -75,7 +75,7 @@ export function chartSvg({ label, points, suffix }) {
   const summary = label + " · " + last.value + suffix + " on " + last.date;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 350 188" role="img" aria-label="${esc(summary)}" font-family="system-ui,sans-serif" fill="#184940">
     <rect width="350" height="188" rx="16" fill="#e6f5ed"/>
-    ${text(16,24,label,14)}${text(16,54,last.value + suffix,25)}${text(333,51,points.length === 1 ? "First reading" : points.length + " readings",12,"end")}
+    ${text(16,24,label,14)}${text(16,54,(label === "Visceral fat" ? "Level " : "") + last.value + suffix,25)}${text(333,51,points.length === 1 ? "First reading" : points.length + " readings",12,"end")}
     ${(hi === lo ? [[113,hi]] : [[80,hi],[146,lo]]).map(([y,v]) => text(52,y+4,v,12,"end") + `<path d="M60 ${y}H334" stroke="#abcec1" stroke-dasharray="3 4"/>`).join("")}
     <polyline points="${xy.join(" ")}" fill="none" stroke="#267766" stroke-width="3" stroke-linejoin="round"/>
     ${xy.map(([x,y],i) => `<circle cx="${x}" cy="${y}" r="${i === xy.length-1 ? 5 : 2.5}" fill="${i === xy.length-1 ? "#b84c28" : "#267766"}"><title>${esc(points[i].date + " · " + points[i].value + suffix)}</title></circle>`).join("")}

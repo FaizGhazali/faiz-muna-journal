@@ -3029,6 +3029,9 @@ span.bl-cell { cursor: default; border-style: dashed; color: var(--muted) }
 .body-hit:hover, .body-cell:hover { background: var(--surface-2) }
 .body-hit .bl-l::after, .body-hit .bs-l::before { content: " ›"; color: var(--accent); font-weight: bold; margin-right: 4px }
 .body-cell { text-decoration: underline dotted; text-underline-offset: 4px }
+.body-art:not(:empty) { margin: 10px 0; text-align: center }
+.body-picture { margin: 0 auto 6px; max-width: 276px; aspect-ratio: 3/2; overflow: hidden; border-radius: 14px }
+.body-picture img { display: block; width: 100%; max-width: none; height: auto }
 .body-detail svg { width: 100%; display: block; margin: 10px 0 }
 .body-detail p { margin: 12px 0; line-height: 1.45 }
 .body-detail strong { display: block; font-size: 14px; color: var(--accent) }

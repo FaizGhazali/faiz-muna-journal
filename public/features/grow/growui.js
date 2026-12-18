@@ -55,7 +55,7 @@ export function initGrow(o) {
   $("healthSum").addEventListener("keydown", (ev) => { if (ev.key === "Escape" && heightEdit) { ev.preventDefault(); closeHeight(); } });
   $("healthBody").addEventListener("click", (ev) => {
     const item = ev.target.closest("[data-body]");
-    if (item) return openBodyDetail(entries(), me(), item.dataset.body);
+    if (item) return openBodyDetail(entries(), me(), item.dataset.body, minutesThisWeek(exercise(), me(), today()));
     if (ev.target.closest("[data-g=scale]")) { openEntryForm(); setTimeout(() => $("scalePick")?.focus({ preventScroll: true }), 400); }
   });
   wireMatch($("healthMatch"), () => { const p = people().find((x) => x.id === me()); if (p) $("healthMatch").innerHTML = matchCardHtml(p); });

@@ -141,6 +141,12 @@ export async function upload(blob, path, onProgress = () => {}) {
 // ---------- read and remove (Dearly photos) ----------
 const ITEMS = "https://graph.microsoft.com/v1.0/me/drive/items";
 // The file's bytes. Graph answers with a redirect to a short-lived download address, which the browser follows.
+export async function downloadPath(path) {
+  const r = await fetch(`${GRAPH}:/${enc(path)}:/content`, { headers: { Authorization: `Bearer ${await token()}` } });
+  if (!r.ok) throw await failed(r);
+  return r.blob();
+}
+
 export async function download(itemId) {
   const r = await fetch(`${ITEMS}/${encodeURIComponent(itemId)}/content`, { headers: { Authorization: `Bearer ${await token()}` } });
   if (!r.ok) throw await failed(r);
