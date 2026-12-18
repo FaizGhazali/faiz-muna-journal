@@ -32,9 +32,10 @@ export function initScaleForm(o) {
 
 const me = () => people().find((p) => p.id === selfId()) || null;
 const fmtV = (k, v) => (v == null ? "" : String(v));
+let fromReport = false; // the boxes were filled by reading a report: an empty one wasn't printed on it
 const box = (k, v) => {
   const f = BODY_FIELDS[k], step = 10 ** -f.dp;
-  return `<label for="sc-${k}">${esc(f.label)}${f.unit ? `, ${esc(f.unit)}` : ""}<input type="number" id="sc-${k}" data-k="${k}" step="${step}" min="${f.min}" max="${f.max}" inputmode="decimal" value="${esc(fmtV(k, v))}"></label>`;
+  return `<label for="sc-${k}">${esc(f.label)}${f.unit ? `, ${esc(f.unit)}` : ""}<input type="number" id="sc-${k}" data-k="${k}" step="${step}" min="${f.min}" max="${f.max}" inputmode="decimal"${fromReport && v == null ? ' placeholder="Not on the report"' : ""} value="${esc(fmtV(k, v))}"></label>`;
 };
 const pairs = (keys, body) => { let h = ""; for (let i = 0; i < keys.length; i += 2) h += `<div class="two">${box(keys[i], body?.[keys[i]])}${keys[i + 1] ? box(keys[i + 1], body?.[keys[i + 1]]) : ""}</div>`; return h; };
 
@@ -54,6 +55,7 @@ export function showScale(body, { fresh = false } = {}) {
   if (!body) { kept = null; offer = null; el.innerHTML = ""; return; }
   const { scale, time, by, at, seg, ranges, weight } = body;
   kept = { scale, time, by, at, seg, ranges, weight };
+  fromReport = by === "gemini" || by === "phone";
   if (scale && SCALES.some((s) => s.id === scale)) $("scaleSource").value = scale;
   const more = MORE_KEYS.filter((k) => body[k] != null).length;
   el.innerHTML = `<legend>From your ${esc(scaleName(scale))} scale${time ? ` · ${esc(time)}` : ""}</legend>
