@@ -12,6 +12,7 @@ import { regionName } from "../../logic/holidays.js";
 import { regionOf } from "../../shell/holidays.js";
 import { canEdit, viewOnly } from "../../core/owner.js";
 import { loadPhotos } from "./data.js";
+import { photoBox, fillPhotos, reconnect, retry } from "./photos.js";
 import { memoryState } from "../../logic/retention.js";
 import { calHash } from "../../logic/calendar.js";
 import { setHide } from "./chapters.js";
@@ -53,7 +54,8 @@ export function renderRead(id) {
     </nav>`;
   if ((e.photos || []).length) loadPhotos(e).then((ph) => {
     const box = $("dyPhotos"); if (!box || parseRoute().id !== id) return;
-    box.innerHTML = ph.map((p) => `<button type="button" class="dy-photo" data-dy="zoom" aria-label="Show photo bigger"><img src="${esc(p.data)}" alt="Photo from this day" loading="lazy"></button>`).join("");
+    box.innerHTML = ph.map((p) => `<button type="button" class="dy-photo" data-dy="zoom" aria-label="Show photo bigger">${photoBox(p, "large")}<span class="sr">Photo from this day</span></button>`).join("");
+    fillPhotos(box);
   });
 }
 
@@ -109,7 +111,14 @@ export const actions = {
     location.hash = next ? `#diary/read/${next.id}` : "#diary";
     await S.commit(() => updateDoc(doc(S.diaryCol, id), { deleted: e.deleted }));
   },
-  zoom(b) { b.classList.toggle("big"); },
+  // Bigger: the whole photo (the original from OneDrive, kept on this phone once opened); smaller again: the preview.
+  zoom(b, ev) {
+    if (ev?.target.closest("[data-dy=odconnect], [data-dy=odretry]")) return;
+    const big = b.classList.toggle("big"), box = b.querySelector(".ph[data-ph]");
+    if (box && big && box.dataset.size !== "full") { box.dataset.size = "full"; box.classList.remove("is-on"); fillPhotos(b); }
+  },
+  odconnect: () => reconnect(),
+  odretry: () => retry($("dyPhotos")),
   holoff(b) { return setHidden(b.dataset.id, true); },
   holon(b) { return setHidden(b.dataset.id, false); },
 };

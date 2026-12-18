@@ -8,6 +8,8 @@ import { confirmDelete } from "../../core/confirm.js";
 import { $, esc, today, tagKey } from "../../core/util.js";
 import { S, store, pid, person, mine, find } from "./state.js";
 import { loadPhotos, photoCache } from "./data.js";
+import { preparePhoto, photoBox, fillPhotos, pendingDoc, sendNew, dropItems, thumbDataOf } from "./photos.js";
+import { isOneDrive, isInline } from "../../logic/photos.js";
 import { paintAi, useCloud, wakeCloud, probe, device, aiState } from "./writer.js";
 import { render } from "./diaryui.js";
 import { ico } from "../../core/icons.js";
@@ -123,23 +125,13 @@ function paintTags() {
 // ---------- photos ----------
 function paintPhotos() {
   const host = $("dyEdPhotos"), ed = S.ed; if (!host || !ed) return;
-  host.innerHTML = ed.photos.map((p, i) => `<span class="dy-thumb"><img src="${esc(p.thumb || p.data)}" alt="Photo ${i + 1}"><button type="button" class="mini" data-dy="unphoto" data-i="${i}" aria-label="Remove photo ${i + 1}">✕</button></span>`).join("")
+  host.innerHTML = ed.photos.map((p, i) => `<span class="dy-thumb">${p.old ? photoBox(p, "thumb", "is-thumb") : `<img src="${esc(p.url)}" alt="Photo ${i + 1}">`}<button type="button" class="mini" data-dy="unphoto" data-i="${i}" aria-label="Remove photo ${i + 1}">✕</button></span>`).join("")
     + (ed.photos.length < MAX_PHOTOS ? `<button type="button" class="dy-addphoto" data-dy="photo">${ico("camera")} Add photo</button>` : "");
+  fillPhotos(host);
 }
-// Photos are shrunk on the phone (longest side 1280 px, JPEG) so each fits in one database document.
-async function readPhoto(file) {
-  const bmp = await createImageBitmap(file);
-  const draw = (max, q) => {
-    const k = Math.min(1, max / Math.max(bmp.width, bmp.height)), c = document.createElement("canvas");
-    c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
-    c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
-    return { data: c.toDataURL("image/jpeg", q), w: c.width, h: c.height };
-  };
-  let big = draw(1280, 0.72);
-  if (big.data.length > 700000) big = draw(1000, 0.6);
-  if (big.data.length > 900000) throw new Error("big");
-  return { ...big, thumb: draw(200, 0.6).data };
-}
+// Photos are shrunk on the phone (photos.js): with OneDrive the bytes go there after the entry saves; otherwise (the
+// demo, OneDrive not set up) a smaller JPEG goes in the database as before.
+const readPhoto = preparePhoto;
 
 // ---------- drafts and saving ----------
 export function saveDraft() {
@@ -167,14 +159,15 @@ async function saveEntry() {
   if (!ed.date || ed.date > today()) { edMsg("Pick a day that isn't in the future."); return; }
   const old = ed.id ? find(ed.id) : null, ref = ed.id ? doc(S.diaryCol, ed.id) : doc(S.diaryCol), now = Date.now();
   const batch = writeBatch(S.db);
-  const kept = [];
+  const kept = [], fresh = [];
   for (const p of ed.photos) {
     if (p.old) { kept.push(p.id); continue; }
     const pref = doc(S.photosCol);
-    batch.set(pref, { entry: ref.id, person: pid(), data: p.data, w: p.w, h: p.h, created: now });
+    batch.set(pref, p.big ? pendingDoc(ref.id, p, now) : { entry: ref.id, person: pid(), data: p.data, w: p.w, h: p.h, created: now });
     kept.push(pref.id);
+    if (p.big) fresh.push({ id: pref.id, p });
   }
-  const cover = ed.photos[0]?.thumb || (ed.photos[0]?.old ? old?.cover : null);
+  const cover = await coverOf(ed.photos[0], kept[0], old);
   const entry = {
     person: pid(), date: ed.date, body, tags: parseTags(`${ed.tags},${ed.tagText || ""}`, tagStats(mine()).map((s) => s.tag)), fav: !!old?.fav,
     created: old?.created || now, updated: now,
@@ -184,20 +177,35 @@ async function saveEntry() {
   if (ed.ai) { entry.ai = true; if (ed.notes.trim()) entry.notes = ed.notes.trim(); }
   if (ed.noStyle) entry.noStyle = true;
   if (old?.hideHol?.length) entry.hideHol = old.hideHol; // holiday tags taken off in the reading view stay off
-  if (kept.length) { entry.photos = kept; if (cover) entry.cover = cover; }
+  if (kept.length) { entry.photos = kept; Object.assign(entry, cover); }
   batch.set(ref, entry);
   $("dySave").disabled = true;
   edMsg("Saving…");
   const gone = [...ed.removed];
   try {
     await S.commit(() => batch.commit(), old ? "Changes saved." : "Saved to your diary.");
-    if (gone.length) await S.commit(() => Promise.all(gone.map((id) => deleteDoc(doc(S.photosCol, id)))));
+    if (gone.length) {
+      await S.commit(() => Promise.all(gone.map((g) => deleteDoc(doc(S.photosCol, g.id)))));
+      dropItems(gone.filter((g) => g.item).map((g) => g.item)); // and their OneDrive files (or later, once connected)
+    }
   } finally { const b = $("dySave"); if (b) b.disabled = false; }
+  sendNew(fresh, ref.id, ed.date); // the new photos go up to OneDrive (or wait on this phone) without holding up the page
   photoCache.delete(ref.id);
   store.del(draftKey(ed.id));
   S.ed = null;
   S.flash = { id: ref.id, text: old ? "Changes saved." : "Saved to your diary." };
   location.hash = `#diary/read/${ref.id}`;
+}
+
+// The entry's cover fields, from its first photo: a OneDrive photo gives its id, link and blur; an older inline one
+// keeps (or makes) the small inline thumbnail.
+async function coverOf(p, id, old) {
+  if (!p) return {};
+  if (p.big) return { coverPhoto: id, ...(p.blur ? { coverBlur: p.blur } : {}) };
+  if (p.thumbData) return { cover: p.thumbData };
+  if (isOneDrive(p) || p.pending) return { coverPhoto: id, ...(p.item ? { coverItem: p.item } : {}), ...(p.blur ? { coverBlur: p.blur } : {}) };
+  if (isInline(p)) return { cover: old?.photos?.[0] === id && old?.cover ? old.cover : await thumbDataOf(p.data).catch(() => old?.cover) };
+  return {};
 }
 
 // ---------- events (dispatched from diaryui.js) ----------
@@ -230,9 +238,9 @@ export const actions = {
   async unphoto(b) {
     const i = +b.dataset.i, ph = S.ed?.photos[i]; if (!ph) return;
     const ok = await confirmDelete({ title: `Remove photo ${i + 1}?`, yes: "Remove photo", note: ph.old ? "It goes when you save the entry. Cancel the edit to keep it." : "To get it back you'd add it again.",
-      body: `<p><img src="${esc(ph.thumb || ph.data)}" alt="" style="max-width:120px;max-height:120px;border-radius:10px"></p>` });
+      body: ph.url || isInline(ph) ? `<p><img src="${esc(ph.url || ph.data)}" alt="" style="max-width:120px;max-height:120px;border-radius:10px"></p>` : "" });
     if (!ok || S.ed?.photos[i] !== ph) return;
-    S.ed.photos.splice(i, 1); if (ph.old) S.ed.removed.push(ph.id); paintPhotos();
+    S.ed.photos.splice(i, 1); if (ph.old) S.ed.removed.push({ id: ph.id, item: isOneDrive(ph) ? ph.item : null }); paintPhotos();
   },
   save() { saveEntry(); },
   async discard() {

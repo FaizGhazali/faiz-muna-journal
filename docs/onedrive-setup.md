@@ -3,7 +3,11 @@
 Ledger can keep receipts, bills and payslips in OneDrive. Each phone signs in with Microsoft; files go to
 **OneDrive › Apps › Our Journal › Ledger**, named for you. The journal only keeps a link to each file.
 
-The 📎 buttons stay hidden until the steps below are done and `CLIENT_ID` is filled in.
+Dearly's photos use the same connection (since 18 Dec 2026): they go to **OneDrive › Apps › Our Journal › Dearly**,
+and the diary keeps only a link and a tiny blur. Each photo opened stays on that phone so it shows offline.
+
+The 📎 buttons stay hidden until the steps below are done and `CLIENT_ID` is filled in (without it, Dearly keeps
+photos in the database as before).
 
 ## 1. Decide whose OneDrive
 

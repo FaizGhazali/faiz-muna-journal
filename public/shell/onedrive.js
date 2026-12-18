@@ -1,4 +1,4 @@
-// OneDrive for the family's documents (receipts, bills, payslips): sign in with Microsoft and upload into the
+// OneDrive for the family's documents (receipts, bills, payslips) and Dearly's photos: sign in with Microsoft and upload into the
 // app's own folder, Apps/Our Journal (scope Files.ReadWrite.AppFolder, so the app can't see anything else there).
 // No library and no server: the standard sign-in for a web app (authorization code + PKCE) straight from the
 // phone, then Microsoft Graph. Names and folders come from logic/docs.js. Setup: docs/onedrive-setup.md.
@@ -138,11 +138,39 @@ export async function upload(blob, path, onProgress = () => {}) {
   return { id: item.id, name: item.name, path: `${folder}/${item.name}`, size: item.size ?? blob.size, url: item.webUrl ?? "" };
 }
 
+// ---------- read and remove (Dearly photos) ----------
+const ITEMS = "https://graph.microsoft.com/v1.0/me/drive/items";
+// The file's bytes. Graph answers with a redirect to a short-lived download address, which the browser follows.
+export async function download(itemId) {
+  const r = await fetch(`${ITEMS}/${encodeURIComponent(itemId)}/content`, { headers: { Authorization: `Bearer ${await token()}` } });
+  if (!r.ok) throw await failed(r);
+  return r.blob();
+}
+// OneDrive's own preview (small ≈ 96 px, medium ≈ 176 px, large ≈ 800 px on the longest side), as bytes.
+export async function thumbnail(itemId, size = "large") {
+  const r = await fetch(`${ITEMS}/${encodeURIComponent(itemId)}/thumbnails/0/${size}/content`, { headers: { Authorization: `Bearer ${await token()}` } });
+  if (!r.ok) throw await failed(r);
+  return r.blob();
+}
+// The preview's short-lived address, for an <img> when the browser can't fetch the bytes themselves.
+export async function thumbnailUrl(itemId, size = "large") {
+  const r = await fetch(`${ITEMS}/${encodeURIComponent(itemId)}/thumbnails?select=${size}`, { headers: { Authorization: `Bearer ${await token()}` } });
+  if (!r.ok) throw await failed(r);
+  const url = (await r.json()).value?.[0]?.[size]?.url;
+  if (!url) throw new Error("No preview yet.");
+  return url;
+}
+// Deletes a file (to OneDrive's recycle bin). Already gone counts as done.
+export async function remove(itemId) {
+  const r = await fetch(`${ITEMS}/${encodeURIComponent(itemId)}`, { method: "DELETE", headers: { Authorization: `Bearer ${await token()}` } });
+  if (!r.ok && r.status !== 404) throw await failed(r);
+}
+
 async function failed(r) {
   if (r.status === 401) { const t = store.get(KEY); if (t) store.set(KEY, { ...t, until: 0 }); }
   const j = await r.json().catch(() => ({}));
-  const why = r.status === 401 ? "OneDrive needs you to connect again." : r.status === 507 ? "Your OneDrive is full." : j.error?.message || `OneDrive said no (${r.status}).`;
-  return Object.assign(new Error(why), { connect: r.status === 401 });
+  const why = r.status === 401 ? "OneDrive needs you to connect again." : r.status === 404 ? "That file isn't in this OneDrive." : r.status === 507 ? "Your OneDrive is full." : j.error?.message || `OneDrive said no (${r.status}).`;
+  return Object.assign(new Error(why), { connect: r.status === 401, status: r.status });
 }
 
 // ---------- pictures waiting for OneDrive ----------

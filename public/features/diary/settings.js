@@ -8,7 +8,8 @@ import { MOODS, isMood } from "../../logic/mood.js";
 import { confirmDelete } from "../../core/confirm.js";
 import { $, esc, today } from "../../core/util.js";
 import { S, store, pid, person, mine, find, styleOf } from "./state.js";
-import { removeForever } from "./data.js";
+import { removeForever, photoCache } from "./data.js";
+import { useOneDrive, onedriveOn, reconnect, ownInline, moveMine } from "./photos.js";
 import { device, aiState, aiKey, probe, whereHtml, styleHtml, cloudAskHtml, sizeOf, barHtml } from "./writer.js";
 
 const PAPERS = { cream: "Cream", rose: "Rose", sage: "Sage" };
@@ -66,18 +67,20 @@ export function renderSettings() {
         <li><b>The cloud writer</b> (only if you pick it) sends that entry's notes, plus About you and your style if they're on, to the family's own server on Modal. It writes the entry and keeps nothing. No AI company sees it.</li>
         <li><b>Shared login:</b> both of you sign in with the same family password, so each of you could open the other's diary. Nobody outside the family can.</li>
         <li><b>No tracking:</b> no ads, no analytics, nothing about your diary is logged.</li>
-        <li><b>Photos</b> are made smaller on this device and saved with the entry.</li>
+        <li><b>Photos</b> are made smaller on this device${useOneDrive() ? ", then kept in the family's OneDrive (Apps › Our Journal › Dearly). The diary keeps only a link and a tiny blur, and each photo you've seen stays on this phone so it opens offline. Whoever owns that OneDrive can see the files there" : " and saved with the entry"}.</li>
       </ul>
       <div class="actions"><button type="button" data-dy="export">Download ${esc(p.name)}'s diary as text</button></div>
       <p class="note">For a full backup you can load back in, use Backup (round button, then ⋯). It includes the diary.</p>
       <div class="lbl"><span>Paper colour on this device</span><div class="chips">${Object.entries(PAPERS).map(([k, v]) => `<button type="button" class="chip" data-paper="${k}" aria-pressed="${paperNow === k}">${v}</button>`).join("")}</div></div>
     </section>
+    ${useOneDrive() ? `<section class="panel" aria-labelledby="dyOdTitle" data-title="Photos in OneDrive" id="dyMove"></section>` : ""}
     <section class="panel" aria-labelledby="dyBinTitle" data-title="Recently deleted">
       <h2 id="dyBinTitle">Recently deleted</h2>
       ${deleted.length ? `<p class="note">Deleted entries stay here for 30 days, then go for good.</p><ul class="dy-bin">${deleted.map((e) => `<li><div><b>${esc(titleOf(e))}</b><small>${esc(prettyDate(e.date).date)}</small></div><span class="btns"><button type="button" class="mini" data-dy="restore" data-id="${esc(e.id)}">Restore</button><button type="button" class="mini" data-dy="gone" data-id="${esc(e.id)}">Delete forever</button></span></li>`).join("")}</ul>`
         : `<p class="note">Nothing here. Deleted entries wait here for 30 days, so a slip of the finger can be undone.</p>`}
     </section>`;
   paintAiPage();
+  paintMove(true);
   if (!device) probe();
 }
 
@@ -137,7 +140,46 @@ export function click(ev) {
   return true;
 }
 
+// ---------- moving older photos to OneDrive ----------
+// count: your photos still in the database (null = still counting); busy while moving; last = the result line.
+const mv = { count: null, busy: false, done: 0, total: 0, last: "" };
+function paintMove(recount = false) {
+  const box = $("dyMove"); if (!box) return;
+  if (recount && !mv.busy) ownInline().then((l) => { mv.count = l.length; paintMove(); }).catch(() => { mv.count = -1; paintMove(); });
+  const on = onedriveOn(), n = mv.count;
+  const status = mv.busy ? `<p class="note" role="status">Moving ${mv.done} of ${mv.total}… Keep this page open.</p><div class="g-prog" role="img" aria-label="${mv.done} of ${mv.total} moved"><span style="width:${mv.total ? Math.round((mv.done / mv.total) * 100) : 0}%"></span></div>`
+    : n == null ? `<p class="note">Counting your photos…</p>`
+    : n === -1 ? `<p class="note">Couldn't count your photos. Check the connection and open this page again.</p>`
+    : n === 0 ? `<p class="note">All your photos are in OneDrive.</p>`
+    : `<p class="note">${n} of your photos ${n === 1 ? "is" : "are"} still saved in the diary's database.</p>`;
+  box.innerHTML = `<h2 id="dyOdTitle">Photos in OneDrive</h2>
+    <p class="note">New photos go to the family's OneDrive. OneDrive is ${on ? "connected on this phone" : "not connected on this phone"}.</p>
+    ${status}${mv.last ? `<p class="note" role="status">${esc(mv.last)}</p>` : ""}
+    <div class="actions">${!on ? `<button type="button" class="primary" data-dy="odconnect">Connect OneDrive</button>` : ""}
+      ${on && n > 0 && !mv.busy ? `<button type="button" class="primary" data-dy="odmove">Move my ${n} photo${n === 1 ? "" : "s"} to OneDrive</button>` : ""}</div>`;
+}
+
 export const actions = {
+  odconnect: () => reconnect(),
+  async odmove(b) {
+    if (mv.busy || !(mv.count > 0)) return;
+    const n = mv.count;
+    const ok = await confirmDelete({ title: `Move ${n} photo${n === 1 ? "" : "s"} to OneDrive?`, yes: "Move them",
+      body: `<p>Each photo is uploaded, downloaded again and checked. Only then is its copy taken out of the diary's database, and the entry links to OneDrive instead.</p><p>A photo that doesn't check out stays where it is. Your entries aren't changed.</p>`,
+      note: "It can take a minute. Keep this page open." });
+    if (!ok) return;
+    mv.busy = true; mv.done = 0; mv.total = n; mv.last = ""; paintMove();
+    let out;
+    try { out = await moveMine(({ done, total }) => { mv.done = done; mv.total = total; paintMove(); }); }
+    catch (_) { out = { moved: 0, failed: 0, skipped: 0, stop: "error" }; }
+    mv.busy = false;
+    photoCache.clear(); // the reading view picks up the links
+    mv.last = [out.moved ? `${out.moved} moved.` : "", out.failed ? `${out.failed} couldn't be moved and stayed as they were.` : "", out.skipped ? `${out.skipped} changed meanwhile and were left alone.` : "",
+      out.stop === "connect" ? "OneDrive needs connecting again to carry on." : out.stop === "error" ? "Something went wrong. Nothing was lost: try again." : ""].filter(Boolean).join(" ");
+    paintMove(true);
+    $("dyMove")?.querySelector("button, h2")?.focus?.();
+  },
+
   async remove() {
     aiState.busy = true; paintAiPage();
     try { await ai.remove(aiKey(), device.f16); device.downloaded = false; aiState.msg = ""; } catch (_) { aiState.msg = "Couldn't remove it. Try again."; }

@@ -13,8 +13,8 @@ function row(scans, k) {
   const l = latestOf(scans, k); if (!l) return "";
   const f = BODY_FIELDS[k], w = rangeWord(l.value, l.range);
   const ch = l.change != null && l.change !== 0 ? `${changeText(l.change, f.unit === "%" ? "%" : f.unit.replace(" (≈ L)", ""))} since ${short(l.previousDate)}` : l.previous != null ? `same as ${short(l.previousDate)}` : "";
-  return `<li><span class="bl-l">${esc(f.label)}</span><span class="bl-v">${esc(`${l.value}${unitOf(k)}`)}${w ? ` <span class="c-status s-${w}">${esc(w === "normal" ? "normal range" : w === "under" ? "below range" : "above range")}</span>` : ""}</span>
-    ${ch || l.range ? `<small class="bl-why">${esc([ch, l.range ? `scale's normal ${l.range[0] ?? "up to"}${l.range[0] != null ? "–" : " "}${l.range[1]}${unitOf(k)}` : ""].filter(Boolean).join(" · "))}</small>` : ""}</li>`;
+  return `<li><button class="body-hit" type="button" data-body="${k}" aria-haspopup="dialog"><span class="bl-l">${esc(f.label)}</span><span class="bl-v">${esc(`${l.value}${unitOf(k)}`)}${w ? ` <span class="c-status s-${w}">${esc(w === "normal" ? "normal range" : w === "under" ? "below range" : "above range")}</span>` : ""}</span>
+    ${ch || l.range ? `<small class="bl-why">${esc([ch, l.range ? `scale's normal ${l.range[0] ?? "up to"}${l.range[0] != null ? "–" : " "}${l.range[1]}${unitOf(k)}` : ""].filter(Boolean).join(" · "))}</small>` : ""}</button></li>`;
 }
 
 const kg = (v) => `${Math.round(v * 10) / 10} kg`;
@@ -25,7 +25,7 @@ function barHtml(label, sp, max, muscle) {
   const w = (v) => `${((v / max) * 100).toFixed(2)}%`;
   const parts = muscle ? [["fat", sp.fat, "Fat"], ["mus", sp.muscle, "Skeletal muscle"], ["oth", sp.other, "Other fat-free"]] : [["fat", sp.fat, "Fat"], ["mus", sp.lean, "Fat-free"]];
   return `<div class="bs-bar"><div class="bs-cap"><b>${esc(label)}</b> ${esc(short(sp.date))} · ${esc(kg(sp.total))}</div>
-    <div class="bs-track" role="img" aria-label="${esc(`${label}: ${parts.map(([, v, n]) => `${n} ${kg(v)}`).join(", ")}`)}">${parts.map(([c, v]) => `<span class="bs-${c}" style="width:${w(v)}">${v / max > 0.16 ? esc(kg(v)) : ""}</span>`).join("")}</div></div>`;
+    <div class="bs-track">${parts.map(([c, v]) => `<button type="button" aria-haspopup="dialog" data-body="${({fat:"fatKg",mus:muscle?"skeletalKg":"leanKg",oth:"other"})[c]}" aria-label="${esc(n + " " + kg(v))}" class="bs-${c}" style="width:${w(v)}">${v / max > 0.16 ? esc(kg(v)) : ""}</button>`).join("")}</div></div>`;
 }
 // A small line through every scan of one measurement (no axis: the numbers sit beside it).
 function sparkHtml(series) {
@@ -41,7 +41,7 @@ function sinceHtml(scans) {
   const head = sp ? [moreLess(sp.change.fat, "fat"), sp.muscle ? moreLess(sp.change.muscle, "skeletal muscle") : moreLess(sp.change.lean, "fat-free mass")].filter(Boolean).join(" · ") : "";
   const rows = r.rows.filter((x) => x.change != null).map((x) => {
     const u = unitOf(x.key);
-    return `<li>${sparkHtml(x.series)}<span class="bs-l">${esc(x.label)}<small>${esc(`${x.from}${u} → ${x.to}${u}`)}</small></span><span class="bs-c">${esc(changeText(x.change, x.unit === "%" ? "%" : x.unit === "level" ? "" : x.unit))}</span></li>`;
+    return `<li><button class="body-hit" type="button" data-body="${x.key}" aria-haspopup="dialog">${sparkHtml(x.series)}<span class="bs-l">${esc(x.label)}<small>${esc(`${x.from}${u} → ${x.to}${u}`)}</small></span><span class="bs-c">${esc(changeText(x.change, x.unit === "%" ? "%" : x.unit === "level" ? "" : x.unit))}</span></button></li>`;
   }).join("");
   return `<div class="bs-since"><h3 class="bs-h">Since your first scan</h3>
     <p class="note">${esc(`${r.days} day${r.days === 1 ? "" : "s"}, ${r.n} scans`)}${head ? `: <b>${esc(head)}</b>` : ""}</p>
@@ -59,10 +59,16 @@ export function bodyCardHtml(entries, p, { mine = false } = {}) {
     <div class="actions"><button type="button" class="mini" data-g="scale">${ico("plus")} Add scale report</button></div>` : "";
   const b = last.body, more = MORE_KEYS.filter((k) => b[k] != null);
   const seg = b.seg ? `<details class="sc-seg"><summary>Arms, trunk and legs</summary><table class="sc-table"><thead><tr><th scope="col">Part</th><th scope="col">Muscle</th><th scope="col">Fat</th></tr></thead><tbody>
-      ${Object.entries(SEGMENT_PARTS).map(([k, name]) => { const c = (o) => (o ? [o.kg != null && `${o.kg} kg`, o.pct != null && `${o.pct}%`].filter(Boolean).join(" · ") : "–"); return `<tr><th scope="row">${esc(name)}</th><td>${esc(c(b.seg.muscle?.[k]))}</td><td>${esc(c(b.seg.fat?.[k]))}</td></tr>`; }).join("")}
+      ${Object.entries(SEGMENT_PARTS).map(([k, name]) => { const c = (o) => (o ? [o.kg != null && `${o.kg} kg`, o.pct != null && `${o.pct}%`].filter(Boolean).join(" · ") : "–");
+        const cell = kind => {
+          const item = b.seg[kind]?.[k];
+          return item ? `<button type="button" class="body-cell" data-body="${kind}-${k}" aria-haspopup="dialog" aria-label="${esc(name + " " + kind + " " + c(item))}">${esc(c(item))}</button>` : "–";
+        };
+        return `<tr><th scope="row">${esc(name)}</th><td>${cell("muscle")}</td><td>${cell("fat")}</td></tr>`; }).join("")}
     </tbody></table><p class="note">The % is the scale's own: that part against its normal for you.</p></details>` : "";
   return `<div class="hhead"><h2 class="g-h">${mine ? "Your body composition" : `${esc(p.name)}'s body composition`}</h2>${mine ? `<button type="button" class="g-pill" data-g="scale">${ico("plus")} Scale report</button>` : ""}</div>
     <p class="note">From ${esc(scaleName(b.scale))} on ${esc(short(last.date))}${b.time ? ` at ${esc(b.time)}` : ""}${scans.length > 1 ? ` · ${scans.length} scans` : ""}${b.by === "phone" ? " · read on the phone" : ""}</p>
+    <p class="note">Tap a measurement for its chart and a practical next step.</p>
     ${sinceHtml(scans) || (scans.length === 1 ? `<p class="note">One scan so far. Add the next one (same time of day is best) to see what changed since.</p>` : "")}
     <ul class="bl-lines">${MAIN_KEYS.map((k) => row(scans, k)).join("")}</ul>
     ${more.length ? `<details class="sc-more"><summary>${more.length} more measurements</summary><ul class="bl-lines">${more.map((k) => row(scans, k)).join("")}</ul></details>` : ""}

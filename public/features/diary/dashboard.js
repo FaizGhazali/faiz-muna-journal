@@ -10,6 +10,7 @@ import { viewOnly } from "../../core/owner.js";
 import { draftKey } from "./editor.js";
 import { suggestions } from "./settings.js";
 import { ico } from "../../core/icons.js";
+import { coverHtml, fillPhotos } from "./photos.js";
 
 export function renderDash(fresh) {
   const host = $("diary"), filt = S.filt;
@@ -87,6 +88,7 @@ function paintList() {
     ${some.map(cardHtml).join("")}
     ${left > 0 ? `<button type="button" class="dy-more" data-dy="more">Show more (${left} left)</button>` : ""}`
     : `<div class="dy-empty"><p>Nothing matches.</p>${meant(filt.q)}<button type="button" data-dy="clear">Clear search and filters</button></div>`;
+  fillPhotos(host); // covers: this phone's copy, else OneDrive's preview, the blur until then
 }
 
 // "mkan" found nothing, but there's a #makan tag: offer it.
@@ -104,7 +106,7 @@ function cardHtml(e) {
       <p>${esc(preview(e))}</p>
       ${tagsHtml(e)}
       <span class="sr">${esc(pd.day)}, ${esc(pd.date)}</span></div>
-    ${e.cover ? `<img class="dy-cover" src="${esc(e.cover)}" alt="" loading="lazy">` : isMood(e.mood) ? `<span class="dy-cmood" title="${MOODS[e.mood].label}">${face(e.mood, 30)}</span>` : ""}
+    ${e.cover || e.coverPhoto ? coverHtml(e) : isMood(e.mood) ? `<span class="dy-cmood" title="${MOODS[e.mood].label}">${face(e.mood, 30)}</span>` : ""}
   </a>`;
 }
 

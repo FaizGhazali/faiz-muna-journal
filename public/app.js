@@ -420,6 +420,7 @@ $("signOut").addEventListener("click", async () => {
   await signOut(auth);
   history.replaceState(null, "", location.pathname + location.search); // the page they were on isn't a link the next person opened
   try { await terminate(db); await clearIndexedDbPersistence(db); } catch (_) {}
+  try { await caches.delete("dearly-photos"); } catch (_) {} // Dearly photos kept on this phone (features/diary/photos.js)
   location.reload();
 });
 
