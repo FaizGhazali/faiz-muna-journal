@@ -1531,7 +1531,9 @@ button.mini.primary, a.btn.mini.primary { color: var(--on-accent); font-weight: 
 .rc-n { display: flex; align-items: center; gap: 4px; margin: 0; font-size: 13px; color: var(--muted) }
 .rc-n input { min-width: 0; width: 100% }
 .rc-pickrow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px }
-.rc-pickrow select { flex: 1 1 180px; min-width: 0 }
+.rc-combo { position: relative; flex: 1 1 180px; min-width: 0 }
+.rc-combo input { width: 100% }
+.rc-combo .sk-menu { width: 100%; max-height: 300px }
 .rc-state { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 99px; font-size: 12px; font-weight: 600; background: var(--surface-2) }
 .rc-state.is-alias { background: var(--good-soft) }
 .rc-state.is-suggested { background: color-mix(in oklch, var(--over) 20%, var(--surface)) }

@@ -10,6 +10,7 @@ import { toast } from "../../core/toast.js";
 import { UNITS, amount, money, readItem } from "../../logic/stocky.js";
 import { readReceipt, checkReceipt, matchAll, toBuys, newAliases, niceName, receiptList, buyQty, num, STATUS } from "../../logic/receipt.js";
 import { ledgerShopOf, shopLabel } from "../../logic/shops.js";
+import { findByName } from "../../logic/search.js";
 import { readerReady, shrink, readPicture, readerErrorText, takeShared, hasScannerApp, scannerLink, SAMPLE } from "./receiptread.js";
 import { ownPrefs, profileDocs } from "../../shell/prefs.js";
 import { linkedMode, modeWhy, buyId, newItemId, nextGen, ledgerTxnId, dupReceipt, listTicks, effectsOf, undoPlan, ledgerNear, readAmount } from "../../logic/linked.js";
@@ -153,7 +154,6 @@ function lineHtml(d, l, i, bad, done) {
   const p = S.pantry().find((x) => x.id === l.item), st = l.item ? STATE[l.match] || STATE.manual : null, nw = d.news[i];
   if (done) return `<div class="rc-line${l.skip ? " skip" : ""}"><div class="rc-top"><span class="rc-raw">${esc(l.raw)}</span><b>${money(num(l.lineTotal))}</b></div>
     <small>${l.skip ? "Skipped" : p ? `<a href="#stocky/item/${esc(p.id)}">${esc(p.name)}</a>` : "Not saved"}</small></div>`;
-  const opts = S.pantry().map((x) => `<option value="${esc(x.id)}"${x.id === l.item ? " selected" : ""}>${esc(x.name)}</option>`).join("");
   return `<div class="rc-line${l.skip ? " skip" : ""}${bad ? " bad" : ""}" data-i="${i}">
     <div class="rc-edit">
       <input type="text" name="raw" value="${esc(l.raw)}" maxlength="80" aria-label="Name on the receipt">
@@ -162,7 +162,8 @@ function lineHtml(d, l, i, bad, done) {
     </div>
     ${l.skip ? `<p class="note">Skipped: not added to Stocky. <button type="button" class="linkbtn" data-rc="skip" data-i="${i}">Add it after all</button></p>` : `
     <div class="rc-pickrow">
-      <select name="item" aria-label="Stocky item for ${esc(l.raw)}"><option value=""${l.item || nw ? "" : " selected"}>Pick an item…</option>${opts}<option value="new"${nw ? " selected" : ""}>+ New item</option></select>
+      <div class="rc-combo"><input type="search" name="itemq" value="${esc(nw ? "" : p?.name || "")}" autocomplete="off" enterkeyhint="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-label="Stocky item for ${esc(l.raw)}" placeholder="${nw ? "New item, see below" : "Search your items…"}">
+        <div class="sk-menu" role="listbox" aria-label="Stocky items" data-rc-menu hidden></div></div>
       ${st ? `<span class="rc-state is-${l.match || "manual"}">${ico(st[0])} ${st[1]}</span>` : ""}
       ${l.match === "suggested" ? `<button type="button" class="mini primary" data-rc="yes" data-i="${i}" aria-label="Yes, it's ${esc(p?.name || "")}">${ico("check")} Yes</button>` : ""}
       <button type="button" class="mini" data-rc="skip" data-i="${i}" aria-pressed="false">Skip</button>
@@ -284,7 +285,7 @@ async function save(f) {
   const rec = asReceipt(d);
   if (!rec.date) { say("Pick the receipt's date."); return; }
   const open = rec.lines.map((l, i) => ({ l, i })).filter(({ l, i }) => l.lineTotal > 0 && !l.skip && !l.item && !d.news[i]);
-  if (open.length) { say(`Pick an item for ${open.length} line${open.length === 1 ? "" : "s"}, or Skip ${open.length === 1 ? "it" : "them"}.`); f.querySelector(`[data-i="${open[0].i}"] select`)?.focus(); return; }
+  if (open.length) { say(`Pick an item for ${open.length} line${open.length === 1 ? "" : "s"}, or Skip ${open.length === 1 ? "it" : "them"}.`); f.querySelector(`[data-i="${open[0].i}"] [name="itemq"]`)?.focus(); return; }
   if (dupReceipt({ ...rec, id: r.id, notDup: r.notDup }, receipts)) { say("This may be a receipt you already scanned. Open it, or say they're separate purchases."); f.querySelector(".rc-dup a")?.focus(); return; }
   // Stable ids for everything this save writes (logic/linked.js): a retry after a failure writes the same docs.
   const gen = nextGen(r), kinds = S.kinds().map((k) => k.id), made = [], pantry = [...S.pantry()];
@@ -392,10 +393,10 @@ async function remove(id) {
 // ---------- events (on #stocky; only data-rc / data-rcform things) ----------
 const openId = () => decodeURIComponent(location.hash.match(/^#stocky\/receipt\/([^/]+)/)?.[1] ?? "");
 export function wireReceipts(host) {
-  const draftFor = (el) => { const f = el.closest("[data-rcform]"); const r = f && receipts.find((x) => x.id === f.dataset.rcform); return r && { f, d: draftOf(r) }; };
   host.addEventListener("click", async (ev) => {
     const b = ev.target.closest("[data-rc]"); if (!b) return;
     const act = b.dataset.rc, x = draftFor(b), i = Number(b.dataset.i);
+    if (act === "pick" && x) { pickItem(host, x, b.closest("[data-i]"), b.dataset.id); return; }
     if (act === "sample") readFile(null);
     if (act === "filter") { filter = b.dataset.v; S.refresh(true); }
     if (act === "del") await remove(b.closest("[data-rcform]").dataset.rcform);
@@ -415,20 +416,13 @@ export function wireReceipts(host) {
     if (ev.target.matches("[data-rc-file]")) { const file = ev.target.files?.[0]; ev.target.value = ""; if (file) readFile(file); return; }
     const x = draftFor(ev.target); if (!x) return;
     const row = ev.target.closest("[data-i]"), i = row ? Number(row.dataset.i) : null, l = i != null ? x.d.lines[i] : null;
-    if (ev.target.name === "item") {
-      delete x.d.news[i]; delete l.amount;
-      if (ev.target.value === "new") { x.d.news[i] = { name: niceName(l.raw), unit: "", pack: "" }; delete l.item; delete l.match; }
-      else if (ev.target.value) { l.item = ev.target.value; l.match = "manual"; }
-      else { delete l.item; delete l.match; }
-      S.refresh(true);
-      host.querySelector(`[data-i="${i}"] ${x.d.news[i] ? '[name="newUnit"]' : "select"}`)?.focus();
-    }
     if (ev.target.name === "newUnit") x.d.news[i].unit = ev.target.value;
   });
   host.addEventListener("input", (ev) => {
     if (ev.target.name === "lgAmount" || ev.target.name === "lgAccount") { const f = lgForms.get(openId()); if (f) f[ev.target.name === "lgAmount" ? "amount" : "account"] = ev.target.value; return; }
     const x = draftFor(ev.target); if (!x) return;
     x.f.dataset.dirty = "1";
+    if (ev.target.name === "itemq") { paintItems(ev.target, true); return; }
     const n = ev.target.name, row = ev.target.closest("[data-i]"), i = row ? Number(row.dataset.i) : null;
     if (["shop", "date", "total"].includes(n)) x.d[n] = ev.target.value;
     if (i != null && ["raw", "qty", "lineTotal", "amount"].includes(n)) {
@@ -439,8 +433,53 @@ export function wireReceipts(host) {
     if (i != null && n === "newPack") x.d.news[i].pack = ev.target.value;
     if (["total", "qty", "lineTotal"].includes(n)) { const c = x.f.querySelector("[data-rc-check]"); if (c) c.innerHTML = checkHtml(x.d); }
   });
+  host.addEventListener("focusin", (ev) => { if (ev.target.name === "itemq" && draftFor(ev.target)) { ev.target.select(); paintItems(ev.target, true); } });
+  host.addEventListener("focusout", (ev) => {
+    if (ev.target.name !== "itemq") return;
+    const box = ev.target.closest(".rc-combo");
+    if (box.contains(ev.relatedTarget)) return; // tapping an option
+    paintItems(ev.target, false);
+    const x = draftFor(ev.target), l = x?.d.lines[Number(ev.target.closest("[data-i]").dataset.i)];
+    if (l && !x.d.news[Number(ev.target.closest("[data-i]").dataset.i)]) ev.target.value = S.pantry().find((q) => q.id === l.item)?.name || ""; // nothing picked: back to what was
+  });
+  host.addEventListener("keydown", (ev) => {
+    if (ev.target.name !== "itemq") return;
+    const menu = ev.target.closest(".rc-combo").querySelector("[data-rc-menu]");
+    if (ev.key === "Escape" && !menu.hidden) { ev.preventDefault(); ev.stopPropagation(); paintItems(ev.target, false); }
+    if (ev.key === "ArrowDown" && !menu.hidden) { ev.preventDefault(); menu.querySelector("button")?.focus(); }
+    if (ev.key === "Enter") { ev.preventDefault(); const first = !menu.hidden && menu.querySelector("[data-rc=pick]"); if (first && !first.closest(".close")) first.click(); }
+  });
   host.addEventListener("submit", (ev) => {
     if (ev.target.matches("[data-rcform]")) { ev.preventDefault(); save(ev.target); }
     if (ev.target.matches("[data-rclg]")) { ev.preventDefault(); ledgerSave(ev.target); }
   });
+}
+
+// ---------- the item search on a line (replaces a long dropdown) ----------
+// Typing filters the Stocky items by name (findByName: every word, any order, "Did you mean" on a typo); focusing
+// with an item already picked lists them all. "+ New item" is always last, named after what's typed.
+function paintItems(input, open) {
+  const menu = input.closest(".rc-combo").querySelector("[data-rc-menu]"), items = S.pantry();
+  const row = input.closest("[data-i]"), l = draftFor(input)?.d.lines[Number(row.dataset.i)];
+  if (!open) { menu.hidden = true; menu.innerHTML = ""; input.setAttribute("aria-expanded", "false"); return; }
+  const picked = items.find((q) => q.id === l?.item), q = input.value.trim();
+  const { hits, close } = !q || (picked && q === picked.name) ? { hits: items, close: [] } : findByName(items, q);
+  const opt = (x, cls = "") => `<div class="sk-opt${cls}" role="option" aria-selected="${x.id === l?.item}"><button type="button" data-rc="pick" data-id="${esc(x.id)}">${esc(x.name)} <small>${esc(x.unit)}</small></button></div>`;
+  const list = hits.length ? hits.map((x) => opt(x)).join("") : close.length ? `<p class="note">Nothing called “${esc(q)}”. Did you mean</p>${close.map((x) => opt(x)).join("")}` : `<p class="note">No item called “${esc(q)}” yet.</p>`;
+  const fresh = q && !(picked && q === picked.name) ? q : "";
+  menu.innerHTML = list + `<div class="sk-opt new" role="option"><button type="button" data-rc="pick" data-id="new">+ New item${fresh ? ` “${esc(fresh)}”` : ""}</button></div>`;
+  menu.hidden = false;
+  input.setAttribute("aria-expanded", "true");
+}
+// The open review form an element is in, with its draft.
+const draftFor = (el) => { const f = el.closest("[data-rcform]"); const r = f && receipts.find((x) => x.id === f.dataset.rcform); return r && { f, d: draftOf(r) }; };
+function pickItem(host, x, row, id) {
+  const i = Number(row.dataset.i), l = x.d.lines[i], input = row.querySelector('[name="itemq"]');
+  const typed = input?.value.trim(), was = S.pantry().find((q) => q.id === l.item);
+  delete x.d.news[i]; delete l.amount;
+  if (id === "new") { x.d.news[i] = { name: typed && typed !== was?.name ? typed : niceName(l.raw), unit: "", pack: "" }; delete l.item; delete l.match; }
+  else { l.item = id; l.match = "manual"; }
+  x.f.dataset.dirty = "1";
+  S.refresh(true);
+  host.querySelector(`[data-i="${i}"] ${x.d.news[i] ? '[name="newUnit"]' : '[name="amount"]'}`)?.focus();
 }
