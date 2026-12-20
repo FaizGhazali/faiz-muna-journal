@@ -3631,3 +3631,118 @@ details > summary, .dy-fail summary, .sk-part summary, .sh-fold summary, .cal-mo
 /* Dearly: the photo label under the photos (editor) and in the reading view */
 .dy-labelfield { display: block; margin-top: 14px; }
 .dy-phlabel { margin: 6px 0 0; }
+
+/* Mastery (Grow → Pursuits, features/mastery/masteryui.js). --u = the universe's own colour (a chart slot), decoration only:
+   art, the XP bar, the ring and earned badges. Actions keep the one action colour. */
+.ms-page { display: grid; gap: 14px }
+.ms-emblem .ms-ring, .ms-page svg .ms-ring { fill: color-mix(in oklch, var(--u) 14%, var(--surface)); stroke: color-mix(in oklch, var(--u) 45%, var(--line)); stroke-width: 2 }
+.ms-fill { fill: color-mix(in oklch, var(--u) 30%, var(--surface)) }
+.ms-line { fill: none; stroke: var(--ink); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round }
+.ms-dots circle { fill: var(--s8) }
+.ms-card { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 14px; align-items: center; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--bg); color: var(--ink); text-decoration: none; transition: border-color .15s, transform .15s }
+.ms-card:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)) }
+.ms-card:active { transform: scale(.99) }
+.ms-cardart { position: relative; width: 96px; height: 96px; display: block }
+.ms-cardart svg { position: absolute; inset: 0; width: 100%; height: 100% }
+.ms-ringpct { transform: rotate(-90deg) }
+.ms-ringpct circle { fill: none; stroke: var(--u); stroke-width: 6; stroke-linecap: round }
+.ms-cardtxt { display: grid; gap: 3px; justify-items: start }
+.ms-cardtxt b { font: 650 20px/1.2 var(--display) }
+.ms-cardtxt > span { color: var(--muted); font-size: 14px; line-height: 1.4 }
+.ms-cardtxt .gtag { grid-column: 1; margin-top: 4px }
+.ms-cardtxt .gtag.on, .ms-tags .gtag.on { color: var(--accent); border-color: var(--accent); background: var(--accent-soft) }
+
+.ms-hero { display: grid; gap: 12px; background: linear-gradient(170deg, color-mix(in oklch, var(--u) 12%, var(--surface)), var(--surface) 60%) }
+.ms-herotop { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 14px; align-items: center }
+.ms-heroart svg { width: 92px; height: 92px; display: block }
+.ms-heroinfo h2 { margin: 2px 0 4px; font-size: 26px }
+.ms-rank { display: flex; align-items: center; gap: 12px }
+.ms-rank div { display: grid }
+.ms-rank b { font: 650 22px/1.2 var(--display) }
+.ms-rank span:not(.ms-medal) { color: var(--muted); font-size: 13px }
+.ms-medal { width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; font: 700 20px var(--display); background: var(--gold); color: var(--on-gold); box-shadow: inset 0 0 0 3px color-mix(in oklch, var(--gold) 70%, white), 0 1px 0 var(--line) }
+.ms-xp, .ms-trackbar { height: 10px; border-radius: 99px; background: var(--surface-2); overflow: hidden }
+.ms-trackbar { height: 6px; margin: 2px 0 6px }
+.ms-xp i, .ms-trackbar i { display: block; height: 100%; border-radius: 99px; background: var(--u); transition: width .6s var(--ease) }
+.ms-ladder { list-style: none; margin: 4px 0 0; padding: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2px; position: relative }
+.ms-ladder li { display: grid; justify-items: center; gap: 3px; text-align: center; position: relative; color: var(--muted) }
+.ms-ladder li::before { content: ""; position: absolute; top: 7px; left: -50%; width: 100%; height: 2px; background: var(--line); z-index: 0 }
+.ms-ladder li:first-child::before { display: none }
+.ms-ladder li.is-past::before, .ms-ladder li.is-now::before { background: var(--u) }
+.ms-ladder i { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--line); background: var(--surface); position: relative; z-index: 1 }
+.ms-ladder .is-past i { background: var(--u); border-color: var(--u) }
+.ms-ladder .is-now i { background: var(--gold); border-color: var(--on-gold); transform: scale(1.25) }
+.ms-ladder span { font-size: 11px; line-height: 1.2; overflow-wrap: normal; hyphens: manual }
+.ms-ladder .is-now span { color: var(--ink); font-weight: 650; letter-spacing: -.01em }
+.ms-ladder small { font-size: 10px; font-variant-numeric: tabular-nums }
+.ms-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px }
+.ms-tiles div { display: grid; gap: 2px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface) }
+.ms-tiles b { font: 650 22px/1.1 var(--display); font-variant-numeric: tabular-nums }
+.ms-tiles b small { font: 500 13px var(--body); color: var(--muted) }
+.ms-tiles span { font-size: 12px; color: var(--muted) }
+.ms-fav .ico { color: var(--s8) }
+.ms-stars { color: var(--gold); letter-spacing: 1px; font-size: 14px; white-space: nowrap }
+.ms-hero.ms-cheer { animation: mscheer 1.1s var(--ease) }
+.ms-hero.ms-cheer .ms-medal { animation: msmedal .9s var(--ease) }
+@keyframes mscheer { 0% { box-shadow: 0 0 0 0 color-mix(in oklch, var(--gold) 70%, transparent) } 40% { box-shadow: 0 0 0 10px color-mix(in oklch, var(--gold) 25%, transparent) } 100% { box-shadow: 0 0 0 0 transparent } }
+@keyframes msmedal { 0% { transform: scale(1) rotate(0) } 35% { transform: scale(1.25) rotate(-8deg) } 70% { transform: scale(.96) rotate(4deg) } 100% { transform: scale(1) rotate(0) } }
+
+.ms-next { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 14px; align-items: start; border-color: color-mix(in oklch, var(--u) 40%, var(--line)) }
+.ms-next.is-done { display: block }
+.ms-nextart svg { width: 72px; height: 72px; display: block; border-radius: 16px; background: color-mix(in oklch, var(--u) 12%, var(--surface)) }
+.ms-nexttxt { display: grid; gap: 6px; min-width: 0 }
+.ms-nexttxt h2 { margin: 0 }
+.ms-nexttxt .detail { margin: 0; color: var(--muted); font-size: 14px }
+.ms-year { color: var(--muted); font-weight: 400 }
+.ms-tip { margin: 0; padding: 8px 10px; border-radius: 10px; background: var(--butter); font-size: 14px; line-height: 1.45 }
+.ms-tip .ico { vertical-align: -3px }
+
+.ms-medals { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px }
+.ms-medals li { display: grid; justify-items: center; gap: 2px; text-align: center; padding: 12px 8px; border: 1px dashed var(--line); border-radius: 14px; color: var(--muted) }
+.ms-medals li b { font-size: 14px; color: var(--muted) }
+.ms-medals li span:last-child { font-size: 12px }
+.ms-badgeart { width: 52px; height: 52px; display: grid; place-items: center; border-radius: 50%; background: var(--surface-2); filter: grayscale(1); opacity: .55 }
+.ms-badgeart svg { width: 40px; height: 40px }
+.ms-medals li.is-got { border: 1px solid color-mix(in oklch, var(--gold) 60%, var(--line)); background: color-mix(in oklch, var(--gold) 12%, var(--surface)); color: var(--ink) }
+.ms-medals li.is-got b { color: var(--ink) }
+.ms-medals li.is-got .ms-badgeart { filter: none; opacity: 1; background: var(--gold); box-shadow: inset 0 0 0 3px color-mix(in oklch, var(--gold) 70%, white) }
+
+.ms-trackhead { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; gap: 12px; align-items: center }
+.ms-trackhead h2 { margin: 0 }
+.ms-trackart svg { width: 48px; height: 48px; display: block; border-radius: 12px; background: color-mix(in oklch, var(--u) 12%, var(--surface)) }
+.ms-track.is-done .count { color: var(--good) }
+.ms-track > .note { margin: 6px 0 4px }
+.ms-addbtn { margin: 6px 0 2px }
+.ms-items { list-style: none; margin: 4px 0 0; padding: 0; display: grid }
+.ms-item { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 4px 10px; padding: 8px 4px; border-top: 1px solid var(--line); scroll-margin: 90px }
+.ms-item:first-child { border-top: 0 }
+.ms-item.lflash { animation: lflash 1.8s ease-out }
+.ms-tick { width: 44px; height: 44px; padding: 0; display: grid; place-items: center; border-radius: 50%; border: 2px solid var(--line); background: var(--surface); color: var(--on-accent); transition: background .2s var(--ease), border-color .2s }
+.ms-item.is-done .ms-tick { background: var(--good); border-color: var(--good) }
+.ms-item.is-done .ms-tick .ico { animation: mstick .35s var(--ease) }
+.ms-item.is-now .ms-tick { border-color: var(--u); border-style: dashed }
+.ms-item.is-skip .ms-head b { text-decoration: line-through; color: var(--muted) }
+.ms-item.is-done .ms-head b { color: var(--muted) }
+@keyframes mstick { from { transform: scale(.3) } to { transform: scale(1) } }
+.ms-body { min-width: 0 }
+.ms-head { display: grid; gap: 2px; justify-items: start; width: 100%; min-height: 44px; padding: 4px 0; text-align: left; background: none; border: 0; border-radius: 8px; color: var(--ink); font: inherit; cursor: pointer }
+.ms-head b { font-size: 16px; font-weight: 650 }
+.ms-meta { font-size: 13px; color: var(--muted) }
+.ms-tags { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 2px }
+.ms-more { display: grid; gap: 10px; padding: 4px 0 10px }
+.ms-more p { margin: 0; line-height: 1.45 }
+.ms-rate { display: flex; flex-wrap: wrap; align-items: center; gap: 2px }
+.ms-star { width: 44px; height: 44px; padding: 0; border: 0; background: none; font-size: 26px; line-height: 1; color: var(--muted) }
+.ms-star[aria-pressed="true"] { color: var(--gold) }
+.ms-noteform, .ms-addform { display: grid; gap: 6px }
+.ms-noteform textarea { width: 100%; resize: vertical }
+.ms-addform { padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); margin: 6px 0 }
+.ms-addrow { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 8px }
+.ms-addrow label { display: grid; gap: 4px; font-size: 13px; color: var(--muted) }
+.ms-addrow input, .ms-addrow select { width: 100%; min-width: 0 }
+@media (max-width: 420px) {
+  .ms-ladder span { font-size: 10px }
+  .ms-tiles b { font-size: 19px }
+  .ms-next { grid-template-columns: 1fr } .ms-nextart { display: none }
+}
+@media (prefers-reduced-motion: reduce) { .ms-hero.ms-cheer, .ms-hero.ms-cheer .ms-medal, .ms-item.is-done .ms-tick .ico, .ms-item.lflash { animation: none } }

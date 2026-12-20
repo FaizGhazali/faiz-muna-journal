@@ -29,6 +29,7 @@ export const DASH = {
   hbview: { line: "A month of habits, one ring each, until they're simply you." },
   train: { line: "One easy session at a time, all the way to race day." },
   crochet: { line: "Patterns to make, one round at a time." },
+  mastery: { line: "Story worlds to master, one film at a time." },
   mood: { line: "How our days felt, and what goes with the good ones." },
   fitness: { line: "How each run went, and how it's changing." },
   mealsets: { line: "Our foods and the meals we make often." },

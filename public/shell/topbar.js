@@ -5,10 +5,10 @@ import { $, esc } from "../core/util.js";
 import { spot } from "../core/spots.js";
 
 // Each journal's picture leads the bar (core/spots.js); Grow's pages show Grow's.
-const SPOT_OF = { grow: "weight", home: "weight", activities: "weight", hbview: "weight", train: "weight", crochet: "weight", fitness: "weight",
+const SPOT_OF = { grow: "weight", home: "weight", activities: "weight", hbview: "weight", train: "weight", crochet: "weight", mastery: "weight", fitness: "weight",
   meals: "meals", mealsets: "meals", diary: "diary", stocky: "stocky", ledger: "ledger" };
 const PAGES = { today: "Today", grow: "Grow Today", home: "Health", meals: "Meals", ledger: "Ledger", diary: "Dearly", stocky: "Stocky", mealsets: "Meal sets", soon: "Coming soon",
-  guide: "Show me how", calendar: "Calendar", activities: "Pursuits", hbview: "Habits", train: "Running", crochet: "Crochet", fitness: "Fitness", mood: "Mood" };
+  guide: "Show me how", calendar: "Calendar", activities: "Pursuits", hbview: "Habits", train: "Running", crochet: "Crochet", mastery: "Mastery", fitness: "Fitness", mood: "Mood" };
 
 export function initTopBar() {
   const app = $("app"), bar = document.createElement("button");

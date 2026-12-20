@@ -19,7 +19,7 @@ test("ids are unique and every guide from Show me how is still there", () => {
 });
 
 test("every feature has words, a known journal, access and a handler that resolves", () => {
-  const known = new Set(["home", "grow", "meals", "mealsets", "diary", "stocky", "ledger", "calendar", "crochet", "train", "activities"]);
+  const known = new Set(["home", "grow", "meals", "mealsets", "diary", "stocky", "ledger", "calendar", "crochet", "mastery", "train", "activities"]);
   for (const f of FEATURES) {
     assert.ok(f.title && f.blurb && f.icon, f.id);
     assert.ok(JOURNAL_NAMES[f.journal], `${f.id} journal`);

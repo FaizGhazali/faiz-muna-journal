@@ -11,8 +11,8 @@ export const GROW_TABS = [
   { id: "habits", label: "Habits", href: "#habits" },
   { id: "pursuits", label: "Pursuits", href: "#activities" },
 ];
-// Page (view id) → Grow tab. Running and the fitness detail are Health's; Crochet and My list are Pursuits'.
-const TAB_OF = { grow: "today", home: "health", baseline: "health", train: "health", fitness: "health", hbview: "habits", activities: "pursuits", crochet: "pursuits" };
+// Page (view id) → Grow tab. Running and the fitness detail are Health's; Crochet, Mastery and My list are Pursuits'.
+const TAB_OF = { grow: "today", home: "health", baseline: "health", train: "health", fitness: "health", hbview: "habits", activities: "pursuits", crochet: "pursuits", mastery: "pursuits" };
 export const growTab = (view) => TAB_OF[view] || null;
 
 // Which page (view id) a hash opens. `home` = what an empty hash opens (the journal picked on the wheel).
@@ -25,6 +25,7 @@ export function viewOf(hash, home) {
   if (h === "#activities" || h === "#pursuits") return "activities";
   if (h === "#habits") return "hbview";
   if (/^#crochet(\/|$)/.test(h)) return "crochet";
+  if (/^#mastery(\/|$)/.test(h)) return "mastery";
   if (/^#train(\/|$)/.test(h)) return "train";
   if (h.startsWith("#fitness")) return "fitness";
   if (/^#calendar(\/|$)/.test(h)) return "calendar";

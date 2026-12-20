@@ -29,6 +29,7 @@ import { initCalendar, startCalendar, stopCalendar, refreshCalendar, calendarNex
 import { initInsights, refreshInsights, stopInsights, contextCard, wireContext } from "./features/insights/insightsui.js";
 import { withEntryRuns } from "./logic/training.js";
 import { initCrochet, refreshCrochet, crochetResume, restCrochet } from "./features/crochet/crochetui.js";
+import { initMastery, refreshMastery } from "./features/mastery/masteryui.js";
 import { initTraining, startTraining, stopTraining, refreshTraining, workoutList, workoutsState, trainToday, trainWeek, trainRange, quickLog, quickImport, logSession } from "./features/training/trainui.js";
 import { initGrow, refreshGrow } from "./features/grow/growui.js";
 import { initMatch, resetMatch } from "./features/grow/matchui.js";
@@ -152,6 +153,7 @@ initActivities({ db, people, commit, exercisedToday, entries: withTraining, diar
 initBrainDump({ db, commit }); // ✎ above the wheel: a bug or idea straight into your Ideas, from any page
 initTraining({ db, commit, people, entries: allEntries, token: readerToken, onChange: () => { render(); refreshMove(); } }); // render() also redraws the Calendar // Running plan, a section of Activities (#train)
 initCrochet({ peek: DEMO, signIn: (id) => exitDemo(`#crochet/${id}`), onChange: () => refreshMove() }); // a section of Activities (#crochet); the demo only gets a sneak peek
+initMastery({ nameOf }); // Grow → Pursuits → Mastery (#mastery): story worlds to work through, the signed-in person's own progress
 initPeek(); // the same sneak peek on the landing page
 // Grow (the journal that was Weight): Today's intro, Quick log, the focus line and Health's summary cards.
 // Fitness Match (Health card + My journey): each person's own runs, watch workouts and journal entry runs joined once by
@@ -331,6 +333,7 @@ function refreshAll() {
   render();
   refreshActivities();
   refreshCrochet();
+  refreshMastery();
   refreshTraining();
   refreshMeals();
   refreshDiary();
