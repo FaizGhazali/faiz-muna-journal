@@ -45,7 +45,9 @@ export function reviewBody(entry, entries, { cm, original, saving = false } = {}
     const unit = f.unit === "%" ? "%" : f.unit ? " " + f.unit.replace(" (≈ L)", "") : "";
     const display = n => round(n) + unit;
     const issue = (level, msg) => flag([f.metric], level, f.label + " · " + msg, f.key);
-    const band = rangeWord(value, b.ranges?.[f.key]);
+    // Outside the scale's own printed range is a reading, not a typo: it's shown on the measurement's
+    // sheet, never asked about when saving (an over-range weight, fat or BMI isn't an entry error).
+    const band = saving ? null : rangeWord(value, b.ranges?.[f.key]);
     if (band === "under" || band === "over") {
       const [lo,hi] = b.ranges[f.key];
       // A large gap from a printed reference also merits verification on a first scan.

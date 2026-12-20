@@ -92,3 +92,16 @@ test("percentages and muscle subsets can be checked without a weight", () => {
   assert.ok(flags.some(i=>i.keys.includes("proteinPct")));
   assert.ok(flags.some(i=>i.keys.includes("skeletalKg")));
 });
+
+test("saving a real report that's over the scale's ranges asks nothing (ranges aren't entry errors)", () => {
+  // Arboleaf, 20 Dec 2026: weight, fat, BMI, skeletal muscle, visceral all over the printed range, every number consistent.
+  const ranges = { weight:[53.47,72.25], fatKg:[7.62,15.23], skeletalKg:[27.25,33.31], bmi:[18.5,25], fatPct:[6,25],
+    visceral:[1,10], musclePct:[55,67.2], subFatKg:[7.09,13.76], skeletalPct:[33.1,40.4], proteinPct:[11.7,14.2],
+    proteinKg:[9.6,11.74], subFatPct:[8.6,16.7], leanKg:[48.62,59.43], whr:[0,.9] };
+  const body = { scale:"arboleaf", weight:82.4, bmi:28.5, fatPct:23.5, fatKg:19.36, skeletalKg:40.7, leanKg:63.1,
+    visceral:11, waterPct:55.2, bmr:1731, score:70.7, softLeanKg:59.9, musclePct:72.7, skeletalPct:49.4, waterKg:45.5,
+    proteinKg:14.3, proteinPct:17.4, boneKg:3.21, bonePct:3.9, subFatPct:20.2, subFatKg:16.64, smi:8.5, whr:.93, idealKg:74.16, ranges };
+  const entry = { person:"a", date:"2026-12-20", weight:82.4, body };
+  assert.deepEqual(reviewBody(entry, [], { saving:true, cm:170 }), []);
+  assert.ok(reviewBody(entry, [], { cm:170 }).some(i => i.focus === "fatKg"), "the measurement sheet still shows it");
+});
