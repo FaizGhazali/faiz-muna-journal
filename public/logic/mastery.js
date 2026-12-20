@@ -107,12 +107,99 @@ export function cleanItem(input, trackIds) {
   if (yearText && !(Number.isInteger(year) && year >= 1800 && year <= 2200)) return { ok: false, why: "The year should be like 1986." };
   const minsText = String(input.mins ?? "").trim(), mins = minsText ? Number(minsText) : null;
   if (minsText && !(Number.isInteger(mins) && mins > 0 && mins <= MINS_MAX)) return { ok: false, why: "Minutes should be a whole number, like 120." };
-  const note = String(input.note || "").trim().slice(0, NOTE_MAX);
+  const note = String(input.note || "").trim().slice(0, NOTE_MAX), tip = String(input.tip || "").trim().slice(0, NOTE_MAX);
+  const link = String(input.link || "").trim();
+  if (link && !/^https?:\/\/[^\s<>"]+\.[^\s<>"]+$/i.test(link)) return { ok: false, why: "The link should start with https://" };
   const item = { title, track: input.track, kind };
   if (year) item.year = year;
   if (mins) item.mins = mins;
   if (note) item.note = note;
+  if (tip) item.tip = tip;
+  if (link) item.link = link;
+  if (input.optional) item.optional = true;
   return { ok: true, item };
+}
+
+// ---------- universes the family makes in the app (decided 20 Dec 2026: "I can't make Dune from the system") ----------
+// masteryWorlds/{auto id} → { name, tagline, blurb, tint, ranks: [] | [6 names], tracks: [{ id, name, intro, badge,
+// items: [{ id, title, kind, year?, mins?, note?, tip?, link?, optional? }] }], by, created, updated }. Shared by both
+// people (the shared catch-all in firestore.rules); each person's progress on it stays in their own prefs, as above.
+export const NAME_MAX = 60, TAGLINE_MAX = 100, BLURB_MAX = 280, STEP_MAX = 60, INTRO_MAX = 200, BADGE_MAX = 40, RANK_MAX = 24;
+export const STEPS_MAX = 20, ITEMS_MAX = 300, PASTE_MAX = 60;
+export const TINTS = [
+  { id: "--s7", label: "Violet" }, { id: "--s1", label: "Blue" }, { id: "--s3", label: "Green" }, { id: "--s4", label: "Amber" },
+  { id: "--s2", label: "Orange" }, { id: "--s8", label: "Red" }, { id: "--s5", label: "Pink" }, { id: "--s6", label: "Leaf" },
+];
+const line = (v, max) => String(v ?? "").trim().replace(/\s+/g, " ").slice(0, max);
+
+/** A fresh id: prefix + time + a little randomness, so two phones never make the same one. */
+export const newId = (prefix, now = Date.now(), rand = Math.random()) => `${prefix}-${now.toString(36)}${Math.floor(rand * 1679616).toString(36).padStart(4, "0")}`;
+
+/** Checks a universe's own fields: { ok, world } or { ok: false, why }. ranks: six names, or none (the usual ranks). */
+export function cleanWorld(input) {
+  const name = line(input.name, NAME_MAX + 1);
+  if (!name) return { ok: false, why: "Give it a name, like Dune." };
+  if (name.length > NAME_MAX) return { ok: false, why: `Keep the name under ${NAME_MAX} characters.` };
+  const tint = TINTS.some((t) => t.id === input.tint) ? input.tint : TINTS[0].id;
+  const ranks = (Array.isArray(input.ranks) ? input.ranks : []).map((r) => line(r, RANK_MAX));
+  const filled = ranks.filter(Boolean).length;
+  if (filled && (filled !== RANK_AT.length || ranks.length !== RANK_AT.length)) return { ok: false, why: `Name all ${RANK_AT.length} ranks, or leave them all empty for the usual ones.` };
+  return { ok: true, world: { name, tagline: line(input.tagline, TAGLINE_MAX), blurb: String(input.blurb || "").trim().slice(0, BLURB_MAX), tint, ranks: filled ? ranks : [] } };
+}
+
+/** Checks a step: { ok, step } (without id or items) or { ok: false, why }. No badge name = the step's own name. */
+export function cleanStep(input) {
+  const name = line(input.name, STEP_MAX + 1);
+  if (!name) return { ok: false, why: "Give the step a name, like The novels." };
+  if (name.length > STEP_MAX) return { ok: false, why: `Keep the step's name under ${STEP_MAX} characters.` };
+  return { ok: true, step: { name, intro: String(input.intro || "").trim().slice(0, INTRO_MAX), badge: line(input.badge, BADGE_MAX) || name } };
+}
+
+/** Steps typed one per line (blank lines dropped, at most STEPS_MAX) → [{ id, name, intro, badge, items: [] }]. */
+export function stepsFromLines(text, now = Date.now()) {
+  return String(text || "").split(/\r?\n/).map((l) => line(l, STEP_MAX)).filter(Boolean).slice(0, STEPS_MAX)
+    .map((name, i) => ({ id: newId("s", now + i), name, intro: "", badge: name, items: [] }));
+}
+
+// Words in a pasted line that say what kind of thing it is (English and Malay); otherwise the kind picked for the paste.
+const KIND_WORDS = [["series", /\b(series|season|siri|tv|episodes?)\b/i], ["game", /\b(game|permainan)\b/i],
+  ["comic", /\b(comic|komik|manga|graphic novel)\b/i], ["book", /\b(book|novel|novella|buku)\b/i]];
+/** A pasted list, one thing per line: "Dune (2021)", "Dune Messiah, 1969", "1. Dune: Part Two - 2024", "- Children of
+ *  Dune (novel)". → { items: [{ title, kind, year? }], skipped } ; numbering and bullets are dropped, a year in brackets
+ *  or after a comma / dash is taken out ("Blade Runner 2049" keeps its name), at most PASTE_MAX lines. */
+export function parseList(text, kind = "film") {
+  const lines = String(text || "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const items = [];
+  for (const raw of lines.slice(0, PASTE_MAX)) {
+    let t = raw.replace(/^(\d{1,3}[.)]|[-*•–])\s*/, "").trim(), year;
+    const m = /\s*[([]\s*(1[89]\d\d|2[01]\d\d)\s*[)\]]\s*$/.exec(t) || /\s*[,–-]\s*(1[89]\d\d|2[01]\d\d)$/.exec(t);
+    if (m && m.index > 0) { year = Number(m[1]); t = t.slice(0, m.index).trim(); }
+    const k = (KIND_WORDS.find(([, re]) => re.test(t)) || [KIND[kind] ? kind : "other"])[0];
+    t = t.replace(/\s*[([](series|season \d+|tv|novel|book|game|comic|manga|siri|buku|komik)[)\]]\s*$/i, "").replace(/[\s,:–-]+$/, "").trim().slice(0, TITLE_MAX);
+    if (!t) continue;
+    items.push(year ? { title: t, kind: k, year } : { title: t, kind: k });
+  }
+  return { items, skipped: Math.max(0, lines.length - PASTE_MAX) };
+}
+
+/** A saved world as a universe the pages can draw (art is added by the page). Bad or missing parts are left out. */
+export function worldOf(id, d) {
+  const tracks = (Array.isArray(d?.tracks) ? d.tracks : []).filter((t) => t && t.id && t.name).map((t) => ({
+    id: t.id, name: t.name, intro: t.intro || "", badge: t.badge || t.name,
+    items: (Array.isArray(t.items) ? t.items : []).filter((i) => i && i.id && i.title).map((i) => ({ ...i, kind: KIND[i.kind] ? i.kind : "other" })),
+  }));
+  return { id, made: true, name: d?.name || "Untitled", tagline: d?.tagline || "", blurb: d?.blurb || "", tint: d?.tint || TINTS[0].id,
+    ranks: Array.isArray(d?.ranks) && d.ranks.length === RANK_AT.length ? d.ranks : undefined, tracks, by: d?.by || "", created: d?.created || 0, updated: d?.updated || 0 };
+}
+/** How many items a world holds (to keep it under ITEMS_MAX). */
+export const itemCount = (tracks) => tracks.reduce((n, t) => n + t.items.length, 0);
+/** A list with item i moved one place up (-1) or down (+1); unchanged at the ends. */
+export function moveIn(list, i, dir) {
+  const j = i + dir;
+  if (i < 0 || j < 0 || j >= list.length) return list;
+  const out = [...list];
+  [out[i], out[j]] = [out[j], out[i]];
+  return out;
 }
 
 /** "about 14 h" / "about 45 min" / "" */

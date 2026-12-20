@@ -3746,3 +3746,35 @@ details > summary, .dy-fail summary, .sk-part summary, .sh-fold summary, .cal-mo
   .ms-next { grid-template-columns: 1fr } .ms-nextart { display: none }
 }
 @media (prefers-reduced-motion: reduce) { .ms-hero.ms-cheer, .ms-hero.ms-cheer .ms-medal, .ms-item.is-done .ms-tick .ico, .ms-item.lflash { animation: none } }
+
+/* Mastery: universes made in the app (worlds.js). The initial / step number stands in for the guide's own drawings. */
+.ms-initial { font: 700 40px var(--display); fill: var(--ink) }
+.ms-initial.ms-num { font-size: 22px }
+.ms-worldform, .ms-stepform { margin: 4px 0 }
+.ms-worldform textarea { width: 100%; resize: vertical }
+.ms-tints { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0; padding: 0; border: 0 }
+.ms-tints legend { padding: 0; margin-bottom: 6px; font-size: 14px }
+.ms-tint { position: relative; width: 44px; height: 44px; display: grid; place-items: center; cursor: pointer }
+.ms-tint input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer }
+.ms-tint span[aria-hidden] { width: 30px; height: 30px; border-radius: 50%; background: var(--u); box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px var(--line) }
+.ms-tint input:checked + span { box-shadow: 0 0 0 3px var(--surface), 0 0 0 5px var(--ink) }
+.ms-tint input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 5px }
+.ms-ranks summary, .ms-extra summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; gap: 6px; font-size: 14px }
+.ms-ranks .note { margin-bottom: 6px }
+.ms-rankgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px }
+.ms-rankgrid label { display: grid; gap: 4px; font-size: 12px; color: var(--muted) }
+.ms-rankgrid input { width: 100%; min-width: 0 }
+.ms-extra { display: grid; gap: 6px }
+.ms-extra[open] { padding-bottom: 4px }
+.ms-extra input { width: 100% }
+.ms-check { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 14px }
+.ms-check input { width: 22px; height: 22px }
+.ms-modes { margin-bottom: 4px }
+.ms-addform textarea[name=list] { width: 100%; resize: vertical; font-family: var(--body) }
+.ms-pastekind { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted) }
+.ms-preview ol { margin: 4px 0 0; padding-left: 22px; display: grid; gap: 2px; font-size: 14px }
+.ms-preview b { font-weight: 650 }
+.ms-stepbar { margin: -4px 0 -4px }
+.ms-empty { margin: 6px 0 2px }
+@media (min-width: 560px) { .ms-rankgrid { grid-template-columns: repeat(3, minmax(0, 1fr)) } }
+.ms-addform input[type=text], .ms-addform input[type=url], .ms-addform select, .ms-addform textarea { width: 100%; min-width: 0; min-height: 44px }

@@ -116,3 +116,61 @@ test("small helpers", () => {
   assert.equal(ranksOf(UNIVERSES[0])[2], "Colonial Marine");
   assert.equal(hoursText(0), ""); assert.equal(hoursText(45), "about 45 min"); assert.equal(hoursText(600), "about 10 h");
 });
+
+// ---------- universes made in the app ----------
+import { cleanWorld, cleanStep, stepsFromLines, parseList, worldOf, moveIn, newId, itemCount, TINTS } from "../public/logic/mastery.js";
+
+test("cleanWorld: a name is needed, ranks are all six or none, an unknown colour falls back", () => {
+  assert.equal(cleanWorld({ name: "  " }).ok, false);
+  assert.equal(cleanWorld({ name: "Dune", ranks: ["A", "B"] }).ok, false);
+  assert.deepEqual(cleanWorld({ name: " Dune ", tagline: "Spice", tint: "--nope", ranks: ["", "", "", "", "", ""] }),
+    { ok: true, world: { name: "Dune", tagline: "Spice", blurb: "", tint: TINTS[0].id, ranks: [] } });
+  assert.deepEqual(cleanWorld({ name: "Dune", tint: "--s4", ranks: ["Off-worlder", "Fremen", "Sietch", "Fedaykin", "Naib", "Kwisatz Haderach"] }).world.ranks.length, 6);
+});
+
+test("cleanStep: a badge defaults to the step's name", () => {
+  assert.equal(cleanStep({ name: "" }).ok, false);
+  assert.deepEqual(cleanStep({ name: "The novels" }).step, { name: "The novels", intro: "", badge: "The novels" });
+});
+
+test("stepsFromLines: one per line, blanks dropped, unique ids", () => {
+  const s = stepsFromLines("The novels\n\n  The films \nGames", 1000);
+  assert.deepEqual(s.map((x) => x.name), ["The novels", "The films", "Games"]);
+  assert.equal(new Set(s.map((x) => x.id)).size, 3);
+  assert.deepEqual(s[0].items, []);
+});
+
+test("parseList reads the ways people write a list", () => {
+  const { items } = parseList("1. Dune (1965)\n2) Dune Messiah, 1969\n- Dune: Part Two - 2024\n• Dune: Prophecy (series)\n\nDune: Spice Wars game\nChildren of Dune (novel)\nBlade Runner 2049\n1984", "film");
+  assert.deepEqual(items, [
+    { title: "Dune", kind: "film", year: 1965 },
+    { title: "Dune Messiah", kind: "film", year: 1969 },
+    { title: "Dune: Part Two", kind: "film", year: 2024 },
+    { title: "Dune: Prophecy", kind: "series" },
+    { title: "Dune: Spice Wars game", kind: "game" },
+    { title: "Children of Dune", kind: "book" },
+    { title: "Blade Runner 2049", kind: "film" },
+    { title: "1984", kind: "film" },
+  ]);
+  assert.equal(parseList([...Array(70)].map((_, i) => `T${i}`).join("\n")).skipped, 10);
+});
+
+test("worldOf tidies a saved world; moveIn and newId", () => {
+  const w = worldOf("abc", { name: "Dune", tracks: [{ id: "s1", name: "Books", items: [{ id: "i1", title: "Dune", kind: "weird" }, { title: "no id" }] }, { name: "no id" }] });
+  assert.equal(w.made, true); assert.equal(w.tracks.length, 1); assert.equal(w.tracks[0].items[0].kind, "other"); assert.equal(w.tracks[0].badge, "Books");
+  assert.equal(itemCount(w.tracks), 1);
+  assert.equal(summary(w, null).next.id, "i1");
+  assert.deepEqual(moveIn([1, 2, 3], 0, -1), [1, 2, 3]); assert.deepEqual(moveIn([1, 2, 3], 0, 1), [2, 1, 3]);
+  assert.notEqual(newId("i", 5, .1), newId("i", 5, .2)); assert.match(newId("s"), /^s-[a-z0-9]+$/);
+});
+
+test("an empty made world has nothing next and isn't finished", () => {
+  const s = summary(worldOf("x", { name: "New", tracks: [{ id: "s", name: "S", items: [] }] }), null);
+  assert.equal(s.next, null); assert.equal(s.finished, false); assert.equal(s.count, 0);
+});
+
+test("cleanItem takes a tip, a link and optional", () => {
+  assert.equal(cleanItem({ title: "X", track: "a", link: "javascript:alert(1)" }, ["a"]).ok, false);
+  assert.deepEqual(cleanItem({ title: "X", track: "a", link: "https://dune.fandom.com", tip: " t ", optional: true }, ["a"]).item,
+    { title: "X", track: "a", kind: "other", tip: "t", link: "https://dune.fandom.com", optional: true });
+});
