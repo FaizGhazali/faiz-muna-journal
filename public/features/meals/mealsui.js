@@ -2,7 +2,7 @@
 // Also the food library (per 100 g) and the meal sets. Maths lives in meals.js; data model is described there.
 import { spot, hasSpot } from "../../core/spots.js";
 import { collection, doc, setDoc, deleteDoc, writeBatch, onSnapshot, query, where, runTransaction } from "../../core/fs.js";
-import { parseMeals, saveNewMeals } from "../../logic/mealcsv.js";
+import { parseMeals, saveNewMeals, presetsFrom, linkFoods } from "../../logic/mealcsv.js";
 import { initPregnancy } from "./pregnancyui.js";
 import { guideStats } from "../../logic/pregnancy.js";
 import { scansOf, freshLean } from "../../logic/body.js"; // a recent scale scan's fat-free mass for the resting burn
@@ -220,7 +220,8 @@ function mountMealImport(card, pid) {
   const panel = document.createElement("details");
   panel.className = "meal-import";
   panel.innerHTML = `<summary>Import meal CSV</summary>
-    <p class="note">One food per row. Use YYYY-MM-DD and 24-hour HH:MM. Choose breakfast, lunch, dinner or snack. Enter whole grams and nutrition for the portion eaten.</p>
+    <p class="note">One food per row. Use YYYY-MM-DD for the date; the time can be written any usual way (13:00, 1 PM, 1:00pm, 1300). Choose breakfast, lunch, dinner or snack. Enter whole grams and nutrition for the portion eaten.</p>
+    <p class="note">Each meal is also saved as a meal set with its foods, so next time you can just pick it on the card.</p>
     <p class="note">Rows with the same date, time and meal type form one meal. Previous CSV imports at that time and meal type are skipped. Check manually logged meals separately.</p>
     <div class="actions"><a class="btn" href="/meal-template.csv" download>Download template</a>
       <a class="btn" href="/meal-example.csv" download>Example CSV</a></div>
@@ -250,6 +251,8 @@ function mountMealImport(card, pid) {
     if (!active()) return;
     const existing = new Set(meals.map(m => m.id));
     const fresh = entries.filter(e => !existing.has(e.id));
+    const plan = presetsFrom(entries, foods, sets, () => doc(foodsCol).id);
+    const nPre = plan.foods.length + plan.sets.length;
     msg.textContent = `${fresh.length} new for ${people().find(p => p.id === pid)?.name || "you"} · ${entries.length - fresh.length} already imported. Review before saving.`;
     preview.innerHTML = entries.map(({ id, time, body }) => {
       const t = total(body.items);
@@ -257,20 +260,35 @@ function mountMealImport(card, pid) {
         ${body.items.map(it => esc(it.name) + " " + it.g + " g").join(" + ")}<br>
         <small>${t.kcal} kcal · ${t.carb} g carbs · ${t.protein} g protein · ${t.fat} g fat</small></p>`;
     }).join("");
-    actions.innerHTML = `${fresh.length ? '<button type="button" class="primary">Import meals</button>' : ""}
+    const plural = (n, w) => n + " " + w + (n === 1 ? "" : "s");
+    const preset = nPre ? `<label class="meal-preset"><input type="checkbox" checked> Save for next time: ${[
+      plan.sets.length && plural(plan.sets.length, "meal set"), plan.foods.length && plural(plan.foods.length, "new food")].filter(Boolean).join(" and ")}
+      ${plan.sets.length ? `<small>${plan.sets.map(x => esc(x.body.name)).join(" · ")}</small>` : ""}</label>` : "";
+    const badNote = plan.bad.length ? `<p class="note">Not saved as foods (numbers too high per 100 g): ${plan.bad.map(esc).join(", ")}.</p>` : "";
+    preview.insertAdjacentHTML("beforeend", preset + badNote);
+    const keepBox = preview.querySelector(".meal-preset input");
+    const keep = () => !!keepBox?.checked;
+    const label = () => (fresh.length ? "Import meals" : "Save meal sets");
+    actions.innerHTML = `${fresh.length || nPre ? `<button type="button" class="primary">${label()}</button>` : ""}
       <button type="button">Cancel</button>`;
+    if (keepBox && !fresh.length) keepBox.onchange = () => { actions.firstElementChild.disabled = !keep(); };
     actions.lastElementChild.onclick = () => {
       actions.replaceChildren(); preview.replaceChildren(); msg.textContent = ""; input.focus();
     };
-    if (!fresh.length) return;
+    if (!fresh.length && !nPre) return;
     const save = actions.firstElementChild;
     save.onclick = async () => {
       if (input.disabled || !active()) return;
       input.disabled = save.disabled = actions.lastElementChild.disabled = true;
       msg.textContent = "Saving meals…";
       try {
-        const n = await runTransaction(db, tx => saveNewMeals(tx, fresh, id => doc(mealsCol, id)));
-        const result = `Imported ${n} · skipped ${entries.length - n}. Check the dates in Meals.`;
+        const on = keep();
+        const extra = on ? [...plan.foods.map(f => ({ ref: doc(foodsCol, f.id), body: f.body })),
+          ...plan.sets.map(x => ({ ref: doc(setsCol, x.id), body: x.body }))] : [];
+        const n = await runTransaction(db, tx => saveNewMeals(tx, on ? linkFoods(fresh, plan.foodOf) : fresh, id => doc(mealsCol, id), extra));
+        const added = on && plan.sets.length ? ` · ${plural(plan.sets.length, "meal set")} ready on the card` : "";
+        const result = fresh.length ? `Imported ${n} · skipped ${entries.length - n}${added}. Check the dates in Meals.`
+          : `Saved ${plural(plan.sets.length, "meal set")}${plan.foods.length ? " and " + plural(plan.foods.length, "food") : ""}. Pick them on the meal card.`;
         msg.textContent = result;
         if (selfId() === pid) toast(result);
         actions.replaceChildren(); preview.replaceChildren();

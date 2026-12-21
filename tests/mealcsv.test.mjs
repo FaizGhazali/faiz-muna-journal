@@ -40,3 +40,36 @@ test("demo transactions skip previous imports including corrections and separate
   assert.equal((await mem.getDoc(ref(rows[0].id))).data().items[0].kcal, 370);
   assert.equal(await save(parse(example, "p2")), 2);
 });
+
+test("times are read in any usual format and a blank time takes the meal's hour", async () => {
+  const { readTime } = await import("../public/logic/mealcsv.js");
+  const want = { "08:30": "08:30", "8:30": "08:30", "8.30": "08:30", "0830": "08:30", "830": "08:30",
+    "13h00": "13:00", "13:00:00": "13:00", "8:30 AM": "08:30", "8:30pm": "20:30", "8 p.m.": "20:00",
+    "12:00 am": "00:00", "12 PM": "12:00", "13:00 PM": "13:00", noon: "12:00", "20": "20:00",
+    "2026-12-20T08:30:00Z": "08:30", "2026-12-20 19:45": "19:45", "2026-12-20T08:30:00+08:00": "08:30",
+    "0.354166": "08:30" };
+  for (const [t, v] of Object.entries(want)) assert.equal(readTime(t), v, t);
+  for (const t of ["8", "24:00", "25:61", "abc", "13 xm"]) assert.equal(readTime(t), null, t);
+  const pm = parse(example.replace("13:00", "1:00 PM").replace(/08:30/g, ""));
+  assert.equal(pm[0].time, "08:00");
+  assert.equal(pm[1].id, parse(example)[1].id);
+});
+
+test("imports become library foods and meal sets, reusing names already saved", async () => {
+  const { presetsFrom, linkFoods } = await import("../public/logic/mealcsv.js");
+  const entries = parse(example);
+  let n = 0;
+  const lib = [{ id: "egg", name: "boiled  EGG", kcal: 155 }];
+  const plan = presetsFrom(entries, lib, [], () => "id" + n++, 5);
+  assert.deepEqual(plan.foods.map(f => f.body.name), ["Nasi lemak, plain", "Chicken rice"]);
+  assert.equal(plan.foods[0].body.kcal, 185);
+  assert.deepEqual(plan.sets.map(s => [s.body.name, s.body.slots[0]]), [["Nasi lemak, plain + Boiled egg", "breakfast"], ["Chicken rice", "lunch"]]);
+  assert.deepEqual(plan.sets[0].body.items, [{ food: "id0", g: 200 }, { food: "egg", g: 50 }]);
+  const linked = linkFoods(entries, plan.foodOf);
+  assert.equal(linked[0].body.items[1].food, "egg");
+  assert.equal(linked[0].body.items[1].csvPer100.kcal, 156);
+  // Second time round: everything is already in the library.
+  const foods = [...lib, ...plan.foods.map(f => ({ id: f.id, ...f.body }))];
+  const again = presetsFrom(entries, foods, plan.sets.map(s => ({ id: s.id, ...s.body })), () => "x");
+  assert.equal(again.foods.length + again.sets.length, 0);
+});

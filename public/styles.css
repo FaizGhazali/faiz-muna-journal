@@ -3788,3 +3788,6 @@ details > summary, .dy-fail summary, .sk-part summary, .sh-fold summary, .cal-mo
 .meal-import .actions:empty { display: none; }
 .meal-preview { max-height: 40vh; overflow: auto; }
 .meal-preview p { margin: 0 0 12px; }
+.meal-preset { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; min-height: 44px; margin: 4px 0 12px; font-weight: 600; }
+.meal-preset input { width: 22px; height: 22px; }
+.meal-preset small { flex-basis: 100%; font-weight: 400; color: var(--muted); }

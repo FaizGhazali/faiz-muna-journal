@@ -1,9 +1,49 @@
 import { csvRows } from "../core/csv.js";
 import { iso, parse, addDays } from "../core/util.js";
-import { SLOTS, MACROS } from "./meals.js";
+import { SLOTS, MACROS, readFood } from "./meals.js";
 import { G_MAX } from "./daily.js";
 
 const fields = "date,time,meal_type,food_name,weight_g,calories_kcal,carbs_g,protein_g,fat_g".split(",");
+
+// A blank time takes the meal's usual hour, so a file without times still groups each meal.
+export const SLOT_TIME = { breakfast: "08:00", lunch: "13:00", dinner: "19:30", snack: "16:00" };
+const pad = n => String(n).padStart(2, "0");
+const hm = (h, m) => (h >= 0 && h < 24 && m >= 0 && m < 60 ? pad(h) + ":" + pad(m) : null);
+
+// Any time an AI or a spreadsheet tends to write, as 24-hour "HH:MM" (null = can't tell).
+// 08:30, 8:30, 8.30, 0830, 830, 13h00, 13:00:00, 8:30 AM, 8:30pm, 8 p.m., 12 noon, midnight,
+// 2026-12-20T08:30:00(Z|+08:00), 2026-12-20 08:30, an Excel day fraction (0.354…) or a Unix time.
+// A zone or offset is ignored: the time is read as written, which is what the person ate by their clock.
+export function readTime(raw) {
+  let s = String(raw ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+  if (!s) return null;
+  if (s === "noon" || s === "12 noon" || s === "midday") return "12:00";
+  if (s === "midnight") return "00:00";
+  if (/^\d{10}(\d{3})?$/.test(s)) { // Unix seconds or milliseconds, read on this phone's clock
+    const d = new Date(Number(s) * (s.length === 10 ? 1000 : 1));
+    return hm(d.getHours(), d.getMinutes());
+  }
+  if (/^0?\.\d+$/.test(s)) { // spreadsheet time: a fraction of a day
+    const mins = Math.round(Number(s) * 1440) % 1440;
+    return hm(Math.floor(mins / 60), mins % 60);
+  }
+  s = s.replace(/^\d{4}-\d\d-\d\d[t ]/, "").replace(/(z|[+-]\d\d:?\d\d)$/, "").trim();
+  const ap = s.match(/\s?([ap])\.?\s?m\.?$/);
+  if (ap) s = s.slice(0, ap.index).trim();
+  let h, m;
+  let t = s.match(/^(\d{1,2})(?:[:.h](\d{2})(?:[:.]\d{2}(?:\.\d+)?)?)?h?$/);
+  if (t) { h = +t[1]; m = t[2] ? +t[2] : 0; }
+  else if ((t = s.match(/^(\d{1,2})(\d{2})$/))) { h = +t[1]; m = +t[2]; }
+  else return null;
+  if (ap) {
+    if (h < 1 || h > 23) return null;
+    if (h <= 12) h = (h % 12) + (ap[1] === "p" ? 12 : 0); // "13:00 PM" is just 13:00
+  } else if (/^\d{1,2}$/.test(s) && h >= 1 && h <= 12) {
+    // A bare "8" could be morning or night: ask for am / pm (8h, 20 and 0800 are fine).
+    return null;
+  }
+  return hm(h, m);
+}
 
 export function parseMeals(text, person, today) {
   const [header = [], ...rows] = csvRows(text, { strict: true });
@@ -15,12 +55,13 @@ export function parseMeals(text, person, today) {
     if (row.length === 1 && !row[0].trim()) continue;
     const fail = message => { throw new Error("Row " + (i + 2) + ": " + message); };
     if (row.length !== fields.length) fail("Expected nine cells. Put quotes around names containing commas.");
-    const [date, time, type, name, ...values] = fields.map(k => row[keys.indexOf(k)].trim());
+    const [date, rawTime, type, name, ...values] = fields.map(k => row[keys.indexOf(k)].trim());
     const slot = type.toLowerCase();
     if (!/^\d{4}-\d\d-\d\d$/.test(date) || date < earliest || date > today || iso(parse(date)) !== date)
       fail("Use YYYY-MM-DD from " + earliest + " through " + today + ".");
-    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) fail("Use 24-hour HH:MM.");
     if (!Object.hasOwn(SLOTS, slot)) fail("Choose breakfast, lunch, dinner or snack.");
+    const time = rawTime ? readTime(rawTime) : SLOT_TIME[slot];
+    if (!time) fail(`Couldn't read the time "${rawTime}". Try 13:00 or 1:00 PM.`);
     if (!name || name.length > 80 || /[\x00-\x1f\ufffd]/.test(name)) fail("Use a single food name of 1–80 characters.");
     const [g, kcal, carb, protein, fat] = values.map((v, j) => {
       if (!/^\d+(\.\d+)?$/.test(v) || !Number.isFinite(Number(v))) fail("Check " + fields[j + 4] + ". Use a non-negative number without units.");
@@ -48,8 +89,50 @@ export function parseMeals(text, person, today) {
   return [...groups.values()];
 }
 
+// Same food or set name, whatever the case or spacing.
+export const nameKey = s => String(s ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+const SET_NAME_MAX = 60;
+
+// The library foods and meal sets a CSV adds, so next time it's one tap on the meal card.
+// A food whose name is already in the library is reused (its numbers are never changed); a new one is
+// saved per 100 g from the portion. One set per distinct plate (same foods and grams), offered at that
+// meal; a plate or name already saved is skipped. newId() gives a doc id, called once per new doc, so
+// the caller can keep the plan for a retry. Returns { foods, sets, foodOf (name key → id), bad (names) }.
+export function presetsFrom(entries, library, savedSets, newId, now = Date.now()) {
+  const foodOf = new Map(library.map(f => [nameKey(f.name), f.id]));
+  const foods = [], sets = [], bad = [];
+  const plates = new Set(savedSets.map(s => plateKey(s.items || [])));
+  const names = new Set(savedSets.map(s => nameKey(s.name)));
+  for (const { body } of entries) for (const it of body.items) {
+    const k = nameKey(it.name);
+    if (foodOf.has(k) || bad.includes(it.name)) continue;
+    const { food } = readFood({ name: it.name, ...it.csvPer100 });
+    if (!food) { bad.push(it.name); continue; }
+    const id = newId();
+    foods.push({ id, body: { ...food, from: "csv", created: now, updated: now } });
+    foodOf.set(k, id);
+  }
+  for (const { body } of entries) {
+    const items = body.items.map(it => ({ food: foodOf.get(nameKey(it.name)), g: it.g }));
+    if (items.some(x => !x.food)) continue;
+    const name = (body.items.length === 1 ? body.items[0].name : body.name).slice(0, SET_NAME_MAX).trim();
+    const pk = plateKey(items);
+    if (plates.has(pk) || names.has(nameKey(name))) continue;
+    plates.add(pk); names.add(nameKey(name));
+    sets.push({ id: newId(), body: { name, items, slots: [body.slot], from: "csv", created: now, updated: now } });
+  }
+  return { foods, sets, foodOf, bad };
+}
+const plateKey = items => items.map(x => x.food + ":" + Math.round(x.g)).sort().join("|");
+
+// The meals pointing at the library foods, so usual grams are learned from imports too.
+// Each item keeps its own csvPer100, so a later edit still uses the file's numbers.
+export const linkFoods = (entries, foodOf) => entries.map(e => ({ ...e, body: { ...e.body,
+  items: e.body.items.map(it => ({ ...it, food: foodOf.get(nameKey(it.name)) || it.food })) } }));
+
 // Firestore requires all reads before writes, including on a transaction retry.
-export async function saveNewMeals(tx, entries, ref) {
+// extra = [{ ref, body }] new library docs (fresh ids) written in the same transaction.
+export async function saveNewMeals(tx, entries, ref, extra = []) {
   const refs = entries.map(e => ref(e.id));
   const snapshots = await Promise.all(refs.map(r => tx.get(r)));
   let saved = 0;
@@ -58,5 +141,6 @@ export async function saveNewMeals(tx, entries, ref) {
     tx.set(refs[i], entries[i].body);
     saved++;
   });
+  for (const x of extra) tx.set(x.ref, x.body);
   return saved;
 }
