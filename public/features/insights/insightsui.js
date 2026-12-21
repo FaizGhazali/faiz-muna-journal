@@ -11,6 +11,7 @@ import { toast } from "../../core/toast.js";
 import { confirmDelete } from "../../core/confirm.js";
 import { handOff, hasReturn } from "../../core/returnto.js";
 import { rm } from "../../logic/ledger.js";
+import { patternsHtml } from "../grow/bedroom.js";
 import { sleepText } from "../../logic/baseline.js";
 import {
   editions, latestSunday, buildWeek, beforePayday, contextFindings, rankContext, noteSeen, pruneKeys, shareChoices,
@@ -99,6 +100,7 @@ function paint() {
     </div>
     ${archiveHtml(list, sunday)}
     <div class="wk-cards">${["sleep", "progress", "money", "food", "memory"].map((k) => cardHtml(w, k)).join("")}</div>
+    ${w.latest ? patternsHtml(H.household(), H.nameOf) : ""}
     ${w.latest ? actionsHtml(w) : `<p class="note wk-past">An earlier week, worked out again from your records. Planning and sharing are on the latest week. <button type="button" class="link" data-ins="week" data-d="">Back to the latest week</button></p>`}
   </div>`;
   if (keep) host.querySelector(keep)?.focus({ preventScroll: true });

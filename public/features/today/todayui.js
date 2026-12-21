@@ -5,6 +5,7 @@
 // in place and saved to the person's own prefs. Everything is read through hooks from app.js; nothing here writes to
 // another journal: bills are ticked in Ledger by the person, from the bill's own row.
 import { $, esc, today, addDays, parse } from "../../core/util.js";
+import { bedroomHtml } from "../grow/bedroom.js";
 import { spot } from "../../core/spots.js";
 import { ico } from "../../core/icons.js";
 import { toast } from "../../core/toast.js";
@@ -116,6 +117,7 @@ function render() {
     ${focusHtml(g, pick)}
     ${calendarHtml(g)}
     ${shortcutsHtml(prefs)}
+    ${bedroomHtml()}
     ${reviewHtml()}
     ${favouritesHtml(prefs, g)}
     ${sharedHtml(g)}

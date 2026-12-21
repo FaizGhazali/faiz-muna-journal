@@ -76,10 +76,28 @@ await expect("p1 writes a shared Stocky kind (unchanged)", true, () => other("p1
 await expect("old widget login writes Stocky (unchanged)", false, () => other("family"));
 
 // ---------- Baseline: healthDays/{person}_{YYYY-MM-DD}, owner only, exact id, typed ranges ----------
+await expect("second person rates own sleep", true, () => call("p2", "PATCH", "p2_2026-12-17", { person: "p2", date: "2026-12-17", updated: 1, sleepQuality: 2 }, "healthDays"));
+UID.sensor = "test-sensor";
+await call("owner", "PATCH", "bedroom", {uid: UID.sensor}, "config");
+const room = {date: "2026-12-16", samples: {s180: [55, 24]}};
+await expect("sensor writes room", true, () => call("sensor", "PATCH", room.date, room, "roomNights"));
+// Match the device's partial PATCH exactly. A second slot must preserve the first.
+const sensorUrl = `${BASE}/roomNights/${room.date}`;
+await expect("sensor appends a five-minute interval", true, async () => (await fetch(
+  sensorUrl + "?updateMask.fieldPaths=date&updateMask.fieldPaths=samples.s181&mask.fieldPaths=date",
+  { method: "PATCH", headers: { Authorization: `Bearer ${token("sensor")}`, "Content-Type": "application/json" },
+    body: body({date:room.date, samples:{s181:[56.5, 24.1]}}) })).status);
+const stored = await (await fetch(sensorUrl, { headers: { Authorization: `Bearer ${token("p1")}` } })).json();
+const intervals = stored.fields.samples.mapValue.fields;
+if (!intervals.s180 || !intervals.s181) throw new Error("sensor replaced an earlier interval");
+await expect("family sees room", true, () => call("p2", "GET", room.date, null, "roomNights"));
+await expect("unpaired device denied", false, () => call("stranger", "PATCH", room.date, room, "roomNights"));
+await expect("sensor cannot read ratings", false, () => call("sensor", "GET", "p2_2026-12-17", null, "healthDays"));
+await expect("sensor cannot write ratings", false, () => call("sensor", "PATCH", "p2_2026-12-17", { sleepQuality: 4 }, "healthDays"));
 const H = "healthDays", D = "2026-12-16";
 const hd = (o = {}) => ({ person: "p1", date: D, updated: 1, ...o });
 const hcall = (who, method, id, data) => call(who, method, id, data, H);
-await expect("p1 creates their own check-in day", true, () => hcall("p1", "POST", `p1_${D}`, hd({ sleepMin: 420, energy: 4, waterMl: 0, waistCm: 88.5 })));
+await expect("p1 creates their own check-in day", true, () => hcall("p1", "POST", `p1_${D}`, hd({ sleepMin: 420, sleepQuality: 5, energy: 4, waterMl: 0, waistCm: 88.5 })));
 await expect("p2 creates a day as p1 (owner)", false, () => hcall("p2", "POST", `p1_2026-12-15`, hd({ date: "2026-12-15" })));
 await expect("p2 creates their own day under p1's id (id trick)", false, () => hcall("p2", "POST", `p1_2026-12-14`, hd({ person: "p2", date: "2026-12-14" })));
 await expect("id date differs from the date field", false, () => hcall("p1", "POST", "p1_2026-12-13", hd()));
@@ -87,7 +105,7 @@ await expect("id with a suffix", false, () => hcall("p1", "POST", `p1_${D}_x`, h
 await expect("impossible month", false, () => hcall("p1", "POST", "p1_2026-13-01", hd({ date: "2026-13-01" })));
 await expect("missing updated", false, () => { const b = hd({ date: "2026-12-12" }); delete b.updated; return hcall("p1", "POST", "p1_2026-12-12", b); });
 await expect("extra field", false, () => hcall("p1", "POST", "p1_2026-12-11", hd({ date: "2026-12-11", mood: 3 })));
-for (const [what, f] of [["hunger 0", { hunger: 0 }], ["energy 6", { energy: 6 }], ["energy 2.5", { energy: 2.5 }], ["sleep 1441", { sleepMin: 1441 }], ["negative steps", { steps: -1 }],
+for (const [what, f] of [["quality 0", { sleepQuality: 0 }], ["quality 6", { sleepQuality: 6 }], ["quality fraction", { sleepQuality: 2.5 }], ["hunger 0", { hunger: 0 }], ["energy 6", { energy: 6 }], ["energy 2.5", { energy: 2.5 }], ["sleep 1441", { sleepMin: 1441 }], ["negative steps", { steps: -1 }],
   ["steps as text", { steps: "7000" }], ["waist 0", { waistCm: 0 }], ["resting pulse 0", { restingBpm: 0 }], ["water 250.5", { waterMl: 250.5 }], ["restDay false", { restDay: false }],
   ["foodCheck over 1000", { foodCheck: "x".repeat(1001) }], ["created as text", { created: "now" }]])
   await expect(`refuses ${what}`, false, () => hcall("p1", "POST", "p1_2026-12-10", hd({ date: "2026-12-10", ...f })));

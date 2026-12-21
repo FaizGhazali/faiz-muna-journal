@@ -3797,3 +3797,15 @@ details > summary, .dy-fail summary, .sk-part summary, .sh-fold summary, .cal-mo
 .meal-preset { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; min-height: 44px; margin: 4px 0 12px; font-weight: 600; }
 .meal-preset input { width: 22px; height: 22px; }
 .meal-preset small { flex-basis: 100%; font-weight: 400; color: var(--muted); }
+
+/* Shared bedroom readings */
+.room { display:grid; gap:8px; padding:14px; border:1px solid var(--line); border-radius:16px; background:var(--accent-soft); font-size:14px; min-width:0 }
+.room > div { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:6px }
+.room strong { font-size:18px; font-variant-numeric:tabular-nums }
+.room small { display:block; color:var(--muted); line-height:1.45 }
+.room svg { width:100%; color:var(--accent); border-bottom:1px solid var(--line) }
+.room table { width:100%; table-layout:fixed; border-collapse:collapse; text-align:center; overflow-wrap:anywhere }
+.room th, .room td { padding:7px 2px; border-bottom:1px solid var(--line) }
+.room th:first-child { text-align:left }
+.room h3 { margin:0 }
+.wk > .room, #today .room { margin-block:14px }

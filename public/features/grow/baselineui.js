@@ -76,9 +76,10 @@ function drawDearlyRow(pid) {
   const v = view(pid), d = v.soFar.day, mine = own(pid) && me() === selfId();
   const bits = [];
   if (d?.sleepMin != null) bits.push(`${sleepText(d.sleepMin)} sleep`);
+  if (d?.sleepQuality != null) bits.push(`sleep quality ${d.sleepQuality}/5`);
   if (d?.energy != null) bits.push(`energy ${d.energy}/5`);
   if (d?.waterMl != null) bits.push(`${d.waterMl.toLocaleString()} mL water`);
-  const ask = mine ? [d?.sleepMin == null && "Add sleep", d?.sleepMin != null && d?.energy == null && "Add energy"].find(Boolean) : "";
+  const ask = mine ? [d?.sleepMin == null && "Add sleep", d?.sleepQuality == null && "Rate sleep", d?.sleepMin != null && d?.energy == null && "Add energy"].find(Boolean) : "";
   $("dyHealth").innerHTML = `<div class="dyh"><span class="g-chip sage" aria-hidden="true">${ico("heart")}</span>
       <span class="g-grow"><b>${mine ? "Today's health" : `${esc(nameOf(pid))}'s health today`}</b><small>${esc(bits.join(" · ") || (mine ? "Nothing checked in yet" : "Nothing checked in yet today"))}${ask ? ` · ${esc(ask)}` : ""}</small></span>
       ${mine ? `<button type="button" class="g-pill" id="dyHealthCheck" data-bl="check">${bits.length ? "Edit" : "Check in"}</button>` : ""}</div>
@@ -154,6 +155,7 @@ function dayBits(d) {
   if (d.move?.rest) out.push("rest day");
   else if (d.move?.known) out.push(`${d.move.runKm ? `${d.move.runKm} km running, ` : ""}${Math.round(d.move.secs / 60)} min exercise${d.move.partial ? " (some untimed)" : ""}`);
   if (d.sleepMin != null) out.push(`${sleepText(d.sleepMin)} sleep`);
+  if (d.sleepQuality != null) out.push(`sleep quality ${d.sleepQuality}/5`);
   if (d.energy != null) out.push(`energy ${d.energy}/5`);
   if (d.waterMl != null) out.push(`${d.waterMl.toLocaleString()} mL water`);
   if (d.burnKcal != null) out.push(`watch ${d.burnKcal.toLocaleString()} kcal`);
@@ -220,6 +222,7 @@ function knowHtml(v, r, mine) {
     `<li class="bl-meta">${src("device estimate and logged sessions", "Workouts, runs from the weight form, the watch total and the check-in")}. Walking distance isn't running. Watch totals are estimates, even when typed, and are never added to anything.</li>`);
   const rec = row("recovery", "Recovery", esc(rc.sleep.value != null ? `Sleep ${sleepText(rc.sleep.value)} · ${plural(rc.sleep.n, "night")}` : "No sleep recorded in these days"),
     line("Sleep", rc.sleep.value != null ? sleepText(rc.sleep.value) : null, rc.sleep, change(rc.sleep.change, "", (x) => `${x > 0 ? "+" : x < 0 ? "−" : ""}${Math.abs(Math.round(x))} min`)) +
+    line("Sleep quality, middle rating", rc.sleepQuality.value != null ? `${rc.sleepQuality.value} of 5` : null, rc.sleepQuality) +
     line("Resting pulse", rc.restingBpm.value != null ? `${rc.restingBpm.value} bpm` : null, rc.restingBpm, change(rc.restingBpm.change, "bpm")) +
     line("Energy, middle rating", rc.energy.value != null ? `${rc.energy.value} of 5${Number.isInteger(rc.energy.value) ? ` · ${SCALE_WORDS.energy[rc.energy.value - 1]}` : ""}` : null, rc.energy, change(rc.energy.change, "")) +
     `<li class="bl-meta">${src("self-report", "From the check-in; sleep counts on the day you woke")}. Changes are described, never diagnosed.</li>`);

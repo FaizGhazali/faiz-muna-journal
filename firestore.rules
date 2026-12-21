@@ -33,6 +33,16 @@ service cloud.firestore {
         'diaryPhotos', 'diaryStyle', 'nextMove', 'accounts', 'ledgerTxns', 'ledgerIncome', 'prefs', 'workouts', 'calendarEvents', 'healthDays']);
     }
 
+    // Provision the device UID separately. It has no read access to family data.
+    match /roomNights/{id} {
+      allow create, update: if request.auth != null
+        && request.auth.uid == get(/databases/$(database)/documents/config/bedroom).data.uid
+        && id.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && request.resource.data.keys().hasOnly(['date', 'samples'])
+        && request.resource.data.date == id && request.resource.data.samples is map
+        && request.resource.data.samples.size() <= 288;
+    }
+
     // ---------- one person's own ----------
     match /entries/{id}     { allow write: if ownDay('person', id); }
     match /habitDays/{id}   { allow write: if ownDay('owner', id); }
@@ -62,12 +72,13 @@ service cloud.firestore {
       function whole(d, f, lo, hi) { return unset(d, f) || (d[f] is int && d[f] >= lo && d[f] <= hi); }
       function positive(d, f, hi) { return unset(d, f) || (d[f] is number && d[f] > 0 && d[f] <= hi); }
       function shape(d) {
-        return d.keys().hasOnly(['person', 'date', 'updated', 'created', 'waistCm', 'waterMl', 'hunger', 'steps', 'activeKcal', 'sleepMin', 'restingBpm', 'energy', 'restDay', 'foodCheck'])
+        return d.keys().hasOnly(['person', 'date', 'updated', 'created', 'waistCm', 'waterMl', 'hunger', 'steps', 'activeKcal', 'sleepMin', 'sleepQuality', 'restingBpm', 'energy', 'restDay', 'foodCheck'])
           && d.keys().hasAll(['person', 'date', 'updated'])
           && d.person == me() && realDay(d.date) && id == d.person + '_' + d.date
           && d.updated is int && (unset(d, 'created') || d.created is int)
           && positive(d, 'waistCm', 300) && whole(d, 'waterMl', 0, 20000) && whole(d, 'hunger', 1, 5) && whole(d, 'steps', 0, 200000)
-          && whole(d, 'activeKcal', 0, 10000) && whole(d, 'sleepMin', 0, 1440) && whole(d, 'restingBpm', 1, 250) && whole(d, 'energy', 1, 5)
+          && whole(d, 'activeKcal', 0, 10000) && whole(d, 'sleepMin', 0, 1440) && whole(d, 'restingBpm', 1, 250) && whole(d, 'sleepQuality', 1, 5)
+          && whole(d, 'energy', 1, 5)
           && (unset(d, 'restDay') || d.restDay == true)
           && (unset(d, 'foodCheck') || (d.foodCheck is string && d.foodCheck.size() <= 1000));
       }

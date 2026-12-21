@@ -10,7 +10,7 @@
 //   running, minutes workouts + unmatched entries.run, joined once by withEntryRuns() (logic/training.js)
 //   total burn      burns/{person}_{date}.kcal (a typed watch reading: still an estimate)
 //   the rest        healthDays/{person}_{date} → { person, date, updated, created?, waistCm?, waterMl?, hunger?, steps?,
-//                   activeKcal?, sleepMin? (assigned to the wake date), restingBpm?, energy?, restDay?, foodCheck? }
+//                   activeKcal?, sleepMin? (assigned to the wake date), restingBpm?, sleepQuality?, energy?, restDay?, foodCheck? }
 //   first week      prefs/{person}.baselineSince (a local date, saved once)
 import { addDays, dayNum, parse } from "../core/util.js";
 import { dayTotal, bmr, ACTIVITY } from "./meals.js";
@@ -23,6 +23,7 @@ import { cleanBody, latestOf, freshLean, katch, LEAN_FRESH_DAYS } from "./body.j
 // `min` is inclusive unless `above` (strictly greater than).
 export const HEALTH_FIELDS = {
   sleepMin: { label: "Sleep", unit: "min", whole: true, min: 0, max: 1440, kind: "self-report" },
+  sleepQuality: { label: "Sleep quality", unit: "1–5", whole: true, min: 1, max: 5, kind: "self-report" },
   energy: { label: "Energy", unit: "1–5", whole: true, min: 1, max: 5, kind: "self-report" },
   hunger: { label: "Hunger", unit: "1–5", whole: true, min: 1, max: 5, kind: "self-report" },
   waterMl: { label: "Water", unit: "mL", whole: true, min: 0, max: 20000, kind: "self-report" },
@@ -37,6 +38,7 @@ export const HEALTH_KEYS = ["person", "date", "updated", "created", ...METRIC_KE
 export const FOOD_CHECK_MAX = 1000;
 export const LOOKBACK_DAYS = 380; // the same window Meals loads; one listener, one lower bound
 export const SCALE_WORDS = {
+  sleepQuality: ["Awful", "Poor", "Okay", "Good", "Great"],
   energy: ["Exhausted", "Low", "Okay", "Good", "Energetic"],
   hunger: ["Not hungry", "A little", "Moderate", "Hungry", "Very hungry"],
 };
@@ -434,6 +436,7 @@ export function readBaselineFrom({ dayMap, person, asOf, days, today, since, pro
   const recovery = {
     sleep: daily(dayMap, dates, "sleepMin", opt({ unit: "min", kind: "self-report", round: Math.round, reasonWord: "sleep" })),
     restingBpm: daily(dayMap, dates, "restingBpm", opt({ unit: "bpm", kind: "measurement", round: Math.round, reasonWord: "resting pulse" })),
+    sleepQuality: daily(dayMap, dates, "sleepQuality", opt({ unit: "1–5", use: "median", kind: "self-report", reasonWord: "sleep quality" })),
     energy: daily(dayMap, dates, "energy", opt({ unit: "1–5", use: "median", kind: "self-report", reasonWord: "energy rating" })),
     hunger: daily(dayMap, dates, "hunger", opt({ unit: "1–5", use: "median", kind: "self-report", reasonWord: "hunger rating" })),
   };

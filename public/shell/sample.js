@@ -315,5 +315,16 @@ export function sampleData(now = new Date()) {
       ranges: { fatPct: [10, 20], skeletalKg: [27, 33], waterPct: [50, 65] } };
   });
   const prefs = { p1: { person: "p1", baselineSince: ago(3), created: hAt - 3 * 864e5, updated: hAt - 3 * 864e5 } };
-  return { config: { people: { people } }, calendarEvents, healthDays, prefs, entries, activities, habitDays, moves, foods, mealSets, meals, burns, diary, pantry, buys, prices, shopList, kinds, ledgerAccounts, ledgerPrograms, ledgerTxns, ledgerPlan, ledgerCommitments, ledgerPaid, ledgerIncome, ledgerShops };
+  const roomNights = {};
+  for (let n = 0; n <= 35; n++) {
+    const date = ago(n), samples = {};
+    for (let i = 180; i < 288; i++) samples["s" + i] = [r1(49 + n % 4 * 8 + 4 * Math.sin(i / 16)), r1(24 + Math.cos(i / 20))];
+    roomNights[date] = { date, samples };
+    for (const person of ["p1", "p2"]) {
+      const prior = healthDays[`${person}_${date}`];
+      if (prior) prior.sleepQuality = 2 + n % 4;
+      else if (n > 3) hday(person, n, { sleepQuality: 2 + (n + (person === "p1" ? 1 : 0)) % 4 });
+    }
+  }
+  return { config: { people: { people } }, calendarEvents, roomNights, healthDays, prefs, entries, activities, habitDays, moves, foods, mealSets, meals, burns, diary, pantry, buys, prices, shopList, kinds, ledgerAccounts, ledgerPrograms, ledgerTxns, ledgerPlan, ledgerCommitments, ledgerPaid, ledgerIncome, ledgerShops };
 }

@@ -137,6 +137,7 @@ function healthHtml(h) {
   if (!h) return empty("No check-in today.");
   const bits = [];
   if (h.sleepMin != null) bits.push(`Sleep ${Math.floor(h.sleepMin / 60)} h ${h.sleepMin % 60} m`);
+  if (h.sleepQuality != null) bits.push(`Sleep quality ${h.sleepQuality}/5`);
   if (h.energy != null) bits.push(`Energy ${h.energy}/5`);
   if (h.hunger != null) bits.push(`Hunger ${h.hunger}/5`);
   if (h.waterMl != null) bits.push(`Water ${h.waterMl} mL`);

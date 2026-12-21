@@ -33,6 +33,7 @@ import { initMastery, refreshMastery, stopMastery } from "./features/mastery/mas
 import { initTraining, startTraining, stopTraining, refreshTraining, workoutList, workoutsState, trainToday, trainWeek, trainRange, quickLog, quickImport, logSession } from "./features/training/trainui.js";
 import { initGrow, refreshGrow } from "./features/grow/growui.js";
 import { initMatch, resetMatch } from "./features/grow/matchui.js";
+import { watchBedroom } from "./features/grow/bedroom.js";
 import { initBaselineData, startBaselineData, stopBaselineData, baselineChanged, onBaselineChange, readDay, availability, healthDays, healthMap, pendingDates, healthLoadedFrom } from "./features/grow/baselinedata.js";
 import { initBaselineUI, openHealthCheckin, refreshBaseline } from "./features/grow/baselineui.js";
 import { initCheckin, closeCheckin, openCheckin } from "./features/grow/checkin.js";
@@ -302,6 +303,7 @@ function startApp() {
   startLedger();
   startCalendar();
   startBaselineData();
+  watchBedroom(db, () => { refreshToday(); refreshInsights(); });
 }
 const applyEntries = () => { entries = rawEntries.filter((e) => PEOPLE.some((p) => p.id === e.person)); };
 
@@ -378,6 +380,7 @@ function stop() {
   unsubs.forEach((u) => u()); unsubs = []; entries = []; rawEntries = []; entriesReady = false; resetMatch();
   PEOPLE = []; legacy = undefined; opened = false; landing = null; rosterKey = ""; clearTimeout(timer); clearTimeout(openWait); openWait = null;
   resetSetup(); resetPerson(); resetDiscovery(); stopToday(); stopInsights(); resetQuickAdd(); resetDayReview(); // no draft, roster or "For" choice carries over to whoever signs in next
+  watchBedroom(null);
   closeCheckin(); stopBaselineData(); stopPrefs(); stopHolidays(); stopActivities(); stopTraining(); stopMeals(); stopDiary(); stopStocky(); stopLedger(); stopCalendar(); stopMastery();
 }
 

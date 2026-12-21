@@ -9,6 +9,7 @@ import { toast } from "../../core/toast.js";
 import { ico } from "../../core/icons.js";
 import { selfId, canEdit, viewOnly } from "../../core/owner.js";
 import { readBurn, BURN_MIN, BURN_MAX } from "../../logic/meals.js";
+import { nightHtml } from "./bedroom.js";
 import { HEALTH_FIELDS, SCALE_WORDS, readBox, sleepFrom, sleepText, healthPatch, foodSignature, okDay, emptyHealth } from "../../logic/baseline.js";
 import { readDay, healthDoc, saveCheckin, clearDay, sinceOf, onBaselineChange, isPending } from "./baselinedata.js";
 import { $, esc, fmt, today, addDays } from "../../core/util.js";
@@ -22,9 +23,9 @@ const otherOf = (pid) => people().find((p) => p.id !== pid)?.name || "";
 const editable = (pid) => !!selfId() && pid === selfId() && canEdit(pid);
 const dayWord = (d) => (d === today() ? "today" : d === addDays(today(), -1) ? "yesterday" : fmt(d, { weekday: "short", day: "numeric", month: "short" }));
 const list = (xs) => xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`;
-const FIELD_WORDS = { sleepMin: "sleep", energy: "energy", hunger: "hunger", waterMl: "water", restingBpm: "resting pulse", waistCm: "waist", steps: "steps",
+const FIELD_WORDS = { sleepMin: "sleep", sleepQuality: "sleep quality", energy: "energy", hunger: "hunger", waterMl: "water", restingBpm: "resting pulse", waistCm: "waist", steps: "steps",
   activeKcal: "active calories", restDay: "“No exercise”", foodCheck: "“All meals logged”", burn: "watch total" };
-const FAST = ["sleepMin", "energy", "hunger", "waterMl"], MORE = ["restingBpm", "waistCm", "steps", "activeKcal"];
+const FAST = ["sleepMin", "sleepQuality", "energy", "hunger", "waterMl"], MORE = ["restingBpm", "waistCm", "steps", "activeKcal"];
 const EARLIEST = () => addDays(today(), -365);
 
 /** handoffs: { weight(pid, date, back), meals(pid, date, back), workout(date, back) } — each opens that journal's own form. */
@@ -141,6 +142,8 @@ function editHtml(doc, r) {
         <div class="ci-hm"><label>Hours<input type="number" name="sleepH" inputmode="numeric" min="0" max="24" step="1" value="${sleep == null ? "" : Math.floor(sleep / 60)}" autocomplete="off"></label>
         <label>Minutes<input type="number" name="sleepM" inputmode="numeric" min="0" max="59" step="1" value="${sleep == null ? "" : sleep % 60}" autocomplete="off"></label></div>
         <p class="ci-err" id="ciErr-sleepMin" role="alert"></p></fieldset>
+      ${scaleHtml("sleepQuality", val(doc, "sleepQuality"))}
+      ${nightHtml(S.date)}
       ${scaleHtml("energy", val(doc, "energy"))}
       ${scaleHtml("hunger", val(doc, "hunger"))}
       <div class="ci-water" data-f="waterMl"><label>Water, mL <small>the day's total</small><input type="number" name="waterMl" inputmode="numeric" min="0" max="${HEALTH_FIELDS.waterMl.max}" step="1" value="${val(doc, "waterMl") ?? ""}" autocomplete="off"></label>
@@ -165,7 +168,7 @@ function readHtml(doc, r) {
   const rows = [...FAST, ...MORE].filter((k) => val(doc, k) != null).map((k) => `<div><dt>${HEALTH_FIELDS[k].label}</dt><dd>${esc(shown(k, doc[k]))}</dd></div>`);
   if (S.base.burn != null) rows.push(`<div><dt>Watch total</dt><dd>${S.base.burn.toLocaleString()} kcal</dd></div>`);
   if (doc.restDay === true && !r.day?.move?.sessions) rows.push(`<div><dt>Exercise</dt><dd>Rest day</dd></div>`);
-  return rows.length ? `<dl class="g-kv ci-read">${rows.join("")}</dl>` : `<p class="note">Nothing checked in for this day.</p>`;
+  return nightHtml(S.date) + (rows.length ? `<dl class="g-kv ci-read">${rows.join("")}</dl>` : `<p class="note">Nothing checked in for this day.</p>`);
 }
 export function shown(k, v) {
   if (v == null) return "";
@@ -191,7 +194,7 @@ function focusStart() {
 function readDraft() {
   const form = dlg().querySelector("form"), v = (n) => form.elements[n]?.value ?? "";
   const scale = (n) => { const c = form.querySelector(`input[name="${n}"]:checked`); return c ? Number(c.value) : null; };
-  const health = { sleepMin: sleepFrom(v("sleepH"), v("sleepM")), energy: scale("energy"), hunger: scale("hunger") };
+  const health = { sleepMin: sleepFrom(v("sleepH"), v("sleepM")), sleepQuality: scale("sleepQuality"), energy: scale("energy"), hunger: scale("hunger") };
   for (const k of ["waterMl", ...MORE]) health[k] = readBox(k, v(k));
   if (form.elements.restDay) health.restDay = form.elements.restDay.checked;
   if (form.elements.foodCheck) {
@@ -245,7 +248,7 @@ function liveUpdate() {
   const untouched = (k) => (draft.health[k] ?? null) === (val(was.doc, k) ?? null);
   for (const k of ["waterMl", ...MORE]) if (untouched(k) && val(was.doc, k) !== val(now, k) && form.elements[k]) form.elements[k].value = val(now, k) ?? "";
   if (untouched("sleepMin") && val(was.doc, "sleepMin") !== val(now, "sleepMin")) { const s = val(now, "sleepMin"); form.elements.sleepH.value = s == null ? "" : Math.floor(s / 60); form.elements.sleepM.value = s == null ? "" : s % 60; }
-  for (const k of ["energy", "hunger"]) if (untouched(k) && val(was.doc, k) !== val(now, k)) { [...form.elements[k]].forEach((r) => { r.checked = Number(r.value) === val(now, k); }); syncUnset(k); }
+  for (const k of Object.keys(SCALE_WORDS)) if (untouched(k) && val(was.doc, k) !== val(now, k)) { [...form.elements[k]].forEach((r) => { r.checked = Number(r.value) === val(now, k); }); syncUnset(k); }
   if ((draft.burn.kcal ?? null) === (was.burn ?? null) && !draft.burn.error && was.burn !== S.base.burn && form.elements.burn) form.elements.burn.value = S.base.burn ?? "";
   // The conflict check compares against what the person saw when they opened it.
   S.base = { ...S.base, doc: was.doc, burn: was.burn, live: { doc: now, burn: S.base.burn } };

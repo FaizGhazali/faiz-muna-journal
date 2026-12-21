@@ -12,7 +12,7 @@ import { $, today } from "../core/util.js";
 
 const APP = "our-journal";
 const VERSION = 1;
-export const COLS = ["config", "entries", "activities", "habitDays", "moves", "foods", "mealSets", "meals", "burns", "diary", "diaryPhotos", "diaryStyle", "pantry", "buys", "prices", "shopList", "kinds", "receipts", "receiptAliases", "ledgerAccounts", "ledgerAliases", "ledgerCycles", "ledgerTxns", "ledgerPrograms", "ledgerRebates", "ledgerPlan", "ledgerCommitments", "ledgerPaid", "ledgerShops", "ledgerIncome", "workouts", "prefs", "calendarEvents", "healthDays", "masteryWorlds"];
+export const COLS = ["config", "entries", "activities", "habitDays", "moves", "foods", "mealSets", "meals", "burns", "diary", "diaryPhotos", "diaryStyle", "pantry", "buys", "prices", "shopList", "kinds", "receipts", "receiptAliases", "ledgerAccounts", "ledgerAliases", "ledgerCycles", "ledgerTxns", "ledgerPrograms", "ledgerRebates", "ledgerPlan", "ledgerCommitments", "ledgerPaid", "ledgerShops", "ledgerIncome", "workouts", "prefs", "calendarEvents", "healthDays", "roomNights", "masteryWorlds"];
 // Not backed up on purpose: nextMove (rebuilt by the app), visits (public visitor count) and accounts (who has
 // chosen their own password; restoring it could skip that step).
 export const COLS_SKIPPED = ["nextMove", "visits", "accounts"];
@@ -21,7 +21,7 @@ const LABELS = {
   diary: "diary entries", diaryPhotos: "diary photos", diaryStyle: "diary settings",
   activities: "activities", habitDays: "habit days", moves: "history items",
   pantry: "Stocky items", buys: "buys", prices: "prices", shopList: "shopping list items", kinds: "kinds", receipts: "receipts", receiptAliases: "receipt names",
-  ledgerTxns: "spending items", ledgerAccounts: "cards and wallets", ledgerCommitments: "bills", ledgerShops: "shop names", ledgerIncome: "income", calendarEvents: "calendar plans", healthDays: "health check-ins",
+  ledgerTxns: "spending items", ledgerAccounts: "cards and wallets", ledgerCommitments: "bills", ledgerShops: "shop names", ledgerIncome: "income", calendarEvents: "calendar plans", healthDays: "health check-ins", roomNights: "bedroom readings",
 };
 const summary = (counts) => Object.keys(LABELS).filter((k) => counts[k]).map((k) => `${counts[k]} ${counts[k] === 1 ? one(LABELS[k]) : LABELS[k]}`);
 function one(label) { return label.replace(/ies$/, "y").replace(/s$/, ""); } // "diary entries" → "diary entry"
@@ -82,7 +82,7 @@ async function readFile(file) {
   if (parsed.version > VERSION) { say("That backup is from a newer version of the app. Reload the app and try again."); return; }
 
   const writes = [];
-  let theirs = 0;
+  let theirs = 0, roomIds;
   for (const name of COLS) {
     const docs = parsed.data[name];
     if (!isObj(docs)) continue;
@@ -96,6 +96,15 @@ async function readFile(file) {
         const ok = restoreEvent(body, existing, selfId());
         if (!ok) { theirs++; continue; }
         writes.push({ name, id, body: ok }); continue;
+      }
+      if (name === "roomNights") {
+        if (body.date !== id || !/^\d{4}-\d{2}-\d{2}$/.test(id) || !body.samples) continue;
+        if (!roomIds) {
+          try { roomIds = new Set((await getDocs(collection(db, name))).docs.map(d => d.id)); }
+          catch (_) { say("Couldn’t check existing bedroom records. Try again online."); return; }
+        }
+        if (!roomIds.has(id)) writes.push({ name, id, body });
+        continue;
       }
       if (name === "healthDays") { // the same checks as firestore.rules: id = person_date, known fields, valid ranges
         const ok = cleanHealthDay(id, body);
@@ -120,7 +129,7 @@ async function readFile(file) {
     ? new Date(parsed.exported).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "an unknown date";
 
   pending = writes;
-  $("importText").textContent = `This backup from ${when} has ${parts.join(", ")}. Items already in the journal with the same date or id will be replaced by the backup copy. Nothing is deleted.${theirs ? ` ${theirs} of the other person's items are left for them to load with the same file.` : ""}`;
+  $("importText").textContent = `This backup from ${when} has ${parts.join(", ")}. Items with the same date or id will be replaced, except existing bedroom records. Nothing is deleted.${theirs ? ` ${theirs} of the other person's items are left for them to load with the same file.` : ""}`;
   say("");
   showConfirm(true);
 }
