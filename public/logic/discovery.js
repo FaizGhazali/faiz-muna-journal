@@ -19,7 +19,7 @@ export const JOURNAL_NAMES = { ledger: "Ledger", meals: "Meals", diary: "Dearly"
 export const FEATURES = [
   { id: "weigh", icon: "scale", journal: "weight", title: "Log your weight", blurb: "Write today's weight in Grow, under Health.", time: "1 min", tour: true,
     about: "We'll open Grow's Health page together, find the entry card and fill it in. Your weight is saved for real, so have today's number ready. You can stop any time.",
-    learn: ["Switch journals with the round button", "Open Health", "Find the entry card", "Pick who, the day and the weight", "Save it"],
+    learn: ["Open Grow with the round button (or Grow at the top)", "Open Health", "Find the entry card", "Pick who, the day and the weight", "Save it"],
     need: "Your own journal, with For on you. Have today's number ready.",
     aliases: ["berat", "berat badan", "timbang", "weight"],
     words: "weigh weigh-in scale kg kilo bmi entry log record today", open: "go", destination: "#health", access: "self" },
@@ -51,11 +51,11 @@ export const FEATURES = [
     need: "Your own journal, with For on you.",
     aliases: ["perasaan", "mood", "emosi"],
     words: "mood face feeling yesterday happy", open: "go", destination: "#diary", access: "self" },
-  { id: "diary", icon: "book", journal: "diary", title: "Write in your diary", blurb: "Round button, then Dearly, then Write today's diary. Jot a few words and tap Write it for me, or write it yourself.",
+  { id: "diary", icon: "book", journal: "diary", title: "Write in your diary", blurb: "Dearly (at the top, or on the round button), then Write today's diary. Jot a few words and tap Write it for me, or write it yourself.",
     need: "You write under your own name, with For on you.",
     aliases: ["diari", "tulis", "catatan"],
     words: "dearly diary journal write entry ai writer notes malay manglish dear", open: "go", destination: "#diary", access: "self" },
-  { id: "stocky", icon: "cart", journal: "stocky", title: "Track your groceries", blurb: "Round button, then Stocky. Add the things you buy often and tap Bought each time you shop. Stocky tells you what's running low, puts it on the list and shows the cheapest shop.",
+  { id: "stocky", icon: "cart", journal: "stocky", title: "Track your groceries", blurb: "Stocky (at the top, or on the round button). Add the things you buy often and tap Bought each time you shop. Stocky tells you what's running low, puts it on the list and shows the cheapest shop.",
     need: "The list and the stock are shared by both of you.",
     aliases: ["barang dapur", "beli", "senarai", "senarai beli", "barang", "groceries"],
     words: "groceries grocery stocky shopping list pantry stock buy bought price shop cheap sale barang dapur running out", open: "go", destination: "#stocky", access: "signedIn" },
@@ -79,6 +79,22 @@ export const FEATURES = [
     need: "Your progress is your own. The other person's rank shows as one line.",
     aliases: ["filem", "tonton", "wayang", "watch order"],
     words: "mastery universe franchise watch order movie film series show game comic lore alien predator avp xenomorph rank xp badge expert make create own paste list dune", open: "go", destination: "#mastery", access: "signedIn" },
+  // Added 21 Dec 2026 (the catalogue had no Habits or Baseline). Kept after the older entries so a tie still goes to the
+  // feature that answered it before ("health" is still Log your weight, "tick" Crochet, "month" the Calendar).
+  { id: "baseline", icon: "heart", journal: "weight", title: "See your baseline", time: "30 sec", tour: true,
+    blurb: "Grow, then Health, then Baseline: what's normal for you right now, from what you've logged plus a small daily check-in.",
+    about: "Baseline works out what's normal for you right now from your weigh-ins, meals, workouts and a small daily health check-in (sleep, energy, water and more). It's never a goal or a score. We'll go there together: Health, then Baseline.",
+    learn: ["Open Baseline from Health", "Find today's check-in"],
+    need: "Your own baseline, with For on you. The other person's opens view only.",
+    aliases: ["baseline", "semak kesihatan", "garis dasar"],
+    words: "health summary ringkasan kesihatan health check-in baseline normal usual check in checkin sleep tidur tenaga air energy hunger water resting pulse waist steps first week", open: "go", destination: "#baseline", access: "self" },
+  { id: "habits", icon: "repeat", journal: "weight", title: "Track your habits", time: "30 sec", tour: true,
+    blurb: "Grow, then Habits: tick today's habits on the month wheel and see your streaks and which days slip.",
+    about: "Habits shows each habit as a ring on a month wheel. Tick today's square once you've done it; missed days are worked out for you, never marked by hand. Under the wheel: your streaks and which weekdays slip. We'll go there together: Grow, then Habits.",
+    learn: ["Open Habits in Grow", "Find the month wheel and today's ticks"],
+    need: "Your own habits, with For on you. The other person's show view only.",
+    aliases: ["habits", "habit tracker", "tabiat", "rutin harian", "rutin", "kebiasaan"],
+    words: "habit habits tracker wheel ring tick streak daily routine month part of me", open: "go", destination: "#habits", access: "self" },
   { id: "fold", icon: "fold", journal: "app", title: "Fold a card", blurb: "Hold the knob on a card's top edge to tuck it away. Tap it to open again.",
     aliases: ["lipat", "sembunyi"], words: "hide collapse tidy close card", open: null, destination: null, access: "signedIn" },
   { id: "shops", icon: "bag", journal: "app", title: "See a shop: what you buy there and what you spend", blurb: "Round button, ⋯, then Shops (or Shops in Stocky and Ledger). Pick a shop to see the items you buy there, which are cheaper elsewhere, and its spending. A petrol station shows its fuel.",
@@ -90,6 +106,32 @@ export const FEATURES = [
   { id: "zoom", icon: "search", journal: "app", title: "Zoom a graph", blurb: "Pinch with two fingers. Double-tap to see it all again.",
     aliases: ["zum", "besarkan"], words: "chart graph pinch closer detail", open: null, destination: null, access: "signedIn" },
 ];
+
+// Search with nothing typed is a directory (decided 21 Dec 2026): "Browse by journal", one closed group per journal in
+// this order, each with a short hint. `covers` = the features a hint names; when one of them can't be used now (For on
+// the other person, not Android), the hint is made from the titles that can, so it never advertises a hidden feature.
+export const BROWSE = [
+  { journal: "meals", hint: "Food and meal sets", covers: ["meal", "sets"] },
+  { journal: "weight", hint: "Health, habits and running", covers: ["weigh", "habits", "run"] },
+  { journal: "diary", hint: "Diary and mood", covers: ["diary", "mood"] },
+  { journal: "stocky", hint: "Groceries and prices", covers: ["stocky", "price"] },
+  { journal: "ledger", hint: "Spending and fuel", covers: ["spend", "fuel"] },
+  { journal: "calendar", hint: "Plans and dates", covers: ["calendar"] },
+  { journal: "app", hint: "Tools and tips", covers: [] },
+];
+const HINT_TITLES = 2;
+
+/** The blank-search directory: [{ journal, name, hint, features }] in BROWSE order. Only features this person can use
+ *  now, each once, under its own journal, in catalogue order; a group with none is left out. */
+export function browseGroups(ctx, features = FEATURES) {
+  const pool = availableFeatures(ctx, features), ok = new Set(pool.map((f) => f.id));
+  return BROWSE.map((b) => {
+    const list = pool.filter((f) => f.journal === b.journal);
+    const honest = b.covers.every((id) => ok.has(id) || !features.some((f) => f.id === id));
+    const titles = list.slice(0, HINT_TITLES).map((f) => f.title).join(" · ") + (list.length > HINT_TITLES ? ` · ${list.length - HINT_TITLES} more` : "");
+    return { journal: b.journal, name: JOURNAL_NAMES[b.journal], hint: honest ? b.hint : titles, features: list };
+  }).filter((g) => g.features.length);
+}
 
 export const featureById = (id, features = FEATURES) => features.find((f) => f.id === id) || null;
 

@@ -22,6 +22,7 @@ import { resolvePeople, selfState, initialDestination } from "./logic/onboarding
 import { visitors } from "./shell/visitors.js";
 import { initTheme } from "./shell/theme.js";
 import { initTopBar } from "./shell/topbar.js";
+import { initNav } from "./shell/nav.js";
 import { initInstall } from "./shell/install.js";
 import { initActivities, startActivities, stopActivities, resetPerson, resumePage, refresh as refreshActivities, refreshMove, currentPerson, habitFacts, datedTasks, focusActivity, identityLog, todayActivities } from "./features/activities/activities.js";
 import { initToday, refreshToday, stopToday, openMyToday } from "./features/today/todayui.js";
@@ -438,6 +439,7 @@ $("signOut").addEventListener("click", async () => {
 });
 
 initTheme();
+initNav(); // Today, the five journals and the Calendar as named links (shell/nav.js), before the phone bar places them
 initTopBar();
 initPassFields();
 initInstall();

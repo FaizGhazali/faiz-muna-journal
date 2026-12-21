@@ -1,15 +1,16 @@
 // Short names for pages, by address, for "← Back to Baseline" (core/returnto.js). Pure.
 const NAMES = [
-  ["#today", "Today"], ["#grow", "Grow Today"], ["#health", "Health"], ["#baseline", "Baseline"], ["#habits", "Habits"],
+  ["#today", "Today"], ["#grow", "Grow · My day"], ["#health", "Health"], ["#baseline", "Baseline"], ["#habits", "Habits"],
   ["#activities", "My list"], ["#pursuits", "Pursuits"], ["#train", "Running"], ["#crochet", "Crochet"], ["#mastery", "Mastery"], ["#fitness", "Fitness"],
-  ["#next", "Grow Today"], ["#mealsets", "Meal sets"], ["#meals", "Meals"], ["#diary", "Dearly"], ["#mood", "Mood"],
+  ["#next", "Grow · My day"], ["#mealsets", "Meal sets"], ["#meals", "Meals"], ["#diary", "Dearly"], ["#mood", "Mood"],
   ["#stocky", "Stocky"], ["#ledger", "Ledger"], ["#calendar", "Calendar"], ["#guide", "Show me how"],
 ];
 
-/** The page's name for a hash: "#baseline" → "Baseline", "#calendar/2026-12-16" → "Calendar", "" → "Dashboard". */
+/** The page's name for a hash: "#baseline" → "Baseline", "#calendar/2026-12-16" → "Calendar", "" → "your journal"
+ *  (an empty address is whichever journal is picked; core/returnto.js names it from its own address first). */
 export function placeName(hash) {
   const h = String(hash || "").split("?")[0];
-  if (!h || h === "#") return "Dashboard";
+  if (!h || h === "#") return "your journal";
   const head = h.split("/")[0];
   const hit = NAMES.find(([k]) => k === head);
   return hit ? hit[1] : "where you were";

@@ -123,7 +123,7 @@ function render() {
     ${sharedHtml(g)}
     ${H.insight?.() || ""}
     ${memoryHtml()}
-    <p class="td-foot"><a href="#grow" class="td-link">${ico("sprout")} Grow Today: health, habits &amp; hobbies</a></p>`}
+    <p class="td-foot"><a href="#grow" class="td-link">${ico("sprout")} Grow · My day: health, habits &amp; hobbies</a></p>`}
   </section>`;
   if (keepFocus) host.querySelector(keepFocus)?.focus({ preventScroll: true });
 }

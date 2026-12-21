@@ -1,7 +1,8 @@
 // Run with: npm test
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { FEATURES, ACCESS, JOURNAL_NAMES, canUse, availableFeatures, searchFeatures, firstHit, featureById, tipEligible } from "../public/logic/discovery.js";
+import { FEATURES, ACCESS, JOURNAL_NAMES, canUse, availableFeatures, searchFeatures, firstHit, featureById, tipEligible, BROWSE, browseGroups } from "../public/logic/discovery.js";
+import { readFileSync } from "node:fs";
 import { searchKey } from "../public/logic/search.js";
 import { viewOf } from "../public/logic/grow.js";
 import { areaOf, placeName } from "../public/logic/places.js";
@@ -19,7 +20,7 @@ test("ids are unique and every guide from Show me how is still there", () => {
 });
 
 test("every feature has words, a known journal, access and a handler that resolves", () => {
-  const known = new Set(["home", "grow", "meals", "mealsets", "diary", "stocky", "ledger", "calendar", "crochet", "mastery", "train", "activities"]);
+  const known = new Set(["home", "grow", "meals", "mealsets", "diary", "stocky", "ledger", "calendar", "crochet", "mastery", "train", "activities", "baseline", "hbview"]); // + Baseline and Habits (21 Dec 2026)
   for (const f of FEATURES) {
     assert.ok(f.title && f.blurb && f.icon, f.id);
     assert.ok(JOURNAL_NAMES[f.journal], `${f.id} journal`);
@@ -132,4 +133,76 @@ test("tipEligible: own fills on Analytics, once a day, never after dismissal or 
   assert.equal(tipEligible({ ...base, flags: { lastShown: "2026-12-16" } }), true);
   assert.equal(tipEligible({ ...base, flags: { dismissed: { fuel: true } } }), false);
   assert.equal(tipEligible({ ...base, flags: { adopted: { fuel: true } } }), false);
+});
+
+// ---------- Find a feature: the blank directory (21 Dec 2026, CLAUDE-NAVIGATION.md) ----------
+const ANDROID = { ...ME, widget: true };
+test("Browse by journal: groups in order Meals, Grow, Dearly, Stocky, Ledger, Calendar, Anywhere", () => {
+  assert.deepEqual(BROWSE.map((b) => JOURNAL_NAMES[b.journal]), ["Meals", "Grow", "Dearly", "Stocky", "Ledger", "Calendar", "Anywhere"]);
+  assert.deepEqual(browseGroups(ANDROID).map((g) => g.name), ["Meals", "Grow", "Dearly", "Stocky", "Ledger", "Calendar", "Anywhere"]);
+  assert.deepEqual(browseGroups(ME).map((g) => g.hint), ["Food and meal sets", "Health, habits and running", "Diary and mood", "Groceries and prices", "Spending and fuel", "Plans and dates", "Tools and tips"]);
+});
+
+test("each usable feature appears exactly once, under its own journal, in catalogue order", () => {
+  for (const c of [ME, PARTNER, ANDROID]) {
+    const groups = browseGroups(c), all = groups.flatMap((g) => ids(g.features));
+    assert.equal(new Set(all).size, all.length);
+    assert.deepEqual([...all].sort(), ids(availableFeatures(c)).sort());
+    for (const g of groups) {
+      assert.ok(g.features.every((f) => f.journal === g.journal), g.journal);
+      assert.deepEqual(ids(g.features), ids(availableFeatures(c).filter((f) => f.journal === g.journal)));
+    }
+  }
+  for (const f of FEATURES) assert.ok(BROWSE.some((b) => b.journal === f.journal), `${f.id} has a group`);
+});
+
+test("empty groups are left out, and nobody signed in gets none", () => {
+  assert.deepEqual(browseGroups({ self: null, viewed: null }), []);
+  const only = browseGroups(PARTNER, FEATURES.filter((f) => f.access === "self" || f.journal === "calendar"));
+  assert.deepEqual(only.map((g) => g.journal), ["calendar"]);
+  assert.ok(browseGroups(PARTNER).every((g) => g.features.length > 0));
+});
+
+test("a hint never advertises a feature the person can't use now", () => {
+  const groups = Object.fromEntries(browseGroups(PARTNER).map((g) => [g.journal, g]));
+  assert.ok(!groups.diary, "Dearly's features are all personal: no group on the other person's view");
+  assert.equal(groups.meals.hint, "Meal sets"); // not "Food and …": logging food is yours only
+  assert.ok(!/health|habit|running/i.test(groups.weight.hint), groups.weight.hint);
+  assert.ok(groups.weight.features.every((f) => groups.weight.hint.includes(f.title) || /more$/.test(groups.weight.hint)));
+  assert.equal(groups.stocky.hint, "Groceries and prices"); // shared: the usual hint
+  for (const b of BROWSE) for (const id of b.covers) assert.ok(featureById(id), `${b.journal} covers ${id}`);
+});
+
+// ---------- Habits and Baseline in the catalogue ----------
+test("Habits and Baseline are in the catalogue with real destinations and personal access", () => {
+  const h = featureById("habits"), b = featureById("baseline");
+  assert.equal(h.destination, "#habits"); assert.equal(viewOf(h.destination, "meals"), "hbview");
+  assert.equal(b.destination, "#baseline"); assert.equal(viewOf(b.destination, "meals"), "baseline");
+  for (const f of [h, b]) {
+    assert.equal(f.journal, "weight"); assert.equal(f.open, "go"); assert.equal(f.access, "self"); assert.ok(f.tour, f.id);
+    assert.equal(areaOf(f.destination), "grow");
+  }
+  assert.equal(placeName("#habits"), "Habits");
+  assert.equal(placeName("#baseline"), "Baseline");
+});
+
+test("English and Malay words find them; other people's view doesn't", () => {
+  for (const q of ["habits", "habit tracker", "tabiat", "rutin harian", "Tabiat"]) assert.equal(searchFeatures(q, ME).hits[0]?.id, "habits", q);
+  for (const q of ["baseline", "health summary", "ringkasan kesihatan", "Ringkasan  Kesihatan"]) assert.equal(searchFeatures(q, ME).hits[0]?.id, "baseline", q);
+  for (const q of ["tabiat", "ringkasan kesihatan"]) assert.deepEqual(searchFeatures(q, PARTNER).hits, [], q);
+  assert.equal(searchFeatures("habbits", ME).close[0]?.id, "habits"); // a typo: Did you mean, never opened by Enter
+  assert.equal(firstHit("habbits", ME), null);
+});
+
+test("the new entries don't take over an older, more specific answer", () => {
+  const cases = { health: "weigh", berat: "weigh", "check in": "body", tick: "crochet", month: "calendar", ring: "spend", minyak: "fuel", petrol: "fuel", makan: "meal", mood: "mood" };
+  for (const [q, id] of Object.entries(cases)) assert.equal(searchFeatures(q, ME).hits[0]?.id, id, q);
+});
+
+test("every walkthrough in the catalogue has real steps in shell/tour.js, and only those", () => {
+  const src = readFileSync(new URL("../public/shell/tour.js", import.meta.url), "utf8");
+  const steps = /const STEPS = \{([^}]*)\}/.exec(src)[1].split(",").map((p) => p.split(":")[0].trim()).filter(Boolean).sort();
+  assert.deepEqual(steps, ids(FEATURES.filter((f) => f.tour)).sort());
+  assert.deepEqual(steps, ["baseline", "fuel", "habits", "weigh"]);
+  for (const id of ["habits", "baseline"]) assert.match(src, new RegExp(`${id}: \\["`), `${id} has a finish card`);
 });

@@ -577,7 +577,7 @@ try {
     <details><summary>How does the meals journal work?</summary><p>You add the foods you usually eat once, with calories, carbs, protein and fat per 100 g, from the pack or a nutrition website. Then you save plates you eat often as meal sets. To log a meal, pick the set, check the grams and add it. After you weigh a food three times, the journal fills in your usual portion. Mark a set Cooked, list what goes in the pot from Stocky's Price book, and it shows about what a plate costs; mark it Bought and keep what a plate costs outside. A chart compares each day's calories with a range from your BMI and an estimate of what you burn, or the burn from your watch if you type it in. Days you don't log are left out, not counted as zero. A Year view colours one square per day, from far under to far over, with days logged, percent in range, average and best streak. The round button at the bottom switches between journals.</p></details>
     <details><summary>How do the crochet tutorials work?</summary><p>Open Activities, then Crochet, and pick a design. You choose a size or version, see the yarn, hooks and stitches you need, and work down the rounds, each with its stitch count. Tick a round when it's done, or count the repeats one by one; Continue takes you back to where you stopped, on any phone. Tapped the wrong round? Undo puts it back. Each of you has your own ticks.</p></details>
     <details><summary>Can I see the crochet tutorials without signing in?</summary><p>You get a sneak peek of each one: the finished doll, its sizes, level and time, the yarn, and the first three rounds. The whole tutorial, with every round, the drawings and how to sew it together, opens after signing in. The demo shows the same sneak peek.</p></details>
-    <details><summary>How do I learn my way around?</summary><p>Tap the round button, then ⋯, then Show me how. Search for what you want to do and start a walkthrough. The app dims the screen, lights up each thing to tap and points at it with a dotted arrow, one step at a time. You can stop whenever you like.</p></details>
+    <details><summary>How do I learn my way around?</summary><p>Today and every journal are named along the top, so one tap takes you there. To find a feature, tap Search: with nothing typed it lists everything by journal, or type what you want in English or Malay. Show me how (in Search, or the round button, then ⋯) starts a walkthrough. The app dims the screen, lights up each thing to tap and points at it with a dotted arrow, one step at a time. You can stop whenever you like.</p></details>
     <details><summary>How does the Dearly diary writer work?</summary><p>Jot a few words about your day, in English, Malay, Manglish or a mix, and the writer turns them into a diary entry you can edit before saving. On a computer it can run inside the browser, using its graphics chip, so your notes are never sent to any AI company and there is no cost. You download the model once (about 0.3 to 1.7 GB) and it needs a browser with WebGPU. On phones, where that is too heavy, it uses your family’s own free cloud writer instead, and you can always write yourself.</p></details>
     <details><summary>How does the Ledger money plan work?</summary><p>You type your monthly take-home income and split it into buckets that add up to 100%: essentials, fun, debt repayment, savings and investments to start, which you can rename and resize. Then add what you pay every month, with its bucket, amount and due day, and for an instalment its final payment month. Each month Ledger lists the bills by due date so you can tick them off, shows where the income goes, what you can still spend and how much that is a day, and turns a bucket red when it goes over its share. Day-to-day spending you log in Ledger counts too: dining and shopping as fun, the rest as essentials. The Analytics page shows the next 12 months: how much is left after bills and when each instalment ends. Tap any bucket to see what it went on: the shops and categories for this month or all months, for one of you or both, with a search. Tap a shop to follow it over time: all you've spent there, a usual month, a usual visit and the last 12 months. Ticks are typed by hand for now; checking them against a statement comes later.</p></details>
     <details><summary>How does the Setel statement import work?</summary><p>In the Setel app, ask for a custom statement: it arrives as a password-locked zip. In Ledger, open a card, tap Import statement and pick the zip. It's opened and read on your phone, never uploaded, and you can let your phone remember the zip password (or remove it any time). Fuel and wallet top-ups paid by card become PETRONAS spending on that card, the top-up at the full amount paid with its fee, so the card's rebate is counted right. Anything paid from the Setel Wallet and money sent out of it are left out, because the top-up already counted it. Rows already in Ledger, typed by hand or from the card statement, are recognised and skipped, and an amount you typed a little differently is shown as maybe the same one, for you to decide. Importing the same zip again adds nothing twice.</p></details>
@@ -615,7 +615,7 @@ try {
       <button type="button" class="mini" id="demoExit">Exit demo</button>
     </div>
   </div>
-  <header class="top">
+  <header class="top" id="topHead">
     <div class="jtitle">
       <span class="jspot" id="jspot" hidden></span>
       <div>
@@ -634,12 +634,11 @@ try {
     </div>
   </header>
   <p class="banner" id="banner" hidden></p>
-  <div class="navrow">
-    <nav class="tabs" id="nav" aria-label="Pages">
-      <a href="#today" data-view="today">Today</a>
-      <a href="#" data-view="home">Dashboard</a>
-      <a href="#calendar" data-view="calendar"><svg class="ico" aria-hidden="true"><use href="#i-calendar"/></svg> Calendar</a>
-    </nav>
+  <!-- Primary navigation (decided 21 Dec 2026): Today, the five journals and the Calendar, always in this order, drawn
+       and wired by shell/nav.js from NAV in logic/nav.js. On phones shell/topbar.js keeps it right under the top bar,
+       outside the folded header; the Calendar link hides there (the date shortcut #calShort is the Calendar). -->
+  <nav class="pnav" id="nav" aria-label="Journals"></nav>
+  <div class="navrow" id="navRow">
     <div class="lbl me" id="meBox"><span>For</span><div class="seg" id="me"></div><small class="rotag" id="meRo" hidden><svg class="ico" aria-hidden="true"><use href="#i-eye"/></svg> View only</small></div>
   </div>
   <div class="growhead" id="growHead" hidden>

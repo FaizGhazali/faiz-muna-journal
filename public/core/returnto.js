@@ -6,13 +6,13 @@
 // Tapping it, the ✕, reaching that page any other way, or TTL_MS ends it. Kept for this tab only (sessionStorage).
 // Automatic for every feature, old and new (decided 16 Dec 2026: "every feature, already made or in future"): a tap
 // inside a page that lands in another journal (area(), e.g. Grow → Meals, Ledger → Stocky) hands off by itself.
-// Menus where people pick where to go (MENUS: the wheel, the top tabs, Grow's tabs) and `data-no-handoff` don't.
+// Menus where people pick where to go (MENUS: the wheel, the primary links and the phone's date shortcut, Grow's tabs) and `data-no-handoff` don't.
 // `data-back-here` forces it for a move inside one journal; handOff(back) is for code that knows a better way back.
 import { esc } from "./util.js";
 
 const KEY = "journal-return", TTL_MS = 60 * 60 * 1000;
 const TAP_MS = 1500; // a hash change this soon after a tap counts as that tap's doing
-const MENUS = "#nav, #growNav, #wheelBtn, #wheel, #wheelMenu, #topBar, #topPanel, .backpill, .toasts, [data-no-handoff]";
+const MENUS = "#nav, #calShort, #growNav, #wheelBtn, #wheel, #wheelMenu, #topBar, .backpill, .toasts, [data-no-handoff]";
 let nameOf = (hash) => "where you were", areaOf = (hash) => hash, home = () => "#", pill = null, tap = null;
 
 const read = () => {

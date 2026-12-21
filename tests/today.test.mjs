@@ -177,7 +177,7 @@ test("T02-02: #today is its own page, apart from Grow's Today and Health", () =>
   assert.equal(viewOf("#health", "meals"), "home");
   assert.equal(viewOf("#today/x", "meals"), "meals"); // exact only
   assert.equal(placeName("#today"), "Today");
-  assert.equal(placeName("#grow"), "Grow Today");
+  assert.equal(placeName("#grow"), "Grow · My day");
   assert.equal(areaOf("#today"), "today");
   assert.notEqual(areaOf("#today"), areaOf("#ledger")); // leaving Today for Ledger offers the way back
 });

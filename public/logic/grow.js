@@ -5,8 +5,10 @@
 import { addDays, dayNum, parse } from "../core/util.js";
 
 // The four tabs under Grow's header, in order. Each keeps the hash the app already used, so old links still work.
+// Grow's own day page is labelled "My day" (decided 21 Dec 2026) so it isn't mixed up with the app-wide Today (#today);
+// its id stays "today" and its address #grow.
 export const GROW_TABS = [
-  { id: "today", label: "Today", href: "#grow" },
+  { id: "today", label: "My day", href: "#grow" },
   { id: "health", label: "Health", href: "#health" },
   { id: "habits", label: "Habits", href: "#habits" },
   { id: "pursuits", label: "Pursuits", href: "#activities" },

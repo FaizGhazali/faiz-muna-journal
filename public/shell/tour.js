@@ -1,5 +1,5 @@
 // "Show me how": a searchable list of how-tos (#guide), and walkthroughs that dim the screen, light up the one
-// thing to tap and point at it with a dotted arrow. A walkthrough is a list of steps (WEIGH, FUEL below). Each step names
+// thing to tap and point at it with a dotted arrow. A walkthrough is a list of steps (WEIGH, FUEL, HABITS, BASELINE below). Each step names
 // the part to light up (spot), what the arrow points at (point, else spot), and when it is finished:
 // done() for something the person does, or a Next button. If the person wanders off (lost() stays true for
 // LOST_MS), the walkthrough goes back to the step named by backTo. Nothing is saved except what the person
@@ -31,7 +31,8 @@ const form = () => $("formPanel");
 const typedWeight = () => { const v = Number($("weight").value); return $("weight").value.trim() !== "" && v >= 30 && v <= 250; };
 
 const WEIGH = [
-  { title: "Open the journal menu", text: "Tap the round button in the corner. It holds all your journals.", spot: () => $("wheelBtn"), round: true, tap: "Tap here", done: wheelOpen },
+  // Grow is also a link at the top now (21 Dec 2026): reaching it that way counts too, and step 2 then finishes itself.
+  { title: "Open the journal menu", text: "Tap the round button in the corner. It holds all your journals.", spot: () => $("wheelBtn"), round: true, tap: "Tap here", done: () => wheelOpen() || inGrow() },
   { title: "Pick Grow", text: "These are your journals. Tap Grow.", spot: weightSlot, round: true, tap: "Tap here",
     done: () => !wheelOpen() && inGrow(), lost: () => !wheelOpen() && !inGrow(), backTo: 0 },
   { title: "Open Health", text: "Your weight lives under Health. Tap it.", spot: healthTab, tap: "Tap here",
@@ -61,11 +62,30 @@ const FUEL = [
     done: () => location.hash === FUEL_PAGE, lost: () => location.hash !== ANALYTICS_PAGE, backTo: 0 },
 ];
 
+// Grow → Habits (21 Dec 2026). Grow's own tab row, then the month wheel; nothing is ticked or saved by the walkthrough.
+const HABITS = [
+  { title: "Open Habits", text: "In Grow, tap Habits in the row under Grow's name.", at: "#grow", tap: "Tap here",
+    spot: () => document.querySelector('#growNav a[data-tab="habits"]'),
+    done: () => location.hash === "#habits", lost: () => location.hash !== "#grow" && location.hash !== "#habits", backTo: 0 },
+  { title: "Your month wheel", text: "Each ring is one habit and each spoke a day. Tap today's square once you've done it; missed days are worked out for you.",
+    at: "#habits", spot: () => document.querySelector("#hbview .hb-card"), next: "Next", lost: () => location.hash !== "#habits", backTo: 0 },
+];
+// Grow → Health → Baseline (21 Dec 2026). The row at the top of Health, then today's check-in button; nothing is saved.
+const BASELINE = [
+  { title: "Open Baseline", text: "On Health, tap the Baseline row at the top.", at: "#health", tap: "Tap here",
+    spot: () => document.querySelector('#baselineRow a[href="#baseline"]'),
+    done: () => location.hash === "#baseline", lost: () => location.hash !== "#health" && location.hash !== "#baseline", backTo: 0 },
+  { title: "Check in for today", text: "Sleep, energy, water and more, every box optional. Check in adds today's; nothing is saved until you tap Save there.",
+    at: "#baseline", spot: () => document.querySelector("#baseline .bl-head"), point: () => $("blCheck"), next: "Next", lost: () => location.hash !== "#baseline", backTo: 0 },
+];
+
 // The steps, and the finish card's words, by feature id.
-const STEPS = { weigh: WEIGH, fuel: FUEL };
+const STEPS = { weigh: WEIGH, fuel: FUEL, habits: HABITS, baseline: BASELINE };
 const FINISH = {
   weigh: ["Your weight is in!", "It shows on your card at the top and in your graph. Do this whenever you step on the scale."],
   fuel: ["This is Fuel", "Each fill is sorted into routine driving or a possible trip. No fills yet? Import a Setel statement from a card in Ledger."],
+  habits: ["This is Habits", "Tick today's habits here or on Grow's My day. The numbers under the wheel show your streaks and which days slip."],
+  baseline: ["This is your Baseline", "It fills in as you log. The first week shows what's normal for you; it's never a goal or a score."],
 };
 // The how-to list: the catalogue plus each one's steps. Ones with steps get a "Show me" button.
 const GUIDES = FEATURES.map((f) => ({ ...f, steps: STEPS[f.id] }));

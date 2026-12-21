@@ -15,6 +15,7 @@ import { journalView, DASH, DASH_LINE } from "../../core/journal.js";
 import { confirmDelete } from "../../core/confirm.js";
 import { canEdit, viewOnly, selfId } from "../../core/owner.js";
 import { viewOf, growTab, GROW_TABS } from "../../logic/grow.js";
+import { journalOfView } from "../../logic/nav.js";
 import { handOff } from "../../core/returnto.js";
 import { ico } from "../../core/icons.js";
 import { trailArt } from "../grow/growart.js";
@@ -158,14 +159,15 @@ export function habitFacts(pid) {
 const RESUME = /^#(grow|health|baseline|activities|habits|train(?:\/(?:history|stats|types|plan|s\/[\w.-]+|w\/[\w.-]+))?|crochet(?:\/[\w-]+)?|mastery(?:\/[\w-]+)?|mood|mealsets|fitness\/[\w-]+|diary(?:\/(?:write|ai|(?:edit|read)\/[\w-]+))?|stocky(?:\/(?:add|prices|plan|receipts|(?:item|receipt)\/[\w-]+))?|ledger(?:\/spend\/[\w-]+|\/analytics)?|calendar)$/;
 const SPOT_OF = { meals: "meals", mealsets: "meals", diary: "diary", stocky: "stocky", ledger: "ledger" };
 const CHAPTER_NAME = { meals: "Meals", grow: "Grow", dearly: "Dearly", stocky: "Stocky", ledger: "Ledger" };
-const CHAPTER_OF = { meals: "meals", mealsets: "meals", diary: "dearly", mood: "dearly", stocky: "stocky", ledger: "ledger" };
+// The chapter accent per journal (journalOfView in logic/nav.js says which journal a page is in; Grow's pages are "grow").
+const CHAPTER_OF = { meals: "meals", weight: "grow", diary: "dearly", stocky: "stocky", ledger: "ledger" };
 const VIEWS = ["today", "grow", "home", "baseline", "meals", "mealsets", "soon", "guide", "diary", "stocky", "ledger", "activities", "hbview", "crochet", "mastery", "train", "fitness", "mood", "calendar"];
 // The last page on this phone, if it may be reopened ("" when none). The journal itself is kept by the wheel ("journal-type").
 export const resumePage = () => { const last = store.get("journal-page", ""); return RESUME.test(last) ? last : ""; };
 function showView() {
   const h = location.hash;
   if (!$("app").hidden) store.set("journal-page", RESUME.test(h) ? h : ""); // not while loading: an empty start isn't a page someone left
-  // The Dashboard tab shows the journal picked on the wheel (journalView in journal.js); hashes in viewOf (logic/grow.js).
+  // An empty address shows the journal picked on the wheel or its link (journalView in journal.js); hashes in viewOf (logic/grow.js).
   const view = viewOf(h, journalView());
   VIEWS.forEach((v) => { $(v).hidden = v !== view; });
   // Each journal has its own dashboard (DASH in journal.js): Grow's Health shows the whole person cards; Meals and Ledger
@@ -188,16 +190,15 @@ function showView() {
   if (gt && !$("growSpot").childElementCount) $("growSpot").innerHTML = spot("weight");
   $("app").classList.toggle("in-grow", !!gt);
   // The chapter's decorative accent (--chapter in styles.css); shared views (Calendar, guides) have none.
-  const chapter = gt ? "grow" : CHAPTER_OF[view];
+  const chapter = CHAPTER_OF[journalOfView(view)];
   if (chapter) $("app").dataset.chapter = chapter; else delete $("app").dataset.chapter;
   $("jchap").textContent = CHAPTER_NAME[chapter] || ""; $("jchap").hidden = !chapter;
   if (!$("growNav").childElementCount) $("growNav").innerHTML = GROW_TABS.map((t) => `<a href="${t.href}" data-tab="${t.id}">${t.label}</a>`).join("");
   $("growNav").querySelectorAll("a").forEach((a) => (a.dataset.tab === gt ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
-  const boxHome = gt ? $("growWho") : $("nav").parentNode;
+  const boxHome = gt ? $("growWho") : $("navRow"); // the For switch's own line under the primary links (Grow: its header)
   if (box.parentNode !== boxHome) boxHome.append(box);
   box.hidden = ["today", "fitness", "mealsets", "guide", "stocky", "crochet", "mastery", "train", "calendar"].includes(view); // Today is always your own // the calendar is shared: no For // the fitness page has its own person switch; sets and groceries are shared; crochet and the running plan are always your own
-  const tab = ["grow", "home", "meals", "mealsets", "soon", "guide", "diary", "stocky", "ledger"].includes(view) || gt ? "home" : view;
-  document.querySelectorAll("#nav a").forEach((a) => (a.dataset.view === tab ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
+  // The primary row's current link is shell/nav.js's (navOf in logic/nav.js), worked out from the same address.
 }
 
 // ---------- data ----------

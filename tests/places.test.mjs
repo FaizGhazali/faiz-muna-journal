@@ -4,7 +4,7 @@ import { placeName } from "../public/logic/places.js";
 
 test("pages are named by their address", () => {
   assert.equal(placeName("#baseline"), "Baseline");
-  assert.equal(placeName("#grow"), "Grow Today"); // the app-wide Today (#today) is "Today" (decision 02)
+  assert.equal(placeName("#grow"), "Grow · My day"); // the app-wide Today (#today) is "Today" (decision 02); Grow's is "My day" (21 Dec 2026)
   assert.equal(placeName("#calendar/2026-12-16"), "Calendar");
   assert.equal(placeName("#train/s/abc"), "Running");
   assert.equal(placeName("#mealsets"), "Meal sets");
@@ -14,8 +14,8 @@ test("pages are named by their address", () => {
 });
 
 test("an empty address is the dashboard, an unknown one is said plainly", () => {
-  assert.equal(placeName(""), "Dashboard");
-  assert.equal(placeName("#"), "Dashboard");
+  assert.equal(placeName(""), "your journal"); // no "Dashboard" tab any more (21 Dec 2026)
+  assert.equal(placeName("#"), "your journal");
   assert.equal(placeName("#nowhere"), "where you were");
 });
 

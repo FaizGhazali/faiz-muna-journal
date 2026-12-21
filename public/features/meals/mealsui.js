@@ -15,8 +15,8 @@ import { confirmDelete } from "../../core/confirm.js";
 import { toast } from "../../core/toast.js";
 import { canEdit, viewOnly, selfId } from "../../core/owner.js";
 import { $, esc, iso, parse, addDays, dayNum, today, lastUsed } from "../../core/util.js";
-import { currentJournal, setJournal, journalView } from "../../core/journal.js";
-import { viewOf, growTab } from "../../logic/grow.js";
+import { currentJournal, viewNow, pickJournal } from "../../core/journal.js";
+import { journalOfView as journalOf } from "../../logic/nav.js";
 import { handOff } from "../../core/returnto.js";
 import { sameMealAs } from "../../logic/daily.js";
 import { initMealEdit, onEditChange, editHtml, editClick, editInput, editKey, editingId, checkEdit, canEditMeal, resetEdit } from "./mealedit.js";
@@ -938,9 +938,8 @@ function readSetRows() {
 
 // ---------- journal wheel ----------
 // Tap the round button, then tap a journal. (Holding it and sliding to one, then letting go, also works.)
-// Which wheel journal a view belongs to (null for shared views such as the Calendar or guides).
-const JOURNAL_OF_VIEW = { meals: "meals", mealsets: "meals", diary: "diary", mood: "diary", stocky: "stocky", ledger: "ledger" };
-const journalOf = (view) => (growTab(view) ? "weight" : JOURNAL_OF_VIEW[view] || null);
+// Which wheel journal a view belongs to (null for shared views such as the Calendar or guides): journalOfView in
+// logic/nav.js, the same table the primary links use.
 export const JOURNALS = [
   { id: "meals", name: "Meals", icon: "plate" },
   { id: "weight", name: "Grow", icon: "sprout" }, // was Weight: the id stays so saved picks keep working
@@ -970,7 +969,7 @@ export function initWheel() {
 
   // The journal on screen (a Grow tab, a deep link, the Calendar's handoffs), else the last one picked on the wheel.
   // Only the wheel's look follows the page; the saved pick (journal-type) changes only when someone picks on the wheel.
-  const current = () => (location.hash === "#soon" ? null : journalOf(viewOf(location.hash, journalView())) || currentJournal());
+  const current = () => (location.hash === "#soon" ? null : journalOf(viewNow()) || currentJournal());
   const paintFab = () => { const j = JOURNALS.find((x) => x.id === current()); fab.firstElementChild.innerHTML = ico(j ? j.icon : "plus"); fab.setAttribute("aria-label", `Switch journal. Now: ${j ? j.name : "empty slot"}`); };
   const place = () => {
     const r = R();
@@ -1019,13 +1018,8 @@ export function initWheel() {
     const j = JOURNALS.find((x) => x.id === id);
     hide();
     if (!j) return;
-    if (j.soon) { location.hash = "#soon"; }
-    else {
-      setJournal(j.id);
-      if (location.hash && location.hash !== "#") location.hash = "";
-      else window.dispatchEvent(new HashChangeEvent("hashchange", { oldURL: location.href, newURL: location.href }));
-    }
-    scrollTo({ top: 0 });
+    if (j.soon) { location.hash = "#soon"; scrollTo({ top: 0 }); }
+    else pickJournal(j.id); // the same destination contract as the primary links (core/journal.js): its root, saved, Back kept
     paintFab();
   }
   // Which slot the finger points at: the direction from the middle of the wheel, like a game's weapon wheel.

@@ -1,16 +1,36 @@
-// Which journal this phone shows (picked on the wheel): kept per device in localStorage "journal-type".
-// App-level state shared by the wheel (mealsui.js) and the view switcher (showView in activities.js).
+// Which journal this phone shows (picked on the wheel or on its link in the primary row): kept per device in
+// localStorage "journal-type". App-level state shared by the wheel (mealsui.js), the primary links (shell/nav.js) and
+// the view switcher (showView in activities.js). The route table itself is logic/nav.js (pure, tested), imported here
+// like core/face.js imports logic/mood.js, so there is one table of roots, not two.
+import { rootView, pickPlan } from "../logic/nav.js";
+import { viewOf } from "../logic/grow.js";
+
 export const JOURNAL_KEY = "journal-type";
 const FIRST = "meals";
 
 export function currentJournal() { try { return localStorage.getItem(JOURNAL_KEY) ?? FIRST; } catch (_) { return FIRST; } }
 export function setJournal(id) { try { localStorage.setItem(JOURNAL_KEY, id); } catch (_) {} }
 
-// The view the Dashboard tab opens: the last journal picked on this phone, Meals at first. The "weight" id is
-// Grow now (decided 15 Dec 2026), kept so saved picks still work: it opens Grow's Today.
-export function journalView() {
-  const t = currentJournal();
-  return t === "weight" ? "grow" : t === "diary" ? "diary" : t === "stocky" ? "stocky" : t === "ledger" ? "ledger" : "meals";
+// The view an empty address opens: the last journal picked on this phone, Meals at first. The "weight" id is
+// Grow now (decided 15 Dec 2026), kept so saved picks still work: it opens Grow's My day.
+export const journalView = () => rootView(currentJournal());
+/** The page on screen now (the address, or the picked journal for an empty one). */
+export const viewNow = () => viewOf(location.hash, journalView());
+
+/** A deliberate pick of a journal (a plain tap on its primary link, or the wheel): the one place a pick is saved.
+ *  target = a nav id ("today", "grow", "calendar", …) or a wheel id ("weight"). A bare dashboard address is pinned to
+ *  the journal it showed first (replaceState keeps path, query and history state, no new entry), so Back still lands
+ *  there; then the pick is saved and its root opened. Already on that root: back to the top, no new history, nothing
+ *  reset. Never called on a passive hashchange, a deep link, Search, a tour, a hand-off or Back / Forward. */
+export function pickJournal(target) {
+  const plan = pickPlan(location.hash, currentJournal(), target);
+  if (!plan) return false;
+  if (plan.pin) history.replaceState(history.state, "", location.pathname + location.search + plan.pin);
+  if (plan.save) setJournal(plan.save);
+  if (plan.go) location.hash = plan.go;
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  scrollTo({ top: 0, behavior: plan.go || reduced ? "auto" : "smooth" });
+  return true;
 }
 
 // Each journal has its own dashboard: Grow's Health shows the full person cards, Meals and Ledger show only their own

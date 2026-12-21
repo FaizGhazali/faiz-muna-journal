@@ -24,7 +24,7 @@ test("routes: old links land on the right Grow page", () => {
 });
 
 test("tabs: four, in order, and each page lights the right one", () => {
-  assert.deepEqual(GROW_TABS.map((t) => t.label), ["Today", "Health", "Habits", "Pursuits"]);
+  assert.deepEqual(GROW_TABS.map((t) => t.label), ["My day", "Health", "Habits", "Pursuits"]);
   assert.equal(growTab("grow"), "today");
   assert.equal(growTab("home"), "health");
   assert.equal(growTab("train"), "health");
