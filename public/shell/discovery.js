@@ -8,6 +8,7 @@
 // per journal (browseGroups() in logic/discovery.js: only what this person can use now, each feature once), the same
 // rows inside, and a "Show me how" link to #guide. Typing replaces the groups with the ranked results at once.
 import { $, esc } from "../core/util.js";
+import { journalView } from "../core/journal.js";
 import { ico } from "../core/icons.js";
 import { spot } from "../core/spots.js";
 import { searchFeatures, firstHit, browseGroups, JOURNAL_NAMES } from "../logic/discovery.js";
@@ -17,6 +18,8 @@ import { openFeature, openGuide } from "./tour.js";
 
 let context = () => ({}), sheet = null, query = "", opener = null, back = null; // back = { hash, y }: where it was opened
 let opened = new Set(); // the directory's groups opened since the search was opened (closed again on the next opening)
+// The return pill uses an explicit root even if Search opened at the bare address.
+const originHash = () => location.hash || "#" + journalView();
 const ctx = () => ({ ...context(), widget: canWidget() });
 const PICTURES = ["ledger", "meals", "diary", "stocky", "weight"]; // journals with a picture in core/spots.js
 
@@ -27,7 +30,7 @@ export function initDiscovery({ context: c } = {}) {
   addEventListener("keydown", onKey);
   $("me")?.addEventListener("change", () => { if (sheet?.open) draw(); });
   addEventListener("hashchange", () => { // back where search was opened: the page as it was scrolled
-    if (!back || location.hash !== back.hash) return;
+    if (!back || originHash() !== back.hash) return;
     const y = back.y; back = null;
     requestAnimationFrame(() => requestAnimationFrame(() => scrollTo({ top: y })));
   });
@@ -62,13 +65,27 @@ function build() {
   sheet.innerHTML = `<div class="gsin">
     <div class="fs-head"><h3 id="fsTitle">Find a feature</h3><button type="button" class="mini" data-fs="close">Close</button></div>
     <label class="fs-lab" for="fsQuery">English or Malay</label>
-    <input type="search" id="fsQuery" class="gsearch" placeholder="Try minyak, petrol, berat…" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" aria-describedby="fsCount" aria-controls="fsList">
-    <button type="button" class="mini fs-clear" data-fs="clear" hidden>Clear search</button>
+    <div class="fs-query"><input type="search" id="fsQuery" class="gsearch" placeholder="Try minyak, petrol, berat…" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" aria-describedby="fsCount" aria-controls="fsList">
+    <button type="button" class="mini fs-clear" data-fs="clear" aria-label="Clear search" hidden>Clear</button></div>
     <p class="note fs-count" id="fsCount" role="status" aria-live="polite"></p>
     <div class="fs-browse" id="fsBrowse" hidden><h4 id="fsBrowseTitle">Browse by journal</h4><button type="button" class="link fs-how" data-fs="guide">Show me how</button></div>
     <ul class="fs-list" id="fsList"></ul>
   </div>`;
   document.body.append(sheet);
+  // The keyboard can shrink the visible area without changing the layout viewport.
+  window.visualViewport?.addEventListener("resize", fitSearch);
+  window.visualViewport?.addEventListener("scroll", fitSearch);
+  addEventListener("resize", fitSearch);
+  $("fsList").addEventListener("click", (ev) => {
+    const summary = ev.target.closest("summary");
+    if (!summary) return;
+    requestAnimationFrame(() => {
+      if (sheet.open && summary.parentElement?.open) {
+        const list = $("fsList");
+        list.scrollTop += summary.getBoundingClientRect().top - list.getBoundingClientRect().top;
+      }
+    });
+  });
   // Which groups are open, kept while the search is open, so a redraw (For switched, a feature now allowed) keeps them.
   sheet.addEventListener("toggle", (ev) => { const g = ev.target.dataset?.group; if (g) ev.target.open ? opened.add(g) : opened.delete(g); }, true);
   const input = $("fsQuery");
@@ -82,7 +99,13 @@ function build() {
   });
   // Escape clears what's typed first, then closes.
   sheet.addEventListener("cancel", (ev) => { if (input.value) { ev.preventDefault(); input.value = query = ""; draw(); input.focus(); } });
-  sheet.addEventListener("close", () => { if (!sheet.dataset.leaving && opener?.isConnected) opener.focus({ preventScroll: true }); delete sheet.dataset.leaving; });
+  sheet.addEventListener("close", () => {
+    if (!sheet.dataset.leaving) {
+      back = null;
+      if (opener?.isConnected) opener.focus({ preventScroll: true });
+    }
+    delete sheet.dataset.leaving;
+  });
   sheet.addEventListener("click", (ev) => {
     if (ev.target === sheet) return sheet.close(); // tap outside
     const b = ev.target.closest("button"); if (!b) return;
@@ -94,16 +117,26 @@ function build() {
   });
 }
 
+function fitSearch() {
+  if (!sheet?.open) return;
+  const viewport = window.visualViewport;
+  const height = viewport?.height || innerHeight;
+  sheet.classList.toggle("compact", height < 520 || height < innerHeight - 100);
+  sheet.style.setProperty("--find-height", height + "px");
+  sheet.style.setProperty("--find-top", (viewport?.offsetTop || 0) + 8 + "px");
+}
+
 export function openFind(from = document.activeElement) {
   if (!sheet) build();
   if (sheet.open) return $("fsQuery").focus();
   opener = from;
-  back = { hash: location.hash, y: scrollY };
+  back = { hash: originHash(), y: scrollY };
   opened = new Set(); // the directory starts with every group closed
   const input = $("fsQuery");
   input.value = query; // what was typed last time, in this tab's memory
   draw();
   sheet.showModal();
+  fitSearch();
   input.focus(); input.select();
 }
 
@@ -125,6 +158,7 @@ function group(g) {
 }
 
 function draw() {
+  $("fsList").scrollTop = 0;
   const typed = query.trim() !== "", c = ctx();
   $("fsBrowse").hidden = typed;
   sheet.querySelector("[data-fs=clear]").hidden = !query; // Clear for anything typed, even with matches
@@ -132,7 +166,7 @@ function draw() {
     const groups = browseGroups(c), n = groups.reduce((t, g) => t + g.features.length, 0);
     $("fsList").setAttribute("aria-labelledby", "fsBrowseTitle");
     $("fsList").innerHTML = groups.map(group).join("");
-    $("fsCount").textContent = n ? `${n} things you can find, in ${groups.length} ${groups.length === 1 ? "journal" : "journals"}` : "Nothing to find right now.";
+    $("fsCount").textContent = n ? `${n} features in ${groups.length} groups` : "Nothing to find right now.";
     return;
   }
   const { hits, close } = searchFeatures(query, c);
@@ -162,5 +196,5 @@ function choose(id, how) {
   sheet.close();
   if (how === "guide") openGuide(id, from, opener);
   else if (!openFeature(id, from)) { delete sheet.dataset.leaving; openFind(opener); }
-  else if (location.hash === from) back = null; // a pop-up over this page (Shops, the widget): nothing to restore
+  else if (originHash() === from) back = null; // a pop-up over this page (Shops, the widget): nothing to restore
 }

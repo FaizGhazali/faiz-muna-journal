@@ -14,11 +14,11 @@ const CAL_ICON = `<svg class="ico" aria-hidden="true"><use href="#i-calendar"/><
 export function initNav() {
   const nav = $("nav");
   nav.innerHTML = NAV.map((n) => `<a href="${n.href}" data-nav="${n.id}"${n.id === "calendar" ? ` class="pn-cal"` : ""}>${n.id === "calendar" ? `${CAL_ICON} ` : ""}${esc(n.label)}</a>`).join("");
-  nav.addEventListener("click", (ev) => {
-    const a = ev.target.closest("a[data-nav]");
+  $("app").addEventListener("click", (ev) => {
+    const a = ev.target.closest("#nav a[data-nav], #calShort");
     if (!a || ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return; // native: new tab / window
     ev.preventDefault(); // one dispatch: pickJournal sets the address itself (no anchor jump to the view's id)
-    pickJournal(a.dataset.nav);
+    pickJournal(a.id === "calShort" ? "calendar" : a.dataset.nav);
   });
   addEventListener("hashchange", paintNav);
   requestAnimationFrame(paintNav); // again once the phone bar has made its date shortcut (shell/topbar.js)

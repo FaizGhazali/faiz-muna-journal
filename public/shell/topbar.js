@@ -41,17 +41,28 @@ export function initTopBar() {
   placeNav();
   const set = (open) => { app.classList.toggle("top-open", open); bar.setAttribute("aria-expanded", String(open)); };
   bar.addEventListener("click", () => set(!app.classList.contains("top-open")));
-  nav.addEventListener("click", (ev) => { if (ev.target.closest("a")) set(false); }); // a journal picked (even the one on screen): fold
+  app.addEventListener("click", (ev) => {
+    if (ev.defaultPrevented && ev.target.closest("#nav a, #calShort")) set(false);
+  });
   const paint = () => {
     const view = Object.keys(PAGES).find((id) => $(id) && !$(id).hidden);
     const who = $("meBox") && !$("meBox").hidden ? $("me").querySelector("input:checked + label")?.textContent.trim() : "";
     const name = (page) => [who, page].filter(Boolean).join(" · ");
-    const text = name(PAGES[view] || "Journal"), sp = journalOfView(view) || "", key = `${text}${sp}${bar.clientWidth}`;
+    const readOnly = who && !$("meRo").hidden;
+    const text = name(PAGES[view] || "Journal"), sp = journalOfView(view) || "", key = `${text}${sp}${bar.clientWidth}:${readOnly}`;
     if (bar.dataset.text === key) return; // unchanged: don't touch the DOM (the observer would fire again)
     bar.dataset.text = key;
     bar.innerHTML = `${spot(sp, "tb-spot")}<span>${esc(text)}</span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>`;
     const span = bar.querySelector("span:not(.tb-spot)"), short = SHORT[view];
     if (short && span && span.scrollWidth > span.clientWidth) span.textContent = name(short); // "Amir · My day" before "Amir · Grow · M…"
+    // On the narrowest phones the active tabs already identify the page. Keep the person's name readable.
+    if (who && sp && span.scrollWidth > span.clientWidth) span.textContent = who;
+    if (readOnly) {
+      const status = document.createElement("small");
+      status.textContent = "View only";
+      span.append(status);
+    }
+    bar.setAttribute("aria-label", text + (readOnly ? ", View only" : ""));
   };
   addEventListener("resize", () => requestAnimationFrame(paint));
   addEventListener("hashchange", () => { set(false); requestAnimationFrame(paint); });

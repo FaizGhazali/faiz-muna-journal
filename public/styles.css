@@ -196,8 +196,8 @@ body:has(#app:not([hidden])) .theme.corner { display: none }
 .pnav { --pn-gap: clamp(12px, 2.4vw, 22px); display: flex; flex-wrap: wrap; align-items: stretch; gap: 0 var(--pn-gap); min-width: 0; border-bottom: 1px solid var(--line); background: var(--bg) }
 .pnav a { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 46px; padding: 0 3px;
   color: var(--muted); text-decoration: none; font-weight: 600; font-size: 15px; white-space: nowrap; transition: color .2s }
-.pnav a:hover { color: var(--ink) }
-.pnav a[aria-current] { color: var(--accent); font-weight: 750; box-shadow: inset 0 -3px 0 var(--accent) }
+.pnav a:hover { color: var(--ink); background: var(--surface-2); border-radius: 10px 10px 0 0 }
+.pnav a[aria-current] { color: var(--accent); font-weight: 750; background: var(--accent-soft); border-radius: 10px 10px 0 0; box-shadow: inset 0 -3px 0 var(--accent) }
 .pnav a:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; border-radius: 8px }
 .pnav .pn-cal { margin-left: 2px }
 .pnav .pn-cal::before { content: ""; position: absolute; left: calc(var(--pn-gap) / -2 - 1px); top: 50%; width: 1px; height: 20px; background: var(--line); transform: translateY(-50%) }
@@ -207,12 +207,19 @@ body:has(#app:not([hidden])) .theme.corner { display: none }
   html:has(#app:not([hidden])) { scroll-padding-top: calc(60px + env(safe-area-inset-top, 0px)) }
 }
 @media (prefers-reduced-motion: reduce) { .pnav a { transition: none } }
+@media (min-height: 560px) and (max-width: 22.45em) and (max-width: 560px) {
+  html:has(#app:not([hidden])) { scroll-padding-top: calc(106px + env(safe-area-inset-top, 0px)) }
+}
+@media (min-width: 760px) { .pnav a { padding-inline: 12px } }
 /* The For switch's own line under the links (shell/nav.js moves nothing here; showView puts #meBox in it). Empty
    (a shared page, Grow, only one of you): no line at all. */
 .navrow { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 12px }
 .navrow:not(:has(> #meBox:not([hidden]):not(.solo))) { display: none }
-.lbl.me { display: flex; align-items: center; gap: 8px; font-weight: 400; color: var(--muted) }
-.lbl.me .seg { min-width: 170px }
+.lbl.me { max-width: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-weight: 400; color: var(--muted) }
+.lbl.me .seg { min-width: 170px; max-width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)) }
+.lbl.me .seg label { overflow-wrap: anywhere }
+.topbar small { display: block; color: var(--accent); font-size: 12px; line-height: 1.25 }
+.topbar:has(small) { padding-block: 4px }
 .lbl.me .seg label { padding: 6px 12px; font-size: 14px }
 /* Phone top bar (shell/topbar.js, decided 8 Dec 2026): under 560 px the title, tabs and For fold behind one small
    "Faiz · Habits ▾" bar; tapping it opens them in place. Wider screens never show the bar. */
@@ -226,9 +233,9 @@ body:has(#app:not([hidden])) .theme.corner { display: none }
   .topbar[aria-expanded="true"] .ico { transform: rotate(180deg) }
   #app:not(.top-open) > header.top, #app:not(.top-open) > .navrow { display: none }
   /* The links stay outside the fold, right under the bar: six text links in one row (the date shortcut is the Calendar). */
-  .pnav { display: grid; grid-template-columns: repeat(6, auto); justify-content: space-between; gap: 0; margin-top: -12px }
+  .pnav { display: grid; grid-template-columns: repeat(6, minmax(max-content, 1fr)); justify-content: stretch; gap: 0; margin-top: -12px }
   .pnav .pn-cal { display: none }
-  .pnav a { min-height: 46px; min-width: 44px; padding: 0 4px; font-size: 14.5px }
+  .pnav a { min-height: 46px; min-width: 44px; padding: 0 3px; font-size: .90625rem }
   .calshort[aria-current] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent) }
   header.top .quickbtn, header.top .findbtn { display: none } /* the bar's own ＋ and search are right above: no second copy */
   #app.top-open > header.top, #app.top-open > .navrow { animation: wdrop .22s var(--ease) }
@@ -238,7 +245,7 @@ body:has(#app:not([hidden])) .theme.corner { display: none }
 @media (max-width: 400px) { .topbar { padding: 8px 10px; gap: 5px } .topbar .tb-spot { width: 30px; height: 23px; margin: -3px 0 } }
 @media (max-width: 340px) { .topbar .tb-spot { display: none } }
 /* Very narrow (320 px) or zoomed in: two balanced rows of three, never a scrolling strip or cut-off names. */
-@media (max-width: 359px) { .pnav { grid-template-columns: repeat(3, 1fr); justify-content: stretch } .pnav a { padding: 0 2px } }
+@media (max-width: 22.45em) and (max-width: 560px) { .pnav { grid-template-columns: repeat(3, 1fr); justify-content: stretch } .pnav a { padding: 0 2px } }
 @media (max-width: 560px) and (prefers-reduced-motion: reduce) { #app.top-open > header.top, #app.top-open > .navrow { animation: none } }
 /* The other person's things: shown, but only they can change them (core/owner.js). */
 .rotag { font-size: 13px; font-weight: 700; color: var(--muted); white-space: nowrap }
@@ -891,9 +898,19 @@ input[type=search] { width: 100%; min-width: 0; font: 16px var(--body); color: v
 .gneed .ico { flex: none; margin-top: 2px; color: var(--accent) }
 .glist .gnear { display: block }
 .fsheet { width: min(480px, calc(100vw - 32px)) }
-.fsheet .gsin { max-height: min(80vh, 640px); display: flex; flex-direction: column }
+.fsheet .gsin { height: min(80vh, 640px, var(--find-height, 100vh) - 36px); display: flex; flex-direction: column }
 .fsheet .gsin > * { flex: none }
-.fsheet .gsin > .fs-list { flex: 0 1 auto; min-height: 0 }
+.fsheet .gsin > .fs-list { flex: 1; min-height: 80px; align-content: start; overflow-anchor: none }
+.fsheet.compact { position: fixed; inset: var(--find-top) 0 auto; margin: 0 auto; max-height: calc(var(--find-height) - 16px) }
+.fsheet.compact .gsin { height: min(640px, var(--find-height) - 20px); gap: 6px; padding: 10px 14px; overflow-y: auto }
+.fsheet.compact .fs-lab, .fsheet.compact:has(.fs-browse:not([hidden])) .fs-count { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden }
+.fsheet.compact .fs-head h3 { font-size: 17px }
+.fsheet.compact .gsearch { min-height: 44px; padding-block: 8px }
+.fs-query { display: flex; align-items: center; gap: 8px }
+.fs-query input { flex: 1; min-width: 0 }
+.fs-query input::-webkit-search-cancel-button { display: none }
+.fs-count { overflow-wrap: anywhere }
+
 .fs-head { display: flex; justify-content: space-between; align-items: center; gap: 8px }
 .fs-head h3 { margin: 0; font-size: 20px }
 .fs-head .mini { min-height: 44px }
@@ -917,12 +934,18 @@ input[type=search] { width: 100%; min-width: 0; font: 16px var(--body); color: v
 .fs-group summary::-webkit-details-marker { display: none }
 .fs-group summary::after { content: ""; flex: none; width: 8px; height: 8px; margin: 0 4px 3px 0; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(45deg); transition: transform .2s var(--ease) }
 .fs-group details[open] > summary::after { transform: rotate(-135deg); margin-bottom: -3px }
-.fs-group summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+.fs-group summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px }
 .fs-group summary .fs-txt { flex: 1 }
 .fs-group summary .spot, .fs-group summary .fs-ico { flex: none; width: 36px; height: 36px; color: var(--spot-ink) }
 .fs-n { flex: none; min-width: 26px; padding: 2px 8px; border-radius: 99px; background: var(--surface); border: 1px solid var(--line); color: var(--muted); font-size: 12.5px; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums }
 .fs-sub { list-style: none; margin: 0; padding: 0 8px 8px; display: grid; gap: 6px }
 .fs-sub .fs-open { background: var(--surface) }
+@media (max-width: 380px) {
+  .fsheet .gsin { padding-inline: 12px }
+  .fs-sub .fs-open { padding-inline: 10px }
+  .fs-sub .fs-open .spot, .fs-sub .fs-open .fs-ico { display: none }
+  .fs-group summary { gap: 8px; padding-inline: 10px }
+}
 @media (prefers-reduced-motion: reduce) { .fs-group summary::after { transition: none } }
 html.touring .backpill { display: none } /* the way back waits while a walkthrough lights something up */
 .findbtn kbd { font: 600 11px var(--body); color: var(--muted); padding: 1px 6px; margin-left: 4px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-2) }
@@ -2677,6 +2700,7 @@ button.sh-row:hover, button.sh-item:hover { background: var(--surface-2) }
 .gh-mark .spot { width: 64px; height: 48px }
 .gh-name { margin: 0; font: 500 32px/1 var(--display); letter-spacing: -.035em; font-variation-settings: "SOFT" 0, "WONK" 0 }
 .gh-sub { margin: 3px 0 0; color: var(--muted); font-size: 13px }
+.gh-who { max-width: 100%; min-width: 0 }
 .gh-who .lbl.me { margin: 0 }
 .gh-who .lbl.me > span { display: none }
 .gh-who .lbl.me .seg { min-width: 0 }
@@ -2686,7 +2710,7 @@ button.sh-row:hover, button.sh-item:hover { background: var(--surface-2) }
 .gnav a[aria-current] { color: var(--accent); font-weight: 750 }
 .gnav a[aria-current]::after { content: ""; position: absolute; left: 50%; bottom: -1px; width: 28px; height: 3px; border-radius: 3px; background: var(--accent); transform: translateX(-50%) }
 .gnav a:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 8px }
-@media (max-width: 749px) { .gnav { justify-content: space-between; gap: 2px } .gh-name { font-size: 28px } .gh-mark { width: 33px; height: 39px } }
+@media (max-width: 749px) { .gnav { justify-content: space-between; gap: 2px } .gh-name { font-size: 28px } .gh-mark .spot { width: 44px; height: 33px } }
 @media (max-width: 370px) { .gnav a { font-size: 14px; padding: 0 2px } .gh-sub { font-size: 12px } }
 
 .g-intro { display: flex; align-items: center; justify-content: space-between; gap: 10px; max-width: 944px }
