@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { parseMeals, saveNewMeals } from "../public/logic/mealcsv.js";
+import { parseMeals, pastedCsv, saveNewMeals } from "../public/logic/mealcsv.js";
 import { editRows, mealPatch } from "../public/logic/daily.js";
 import { dayTotal } from "../public/logic/meals.js";
 import * as mem from "../public/core/memdb.js";
@@ -9,6 +9,14 @@ import * as mem from "../public/core/memdb.js";
 const csv = name => readFileSync(new URL("../public/meal-" + name + ".csv", import.meta.url), "utf8").trim();
 const example = csv("example"), header = csv("template");
 const parse = (text, person = "p1") => parseMeals(text, person, "2026-12-21");
+
+test("pasting plain or fenced CSV gives the same meals as uploading", () => {
+  for (const raw of [example, "\n```csv\r\n" + example + "\r\n```\n", "```\n" + example + "\n```"])
+    assert.deepEqual(parse(pastedCsv(raw)), parse(example));
+  assert.throws(() => pastedCsv("  "), /header/);
+  assert.throws(() => pastedCsv("é".repeat(131073)), /256 KB/);
+  assert.throws(() => parse(pastedCsv("Here's the CSV:\n" + example)));
+});
 
 test("downloaded files match, group portions and support changing grams", () => {
   assert.equal(example.split(/\r?\n/)[0], header);

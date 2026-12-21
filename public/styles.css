@@ -3784,6 +3784,12 @@ details > summary, .dy-fail summary, .sk-part summary, .sh-fold summary, .cal-mo
 .meal-import { margin-top: 12px; overflow-wrap: anywhere; }
 .meal-import summary { cursor: pointer; padding: 12px 0; font-weight: 600; }
 .meal-import input[type=file] { width: 100%; min-width: 0; margin-top: 12px; }
+.meal-paste { margin-top: 10px; min-height: 44px; }
+.meal-csv-dialog { width: min(540px, 94vw); max-height: 90dvh; margin: auto; padding: 20px; border: 1px solid var(--line); border-radius: 18px; color: var(--ink); background: var(--surface); }
+.meal-csv-dialog::backdrop { background: var(--scrim); }
+.meal-csv-dialog label { margin-top: 12px; }
+.meal-csv-dialog textarea { font-family: monospace; max-height: 40dvh; }
+.meal-csv-dialog [role=alert]:empty { display: none; }
 .meal-import .actions { flex-wrap: wrap; }
 .meal-import .actions:empty { display: none; }
 .meal-preview { max-height: 40vh; overflow: auto; }

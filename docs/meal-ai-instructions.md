@@ -1,6 +1,6 @@
 # Our Journal meal CSV
 
-When I ask for a meal CSV, return a downloadable UTF-8 comma-separated file named meals-YYYY-MM-DD.csv. If you cannot attach files, return only the CSV in a code block. Use this exact header once.
+When I ask for a meal CSV, put the CSV in one copyable code block. If I request a file, provide a downloadable UTF-8 comma-separated file named meals-YYYY-MM-DD.csv. Use this exact header once.
 
 date,time,meal_type,food_name,weight_g,calories_kcal,carbs_g,protein_g,fat_g
 

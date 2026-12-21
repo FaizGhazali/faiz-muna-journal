@@ -2,7 +2,7 @@
 // Also the food library (per 100 g) and the meal sets. Maths lives in meals.js; data model is described there.
 import { spot, hasSpot } from "../../core/spots.js";
 import { collection, doc, setDoc, deleteDoc, writeBatch, onSnapshot, query, where, runTransaction } from "../../core/fs.js";
-import { parseMeals, saveNewMeals, presetsFrom, linkFoods } from "../../logic/mealcsv.js";
+import { parseMeals, pastedCsv, saveNewMeals, presetsFrom, linkFoods } from "../../logic/mealcsv.js";
 import { initPregnancy } from "./pregnancyui.js";
 import { guideStats } from "../../logic/pregnancy.js";
 import { scansOf, freshLean } from "../../logic/body.js"; // a recent scale scan's fat-free mass for the resting burn
@@ -226,17 +226,44 @@ function mountMealImport(card, pid) {
     <div class="actions"><a class="btn" href="/meal-template.csv" download>Download template</a>
       <a class="btn" href="/meal-example.csv" download>Example CSV</a></div>
     <input type="file" accept=".csv,text/csv" aria-label="Choose meal CSV">
+    <button type="button" class="meal-paste">Paste CSV</button>
+    <dialog class="meal-csv-dialog" aria-labelledby="mealPasteTitle">
+      <h2 id="mealPasteTitle">Paste meal CSV</h2>
+      <label>Include the header and one row per food
+        <textarea rows="8" autofocus spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="date,time,meal_type,food_name,…"></textarea>
+      </label>
+      <p class="note">You’ll review the meals before saving.</p>
+      <p role="alert"></p>
+      <div class="actions"><button type="button" class="primary">Done</button><button type="button">Cancel</button></div>
+    </dialog>
     <p class="note" role="status"></p><div class="meal-preview"></div>
     <div class="actions"></div>`;
   card.append(panel);
   const input = panel.querySelector("input"), msg = panel.querySelector("[role=status]");
   const preview = panel.querySelector(".meal-preview"), actions = panel.lastElementChild;
   const active = () => panel.isConnected && who() === pid && selfId() === pid;
+  const paste = panel.querySelector(".meal-paste"), dialog = panel.querySelector("dialog");
+  const area = dialog.querySelector("textarea"), error = dialog.querySelector("[role=alert]");
+  paste.onclick = () => {
+    error.textContent = "";
+    dialog.showModal();
+    area.focus();
+  };
+  dialog.querySelector("button:last-child").onclick = () => dialog.close();
+  dialog.querySelector(".primary").onclick = () => {
+    if (!active()) return;
+    let entries;
+    try { entries = parseMeals(pastedCsv(area.value), pid, today()); }
+    catch (e) { error.textContent = e.message; area.focus(); return; }
+    dialog.close();
+    review(entries);
+    msg.scrollIntoView({ block: "nearest" });
+  };
   input.onchange = async () => {
     const file = input.files[0];
     if (!file) return;
     input.value = "";
-    input.disabled = true;
+    input.disabled = paste.disabled = true;
     actions.replaceChildren();
     preview.replaceChildren();
     msg.textContent = "Checking meals…";
@@ -244,11 +271,15 @@ function mountMealImport(card, pid) {
     try {
       if (file.size > 256 * 1024) throw new Error("Choose a CSV up to 256 KB.");
       entries = parseMeals(await file.text(), pid, today());
+      area.value = "";
     } catch (error) {
       msg.textContent = error.message;
       return;
-    } finally { input.disabled = false; }
+    } finally { input.disabled = paste.disabled = false; }
     if (!active()) return;
+    review(entries);
+  };
+  function review(entries) {
     const existing = new Set(meals.map(m => m.id));
     const fresh = entries.filter(e => !existing.has(e.id));
     const plan = presetsFrom(entries, foods, sets, () => doc(foodsCol).id);
@@ -279,7 +310,7 @@ function mountMealImport(card, pid) {
     const save = actions.firstElementChild;
     save.onclick = async () => {
       if (input.disabled || !active()) return;
-      input.disabled = save.disabled = actions.lastElementChild.disabled = true;
+      input.disabled = paste.disabled = save.disabled = actions.lastElementChild.disabled = true;
       msg.textContent = "Saving meals…";
       try {
         const on = keep();
@@ -291,13 +322,14 @@ function mountMealImport(card, pid) {
           : `Saved ${plural(plan.sets.length, "meal set")}${plan.foods.length ? " and " + plural(plan.foods.length, "food") : ""}. Pick them on the meal card.`;
         msg.textContent = result;
         if (selfId() === pid) toast(result);
+        area.value = "";
         actions.replaceChildren(); preview.replaceChildren();
       } catch {
         msg.textContent = "Could not confirm the import. Check your connection and retry. Saved imports will be skipped.";
         save.disabled = actions.lastElementChild.disabled = false;
-      } finally { input.disabled = false; }
+      } finally { input.disabled = paste.disabled = false; }
     };
-  };
+  }
 }
 
 function renderPicker() {

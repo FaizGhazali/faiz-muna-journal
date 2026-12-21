@@ -5,6 +5,15 @@ import { G_MAX } from "./daily.js";
 
 const fields = "date,time,meal_type,food_name,weight_g,calories_kcal,carbs_g,protein_g,fat_g".split(",");
 
+// Accept a single Markdown code block copied from chat, without guessing where prose ends.
+export function pastedCsv(raw) {
+  if (new Blob([raw]).size > 256 * 1024) throw new Error("Paste up to 256 KB at a time.");
+  const text = raw.trim();
+  const csv = text.match(/^```(?:csv|text)?[ \t]*\r?\n([\s\S]*?)\r?\n```$/i)?.[1].trim() ?? text;
+  if (!csv) throw new Error("Paste the CSV header and at least one food row.");
+  return csv;
+}
+
 // A blank time takes the meal's usual hour, so a file without times still groups each meal.
 export const SLOT_TIME = { breakfast: "08:00", lunch: "13:00", dinner: "19:30", snack: "16:00" };
 const pad = n => String(n).padStart(2, "0");
