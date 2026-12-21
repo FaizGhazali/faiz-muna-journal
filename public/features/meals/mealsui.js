@@ -1,7 +1,8 @@
 // The Meals journal page (#meals view): pick a saved meal set, check the grams, add it to a meal.
 // Also the food library (per 100 g) and the meal sets. Maths lives in meals.js; data model is described there.
 import { spot, hasSpot } from "../../core/spots.js";
-import { collection, doc, setDoc, deleteDoc, writeBatch, onSnapshot, query, where } from "../../core/fs.js";
+import { collection, doc, setDoc, deleteDoc, writeBatch, onSnapshot, query, where, runTransaction } from "../../core/fs.js";
+import { parseMeals, saveNewMeals } from "../../logic/mealcsv.js";
 import { initPregnancy } from "./pregnancyui.js";
 import { guideStats } from "../../logic/pregnancy.js";
 import { scansOf, freshLean } from "../../logic/body.js"; // a recent scale scan's fat-free mass for the resting burn
@@ -12,7 +13,7 @@ import { ico } from "../../core/icons.js";
 import { offerWidget } from "../../shell/widget.js";
 import { confirmDelete } from "../../core/confirm.js";
 import { toast } from "../../core/toast.js";
-import { canEdit, viewOnly } from "../../core/owner.js";
+import { canEdit, viewOnly, selfId } from "../../core/owner.js";
 import { $, esc, iso, parse, addDays, dayNum, today, lastUsed } from "../../core/util.js";
 import { currentJournal, setJournal, journalView } from "../../core/journal.js";
 import { viewOf, growTab } from "../../logic/grow.js";
@@ -210,8 +211,75 @@ function renderCard() {
     <div id="mealPlate"></div>`}
     <p class="note" id="mealMsg" role="status">${esc(cardMsg)}</p>
     <a class="btn more" href="#mealsets">Meal sets and foods →</a>`;
+  if (who() && who() === selfId()) mountMealImport($("mealCard"), who());
   renderPicker();
   renderPlate();
+}
+
+function mountMealImport(card, pid) {
+  const panel = document.createElement("details");
+  panel.className = "meal-import";
+  panel.innerHTML = `<summary>Import meal CSV</summary>
+    <p class="note">One food per row. Use YYYY-MM-DD and 24-hour HH:MM. Choose breakfast, lunch, dinner or snack. Enter whole grams and nutrition for the portion eaten.</p>
+    <p class="note">Rows with the same date, time and meal type form one meal. Previous CSV imports at that time and meal type are skipped. Check manually logged meals separately.</p>
+    <div class="actions"><a class="btn" href="/meal-template.csv" download>Download template</a>
+      <a class="btn" href="/meal-example.csv" download>Example CSV</a></div>
+    <input type="file" accept=".csv,text/csv" aria-label="Choose meal CSV">
+    <p class="note" role="status"></p><div class="meal-preview"></div>
+    <div class="actions"></div>`;
+  card.append(panel);
+  const input = panel.querySelector("input"), msg = panel.querySelector("[role=status]");
+  const preview = panel.querySelector(".meal-preview"), actions = panel.lastElementChild;
+  const active = () => panel.isConnected && who() === pid && selfId() === pid;
+  input.onchange = async () => {
+    const file = input.files[0];
+    if (!file) return;
+    input.value = "";
+    input.disabled = true;
+    actions.replaceChildren();
+    preview.replaceChildren();
+    msg.textContent = "Checking meals…";
+    let entries;
+    try {
+      if (file.size > 256 * 1024) throw new Error("Choose a CSV up to 256 KB.");
+      entries = parseMeals(await file.text(), pid, today());
+    } catch (error) {
+      msg.textContent = error.message;
+      return;
+    } finally { input.disabled = false; }
+    if (!active()) return;
+    const existing = new Set(meals.map(m => m.id));
+    const fresh = entries.filter(e => !existing.has(e.id));
+    msg.textContent = `${fresh.length} new for ${people().find(p => p.id === pid)?.name || "you"} · ${entries.length - fresh.length} already imported. Review before saving.`;
+    preview.innerHTML = entries.map(({ id, time, body }) => {
+      const t = total(body.items);
+      return `<p><b>${body.date} · ${time} · ${SLOTS[body.slot]}${existing.has(id) ? " (skip)" : ""}</b><br>
+        ${body.items.map(it => esc(it.name) + " " + it.g + " g").join(" + ")}<br>
+        <small>${t.kcal} kcal · ${t.carb} g carbs · ${t.protein} g protein · ${t.fat} g fat</small></p>`;
+    }).join("");
+    actions.innerHTML = `${fresh.length ? '<button type="button" class="primary">Import meals</button>' : ""}
+      <button type="button">Cancel</button>`;
+    actions.lastElementChild.onclick = () => {
+      actions.replaceChildren(); preview.replaceChildren(); msg.textContent = ""; input.focus();
+    };
+    if (!fresh.length) return;
+    const save = actions.firstElementChild;
+    save.onclick = async () => {
+      if (input.disabled || !active()) return;
+      input.disabled = save.disabled = actions.lastElementChild.disabled = true;
+      msg.textContent = "Saving meals…";
+      try {
+        const n = await runTransaction(db, tx => saveNewMeals(tx, fresh, id => doc(mealsCol, id)));
+        const result = `Imported ${n} · skipped ${entries.length - n}. Check the dates in Meals.`;
+        msg.textContent = result;
+        if (selfId() === pid) toast(result);
+        actions.replaceChildren(); preview.replaceChildren();
+      } catch {
+        msg.textContent = "Could not confirm the import. Check your connection and retry. Saved imports will be skipped.";
+        save.disabled = actions.lastElementChild.disabled = false;
+      } finally { input.disabled = false; }
+    };
+  };
 }
 
 function renderPicker() {

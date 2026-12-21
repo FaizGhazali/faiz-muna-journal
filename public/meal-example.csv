@@ -1,0 +1,4 @@
+date,time,meal_type,food_name,weight_g,calories_kcal,carbs_g,protein_g,fat_g
+2026-12-20,08:30,breakfast,"Nasi lemak, plain",200,370,52,6,15
+2026-12-20,08:30,breakfast,Boiled egg,50,78,0.6,6.3,5.3
+2026-12-20,13:00,lunch,Chicken rice,350,590,73,32,19

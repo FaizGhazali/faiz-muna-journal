@@ -3780,3 +3780,11 @@ details > summary, .dy-fail summary, .sk-part summary, .sh-fold summary, .cal-mo
 .ms-empty { margin: 6px 0 2px }
 @media (min-width: 560px) { .ms-rankgrid { grid-template-columns: repeat(3, minmax(0, 1fr)) } }
 .ms-addform input[type=text], .ms-addform input[type=url], .ms-addform select, .ms-addform textarea { width: 100%; min-width: 0; min-height: 44px }
+
+.meal-import { margin-top: 12px; overflow-wrap: anywhere; }
+.meal-import summary { cursor: pointer; padding: 12px 0; font-weight: 600; }
+.meal-import input[type=file] { width: 100%; min-width: 0; margin-top: 12px; }
+.meal-import .actions { flex-wrap: wrap; }
+.meal-import .actions:empty { display: none; }
+.meal-preview { max-height: 40vh; overflow: auto; }
+.meal-preview p { margin: 0 0 12px; }

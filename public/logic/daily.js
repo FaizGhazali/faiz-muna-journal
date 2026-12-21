@@ -160,7 +160,8 @@ const same = (a, b) => ["kcal", "carb", "protein", "fat"].every((k) => (Number(a
 export function editRows(meal, foods = []) {
   const byId = new Map(foods.map((f) => [f.id, f]));
   return (meal.items || []).map((it, i) => {
-    const f = byId.get(it.food);
+    // Imported portions have a private nutrient snapshot, independent of the shared library.
+    const f = it.csvPer100 || byId.get(it.food);
     return { i, food: it.food, name: it.name, g: it.g, was: it.g, gone: !f, drift: !!f && !same(portion(f, it.g), it), per100: f || null, removed: false };
   });
 }
