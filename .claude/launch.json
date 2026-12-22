@@ -65,6 +65,19 @@
       ],
       "port": 5091,
       "autoPort": false
+    },
+    {
+      "name": "static-label",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "5093",
+        "--directory",
+        "public"
+      ],
+      "port": 5093,
+      "autoPort": false
     }
   ]
 }
