@@ -280,6 +280,50 @@ export function sampleData(now = new Date()) {
     if (due <= T) ledgerPaid[paidKey(id, pm)] = { commitment: id, month: pm, date: due, amountSen, by: "p1", source: "typed", at: parse(due).getTime() + 9 * 36e5 };
   }
 
+  // Accounts (Ledger-Complete): made-up banks, a wallet, cash, a loan and an investment, each with a starting balance a few
+  // days ago, so Accounts, transfers, a balance check that's off by RM100 (RM65 of it matched), Review, savings goals and an
+  // allocation all have something to show. Nothing here is a real account.
+  const at0 = (d) => parse(d).getTime() + 8 * 36e5, snapDay = ago(6), by = "p1";
+  const snap = (sen, extra = {}) => ({ balance: { sen, date: snapDay, at: at0(snapDay), by, ...extra }, created: at0(snapDay), updated: at0(snapDay), history: [] });
+  Object.assign(ledgerAccounts, {
+    "d-bank": { name: "Joint current account", type: "bank", owner: "both", institution: "Bank Contoh", use: "everyday", active: true, ...snap(612050) },
+    "d-sav": { name: "Amir savings", type: "bank", owner: "p1", institution: "Bank Contoh", use: "savings", active: true, ...snap(1530000) },
+    "d-muna": { name: "Lina salary account", type: "bank", owner: "p2", institution: "Bank Sampel", use: "mixed", active: true, ...snap(284000) },
+    "d-debit": { name: "Joint debit card", type: "debit", owner: "both", linkedTo: "d-bank", active: true, created: at0(snapDay), updated: at0(snapDay) },
+    "d-wallet": { name: "Touch 'n Go eWallet", type: "ewallet", owner: "p2", wallet: "Touch 'n Go eWallet", prefunded: true, active: true, ...snap(8550) },
+    "d-cash": { name: "Cash in wallet", type: "cash", owner: "p1", active: true, ...snap(12300) },
+    "d-carloan": { name: "Car loan", type: "loan", owner: "p1", institution: "Bank Contoh", instalmentSen: 52000, nextDue: dueDate({ dueDay: 8 }, monthOf(addDays(T, 20), DEFAULT_PAY_DAY), DEFAULT_PAY_DAY), commitment: "d-c-car", active: true, ...snap(1872000) },
+    "d-asb": { name: "Unit trust", type: "investment", owner: "p2", valuedOn: snapDay, active: true, ...snap(450000) },
+    "d-later": { name: "Old savings account", type: "bank", owner: "p2", institution: "Bank Sampel", use: "savings", active: true, ...snap(null) },
+  });
+  // The card keeps counting from its statements, as a card added before Accounts does.
+  const ledgerTransfers = {
+    "d-tr-1": { kind: "own", from: "d-bank", to: "d-cash", amountSen: 20000, feeSen: 0, date: ago(3), at: at0(ago(3)), by: "p1", note: "Cash for the market", created: at0(ago(3)) },
+    "d-tr-2": { kind: "topup", from: "d-muna", to: "d-wallet", amountSen: 5000, feeSen: 0, date: ago(2), at: at0(ago(2)), by: "p2", created: at0(ago(2)) },
+  };
+  // A balance check two days ago: the bank app said RM100 less than Ledger. Answered "Adjust"; RM65 of it is matched to a
+  // purchase typed afterwards, RM35 is still unexplained (so Review has an item, and Spending a note).
+  const chkDay = ago(2), adjAt = at0(chkDay) + 36e5;
+  ledgerTxns["d-ltx-adj"] = { ...manualTxn({ id: "d-bank", statementDay: 31 }, { spentBy: "p1", date: ago(3), amount: "65.00", type: "purchase", raw: "KEDAI RUNCIT MAJU", cat: "groceries", merchant: "Kedai Runcit Maju" }, at0(ago(3))), adjustment: "d-adj-1" };
+  const ledgerChecks = { "d-chk-1": { account: "d-bank", date: chkDay, basis: "available", appSen: 582050, ledgerSen: 592050, diffSen: -10000, holdSen: 0, status: "diff", answer: "adjust", adjustment: "d-adj-1", by: "p1", at: adjAt, created: adjAt } };
+  const ledgerAdjustments = { "d-adj-1": { account: "d-bank", check: "d-chk-1", amountSen: -10000, date: chkDay, reason: "Bank app showed RM100 less", resolved: [{ txn: "d-ltx-adj", sen: 6500, at: adjAt + 36e5, by: "p1" }], log: [{ what: "matched", txn: "d-ltx-adj", sen: 6500, at: adjAt + 36e5, by: "p1" }], by: "p1", at: adjAt, created: adjAt } };
+  // Goals: a household emergency fund (both put money in; one withdrawal for a car repair, not linked yet) and Muna's own.
+  const gAt = (n) => at0(ago(n));
+  const ledgerGoals = {
+    "d-g-emerg": { name: "Emergency fund", scope: "both", targetSen: 1000000, startSen: 300000, startDate: ago(40), account: "d-sav", monthlySen: 30000, active: true, balanceSen: 300000 + 30000 + 20000 - 45000, rev: 3, by: "p1", created: gAt(40), updated: gAt(4) },
+    "d-g-travel": { name: "Trip to Langkawi", scope: "p2", targetSen: 300000, startSen: 50000, startDate: ago(30), account: "d-muna", active: true, balanceSen: 50000 + 15000, rev: 1, by: "p2", created: gAt(30), updated: gAt(9) },
+  };
+  const ledgerGoalMoves = {
+    "d-gm-1": { goal: "d-g-emerg", kind: "in", amountSen: 30000, date: ago(20), person: "p1", by: "p1", beforeSen: 300000, afterSen: 330000, created: gAt(20), at: gAt(20) },
+    "d-gm-2": { goal: "d-g-emerg", kind: "in", amountSen: 20000, date: ago(12), person: "p2", by: "p2", beforeSen: 330000, afterSen: 350000, created: gAt(12), at: gAt(12) },
+    "d-gm-3": { goal: "d-g-emerg", kind: "out", amountSen: 45000, date: ago(4), person: "p1", by: "p1", reason: "Car repair", note: "Brake pads", beforeSen: 350000, afterSen: 305000, created: gAt(4), at: gAt(4) },
+    "d-gm-4": { goal: "d-g-travel", kind: "in", amountSen: 15000, date: ago(9), person: "p2", by: "p2", beforeSen: 50000, afterSen: 65000, created: gAt(9), at: gAt(9) },
+  };
+  const ledgerPresets = { "d-pre-1": { name: "Mostly savings", savingsPct: 80, debtPct: 10, owner: "both", by: "p1", created: gAt(25), updated: gAt(25) } };
+  const ledgerFavourites = { both: { preset: "balanced", by: "p1", updated: gAt(25) } };
+  const ledgerAllocations = { "d-al-1": { source: "custom", owner: "both", amountSen: 50000, from: addMonths(pm, -1), kind: "ongoing", parts: [{ dest: "goal:d-g-emerg", sen: 30000 }, { dest: "debt:d-carloan", sen: 10000 }, { dest: "spend", sen: 10000 }], preset: "", by: "p1", created: gAt(35) } };
+  const ledgerMonthReviews = {};
+
   // Income: both salaries on payday for the last few months (made-up employers), plus part-time and side money.
   const ledgerIncome = {};
   const income = (id, person, date, kind, from, amountSen) => { if (date <= T) ledgerIncome[id] = { person, date, kind, from, amountSen, docs: [], at: parse(date).getTime() + 10 * 36e5, created: 1, updated: 1 }; };
@@ -338,5 +382,6 @@ export function sampleData(now = new Date()) {
       else if (n > 3) hday(person, n, { sleepQuality: 2 + (n + (person === "p1" ? 1 : 0)) % 4 });
     }
   }
-  return { config: { people: { people } }, calendarEvents, roomNights, healthDays, prefs, entries, activities, habitDays, moves, foods, mealSets, meals, burns, diary, pantry, buys, prices, shopList, kinds, ledgerAccounts, ledgerPrograms, ledgerTxns, ledgerCycles, ledgerRebates, ledgerPlan, ledgerCommitments, ledgerPaid, ledgerIncome, ledgerShops };
+  return { config: { people: { people } }, calendarEvents, roomNights, healthDays, prefs, entries, activities, habitDays, moves, foods, mealSets, meals, burns, diary, pantry, buys, prices, shopList, kinds, ledgerAccounts, ledgerPrograms, ledgerTxns, ledgerCycles, ledgerRebates, ledgerPlan, ledgerCommitments, ledgerPaid, ledgerIncome, ledgerShops,
+    ledgerTransfers, ledgerChecks, ledgerAdjustments, ledgerGoals, ledgerGoalMoves, ledgerPresets, ledgerFavourites, ledgerAllocations, ledgerMonthReviews, ledgerInbox: {} };
 }

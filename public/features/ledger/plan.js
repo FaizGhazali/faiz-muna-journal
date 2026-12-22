@@ -127,7 +127,8 @@ function showReview() {
 export function monthView(day = ctx?.today(), { without = null } = {}) {
   if (!ctx || !plan || !moneyKnown()) return null;
   const txns = without ? ctx.txns().filter((t) => t.id !== without) : ctx.txns();
-  return { ...planView({ plan, commitments, paid, txns, day, incomeSen: realIncome(day).totalSen }), estimate: estimateNote() };
+  // budget: what each item counts against the month (part paid from savings, and spending from a topped-up wallet, left out).
+  return { ...planView({ plan, commitments, paid, txns, day, incomeSen: realIncome(day).totalSen, ...(ctx.budget ? { budget: ctx.budget() } : {}) }), estimate: estimateNote() };
 }
 /** This month's bills alone, which don't wait for income or spending: planView's bills and toPaySen, or null. */
 export const billsView = (day = ctx?.today()) => (ctx && plan && isKnown("plan", "bills", "paid") ? planView({ plan, commitments, paid, day }) : null);
@@ -303,14 +304,21 @@ function billForm(id) {
       <label>Final payment <small>for instalments</small><input type="month" id="lpbEnd" min="${esc(c?.startMonth ?? m)}" value="${esc(c?.endMonth ?? "")}"></label>
       <label>Starts<input type="month" id="lpbStart" value="${esc(c?.startMonth ?? m)}"></label>
     </div>
+    ${paidFrom(c)}
     <div class="actions"><button type="button" class="primary" data-lp="save-bill" data-id="${c?.id ?? ""}">Save</button><button type="button" data-lp="cancel">Cancel</button>${c ? `<button type="button" class="mini" data-lp="del-bill" data-id="${c.id}">Delete</button>` : ""}</div>
     <p class="msg" id="lpbMsg" aria-live="polite"></p>
   </div>`;
 }
+// "Paid from" (Accounts): the bank or wallet the bill leaves, so ticking it paid lowers that balance once. Optional.
+function paidFrom(c) {
+  const list = (ctx.accounts?.() ?? []).filter((a) => ["bank", "cash", "ewallet"].includes(a.type) && a.active !== false);
+  if (!list.length && !c?.account) return "";
+  return `<label>Paid from <small>optional, its balance goes down when you tick it paid</small><select id="lpbFrom"><option value="">Not tracked in Accounts</option>${list.map((a) => `<option value="${esc(a.id)}"${a.id === c?.account ? " selected" : ""}>${esc(a.name)}</option>`).join("")}</select></label>`;
+}
 async function saveBill(id) {
   const m = ctx.today().slice(0, 7);
   if (!$("lpbBucket").value) { $("lpbMsg").textContent = "Pick which bucket it comes out of."; return; }
-  const r = checkCommitment({ name: $("lpbName").value, amountSen: toSen($("lpbAmt").value), bucket: $("lpbBucket").value, dueDay: $("lpbDue").value, endMonth: $("lpbEnd").value, startMonth: $("lpbStart").value }, plan, m);
+  const r = checkCommitment({ name: $("lpbName").value, amountSen: toSen($("lpbAmt").value), bucket: $("lpbBucket").value, dueDay: $("lpbDue").value, endMonth: $("lpbEnd").value, startMonth: $("lpbStart").value, account: $("lpbFrom")?.value ?? "" }, plan, m);
   if (!r.ok) { $("lpbMsg").textContent = r.error; return; }
   const old = commitments.find((x) => x.id === id), now = Date.now(), db = ctx.db();
   const ref = old ? doc(db, "ledgerCommitments", id) : doc(collection(db, "ledgerCommitments"));

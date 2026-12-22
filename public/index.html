@@ -708,19 +708,26 @@ try {
     </div>
   </div>
   <dialog class="gsheet md-sheet" id="mealSheet" aria-labelledby="mealTitle"><div class="gsin"><div class="md-sheethead"><h2 id="mealTitle">Add a meal</h2><button type="button" class="mini" id="mealSheetX">Close</button></div><section class="mcard" id="mealCard" aria-label="Meal"></section></div></dialog>
-  <!-- Ledger's four tabs (ledgerui.js): data-on = the tabs a part shows on; the pages behind them show alone. -->
+  <!-- Ledger's five tabs (ledgerui.js): data-on = the tabs or pages a part shows on; the older pages behind them show alone. -->
   <nav class="mtabs" id="ledgerTabs" aria-label="Ledger pages" hidden></nav>
   <div class="view" id="ledger" data-page="month" hidden>
     <div class="ins-host" id="ledgerInsight" data-on="month"></div>
     <section class="panel ladd" id="ledgerAdd" data-on="month cards" aria-labelledby="ledgerAddTitle" data-title="Card or wallet" hidden></section>
     <div class="lstack" id="ledgerMonth" data-on="month"></div>
     <div class="lstack" id="ledgerSpending" data-on="spending"></div>
+    <div class="lstack" id="ledgerAccounts" data-on="accounts"></div>
+    <div class="lstack" id="ledgerInbox" data-on="inbox"></div>
+    <div class="lstack" id="ledgerReview" data-on="review"></div>
+    <div class="lstack" id="ledgerGuide" data-on="guide"></div>
+    <div class="lstack" id="ledgerGoals" data-on="goals"></div>
+    <div class="lstack" id="ledgerMonthReview" data-on="monthreview"></div>
     <section class="panel lbreak" id="ledgerBreak" data-on="spending" aria-label="Where it went" data-title="Where it went"></section>
     <section class="panel limport" id="ledgerImport" data-on="cards" aria-labelledby="liTitle" data-title="Import statement" hidden></section>
     <section class="panel lrules" id="ledgerRules" data-on="cards" aria-labelledby="lrTitle" data-title="Rebate rules" hidden></section>
     <div class="lcards" id="ledgerCards" data-on="cards"></div>
     <div class="lplan" id="ledgerPlan" data-on="plan"></div>
     <section class="panel lincome" id="ledgerIncome" data-on="plan" aria-labelledby="lnTitle" data-title="Income"></section>
+    <section class="panel lalloc" id="ledgerAlloc" data-on="plan" aria-labelledby="lalTitle" data-title="Instalments and allocations" hidden></section>
     <nav class="llinks" id="ledgerPlanMore" data-on="plan" aria-label="More from Plan">
       <a href="#ledger/analytics"><span><b>The year ahead</b><small>The next 12 months, and when you're debt-free</small></span><span aria-hidden="true">›</span></a>
       <a href="#ledger/tax"><span><b>Income Tax</b><small>EA totals, payslips and reliefs for each of you</small></span><span aria-hidden="true">›</span></a>
@@ -731,6 +738,9 @@ try {
       <a href="#ledger/spend/all"><span><b>Search every month</b><small>Any shop or item, all the way back</small></span><span aria-hidden="true">›</span></a>
       <a href="#ledger/fuel"><span><b>Fuel</b><small>Routine or trips, each vehicle, every fill</small></span><span aria-hidden="true">›</span></a>
       <button type="button" data-shops><span><b>Shops</b><small>Prices and visits, one shop at a time</small></span><span aria-hidden="true">›</span></button>
+    </nav>
+    <nav class="llinks" id="ledgerHelp" data-on="month accounts" aria-label="Ledger help">
+      <a href="#ledger/guide"><span><b>Start using Ledger</b><small>The step-by-step guide, any time</small></span><span aria-hidden="true">›</span></a>
     </nav>
     <section class="panel lanalytics" id="ledgerAnalytics" aria-labelledby="laTitle" data-title="The year ahead"></section>
     <section class="panel lfuel" id="ledgerFuel" aria-labelledby="fuTitle" data-title="Fuel"></section>
@@ -775,6 +785,8 @@ try {
   </div></dialog>
   <dialog class="gsheet" id="lsSheet" aria-labelledby="lsSheetTitle"></dialog>
   <dialog class="gsheet" id="lgSheet" aria-labelledby="lgSheetTitle"></dialog>
+  <!-- Ledger's newer forms (features/ledger/sheet.js): Add account, Transfer, Check balances, goals, matching… -->
+  <dialog class="gsheet lxsheet" id="lxSheet" aria-labelledby="lxTitle"></dialog>
   <dialog class="gsheet" id="ldSheet" aria-labelledby="ldSheetTitle"></dialog>
   <dialog class="gsheet" id="pgSheet" aria-labelledby="pgSheetTitle"></dialog>
   <div class="view" id="mealsets" hidden>

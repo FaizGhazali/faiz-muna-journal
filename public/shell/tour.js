@@ -91,6 +91,12 @@ const FINISH = {
 // The how-to list: the catalogue plus each one's steps. Ones with steps get a "Show me" button.
 const GUIDES = FEATURES.map((f) => ({ ...f, steps: STEPS[f.id] }));
 const guideOf = (id) => GUIDES.find((g) => g.id === id) || null;
+/** A walkthrough a journal brings itself (Ledger's lessons, features/ledger/guide.js): its steps and finish card. Started
+ *  with startTour({ id, steps, back, onFinish }); back = the page "Back to the checklist" returns to. */
+export function registerTour(id, steps, finish) { STEPS[id] = steps; if (finish) FINISH[id] = finish; }
+/** The step on screen now (for a sheet to show its hint while it covers the walkthrough), or null. */
+export const tourStep = () => (T && T.g.steps[T.i]) || null;
+export const tourId = () => T?.g.id ?? null;
 
 let hooks = { context: () => ({}), shops: () => {} };
 const ctx = () => ({ ...hooks.context(), widget: canWidget() });
@@ -186,13 +192,14 @@ function build() {
   });
   ui.next.addEventListener("click", () => {
     if (!T) return;
-    if (T.i >= T.g.steps.length) { const back = ui.next.dataset.go === "guide"; endTour(); if (back) { location.hash = "#guide"; scrollTo({ top: 0 }); } return; }
+    if (T.i >= T.g.steps.length) { const go = ui.next.dataset.go, back = T.g.back; endTour(); if (go === "back" && back) location.hash = back; else if (go === "guide") { location.hash = "#guide"; scrollTo({ top: 0 }); } return; }
     const s = T.g.steps[T.i];
     if (!s.ready || s.ready()) go(T.i + 1);
   });
   // Escape stops the walkthrough, except while the wheel is open: there it only closes the wheel.
   // (T.wheel is the wheel as of the last frame, because the wheel may already have closed itself by now.)
-  addEventListener("keydown", (ev) => { if (T && ev.key === "Escape" && !T.wheel && !wheelOpen()) stopTour(); });
+  // A sheet (dialog) open over the walkthrough takes Escape for itself.
+  addEventListener("keydown", (ev) => { if (T && ev.key === "Escape" && !T.wheel && !wheelOpen() && !document.querySelector("dialog[open]")) stopTour(); });
 }
 
 export function startTour(g, origin = location.hash) {
@@ -215,6 +222,7 @@ function stopTour() {
   if (!T) return;
   const { g, origin, i } = T, done = i >= g.steps.length;
   endTour();
+  if (g.back) { if (!done && location.hash !== g.back) location.hash = g.back; return; } // a Ledger lesson goes back to its checklist
   if (origin && !done) backToGuide(g, origin);
 }
 function backToGuide(g, origin) {
@@ -226,6 +234,7 @@ function endTour() {
   if (!T) return;
   cancelAnimationFrame(T.raf);
   T = null;
+  dispatchEvent(new CustomEvent("tourend"));
   document.documentElement.classList.remove("touring");
   ui.root.classList.remove("show", "light", "finish", "pop");
   ui.root.hidden = true;
@@ -237,6 +246,7 @@ function go(i) {
   if (i >= steps.length) return finish();
   const s = steps[i];
   s.enter?.();
+  dispatchEvent(new CustomEvent("tourstep")); // a page that shows the step's hint (Ledger's sheets) updates it
   ui.root.classList.toggle("light", !!s.scroll);
   ui.root.classList.remove("finish");
   ui.count.textContent = `Step ${i + 1} of ${steps.length}`;
@@ -259,13 +269,14 @@ function finish() {
   [...ui.dots.children].forEach((d) => d.className = "on");
   ui.count.textContent = "All done";
   const [title, text] = FINISH[T.g.id] || ["All done", ""];
+  T.g.onFinish?.();
   ui.title.textContent = title;
   ui.text.textContent = text;
   ui.prev.hidden = true;
   ui.swipe.hidden = true;
   ui.next.hidden = false;
-  ui.next.textContent = "More how-tos";
-  ui.next.dataset.go = "guide";
+  ui.next.textContent = T.g.back ? "Back to the checklist" : "More how-tos";
+  ui.next.dataset.go = T.g.back ? "back" : "guide";
   ui.stop.textContent = "Look around";
   ui.bubble.classList.remove("pop"); void ui.bubble.offsetWidth; ui.bubble.classList.add("pop");
   ui.next.focus({ preventScroll: true });
@@ -278,6 +289,11 @@ const px = (n) => `${Math.round(n)}px`;
 function frame() {
   const steps = T.g.steps, s = steps[T.i];
   T.wheel = wheelOpen();
+  // A sheet open over the page (a form a step asked for) covers the walkthrough: step aside until it closes, still
+  // watching for the step's own success (a saved record), so it moves on by itself.
+  const covered = !!document.querySelector("dialog[open]");
+  if (ui.root.hidden !== covered) ui.root.hidden = covered;
+  if (covered) { if (s?.done?.()) go(T.i + 1); return; }
   if (!s) return place(null, null, null);
   if (s.done?.()) return go(T.i + 1);
   if (s.lost?.()) {
@@ -296,7 +312,7 @@ function frame() {
     if (performance.now() - T.missingSince > MISSING_MS) {
       const { g, origin } = T;
       endTour();
-      toast(`Couldn't find "${s.title.replace(/^(Open|Tap) /, "")}" on this screen, so the walkthrough stopped.`, { kind: "error", ms: 5000 });
+      toast(s.missing || `Couldn't find "${s.title.replace(/^(Open|Tap) /, "")}" on this screen, so the walkthrough stopped.`, { kind: "error", ms: 7000 });
       if (origin) backToGuide(g, origin);
       return;
     }

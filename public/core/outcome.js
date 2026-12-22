@@ -8,7 +8,8 @@ const waitFor = () => (globalThis.navigator?.onLine === false ? WAIT_OFFLINE_MS 
 export const FAILED = "That didn't save. Check your connection and try again.";
 // Refused by the rules (not a connection problem): usually a change that isn't yours to make, or an app that needs reloading.
 export const REFUSED = "That wasn't allowed, so it didn't save. Reload the app and try again.";
-export const failText = (e) => (e?.code === "permission-denied" ? REFUSED : FAILED);
+// An error a write throws on purpose (a two-phone conflict, a record that went) carries its own words in userText.
+export const failText = (e) => (e?.code === "permission-denied" ? REFUSED : e?.userText ? String(e.userText) : FAILED);
 
 /** Runs `write` once. first = "saved" | "pending" | "failed" (within the wait); final = "saved" | "failed", whenever the
  *  database answers. Neither ever rejects; the reason is on `error`. → { first, final }, promises of { state, error? } */

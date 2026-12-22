@@ -4190,3 +4190,73 @@ a.mo-wday:hover { background: var(--accent-soft) } .mo-wday.is-today b { text-de
   .lp-pick { grid-template-columns: minmax(0, 1fr) auto; align-items: center }
 }
 @media (prefers-reduced-motion: reduce) { :is(.lh-fc, .lgmore, .lhist, #ltAll) > summary::after { transition: none } }
+
+/* ---------- Ledger: Accounts, Review, goals, allocations, monthly review, guide (Dec 2026, Ledger-Complete) ----------
+   Each page shows only its own parts (data-on in index.html), like the four older tabs. */
+#ledger[data-page="accounts"] > :not([data-on~="accounts"]), #ledger[data-page="inbox"] > :not([data-on~="inbox"]),
+#ledger[data-page="review"] > :not([data-on~="review"]), #ledger[data-page="guide"] > :not([data-on~="guide"]),
+#ledger[data-page="goals"] > :not([data-on~="goals"]), #ledger[data-page="monthreview"] > :not([data-on~="monthreview"]) { display: none }
+#ledger > .lalloc[hidden] { display: none }
+:is(#ledgerAccounts, #ledgerInbox, #ledgerReview, #ledgerGuide, #ledgerGoals, #ledgerMonthReview) { grid-column: 1 / -1; max-width: 760px; width: 100%; margin-inline: auto }
+#ledger .seg:has(> button) { display: flex; flex-wrap: wrap; grid-template-columns: none }
+#ledger .seg > button, .lxsheet .seg > button { flex: 1 1 auto; min-height: 44px; border: 0; background: none; box-shadow: none; border-radius: 9px; color: var(--ink); font-weight: 500; font-size: 15px }
+#ledger .seg > button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); font-weight: 700 }
+#ledger .seg > button small { font-weight: 400; opacity: .8 }
+.lac-acts { display: flex; flex-wrap: wrap; gap: 8px }
+.lac-acts > :is(button, .btn) { min-height: 48px; display: inline-flex; align-items: center; gap: 6px; flex: 1 1 calc(50% - 8px); justify-content: center; text-decoration: none }
+.lbadge { display: inline-block; min-width: 22px; padding: 1px 7px; border-radius: 99px; background: var(--accent); color: var(--on-accent); font-size: 12px; font-weight: 700; text-align: center }
+.lac-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin: 8px 0 0 }
+.lac-tiles > div { display: grid; gap: 2px; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--surface) 70%, transparent); border: 1px solid var(--line) }
+.lac-tiles dt { font-size: 13px; color: var(--muted) } .lac-tiles dd { margin: 0; font: 600 19px/1.2 var(--display); font-variant-numeric: tabular-nums } .lac-tiles small { font-size: 12px; color: var(--muted) }
+.lac-sum dl .tot, .lmr-lines .tot, .lm-cashdl .tot { border-top: 1px solid var(--line); padding-top: 6px; font-weight: 700 }
+.lac-steps { margin: 4px 0; padding-left: 20px; display: grid; gap: 4px; font-size: 15px }
+.lac-group { display: grid; gap: 4px } .lac-group h2 { font-size: 17px; margin: 0 0 4px }
+.lac-row b.muted { color: var(--muted); font-weight: 500 }
+.lxsheet { width: min(520px, calc(100vw - 24px)); max-height: 92vh; max-height: 92dvh; overflow: auto; overscroll-behavior: contain }
+@media (max-width: 600px) { .lxsheet { width: 100%; max-width: 100%; margin: auto 0 0; border-radius: 24px 24px 0 0; padding-bottom: env(safe-area-inset-bottom, 0px) } }
+.lx { display: grid; gap: 12px; padding: 18px } .lx h3 { margin: 6px 0 0; font-size: 15px } .lx fieldset { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: grid; gap: 8px; min-width: 0 }
+.lx legend { font-weight: 650; padding: 0 4px } .lx label.check { display: flex; align-items: flex-start; gap: 10px; font-weight: 400; min-height: 44px; align-items: center }
+.lx label.check input { width: 20px; height: 20px; flex: none; accent-color: var(--accent) } .lx label.check small { color: var(--muted) }
+.lx .lm-reb.check { grid-template-columns: auto minmax(0, 1fr) auto; cursor: pointer }
+.lx .lm-reb .mini { margin-left: 6px } .lx .lpbl { display: grid }
+.lx-guide { margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--accent-soft); color: var(--ink); font-size: 14px; line-height: 1.45 }
+.lac-dens { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px } .lac-dens label { display: grid; gap: 2px; font-size: 13px }
+.lac-check { gap: 6px } .lac-answers { display: grid; gap: 6px }
+.lac-ans { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; cursor: pointer; font-weight: 400 }
+.lac-ans:has(input:checked) { border-color: var(--accent); background: var(--accent-soft) } .lac-ans input { width: 20px; height: 20px; margin-top: 2px; flex: none; accent-color: var(--accent) }
+.lac-ans span { display: grid; gap: 2px } .lac-ans small { color: var(--muted); font-size: 13px; line-height: 1.4 }
+.lac-big { font-size: clamp(30px, 8vw, 40px) !important }
+.lx .ok, .lib .ok { color: var(--good) } .lx .over { color: var(--obese) }
+.lib { display: grid; gap: 12px } .lib-list { display: grid; gap: 10px }
+.lib-item { display: grid; gap: 6px; padding: 12px; border: 1px solid var(--line); border-radius: 14px } .lib-item p { margin: 0 }
+.lib-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px } .lib-top small { color: var(--muted) }
+.lib-item .actions, .lqr .actions { flex-wrap: wrap } .lib-item .mini, .lqr .mini { min-height: 44px }
+.lqr { gap: 10px } .lqr-bar { height: 6px; border-radius: 99px; background: color-mix(in srgb, var(--ink) 12%, transparent); overflow: hidden }
+.lqr-bar i { display: block; height: 100%; background: var(--accent); transition: width .3s var(--ease) }
+.lgo-head { display: grid; gap: 10px } .lgo-pools { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px }
+.lgo-pool { display: grid; gap: 2px; text-align: left; padding: 12px; min-height: 64px; border-radius: 14px; border: 1.5px solid var(--line); background: var(--surface-2); color: var(--ink); font-weight: 400 }
+.lgo-pool[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft) } .lgo-pool b { font: 600 20px/1.2 var(--display); font-variant-numeric: tabular-nums } .lgo-pool small { color: var(--muted); font-size: 12px }
+.lgo-goal { display: grid; gap: 8px } .lgo-bal { margin: 0; font-size: 15px } .lgo-bal b { font: 600 24px var(--display); font-variant-numeric: tabular-nums }
+.lgo-move.undone .lpbn b, .lgo-move.undone .lpba { text-decoration: line-through; color: var(--muted) }
+.lalloc { display: grid; gap: 8px } .lalloc h3 { margin: 8px 0 0; font-size: 15px }
+.lal-tl { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; padding-top: 8px }
+.lal-m { display: grid; gap: 2px; padding: 8px; border-radius: 10px; background: var(--surface-2); font-size: 13px; font-variant-numeric: tabular-nums } .lal-m small { color: var(--muted); font-size: 11px } .lal-m small.ok { color: var(--good) }
+.lmr { display: grid; gap: 10px } .lmr h3 { margin: 6px 0 0; font-size: 16px } .lmr p { margin: 0 }
+.lmr-lines, .lm-cashdl, .lac-sum dl { display: grid; gap: 4px; margin: 0; font-size: 14px }
+.lmr-lines > div, .lm-cashdl > div { display: flex; justify-content: space-between; gap: 12px } .lmr-lines dd, .lm-cashdl dd { margin: 0; font-variant-numeric: tabular-nums; white-space: nowrap }
+.lm-cashdl dt small { color: var(--muted); font-weight: 400 }
+.lm-review { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; padding: 12px 16px; border-radius: var(--r); background: var(--accent-soft); color: var(--ink); text-decoration: none }
+.lm-review span { display: grid; gap: 2px } .lm-review small { color: var(--muted); font-size: 13px } .lm-review:hover { filter: brightness(.98) }
+.lgd { gap: 8px } .lgd-list { display: grid; gap: 8px } .lgd-rows { list-style: none; margin: 0; padding: 0; display: grid }
+.lgd-row { display: grid; grid-template-columns: 32px minmax(0, 1fr); align-items: center; gap: 4px 12px; padding: 10px 0; border-top: 1px solid var(--line) } .lgd-row:first-child { border-top: 0 }
+.lgd-acts { grid-column: 2; display: flex; flex-wrap: wrap; gap: 6px } .lgd-acts .mini { min-height: 44px }
+@media (min-width: 640px) { .lgd-row { grid-template-columns: 32px minmax(0, 1fr) auto } .lgd-acts { grid-column: auto; justify-content: flex-end } }
+.lgd-n { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 99px; border: 1.5px solid var(--line); font-size: 13px; font-weight: 700 }
+.lgd-row.is-done .lgd-n, .lgd-row.is-learned .lgd-n, .lgd-row.is-practised .lgd-n { background: var(--good); border-color: var(--good); color: var(--on-accent) }
+.lgd-row.is-skipped .lp-main { opacity: .6 } .lgd-st { font-weight: 600 }
+.lgd-routine dl { display: grid; gap: 8px; margin: 0 } .lgd-routine dt { font-weight: 650 } .lgd-routine dd { margin: 0; color: var(--muted); font-size: 14px }
+.lgd-card { display: grid; gap: 8px; border: 1.5px solid var(--accent) }
+@media (prefers-reduced-motion: reduce) { .lqr-bar i { transition: none } }
+.lx .lwarn.lx-prev b { display: inline; margin: 0 }
+/* The older pages of their own (Fuel, Analytics, Tax, a spending bucket) never show the newer parts. */
+#ledger[data-page="sub"] > :is(#ledgerAccounts, #ledgerInbox, #ledgerReview, #ledgerGuide, #ledgerGoals, #ledgerMonthReview, #ledgerAlloc, #ledgerHelp) { display: none }

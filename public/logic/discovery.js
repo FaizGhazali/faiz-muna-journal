@@ -142,6 +142,17 @@ export const FEATURES = [
     need: "Shown when someone is following it. Browse it any time from Meals.",
     aliases: ["pregnancy menu", "expecting", "menu hamil", "ibu mengandung"],
     words: "pregnancy pregnant expecting due menu week meals safe shop groceries hamil mengandung", open: "go", destination: "#meals/pregnancy", access: "signedIn" },
+  // Ledger-Complete (Dec 2026): the checklist and its nine lessons (features/ledger/guide.js), and Accounts.
+  { id: "ledgerguide", icon: "help", journal: "ledger", title: "Start using Ledger", time: "2 min a lesson",
+    blurb: "Ledger, then the guide: nine short lessons from your starting point to the monthly review. Skip, pause or practise with sample money.",
+    about: "A checklist that walks you through Ledger with your own data: accounts, plan, spending, transfers, cards, savings, balance checks, review and the routine. Each lesson points at the real button; nothing is saved without you pressing Save.",
+    aliases: ["start using ledger", "ledger guide", "panduan ledger", "cara guna ledger", "belajar ledger", "ledger tutorial"],
+    words: "guide lessons checklist start learn tutorial walkthrough practice routine", open: "go", destination: "#ledger/guide", access: "signedIn" },
+  { id: "accounts", icon: "bank", journal: "ledger", title: "Accounts and balances",
+    blurb: "Ledger, then Accounts: every bank, wallet, cash, card and loan, what's known, what isn't, and cash through payday.",
+    about: "Add each account with what it holds today, move money between them, and check a balance against your bank's app. A difference becomes a question you answer, never a silent fix.",
+    aliases: ["akaun", "baki akaun", "baki bank", "accounts", "bank balance", "pindahan wang", "transfer money", "hutang", "debt", "simpanan", "savings goal", "semak baki"],
+    words: "accounts balance bank cash wallet loan debt transfer check reconcile savings goals net worth", open: "go", destination: "#ledger/accounts", access: "signedIn" },
 ];
 
 // Search with nothing typed is a directory (decided 21 Dec 2026): "Browse by journal", one closed group per journal in

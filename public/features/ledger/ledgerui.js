@@ -27,7 +27,7 @@ import { initTrends, renderTrends } from "./trends.js";
 import { initRules, startRules, renderRules } from "./rules.js";
 import { ensureSeeds, addAccount, saveItem } from "./seeds.js";
 import { beginReads, readState, isKnown, moneyState, follow, waitingHtml, RETRY } from "./reads.js";
-import { initPlan, planSubs, renderPlan, planState, billEntry, monthView, noPlanYet, stopPlanReads } from "./plan.js";
+import { initPlan, planSubs, renderPlan, planState, billEntry, monthView, billsView, noPlanYet, stopPlanReads } from "./plan.js";
 // Today (decision 02, through app.js): bills due or overdue and how sure that is, the shared ticks, and opening a bill here.
 export { todayBills, billFacts, reviewBill, spendLeft, paydayFacts } from "./plan.js";
 import { bucketsOf, txnBucket, ownBucket } from "../../logic/moneyplan.js";
@@ -39,6 +39,18 @@ import { initDocs, openDocs, refreshDocs, resumeDocs, afterSignIn, docsOn } from
 import { initTax, TAX, refreshTax, taxDocEntry } from "./taxui.js";
 import { initIncome, renderIncome, incomeEntry, openIncome } from "./income.js";
 import { ico } from "../../core/icons.js";
+// Accounts, recovery, savings, allocations and the guide (Dec 2026, Ledger-Complete).
+import { initSheet } from "./sheet.js";
+import * as Money from "./money.js";
+import { initAccounts, renderAccounts, accountsChanged, openFix, openCheck } from "./accounts.js";
+import { initInbox, renderInbox, renderReview, inboxChanged, openResolve, reviewCounts } from "./inbox.js";
+import { initGoals, renderGoals, goalsChanged, openLink, fundingGoals } from "./goals.js";
+import { initAlloc, renderAlloc, renderMonthReview } from "./alloc.js";
+import { initGuide, renderGuide, startCard, startCardClick, sheetHint } from "./guide.js";
+import { canPayWith, cardDebt } from "../../logic/accounts.js";
+import { checkMove as checkMoveFn } from "../../logic/savings.js";
+import { instalment } from "../../logic/allocation.js";
+import { payOf, monthOf } from "../../logic/moneyplan.js";
 
 const store = {
   get(k, d) { try { return localStorage.getItem(k) ?? d; } catch (_) { return d; } },
@@ -49,6 +61,7 @@ const LOAD_DAYS = 400; // a year and a bit, for trends later
 const PAGE = 15; // items on Spending before "Show more"
 const LATEST = 3; // items on This month
 const KINDS = { purchase: "Spend", payment: "Card payment", refund: "Refund" };
+const ITEM_KINDS = { ...KINDS, fee: "Fee", rebate_credit: "Rebate" }; // how an item's kind reads in the list
 const TYPES = { credit_card: "Credit card", debit: "Debit card", ewallet: "E-wallet", cash: "Cash", bank: "Bank account" };
 const CATS = SYSTEM_CATEGORIES.filter((c) => !c.hidden);
 const cat = (id) => SYSTEM_CATEGORIES.find((c) => c.id === id) ?? SYSTEM_CATEGORIES.find((c) => c.id === "other");
@@ -59,7 +72,7 @@ let accounts = [], programs = [], aliases = [], cycles = {}, txns = [], credits 
 let offer = null, openRow = null;
 // The add form. catAuto: the category came from a merchant rule (it follows the shop until picked by hand).
 // bucket / bucketPicked: "Counts in", which follows the category and shop until a chip is tapped.
-const f = { who: null, type: "purchase", amount: "", raw: "", cat: "other", catAuto: true, bucket: null, bucketPicked: false, account: null, date: today() }; // account null = the app's pick (acct())
+const f = { who: null, type: "purchase", amount: "", raw: "", cat: "other", catAuto: true, bucket: null, bucketPicked: false, account: null, date: today(), fundGoal: "", fundAmt: "" }; // account null = the app's pick (acct()); fundGoal/fundAmt = "Pay part from savings"
 let msg = "", cardForm = false, backToAdd = false, cardMsg = "", formKey = "", extra = 0, listKey = "", accountsIn = false;
 // The Recent item being fixed in place (its own row turns into the form): { id, where, who, type, amount, raw,
 // cat, account, date, msg }. where = the Where text it opened with. While it's open the list isn't redrawn.
@@ -74,7 +87,8 @@ const own = (t) => !t.spentBy || canEdit(t.spentBy);
 const whoSeg = (name, sel, idp) => { const ps = people().filter((p) => canEdit(p.id)); return ps.length < 2 ? "" : `<div class="lbl mwho"><span>${name}</span><div class="seg">${ps.map((p) => `<input type="radio" name="${idp}Who" id="${idp}w-${p.id}" value="${p.id}"${p.id === sel ? " checked" : ""}><label for="${idp}w-${p.id}">${esc(p.name)}</label>`).join("")}</div></div>`; };
 const live = () => accounts.filter((a) => a.active !== false).sort((a, b) => (a.at ?? 0) - (b.at ?? 0));
 // What it's paid with: the one picked, else what you last used at this shop, else the last one used on this phone.
-const payable = () => live().filter((a) => f.type !== "payment" || a.type === "credit_card");
+// A purchase is paid with money you hold, a card or a debit card: never a loan or an investment (accounts.js canPayWith).
+const payable = () => live().filter((a) => (f.type === "payment" ? a.type === "credit_card" && !a.supplementaryOf : canPayWith(a)));
 function acct() {
   const list = payable(), by = (id) => list.find((a) => a.id === id);
   return by(f.account) ?? by(f.type === "purchase" ? lastPaidWith(txns, whereRaw(), who(), list.map((a) => a.id)) : null) ?? by(store.get(ACCT_KEY, "")) ?? list[0] ?? null;
@@ -123,11 +137,11 @@ export function initLedger(opts) {
     refresh: () => refreshLedger(), offer: makeOffer, paintOffer,
   });
   const shared = { db: () => db, commit, people, today, accounts: () => live(), programs: () => programs, cycles: () => cycles, txns: () => txns, incomes: () => incomes, refresh: () => refreshLedger(), rebates: () => rebates, shops: () => shopNames, loadedFrom: () => loadedFrom || addDays(today(), -LOAD_DAYS), spendWho, openStore: opts.openStore ?? (() => {}) };
-  initMonth({ ...shared, openAdd, outbox: outboxHtml, rebateFacts });
+  initMonth({ ...shared, openAdd, outbox: outboxHtml, rebateFacts, guideCard: () => startCard(), guideClick: startCardClick, reviewCounts: () => reviewCounts(), cash: () => cashFacts() });
   initSpending({ ...shared, itemsChanged: () => { extra = 0; } });
   initTrends(shared);
   initRules(shared);
-  initPlan({ ...shared, me, monthChanged: () => renderMonth(), planChanged: () => { renderAnalytics(); renderSpending(); renderIncome(); paintSum(); paintSaved(); }, billsChanged: opts.billsChanged, readsChanged: opts.readsChanged });
+  initPlan({ ...shared, me, budget: () => Money.budgetFn(), monthChanged: () => renderMonth(), planChanged: () => { renderAnalytics(); renderSpending(); renderIncome(); paintSum(); paintSaved(); }, billsChanged: opts.billsChanged, readsChanged: opts.readsChanged });
   initAnalytics(shared);
   initFuel(shared);
   initDocs({ db: () => db, commit, me });
@@ -135,6 +149,13 @@ export function initLedger(opts) {
   initTax({ ...shared, me, taxRecords: () => taxRecords, openIncome, incomeEntry });
   afterSignIn();
   initSpend({ ...shared, aliases: () => aliases, stocky });
+  initSheet();
+  const money = { db: () => db, commit, people, me, today, accounts: () => accounts, txns: () => txns, incomes: () => incomes, paid: () => planState().paid, programs: () => programs,
+    cycles: () => cycles, plan: () => planState().plan, billsDueSen: () => billsView()?.toPaySen ?? 0, loadedFrom: () => loadedFrom || addDays(today(), -LOAD_DAYS), changed: () => refreshLedger() };
+  Money.initMoney(money);
+  const more = { ...money, refresh: () => refreshLedger(), monthView, planState, commitments: () => planState().commitments, openSpending: openSpendingWith,
+    openResolve: (id) => openResolve(id), openLink: (id) => openLink(id), openFix: (c) => openFix(c), openCheck: (id) => openCheck(id), refreshMonth: () => renderMonth() };
+  initAccounts(more); initInbox(more); initGoals(more); initAlloc(more); initGuide(more);
   $("me").addEventListener("change", () => { f.who = null; formKey = ""; refreshLedger(); });
   $("ledgerTabs").innerHTML = LEDGER_TABS.map((t) => `<a href="${t.href}" data-ltab="${t.id}">${t.label}</a>`).join("");
   addEventListener("viewchange", paintTabs); // fired by showView (activities.js) once the page is on screen
@@ -172,12 +193,13 @@ export function startLedger() {
   // is only loaded LOAD_DAYS back.
   unsubs.push(follow(query(collection(db, "ledgerTxns"), where("type", "==", "rebate_credit")), "credits", (x) => { credits = valid(x); }, changedRead));
   unsubs.push(...planSubs(db));
+  unsubs.push(...Money.moneySubs(db));
   if (!seeded) { seeded = true; ensureSeeds(db).catch(() => { seeded = false; }); }
 }
 // Money from before is dropped, never shown as if it were fresh; a form being typed stays (startLedger clears it only for
 // someone else).
 export function stopLedger() {
-  unsubs.forEach((u) => u()); unsubs = []; beginReads(); stopPlanReads();
+  unsubs.forEach((u) => u()); unsubs = []; beginReads(); stopPlanReads(); Money.stopMoney();
   txns = []; credits = []; incomes = []; taxRecords = []; cycles = {}; rebates = {}; sending = new Set(); accountsIn = false;
 }
 let signedIn = null, loadedFrom = "", sending = new Set(); // sending: items this phone wrote that the database hasn't answered
@@ -217,7 +239,16 @@ export function refreshLedger() {
   renderCards();
   renderTrends();
   renderList();
+  Money.watchOlder(db); // an account's starting balance older than the loaded spending reads the days before it too
+  renderAccounts(); renderInbox(); renderReview(); renderGoals(); renderAlloc(); renderMonthReview(); renderGuide();
+  accountsChanged(); inboxChanged(); goalsChanged();
   changed();
+}
+// For This month: the household's cash next to the plan (Accounts' own sums), or null until it's known.
+function cashFacts() {
+  if (!live().length || !isKnown("accounts", "txns", "transfers", "adjustments", "goals", "moves") || !Money.olderReady()) return null;
+  const p = Money.positionFor("household");
+  return { cashSen: p.liquidSen, reservedSen: p.reservedSen + p.holdsSen, dueSen: p.dueSoonSen, afterSen: p.cashAfterSen, unknown: p.liquidUnknown.length + p.debtUnknown.length, complete: p.complete, any: p.liquidKnown > 0 };
 }
 
 // ---------- add spending ----------
@@ -234,9 +265,9 @@ const outbox = createOutbox({
   store: (list) => { if (signedIn) store.set(BOX_KEY + signedIn, JSON.stringify(list)); },
   changed: outboxChanged,
 });
-function clearForm() { Object.assign(f, { amount: "", raw: "", cat: "other", catAuto: true, bucket: null, bucketPicked: false, account: null, type: "purchase" }); formKey = ""; }
+function clearForm() { Object.assign(f, { amount: "", raw: "", cat: "other", catAuto: true, bucket: null, bucketPicked: false, account: null, type: "purchase", fundGoal: "", fundAmt: "" }); formKey = ""; }
 // The fields someone typed or picked: has the form changed since Save was tapped?
-const typing = () => JSON.stringify([f.type, f.amount, f.raw, f.cat, f.account, f.date, f.who, f.bucketPicked && f.bucket]);
+const typing = () => JSON.stringify([f.type, f.amount, f.raw, f.cat, f.account, f.date, f.who, f.bucketPicked && f.bucket, f.fundGoal, f.fundAmt]);
 const sheetOpen = () => $("lgSheet").open;
 const typed = () => !!(f.amount.trim() || f.raw.trim());
 
@@ -254,7 +285,7 @@ function renderForm() {
   if (key !== formKey || !$("lgAmt")) {
     formKey = key;
     const recent = pay || f.raw.trim() ? [] : recentMerchants({ self: who(), day: today(), txns });
-    host.innerHTML = `<div class="gsin ladd">
+    host.innerHTML = `<div class="gsin ladd">${sheetHint()}
       <div class="mhead"><h2 id="lgSheetTitle">${pay ? "Log a card payment" : f.type === "refund" ? "Log a refund" : "Add spending"}</h2><button type="button" class="mini lsx" id="lgClose">Close</button></div>
       <div class="lgbig"><label for="lgAmt">Amount</label><span class="lgleft" id="lgLeft"></span>
         <span class="lgrm"><b aria-hidden="true">RM</b><input type="text" id="lgAmt" inputmode="decimal" autocomplete="off" placeholder="0.00" aria-label="Amount in ringgit" value="${esc(f.amount)}"></span></div>
@@ -271,6 +302,7 @@ function renderForm() {
         ${whoSeg(pay ? "Paid by" : "Spent by", who(), "lg")}
         <label>Day<input type="date" id="lgDate" value="${esc(f.date)}" max="${today()}"></label>
         <div id="lgBucket"></div>
+        <div id="lgFund"></div>
         <button type="button" class="mini" id="lgCard">${ico("plus")} Card or wallet</button>
       </div></details>
       <dl class="lgafter" id="lgAfter" hidden></dl>
@@ -280,7 +312,7 @@ function renderForm() {
       <div class="actions"><button type="button" class="primary" id="lgSave">Save</button></div>
     </div>`;
   }
-  paintSug(); paintWhy(); paintSum();
+  paintSug(); paintWhy(); paintFund(); paintSum();
   $("lgMsg").textContent = msg;
 }
 // Everything the form works out from what's typed: what's left, what this leaves, the payday forecast, warnings, Save.
@@ -291,16 +323,29 @@ function paintSum() {
   const left = $("lgLeft"); left.hidden = pay || noPlanYet();
   left.innerHTML = !v ? (moneyState() === "failed" ? "What's left couldn't be loaded" : "Loading what's left…") : `${v.freeSen < 0 ? `<b class="over">${rm(-v.freeSen)}</b> over` : `<b>${rm(v.freeSen)}</b> left`}${v.estimate ? ", estimate" : ""}`;
   // The month as it will be with this in it, by the same sums as after saving (null when it doesn't change this month).
-  const after = v && sen > 0 ? afterSpending(v, { type: f.type, cat: f.cat, date: f.date, amountSen: f.type === "refund" ? -sen : sen }) : null;
+  const fund = fundSen(), budgetSen = fund > 0 && fund <= sen ? sen - fund : undefined;
+  const after = v && sen > 0 ? afterSpending(v, { type: f.type, cat: f.cat, date: f.date, amountSen: f.type === "refund" ? -sen : sen, ...(budgetSen != null ? { budgetSen } : {}) }) : null;
   const fc = after ? payForecast(after, today()) : null, box = $("lgAfter");
   const money = (n) => `<dd class="${n < 0 ? "over" : ""}">${n < 0 ? `${rm(-n)} over` : rm(n)}</dd>`;
   box.hidden = !after;
-  box.innerHTML = after ? `<div class="big"><dt>Left after this</dt>${money(after.freeSen)}</div>${fc ? `<div><dt>Payday forecast<small>if you keep spending ${rm(fc.paceSen, { whole: true })} a day</small></dt>${money(fc.leftSen)}</div>` : ""}` : "";
+  box.innerHTML = after ? `${budgetSen != null ? `<div><dt>Purchase<small>one item in Spending</small></dt><dd>${rm(sen)}</dd></div><div><dt>From savings</dt><dd>−${rm(fund)}</dd></div><div><dt>Counts against this month</dt><dd>${rm(budgetSen)}</dd></div>` : ""}<div class="big"><dt>Left after this</dt>${money(after.freeSen)}</div>${fc ? `<div><dt>Payday forecast<small>if you keep spending ${rm(fc.paceSen, { whole: true })} a day</small></dt>${money(fc.leftSen)}</div>` : ""}` : "";
   const day = f.date === today() ? "Today" : f.date ? shortDate(f.date) : "No day";
   $("lgQuick").textContent = [personName(who()), day, f.type === "purchase" ? "" : KINDS[f.type]].filter(Boolean).join(" · ");
   if ($("lgAcct") && !f.account) { const a = acct(); if (a) $("lgAcct").value = a.id; }
   paintWarn();
   if (dupKey() !== $("lgDup").dataset.key) $("lgDup").hidden = true; // the question was about something else
+}
+// "Pay part from savings" (under More options): a goal this person may take from, and how much of the purchase.
+const fundSen = () => (f.type === "purchase" && f.fundGoal && f.fundAmt.trim() ? toSen(f.fundAmt) : 0);
+function paintFund() {
+  const el = $("lgFund"); if (!el) return;
+  const goals = f.type === "purchase" ? fundingGoals() : [];
+  if (!goals.some((g) => g.id === f.fundGoal)) f.fundGoal = "";
+  const key = goals.map((g) => g.id + g.balanceSen).join(",") + f.type;
+  if (el.dataset.k === key && $("lgFundGoal")) return; // keeps what's typed
+  el.dataset.k = key;
+  el.innerHTML = goals.length ? `<label>Pay part from savings <small>optional</small><select id="lgFundGoal"><option value="">No, all from this month</option>${goals.map((g) => `<option value="${g.id}"${g.id === f.fundGoal ? " selected" : ""}>${esc(g.name)} · ${rm(g.balanceSen)}</option>`).join("")}</select></label>
+    <label id="lgFundBox"${f.fundGoal ? "" : " hidden"}>From savings, RM<input type="text" id="lgFundAmt" inputmode="decimal" autocomplete="off" value="${esc(f.fundAmt)}"></label>` : "";
 }
 const dupKey = () => [f.type, whereRaw().trim().toLowerCase(), f.date, toSen(f.amount)].join("|");
 // Logged already? Asked once, in place of saving; "Add it again" saves it.
@@ -329,6 +374,13 @@ export function openSpending({ where = "" } = {}) {
     if (kept && where) say("You had already typed something, so it's kept as it was.");
   };
   atLedger(go);
+}
+// Fix a difference → Missing expense: Add spending with that amount on that account (nothing saved until Save).
+function openSpendingWith({ amountSen = null, account = null } = {}) {
+  atLedger(() => {
+    if (!typed()) { Object.assign(f, { type: "purchase", amount: amountSen ? (amountSen / 100).toFixed(2) : "", account }); formKey = ""; }
+    openAdd();
+  });
 }
 function atLedger(go) { if (viewNow() === "ledger") go(); else { addEventListener("hashchange", () => setTimeout(go, 80), { once: true }); location.hash = "#ledger"; } }
 function openReceiptItem() {
@@ -380,7 +432,7 @@ function paintSaved() {
 async function undoSaved() {
   const s0 = saved; if (!s0) return;
   $("lgUndo").disabled = true;
-  const word = await outbox.undo(s0.id, () => deleteDoc(doc(db, "ledgerTxns", s0.id)));
+  const word = await outbox.undo(s0.id, () => (s0.move ? Money.undoMoveWrite(s0.move, { deleteTxn: s0.id }) : deleteDoc(doc(db, "ledgerTxns", s0.id))));
   if (word === "undoing") { if (saved === s0) renderSaved(); return; }
   undoAnswered(s0, word);
 }
@@ -529,13 +581,23 @@ async function save() {
   const what = f.type === "payment" ? `${rm(sen)} paid to ${a.name}` : `${f.type === "refund" ? "Refund of " : ""}${rm(sen)} at ${f.raw.trim()}`;
   const receipt = t.type === "purchase" && stocky.addFromLedger ? { shop: raw.trim(), date: t.date } : null;
   const id = draftId ??= doc(collection(db, "ledgerTxns")).id, form = { ...f }, whom = personName(who()), asTyped = typing();
+  // Part paid from savings: the purchase and the goal's withdrawal in one transaction (savings.js, money.js moveWrite).
+  let move = null;
+  if (f.type === "purchase" && f.fundGoal) {
+    const fund = fundSen(), g = Money.goals.find((x) => x.id === f.fundGoal);
+    if (!Number.isInteger(fund) || fund <= 0) return say("Type how much savings pay, like 300.00, or pick No.");
+    if (fund > sen) return say("Savings can't pay more than the purchase.");
+    const r = checkMoveFn({ kind: "out", amountSen: fund, date: f.date, person: who(), reason: "Planned purchase", note: raw.trim() }, g, Money.moves, { me: me(), day: today() });
+    if (!r.ok) return say(r.error);
+    move = { ...r.move, id: `${id}_fund`, txn: id, fundSen: fund };
+  }
   savingSpending = true; say(""); paintWarn();
-  const state = await outbox.send({ id, form, what }, () => saveItem(db, id, t, a));
+  const state = await outbox.send({ id, form, what }, move ? () => Money.moveWrite(move.id, (({ id: _i, ...m }) => m)(move), { newTxn: t, account: a }) : () => saveItem(db, id, t, a));
   savingSpending = false;
   if (state === "failed") { paintWarn(); return say("Not saved yet. Your numbers are still here: try again."); }
   draftId = null; dupSeen = "";
   const newer = typing() !== asTyped; // the form was changed while this one was being sent: that's the next one now
-  if (!newer) { clearForm(); moreOpen = false; if (sheetOpen()) saved = { id, form, what: `${what} · ${a.name}`, receipt }; }
+  if (!newer) { clearForm(); moreOpen = false; if (sheetOpen()) saved = { id, form, what: `${what} · ${a.name}${move ? `, ${rm(move.fundSen)} from savings` : ""}`, receipt, move }; }
   const back = backAction();
   if (state === "saved") toast(`Saved ${what} for ${whom}.`, back ? { action: back } : undefined);
   else if (!saved) toast(`${what} is kept on this phone and still waiting to reach Ledger.`, { kind: "info" });
@@ -612,7 +674,7 @@ function renderCards() {
     const last = Object.values(cycles).filter((c) => c.account === a.id && c.status === "closed").sort((x, y) => y.statement.localeCompare(x.statement))[0];
     const lastReb = last && rebates[last.id];
     const open = `<section class="panel lcard" id="lcard-${a.id}" data-card="card:${a.id}" data-title="${esc(a.name)}${v.program ? " rebate" : ""}">`;
-    const head = `<div class="lhead"><h2>${esc(a.name)}</h2>${a.last4 ? `<span class="note">··${esc(a.last4)}</span>` : ""}<span class="lbtnrow"><button type="button" class="mini" data-lrules="${a.id}">${ico("sliders")} Rules</button><button type="button" class="mini" data-limport="${a.id}">${ico("file")} Import statement</button></span></div>
+    const head = `<div class="lhead"><h2>${esc(a.name)}</h2>${a.last4 ? `<span class="note">··${esc(a.last4)}</span>` : ""}<span class="lbtnrow"><button type="button" class="mini" data-lrules="${a.id}">${ico("sliders")} Rules</button><button type="button" class="mini" data-limport="${a.id}">${ico("file")} Import statement</button><button type="button" class="mini" data-lcheck="${a.id}">${ico("check")} Check balance</button></span></div>
       <p class="lcycle">${shortDate(v.cycle.start)} – ${shortDate(v.cycle.statement)} · <b>${v.daysLeft === 0 ? "statement today" : `${v.daysLeft} ${v.daysLeft === 1 ? "day" : "days"} to statement`}</b> · due ${shortDate(v.cycle.due)}</p>
       ${last?.statement === v.last.statement ? `<p class="note llast">Last statement ${shortDate(last.statement)}: <b>${last.balanceSen == null ? "–" : rm(last.balanceSen)}</b>${lastReb ? ` · rebate <b>${rm(lastReb.totalSen)}</b> (${esc(lastReb.tierLabel)} tier)` : ""} ✓</p>` : ""}
       ${lastBill(v)}<h3 class="lnexth">Next statement, ${shortDate(v.cycle.statement)}</h3>`;
@@ -662,14 +724,24 @@ function lastBill(v) {
 }
 // What's owed on every credit card together (last statement still to pay + everything since), and adding another one.
 function cardsTop(cards, rest, day) {
-  const views = cards.map((a) => ({ a, v: cycleView(a, { programs, cycles, txns, day }) }));
-  const total = views.reduce((n, { v }) => n + v.balanceSen + v.owedSen, 0), due = views.filter(({ v }) => v.owedSen > 0);
+  // What each card owes: from its starting balance on Accounts when it has one, else from its statements (cardDebt does both,
+  // the second exactly as before). A supplementary card shares its main card's balance, so it's never added twice.
+  const data = Money.moneyData(), views = cards.map((a) => ({ a, v: cycleView(a, { programs, cycles, txns, day }), d: cardDebt(a, data) }));
+  const total = views.reduce((n, { d }) => n + (d.known ? d.totalSen : 0), 0), due = views.filter(({ d }) => d.known && d.stmtLeftSen > 0);
+  const unknown = views.filter(({ d }) => !d.known).length, unbilled = views.reduce((n, { d }) => n + (d.known ? d.unbilledSen : 0), 0);
+  const plan = planState(), m = plan.plan ? monthOf(day, payOf(plan.plan)) : null;
+  // Instalments and PayLater on Plan still to come, apart from what's owed now. One tied to a loan account on Accounts is
+  // that loan's balance already, so it's left out here.
+  const asLoan = new Set(accounts.filter((a) => a.commitment && a.type !== "credit_card").map((a) => a.commitment));
+  const future = m ? plan.commitments.filter((c) => c.bucket === "debt" && !asLoan.has(c.id)).map((c) => instalment(c, m, payOf(plan.plan), plan.paid)).filter((x) => x && !x.done).reduce((n, x) => n + x.futureSen, 0) : 0;
   return `<section class="lhero" aria-labelledby="lcaTitle">
     <h2 id="lcaTitle">${cards.length ? "On your credit cards now" : "No credit card yet"}</h2>
     ${cards.length ? `<p class="lh-big">${rm(Math.abs(total))}${total < 0 ? " CR" : ""}</p>
-    <p class="lh-sub">${due.length ? due.map(({ a, v }) => `<b>${rm(v.owedSen)}</b> to pay by ${shortDate(v.prevDue)}${cards.length > 1 ? ` (${esc(a.name)})` : ""}`).join(" · ") : "Nothing from the last statement left to pay."}</p>` : `<p class="lh-sub">Add one to follow its statement and rebate.</p>`}
+    <p class="lh-sub">${due.length ? due.map(({ a, d }) => `<b>${rm(d.stmtLeftSen)}</b> left from the statement, due ${d.due ? shortDate(d.due) : ""}${cards.length > 1 ? ` (${esc(a.name)})` : ""}`).join(" · ") : "Nothing from the last statement left to pay."}${unbilled ? ` · <b>${rm(unbilled)}</b> not on a statement yet` : ""}</p>
+    ${unknown ? `<p class="lh-sub">${unknown} ${unknown === 1 ? "card's balance isn't" : "cards' balances aren't"} known yet, so this is incomplete. Check it on Accounts.</p>` : ""}
+    ${future ? `<p class="lh-sub">Instalments and PayLater on Plan still to come: <b>${rm(future)}</b>. Not in what's owed until each one is billed.</p>` : ""}` : `<p class="lh-sub">Add one to follow its statement and rebate.</p>`}
     ${cards.length && readState("txns", "cycles") === "cache" ? `<p class="lh-sub" role="status">An estimate from this phone's copy, until the journal answers.</p>` : ""}
-    ${rest.length ? `<p class="lh-sub">You also pay with ${rest.map((a) => esc(a.name)).join(", ")}.</p>` : ""}
+    ${rest.filter(canPayWith).length ? `<p class="lh-sub">You also pay with ${rest.filter(canPayWith).map((a) => esc(a.name)).join(", ")}.</p>` : ""}
     ${cardForm ? "" : `<div class="actions"><button type="button" data-laddcard>${ico("plus")} Card or wallet</button></div>`}
   </section>`;
 }
@@ -718,7 +790,7 @@ function renderList() {
     return `<div class="lrow${open ? " open" : ""}${glow ? " lflash" : ""}" data-row="${t.id}"${glow ? ` style="animation-delay:-${Date.now() - flashed.at}ms"` : ""}>
       <button type="button" class="lopen" data-lopen="${t.id}" aria-expanded="${open}">
         <span class="lic" aria-hidden="true">${ico(c.icon)}</span>
-        <span class="lmain"><b>${t.type === "payment" ? esc(name) : shopHtml(shopDocs[shopKey(t)], name)}</b><small>${[shortDate(t.date), month ? "" : esc(personName(t.spentBy)), esc(names[t.account] ?? "")].filter(Boolean).join(" · ")}${t.type === "payment" ? "" : ` · ${esc(c.name)}`}${t.reconciled ? " · ✓ statement" : ""}${t.docs?.length ? ` · ${ico("clip")}${t.docs.length > 1 ? ` ${t.docs.length}` : ""}` : ""}</small></span>
+        <span class="lmain"><b>${t.type === "payment" ? esc(name) : shopHtml(shopDocs[shopKey(t)], name)}</b><small>${[shortDate(t.date), month ? "" : esc(personName(t.spentBy)), esc(names[t.account] ?? "")].filter(Boolean).join(" · ")}${t.type === "payment" ? "" : ` · ${esc(c.name)}`}${t.type === "fee" ? " · fee" : ""}${itemNote(t)}${t.reconciled ? " · ✓ statement" : ""}${t.docs?.length ? ` · ${ico("clip")}${t.docs.length > 1 ? ` ${t.docs.length}` : ""}` : ""}</small></span>
         <span class="lamt${credit ? " cr" : ""}">${rm(Math.abs(t.amountSen))}${credit ? " CR" : ""}</span>
       </button>
       ${open && !own(t) ? `<div class="ledit">${t.raw && t.raw !== norm(name) ? `<p class="note">On the statement: ${esc(t.raw)}</p>` : ""}${viewOnly(t.spentBy, "spending")}${docsOn() && t.docs?.length ? `<div class="actions">${docsBtn(t)}</div>` : ""}</div>` : open ? `<div class="ledit">
@@ -732,6 +804,12 @@ function renderList() {
   paintOffer("lgOffer");
 }
 
+// What makes an item count differently: part paid from savings, explaining an adjustment, funding a wallet, a transfer's side.
+function itemNote(t) {
+  const funded = Money.moves.filter((m) => !m.undone && m.txn === t.id).reduce((n, m) => n + (m.fundSen ?? m.amountSen), 0);
+  return [funded ? ` · ${rm(funded)} from savings` : "", t.adjustment ? " · explains an adjustment" : "", t.funding ? " · wallet top-up, its spending counts instead" : "",
+    accounts.find((a) => a.id === t.account)?.prefunded && t.type === "purchase" ? " · paid from a topped-up wallet, already counted" : "", t.transfer && t.type === "payment" ? " · from a transfer" : ""].join("");
+}
 // ---------- receipts and documents (docsui.js) ----------
 const docsBtn = (t) => `<button type="button" class="mini" data-ldocs="${t.id}">${ico("clip")} ${t.docs?.length ? `${t.docs.length} ${t.docs.length === 1 ? "file" : "files"}` : t.type === "payment" ? "Add proof" : "Add receipt"}</button>`;
 function txnEntry(t) {
@@ -857,6 +935,11 @@ function editedTxn(old, t, sameWhere) {
 async function removeTxn(id) {
   const t = txns.find((x) => x.id === id); if (!t || !own(t)) return;
   const name = t.merchant || t.raw || cat(t.cat).name;
+  // A linked item goes with what it belongs to, never alone (no half transfer, no withdrawal paying for nothing).
+  if (t.transfer && Money.transfers.some((x) => x.id === t.transfer && !x.undone)) { toast(`${name} is one side of a transfer. Undo the transfer on its account in Accounts instead.`, { kind: "error" }); return; }
+  const funds = Money.moves.filter((m) => !m.undone && m.txn === id);
+  if (funds.length) { toast(`Savings paid part of ${name}. Unlink it in the goal's history first, then delete it.`, { kind: "error" }); return; }
+  if (t.adjustment && Money.adjustments.some((a) => a.id === t.adjustment && (a.resolved ?? []).some((r) => r.txn === id))) { toast(`${name} explains an adjustment. Undo that match in Review transactions first.`, { kind: "error" }); return; }
   const ok = await confirmDelete({
     title: `Delete ${name}?`,
     body: `<p>${rm(Math.abs(t.amountSen))} on ${shortDate(t.date)}${t.reconciled ? ". It's on a statement, so importing that statement again brings it back." : "."}</p>`,
@@ -924,6 +1007,7 @@ function wireAdd(add) {
   add.addEventListener("input", (ev) => {
     const id = ev.target.id;
     if (id === "lgAmt") { f.amount = ev.target.value; paintSum(); }
+    if (id === "lgFundAmt") { f.fundAmt = ev.target.value; paintSum(); }
     if (id === "lgRaw") { setWhere(ev.target.value); paintSug(true); }
     if (id === "lcStmt") paintCardForm();
   });
@@ -931,6 +1015,7 @@ function wireAdd(add) {
     const el = ev.target;
     if (el.name === "lgWho") { f.who = el.value; formKey = ""; renderAdd(); }
     if (el.id === "lgDate") { f.date = el.value; paintSum(); }
+    if (el.id === "lgFundGoal") { f.fundGoal = el.value; $("lgFundBox").hidden = !el.value; if (el.value && !f.fundAmt) { f.fundAmt = f.amount; $("lgFundAmt").value = f.amount; } paintSum(); }
     if (el.id === "lgAcct") { f.account = el.value; paintWhy(); paintSum(); }
     if (el.id === "lgCat") { f.cat = el.value; f.catAuto = false; paintWhy(); paintSum(); }
     if (el.id === "lcType") { const cc = el.value === "credit_card"; $("lcName").value = cc ? ($("lcPreset").value ? "CIMB PETRONAS" : "") : TYPES[el.value]; paintCardForm(); }
@@ -990,6 +1075,7 @@ function wireRest() {
     if (b.dataset.lbox) { const x = outbox.get(b.dataset.id); if (x) (b.dataset.lbox === "open" ? reopen : discard)(x); }
     if (b.dataset.laddcard != null) openCardForm();
     if (b.dataset.limport) startImport(b.dataset.limport);
+    if (b.dataset.lcheck) openCheck(b.dataset.lcheck); // any bank's card: type what the card app or statement says
     if (b.dataset.lrules) startRules(b.dataset.lrules);
     if (b.dataset.offer === "yes") acceptOffer(b.dataset.host);
     if (b.dataset.offer === "no") { const h = b.dataset.host; offer = null; paintOffer(h); }

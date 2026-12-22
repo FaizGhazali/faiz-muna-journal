@@ -5,7 +5,10 @@ import { createReads, known } from "../../logic/reads.js";
 
 // paid = the bills' ticks (they say which bills are paid; they never change what's left). credits = every rebate the bank
 // ever credited, on its own because spending is only loaded LOAD_DAYS back (ledgerui.js).
-const reads = createReads(["plan", "bills", "paid", "income", "txns", "cycles", "rebates", "credits", "accounts"]);
+// Accounts, recovery and savings (money.js, Dec 2026): transfers, checks, adjustments, inbox decisions, goals and their moves,
+// allocation presets, favourites, allocations, month reviews, and spending older than LOAD_DAYS for an old starting point.
+export const MONEY_KEYS = ["transfers", "checks", "adjustments", "inbox", "goals", "moves", "presets", "favourites", "allocations", "reviews", "older"];
+const reads = createReads(["plan", "bills", "paid", "income", "txns", "cycles", "rebates", "credits", "accounts", ...MONEY_KEYS]);
 const MONEY = ["plan", "bills", "income", "txns"]; // what "can still spend" is worked out from
 let round = 0;
 export const beginReads = () => { round = reads.begin(); };

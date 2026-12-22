@@ -40,6 +40,7 @@ export function initIncome(c) {
     if (!form || form.saving) return;
     const t = ev.target;
     if (t.id === "lnKeep") { form.keep = t.checked; return; }
+    if (t.id === "lnInto") { form.account = t.value; host.querySelector("[data-form]")?.setAttribute("data-dirty", "1"); return; }
     const field = Object.keys(FORM_FIELDS).find((key) => FORM_FIELDS[key] === t.id);
     if (!field && t.id !== "lnNote") return;
     host.querySelector("[data-form]")?.setAttribute("data-dirty", "1");
@@ -101,6 +102,7 @@ function incomeForm() {
         <label>Date received<input type="date" id="lnDate"${f.suggested.has("date") ? " data-suggested" : ""} value="${esc(f.date)}"></label>
       </div>
       <label>From<input type="text" id="lnFrom"${f.suggested.has("from") ? " data-suggested" : ""} list="lnFromList" maxlength="${FROM_MAX}" autocomplete="off" placeholder="${f.kind === "side" ? "Buyer or platform" : "Employer or payer"}" value="${esc(f.from)}"></label>
+      ${intoField(f)}
       <datalist id="lnFromList">${mine.map((s) => `<option value="${esc(s)}"></option>`).join("")}</datalist>
       <details class="lnpayroll"${f.payrollOpen ? " open" : ""}>
         <summary>Payroll details <span class="note">Optional</span></summary>
@@ -142,6 +144,13 @@ function renderDocument(f, focus) {
   if (focus) panel.querySelector(focus)?.focus({ preventScroll: true });
 }
 
+// "Paid into" (Accounts): the bank, wallet or cash it landed in, so that balance goes up by it once. Optional: income with
+// none is still income on Plan and moves no account. Only accounts this person may change (their own or shared).
+function intoField(f) {
+  const me = ctx.me(), list = (ctx.accounts?.() ?? []).filter((a) => ["bank", "cash", "ewallet", "investment"].includes(a.type) && a.active !== false && (!a.owner || a.owner === "both" || !me || a.owner === me));
+  if (!list.length && !f.account) return "";
+  return `<label>Paid into <small>optional, the account's balance goes up by it</small><select id="lnInto"><option value="">Not tracked in Accounts</option>${list.map((a) => `<option value="${esc(a.id)}"${a.id === f.account ? " selected" : ""}>${esc(a.name)}</option>`).join("")}</select></label>`;
+}
 function setPdfValue(f, field, value) {
   if (f.edited.has(field)) return false;
   f[field] = value;
@@ -291,8 +300,8 @@ export function openIncome(id = null) {
   const x = id ? ctx.incomes().find((y) => y.id === id) : null;
   if (id && (!x || !canEdit(x.person))) { msg = ""; return; }
   const last = lastIncome(ctx.incomes(), ctx.me());
-  form = x ? { id, kind: x.kind, amount: (x.amountSen / 100).toFixed(2), date: x.date, from: x.from ?? "", note: x.note ?? "" }
-    : { id: null, kind: last?.kind ?? "salary", amount: "", date: today(), from: last?.from ?? "", note: "" };
+  form = x ? { id, kind: x.kind, amount: (x.amountSen / 100).toFixed(2), date: x.date, from: x.from ?? "", note: x.note ?? "", account: x.account ?? "" }
+    : { id: null, kind: last?.kind ?? "salary", amount: "", date: today(), from: last?.from ?? "", note: "", account: last?.account ?? "" };
   for (const [key] of PAYROLL) form[key] = inputAmount(x?.payroll?.[key]);
   form.period = x?.payroll?.period ?? "";
   form.payrollOpen = Boolean(x?.payroll);
@@ -319,7 +328,7 @@ async function save() {
   }
   const payroll = Object.keys(amounts).length || f.period ? { ...amounts, ...(f.period ? { period: f.period } : {}) } : null;
   const now = Date.now(), ref = old ? doc(ctx.db(), "ledgerIncome", old.id) : doc(collection(ctx.db(), "ledgerIncome"));
-  const body = { ...r.income, ...(payroll ? { payroll } : {}), docs: old?.docs ?? [], at: old?.at ?? now, created: old?.created ?? now, updated: now };
+  const body = { ...r.income, ...(payroll ? { payroll } : {}), ...(f.account ? { account: f.account } : {}), docs: old?.docs ?? [], at: old?.at ?? now, created: old?.created ?? now, updated: now };
   const what = `${incomeKind(r.income.kind).name} ${rm(r.income.amountSen)}`;
   f.saving = true;
   $("lnFields").disabled = true;
@@ -327,7 +336,7 @@ async function save() {
   const file = f.keep && docsOn() ? f.file : null;
   try {
     await ctx.commit(() => old
-      ? updateDoc(ref, { ...r.income, payroll, note: r.income.note ?? "", updated: now })
+      ? updateDoc(ref, { ...r.income, payroll, note: r.income.note ?? "", account: f.account || null, updated: now })
       : setDoc(ref, body), `${what} ${old ? "saved" : "added"}.`);
     clearDocument(f); form = null; clearDirty(); flash = { id: ref.id, at: Date.now() };
     msg = file || old || !docsOn() ? "" : `Saved. Tap the paperclip on it to add the ${r.income.kind === "salary" || r.income.kind === "parttime" ? "payslip" : "proof"} now or later.`;

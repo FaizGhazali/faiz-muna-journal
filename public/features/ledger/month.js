@@ -19,6 +19,7 @@ export function initMonth(c) {
   host.addEventListener("click", (ev) => {
     const b = ev.target.closest("button"); if (!b) return;
     if (b.dataset.lp) planClick(b);
+    else ctx.guideClick?.(b);
   });
   host.addEventListener("toggle", (ev) => { if (ev.target.id === "lmForecast") forecastOpen = ev.target.open; }, true);
 }
@@ -26,9 +27,32 @@ export function initMonth(c) {
 export function renderMonth() {
   const host = $("ledgerMonth"); if (!host || !ctx.people().length) return;
   const v = monthView(), add = ctx.accounts().length ? `<button type="button" class="primary lm-add" data-lgadd aria-haspopup="dialog">${ico("plus")} Add spending</button>` : "";
-  host.innerHTML = `${ctx.outbox()}<div class="lm-lead">${v ? hero(v) : noPlan()}${add}</div>${bills(billsView())}${rebates()}`;
+  host.innerHTML = `${ctx.outbox()}${ctx.guideCard?.() ?? ""}<div class="lm-lead">${v ? hero(v) : noPlan()}${add}</div>${review()}${cash(v)}${bills(billsView())}${rebates()}`;
 }
 
+// Quick review: what's left to answer (Later counted too); hidden only when both are 0 (Ledger-Complete, inbox.js).
+function review() {
+  const n = ctx.reviewCounts?.();
+  if (!n || (!n.open && !n.later)) return "";
+  return `<a class="lm-review" href="#ledger/${n.open ? "review" : "inbox"}"><span><b>${n.open ? `${n.open} to review` : "Nothing open"}</b><small>${n.later ? `${n.later} put off for later` : "Quick review: one at a time, pause any time"}</small></span><span aria-hidden="true">›</span></a>`;
+}
+// The plan's "can still spend" is not cash: the household's real money sits on Accounts. Both side by side, each labelled,
+// with how sure the cash figure is. Never a safe-to-spend claim when a balance is unknown.
+function cash(v) {
+  const c = ctx.cash?.();
+  if (!c || !c.any) return "";
+  return `<section class="panel lm-card lm-cash" aria-labelledby="lmcTitle" data-title="Cash and plan">
+    <div class="lhead"><h2 id="lmcTitle">Plan and cash</h2><a class="note" href="#ledger/accounts">Accounts →</a></div>
+    <dl class="lm-cashdl">
+      ${v ? `<div><dt>Plan: can still spend</dt><dd>${rm(v.freeSen)}</dd></div>` : ""}
+      <div><dt>Known cash${c.complete ? "" : ` <small>(${c.unknown} not known)</small>`}</dt><dd>${rm(c.cashSen)}</dd></div>
+      <div><dt>Set aside and pending</dt><dd>−${rm(c.reservedSen)}</dd></div>
+      <div><dt>Due before payday</dt><dd>−${rm(c.dueSen)}</dd></div>
+      <div class="tot"><dt>Cash through payday${c.complete ? "" : ", incomplete"}</dt><dd class="${c.afterSen < 0 ? "over" : ""}">${rm(c.afterSen)}</dd></div>
+    </dl>
+    <p class="note">${c.complete ? "From every account's balance, each bill and card payment once." : "Some balances aren't known yet, so this isn't the full picture."} A credit limit, salary not yet in, a pending rebate and investments are never counted as cash.</p>
+  </section>`;
+}
 function hero(v) {
   const over = v.freeSen < 0, days = `${v.daysLeft} ${v.daysLeft === 1 ? "day" : "days"} left`;
   return `<section class="lhero" aria-labelledby="lmTitle">

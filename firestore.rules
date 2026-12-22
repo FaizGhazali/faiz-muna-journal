@@ -30,7 +30,8 @@ service cloud.firestore {
     match /{coll}/{rest=**} {
       allow read: if family();
       allow write: if person() && !(coll in ['entries', 'activities', 'habitDays', 'moves', 'meals', 'burns', 'diary',
-        'diaryPhotos', 'diaryStyle', 'nextMove', 'accounts', 'ledgerTxns', 'ledgerIncome', 'prefs', 'workouts', 'calendarEvents', 'healthDays']);
+        'diaryPhotos', 'diaryStyle', 'nextMove', 'accounts', 'ledgerTxns', 'ledgerIncome', 'prefs', 'workouts', 'calendarEvents', 'healthDays',
+        'ledgerAccounts', 'ledgerTransfers', 'ledgerAdjustments', 'ledgerGoals', 'ledgerGoalMoves', 'ledgerFavourites']);
     }
 
     // Provision the device UID separately. It has no read access to family data.
@@ -95,9 +96,52 @@ service cloud.firestore {
       function mine(d) { return d.get('spentBy', null) == null || d.get('spentBy', null) == me(); }
       allow create: if person() && (mine(request.resource.data) || request.resource.data.get('source', '') in ['statement_import', 'sheet_import']);
       allow update: if person() && ((mine(resource.data) && mine(request.resource.data))
-        || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cat', 'bucket', 'updated', 'posted', 'postedGuess', 'raw', 'reconciled', 'stmt', 'batch', 'cycle', 'amountSen']));
+        || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cat', 'bucket', 'updated', 'posted', 'postedGuess', 'raw', 'reconciled', 'stmt', 'batch', 'cycle', 'amountSen', 'transfer', 'adjustment']));
       allow delete: if person() && mine(resource.data);
     }
+
+    // ---------- Ledger-Complete (22 Dec 2026; checks: docs/ledger-complete/rulestest.ledger.mjs) ----------
+    // Accounts: owner both (or none, older cards) = either person; p1 / p2 = only that person changes it, and nobody hands
+    // an account to the other. Linking a card to its rebate program (rules.js) stays a household job.
+    match /ledgerAccounts/{id} {
+      function free(d) { return d.get('owner', 'both') in ['both', me()]; }
+      allow create: if person() && free(request.resource.data);
+      allow update: if person() && ((free(resource.data) && free(request.resource.data))
+        || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['program', 'updated']));
+      allow delete: if person() && free(resource.data);
+    }
+    // Transfers: recorded as yourself; only who recorded one undoes it (a marker, never a delete).
+    match /ledgerTransfers/{id} {
+      allow create: if person() && request.resource.data.by == me();
+      allow update: if person() && request.resource.data.by == resource.data.by
+        && (resource.data.by == me() || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['txn', 'updated']));
+      allow delete: if false;
+    }
+    // Adjustments: recorded as yourself; either person matches purchases to one (resolved / log), nobody deletes one.
+    match /ledgerAdjustments/{id} {
+      allow create: if person() && request.resource.data.by == me();
+      allow update: if person() && request.resource.data.by == resource.data.by && request.resource.data.account == resource.data.account
+        && request.resource.data.amountSen == resource.data.amountSen;
+      allow delete: if false;
+    }
+    // Goals: household (scope both) either person; a personal goal only its owner, and never given to the other.
+    match /ledgerGoals/{id} {
+      function free(d) { return d.get('scope', 'both') in ['both', me()]; }
+      allow create, update: if person() && free(request.resource.data) && (resource == null || free(resource.data));
+      allow delete: if false;
+    }
+    // Goal money in and out: recorded as yourself, on a goal you may use; never deleted; only who recorded it undoes it.
+    match /ledgerGoalMoves/{id} {
+      function goalFree(g) { return get(/databases/$(database)/documents/ledgerGoals/$(g)).data.get('scope', 'both') in ['both', me()]; }
+      allow create: if person() && request.resource.data.by == me() && goalFree(request.resource.data.goal);
+      allow update: if person() && goalFree(resource.data.goal) && request.resource.data.goal == resource.data.goal
+        && request.resource.data.amountSen == resource.data.amountSen && request.resource.data.kind == resource.data.kind
+        && request.resource.data.by == resource.data.by
+        && (!('undone' in request.resource.data.diff(resource.data).affectedKeys()) || resource.data.by == me());
+      allow delete: if false;
+    }
+    // Favourite split: the household's (both) either person; each person only their own.
+    match /ledgerFavourites/{owner} { allow write: if person() && owner in ['both', me()]; }
 
     // Calendar plans (features/calendar/, logic/calendar.js checkEvent): owner "both" = either person may change it,
     // "p1" / "p2" = both see it, only that person changes it. Owner, creator and created never change; `by` is always

@@ -1,4 +1,4 @@
-// Ledger's four tabs (22 Dec 2026, from the Ledger reform handoff): which tab an address belongs to, and the sums the
+// Ledger's five tabs (four on 22 Dec 2026 from the Ledger reform handoff; Accounts third since Ledger-Complete): which tab an address belongs to, and the sums the
 // tabs add on top of the money plan. Pure: no Firebase, no DOM. Tests: tests/ledgertabs.test.mjs.
 import { addDays, dayNum } from "../core/util.js";
 import { cycleOf, cycleForTxn } from "./ledger.js";
@@ -7,15 +7,18 @@ import { monthOf, monthRange, addMonths, shopKey, inBuckets, perDay } from "./mo
 export const LEDGER_TABS = [
   { id: "month", label: "This month", href: "#ledger" },
   { id: "spending", label: "Spending", href: "#ledger/spending" },
+  { id: "accounts", label: "Accounts", href: "#ledger/accounts" },
   { id: "cards", label: "Cards", href: "#ledger/cards" },
   { id: "plan", label: "Plan", href: "#ledger/plan" },
 ];
 // Pages opened from a tab, on their own: Fuel and the bucket search from Spending, the year ahead and tax from Plan.
-const SUBPAGES = { fuel: "spending", spend: "spending", analytics: "plan", tax: "plan" };
+const SUBPAGES = { fuel: "spending", spend: "spending", analytics: "plan", tax: "plan", inbox: "accounts", review: "accounts", guide: "month", goals: "plan", monthreview: "plan" };
+// Pages added with Accounts that show their own part through data-on (the older ones show alone through a class).
+export const OWN_PAGES = ["inbox", "review", "guide", "goals", "monthreview"];
 /** The address → { tab, page }. page = the tab itself, or "sub" for a page of its own. Unknown → This month. */
 export function ledgerRoute(hash) {
   const part = String(hash || "").split("?")[0].split("/")[1] || "";
-  if (SUBPAGES[part]) return { tab: SUBPAGES[part], page: "sub" };
+  if (SUBPAGES[part]) return { tab: SUBPAGES[part], page: OWN_PAGES.includes(part) ? part : "sub" };
   const t = LEDGER_TABS.find((x) => x.id === part && x.id !== "month");
   return t ? { tab: t.id, page: t.id } : { tab: "month", page: "month" };
 }
@@ -37,8 +40,9 @@ export function payForecast(v, day) {
  *  change this pay month: another month's, a card payment, or PayLater (a bill in the plan). v must not hold t already. */
 export function afterSpending(v, t) {
   if (!v || !inBuckets(t) || t.date < v.from || t.date > v.to) return null;
-  const freeSen = v.freeSen - t.amountSen;
-  return { ...v, freeSen, spentSen: v.spentSen + t.amountSen, perDaySen: perDay(freeSen, v.daysLeft) };
+  const sen = Number.isInteger(t.budgetSen) ? t.budgetSen : t.amountSen; // part paid from savings doesn't count (savings.js budgetOf)
+  const freeSen = v.freeSen - sen;
+  return { ...v, freeSen, spentSen: v.spentSen + sen, perDaySen: perDay(freeSen, v.daysLeft) };
 }
 
 // ---------- this pay month against the last one ----------

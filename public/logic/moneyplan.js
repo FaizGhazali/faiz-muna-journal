@@ -137,11 +137,14 @@ export function billTasks(commitments, paid, day, pay = 1, lead = BILL_LEAD_DAYS
 }
 
 // Day-to-day spending this month by bucket (both people), leaving out commitments paid by card.
-export function spentByBucket(txns, plan, m) {
+// budget(t) = the part of an item that counts against the month (logic/savings.js budgetOf: less what savings paid for,
+// nothing for a prefunded wallet). Without it, the whole amount, as before.
+export const wholeAmount = (t) => t.amountSen;
+export function spentByBucket(txns, plan, m, budget = wholeAmount) {
   const out = {}, pay = payOf(plan);
   for (const t of txns) {
     const b = monthOf(t.date, pay) === m ? txnBucket(t, plan) : null;
-    if (b) out[b] = (out[b] ?? 0) + t.amountSen;
+    if (b) out[b] = (out[b] ?? 0) + budget(t);
   }
   return out;
 }
@@ -178,10 +181,10 @@ export const perDay = (freeSen, daysLeft) => (freeSen > 0 ? Math.floor(freeSen /
 
 // Everything the plan dashboard shows for the month of `day`. incomeSen: the month's real income
 // (logic/income.js monthIncome); missing = the plan's.
-export function planView({ plan, commitments = [], paid = {}, txns = [], day, incomeSen = plan?.incomeSen ?? 0 }) {
+export function planView({ plan, commitments = [], paid = {}, txns = [], day, incomeSen = plan?.incomeSen ?? 0, budget = wholeAmount }) {
   const pay = payOf(plan), m = monthOf(day, pay), range = monthRange(m, pay);
   const bills = monthBills(commitments, paid, m, pay);
-  const committed = {}, spent = spentByBucket(txns, plan, m);
+  const committed = {}, spent = spentByBucket(txns, plan, m, budget);
   for (const r of bills) { const b = bucketFor(plan, r.c.bucket); committed[b] = (committed[b] ?? 0) + r.amountSen; }
   const buckets = bucketsOf(plan).map((b) => {
     const planSen = Math.round((incomeSen * b.pct) / 100), usedSen = (committed[b.id] ?? 0) + (spent[b.id] ?? 0);
@@ -224,7 +227,7 @@ export function countdown(commitments, m, pay = 1) {
 
 // The record saved when a bill is ticked as paid.
 export function paidRecord(c, { month, date, by, amountSen = c.amountSen, at }) {
-  return { commitment: c.id, month, date, amountSen, by, source: "typed", at };
+  return { commitment: c.id, month, date, amountSen, by, source: "typed", at, ...(c.account ? { account: c.account } : {}) }; // account: "Paid from" (Accounts)
 }
 
 // A commitment from the form, checked: { ok, error?, c }.
@@ -238,5 +241,6 @@ export function checkCommitment(f, plan, month) {
   if (endMonth && endMonth < startMonth) return { ok: false, error: "The final payment can't be before it starts." };
   const c = { name: name.slice(0, 40), bucket: bucketFor(plan, f.bucket), amountSen: f.amountSen, dueDay, startMonth };
   if (endMonth) c.endMonth = endMonth;
+  if (f.account) c.account = String(f.account); // "Paid from": ticking it paid takes it off that account once
   return { ok: true, c };
 }
