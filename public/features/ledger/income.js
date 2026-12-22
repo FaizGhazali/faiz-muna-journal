@@ -2,8 +2,7 @@
 // a bonus) as they come in, each with a paperclip for its payslip or proof (docsui.js). What the money plan counts as the
 // month's income is worked out in logic/income.js (real salaries; last month's stands in until this month's is
 // logged; extras on top). Each person adds and changes only their own; the other's show read-only.
-// Small: this month's total. Medium: the total and the latest entries. Large: who's in, extras, every entry this
-// month and last, edit / delete in place. The form shows large (data-force).
+// On the Plan tab: who's in, extras, every entry this month and last, edit / delete in place.
 import { collection, doc, setDoc, updateDoc, deleteDoc } from "../../core/fs.js";
 import { $, esc, today } from "../../core/util.js";
 import { confirmDelete } from "../../core/confirm.js";
@@ -24,7 +23,6 @@ const PDF_FIELDS = { amount: "lnAmt", date: "lnDate", from: "lnFrom" };
 const PAY_FIELDS = Object.fromEntries([...PAYROLL, ["period", ""]].map(([key]) => [key, `lnPay-${key}`]));
 const FORM_FIELDS = { ...PDF_FIELDS, ...PAY_FIELDS };
 const FIELD_NAMES = { amount: "net pay", date: "payment date", from: "employer" };
-const M_SHOWN = 3; // entries on the medium card
 let ctx, form = null, msg = "", flash = null; // form: { id|null, kind, amount, date, from, note, err }
 
 export function initIncome(c) {
@@ -62,24 +60,11 @@ const view = () => {
 export function renderIncome() {
   const host = $("ledgerIncome"); if (!host || !ctx.people().length) return;
   if (host.querySelector("[data-form][data-dirty]")) return; // never wipe typing
-  const { pay, m, inc } = view(), size = form ? "l" : ctx.board.sizeOf("income");
-  if (form) host.dataset.force = "l"; else delete host.dataset.force;
-  const names = people();
-  if (size === "s") {
-    host.innerHTML = ctx.board.tile("income", `<small id="lnTitle">Income this month</small><b class="bdbig">${rm(inc.totalSen, { whole: true })}</b><small>${esc(status(inc, names))}</small>`, "Income");
-    return;
-  }
+  const { pay, m, inc } = view(), names = people();
   const head = `<div class="lhead"><h2 id="lnTitle">Income</h2><span class="note">${esc(payLabel(m, pay))}</span>
-    <span class="lbtnrow">${form ? "" : `<a class="btn mini" href="${ctx.taxRoute}">Income Tax</a><button type="button" class="mini" data-ln="new">＋ Add income</button>`}${ctx.board.less("income")}</span></div>`;
+    <span class="lbtnrow">${form ? "" : `<a class="btn mini" href="${ctx.taxRoute}">Income Tax</a><button type="button" class="mini" data-ln="new">＋ Add income</button>`}</span></div>`;
   const total = `<div class="lpleft"><div><small>came in${inc.fromPlan ? " (your plan, until a salary is logged)" : ""}</small><b>${rm(inc.totalSen, { whole: true })}</b></div>
     ${inc.extrasSen ? `<div><small>extra this month</small><b class="sm">+${rm(inc.extrasSen, { whole: true })}</b></div>` : ""}</div>`;
-  if (size === "m") {
-    host.innerHTML = `${head}${total}
-      ${inc.items.length ? `<div class="lpbl">${inc.items.slice(0, M_SHOWN).map((x) => row(x, names, false)).join("")}</div>` : `<p class="note">${esc(status(inc, names))}</p>`}
-      <p class="note">${inc.items.length > M_SHOWN ? `And ${inc.items.length - M_SHOWN} more. ` : ""}${ctx.board.more("income", "All income")}</p>
-      <p class="msg" aria-live="polite">${esc(msg)}</p>`;
-    return;
-  }
   const last = monthIncome(ctx.incomes(), 0, addMonths(m, -1), pay).items;
   host.innerHTML = `${head}
     ${form ? incomeForm() : ""}
@@ -89,13 +74,6 @@ export function renderIncome() {
     ${last.length ? `<h3 class="lph">${esc(payLabel(addMonths(m, -1), pay))}</h3><div class="lpbl">${last.map((x) => row(x, names, true)).join("")}</div>` : ""}
     <p class="msg" aria-live="polite">${esc(msg)}</p>`;
   if (flash && Date.now() - flash.at < 1800) host.querySelector(`[data-inc="${flash.id}"]`)?.classList.add("lflash");
-}
-
-// "2 of 2 salaries in", "Lina's salary not in yet", "from your plan".
-function status(inc, names) {
-  if (inc.fromPlan) return inc.items.length ? `plan + ${rm(inc.extrasSen, { whole: true })} extra` : "from your plan · log a salary";
-  const wait = inc.salaries.filter((s) => s.expected);
-  return wait.length ? `${wait.map((s) => names[s.person] ?? "").join(" & ")}'s salary not in yet` : "all salaries in";
 }
 
 function row(x, names, actions) {

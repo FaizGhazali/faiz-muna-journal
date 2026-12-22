@@ -1,34 +1,39 @@
-// The Ledger journal (#ledger view, picked on the wheel): add spending, card rebates, recent items,
-// and the "Spending" part of each person card (ledgerSlot-<id>). All maths lives in ledger.js (pure).
+// The Ledger journal (#ledger view, picked on the wheel), in four tabs since 22 Dec 2026 (LEDGER_TABS in
+// logic/ledgertabs.js): This month (month.js), Spending (spending.js + trends.js), Cards (renderCards here, import.js,
+// rules.js) and Plan (plan.js + income.js). This file loads the data, paints the tabs and owns what they share: the Add
+// spending sheet, the list of items with fixing in place, and the cards. All maths lives in logic/ (pure).
 import { collection, doc, setDoc, deleteDoc, onSnapshot, query, where, writeBatch } from "../../core/fs.js";
-import { $, esc, today, addDays, dayNum } from "../../core/util.js";
+import { $, esc, today, addDays } from "../../core/util.js";
 import { confirmDelete } from "../../core/confirm.js";
 import { toast } from "../../core/toast.js";
 import { canEdit, viewOnly } from "../../core/owner.js";
+import { viewNow } from "../../core/journal.js";
 import {
   SYSTEM_CATEGORIES, PRESETS, toSen, rm, shortDate, norm, categorise, cycleOf, lastStatement, cycleView, computeRebate,
-  manualTxn, payWarning, warningText, tierLabel, spendByCat, spendTotal, ruleMatches, topUpToCap, setelFeeBps, SETEL_FEE_BPS,
+  manualTxn, payWarning, warningText, tierLabel, ruleMatches, topUpToCap, setelFeeBps, SETEL_FEE_BPS,
 } from "../../logic/ledger.js";
 import { suggestPattern } from "../../logic/ledgerimport.js";
 import { shopKey, byNick, usualCat } from "../../logic/bucketspend.js";
 import { ledgerShopNames, whereChoices, whereMatches } from "../../logic/shops.js";
+import { LEDGER_TABS, ledgerRoute, sameSpending, lastPaidWith, payForecast, rebateHistory } from "../../logic/ledgertabs.js";
+import { recentMerchants } from "../../logic/daily.js";
+import { initMonth, renderMonth, rebateWord } from "./month.js";
+import { initSpending, renderSpending, spendingItems, spendWho, showAllItems } from "./spending.js";
 import { initImport, startImport, renderImport } from "./import.js";
 import { initTrends, renderTrends } from "./trends.js";
 import { initRules, startRules, renderRules } from "./rules.js";
 import { ensureSeeds, addAccount, saveCycle } from "./seeds.js";
-import { initPlan, planSubs, renderPlan, planState, billEntry, spendLeft, stopPlanReads } from "./plan.js";
+import { initPlan, planSubs, renderPlan, planState, billEntry, monthView, stopPlanReads } from "./plan.js";
 // Today (decision 02, through app.js): bills due or overdue and how sure that is, the shared ticks, and opening a bill here.
 export { todayBills, billFacts, reviewBill, spendLeft, paydayFacts } from "./plan.js";
-import { payOf, monthOf, monthRange, addMonths, bucketsOf, txnBucket, ownBucket } from "../../logic/moneyplan.js";
+import { bucketsOf, txnBucket, ownBucket, inBuckets } from "../../logic/moneyplan.js";
 import { initSpend, renderSpend, shopHtml } from "./spend.js";
 export { allSpending, loadSpending, editShop } from "./spend.js";
-import { initAnalytics, renderAnalytics, ANALYTICS } from "./analytics.js";
+import { initAnalytics, renderAnalytics } from "./analytics.js";
 import { initFuel, renderFuel } from "./fuel.js";
 import { initDocs, openDocs, refreshDocs, resumeDocs, afterSignIn, docsOn } from "./docsui.js";
 import { initTax, TAX, refreshTax, taxDocEntry } from "./taxui.js";
 import { initIncome, renderIncome, incomeEntry, openIncome } from "./income.js";
-import { makeBoard } from "../../shell/board.js";
-import { boardPrefs } from "../../shell/prefs.js";
 import { ico } from "../../core/icons.js";
 
 const store = {
@@ -37,21 +42,8 @@ const store = {
 };
 const ACCT_KEY = "journal-ledger-acct";
 const LOAD_DAYS = 400; // a year and a bit, for trends later
-const RECENT = 15;
-// How many Recent items each size shows before "Show more".
-const RECENT_BY_SIZE = { s: 1, m: 3, l: RECENT };
-// The Ledger cards' starting order and sizes (shell/board.js; each person can arrange their own phone):
-// the everyday part first (add, check it saved), then the month as small tiles, the details below.
-const BOARD = {
-  defaults: [
-    { id: "add", size: "m" }, { id: "recent", size: "m" },
-    { id: "sum", size: "m" }, { id: "income", size: "s" }, { id: "bills", size: "s" }, { id: "card:*", size: "s" },
-    { id: "people", size: "l" }, { id: "trends", size: "m" },
-  ],
-  sizes: { people: "l" },
-  // Beside "Arrange cards": graphs that don't need a place on the board (analytics.js).
-  extra: `<button type="button" class="btn mini" data-shops>${ico("bag")} Shops</button><a class="btn mini" href="${ANALYTICS}">${ico("chart")} Analytics</a><a class="btn mini" href="${TAX}">${ico("file")} Income Tax</a>`,
-};
+const PAGE = 15; // items on Spending before "Show more"
+const LATEST = 3; // items on This month
 const KINDS = { purchase: "Spend", payment: "Card payment", refund: "Refund" };
 const TYPES = { credit_card: "Credit card", debit: "Debit card", ewallet: "E-wallet", cash: "Cash", bank: "Bank account" };
 const CATS = SYSTEM_CATEGORIES.filter((c) => !c.hidden);
@@ -63,8 +55,8 @@ let accounts = [], programs = [], aliases = [], cycles = {}, txns = [], rebates 
 let offer = null, openRow = null;
 // The add form. catAuto: the category came from a merchant rule (it follows the shop until picked by hand).
 // bucket / bucketPicked: "Counts in", which follows the category and shop until a chip is tapped.
-const f = { who: null, type: "purchase", amount: "", raw: "", cat: "other", catAuto: true, bucket: null, bucketPicked: false, account: null, date: today() };
-let msg = "", cardForm = false, cardMsg = "", formKey = "", extra = 0, board;
+const f = { who: null, type: "purchase", amount: "", raw: "", cat: "other", catAuto: true, bucket: null, bucketPicked: false, account: null, date: today() }; // account null = the app's pick (acct())
+let msg = "", cardForm = false, backToAdd = false, cardMsg = "", formKey = "", extra = 0, listKey = "", accountsIn = false;
 // The Recent item being fixed in place (its own row turns into the form): { id, where, who, type, amount, raw,
 // cat, account, date, msg }. where = the Where text it opened with. While it's open the list isn't redrawn.
 let edit = null;
@@ -77,7 +69,12 @@ const who = () => (people().some((p) => p.id === f.who) && canEdit(f.who) ? f.wh
 const own = (t) => !t.spentBy || canEdit(t.spentBy);
 const whoSeg = (name, sel, idp) => { const ps = people().filter((p) => canEdit(p.id)); return ps.length < 2 ? "" : `<div class="lbl mwho"><span>${name}</span><div class="seg">${ps.map((p) => `<input type="radio" name="${idp}Who" id="${idp}w-${p.id}" value="${p.id}"${p.id === sel ? " checked" : ""}><label for="${idp}w-${p.id}">${esc(p.name)}</label>`).join("")}</div></div>`; };
 const live = () => accounts.filter((a) => a.active !== false).sort((a, b) => (a.at ?? 0) - (b.at ?? 0));
-const acct = () => live().find((a) => a.id === f.account) ?? live().find((a) => a.id === store.get(ACCT_KEY, "")) ?? live()[0] ?? null;
+// What it's paid with: the one picked, else what you last used at this shop, else the last one used on this phone.
+const payable = () => live().filter((a) => f.type !== "payment" || a.type === "credit_card");
+function acct() {
+  const list = payable(), by = (id) => list.find((a) => a.id === id);
+  return by(f.account) ?? by(f.type === "purchase" ? lastPaidWith(txns, whereRaw(), who(), list.map((a) => a.id)) : null) ?? by(store.get(ACCT_KEY, "")) ?? list[0] ?? null;
+}
 const personName = (id) => people().find((p) => p.id === id)?.name ?? "";
 
 export { billsDue, billsRange, payBill, undoPayBill } from "./plan.js";
@@ -117,30 +114,41 @@ export function initLedger(opts) {
   if (opts.stocky) stocky = opts.stocky;
   if (opts.shopsChanged) shopsChanged = opts.shopsChanged;
   if (opts.changed) changed = opts.changed; // anything in Ledger changed (the Shops pop-up repaints)
-  board = makeBoard({ host: $("ledger"), bar: $("ledgerBar"), key: "ledger", ...BOARD, redraw: () => refreshLedger(), sync: boardPrefs("ledger") });
   wire();
   initImport({
     db: () => db, commit, people, me, today, accounts: () => accounts, programs: () => programs, aliases: () => aliases, txns: () => txns,
     refresh: () => refreshLedger(), offer: makeOffer, paintOffer,
   });
-  const shared = { db: () => db, commit, people, today, accounts: () => live(), programs: () => programs, cycles: () => cycles, txns: () => txns, incomes: () => incomes, refresh: () => refreshLedger(), board };
+  const shared = { db: () => db, commit, people, today, accounts: () => live(), programs: () => programs, cycles: () => cycles, txns: () => txns, incomes: () => incomes, refresh: () => refreshLedger(), rebates: () => rebates, shops: () => shopNames, loadedFrom: () => addDays(today(), -LOAD_DAYS), spendWho, openStore: opts.openStore ?? (() => {}) };
+  initMonth({ ...shared, openAdd });
+  initSpending({ ...shared, itemsChanged: () => { extra = 0; } });
   initTrends(shared);
   initRules(shared);
-  initPlan({ ...shared, me, planChanged: () => { renderAnalytics(); paintLeft(); }, billsChanged: opts.billsChanged, readsChanged: opts.readsChanged });
+  initPlan({ ...shared, me, monthChanged: () => renderMonth(), planChanged: () => { renderAnalytics(); renderSpending(); paintSum(); }, billsChanged: opts.billsChanged, readsChanged: opts.readsChanged });
   initAnalytics(shared);
   initFuel(shared);
   initDocs({ db: () => db, commit, me });
   initIncome({ ...shared, me, token: opts.token, taxRoute: TAX });
   initTax({ ...shared, me, taxRecords: () => taxRecords, openIncome, incomeEntry });
   afterSignIn();
-  initSpend({ ...shared, loadedFrom: () => addDays(today(), -LOAD_DAYS), aliases: () => aliases, shops: () => shopNames, stocky, openStore: opts.openStore ?? (() => {}) });
+  initSpend({ ...shared, aliases: () => aliases, stocky });
   $("me").addEventListener("change", () => { f.who = null; formKey = ""; refreshLedger(); });
-  addEventListener("journalchange", () => refreshLedgerParts());
-  board.start();
+  $("ledgerTabs").innerHTML = LEDGER_TABS.map((t) => `<a href="${t.href}" data-ltab="${t.id}">${t.label}</a>`).join("");
+  addEventListener("viewchange", paintTabs); // fired by showView (activities.js) once the page is on screen
+}
+// The tab on show: data-page on #ledger says which of its parts are visible (data-on, styles.css).
+const route = () => ledgerRoute(viewNow() === "ledger" ? location.hash : "");
+function paintTabs() {
+  const on = viewNow() === "ledger", { tab, page } = route();
+  $("ledgerTabs").hidden = !on;
+  $("ledgerTabs").querySelectorAll("a").forEach((a) => (a.dataset.ltab === tab ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
+  if (!on) return;
+  $("ledger").dataset.page = page;
+  refreshLedger();
 }
 export function startLedger() {
   const sub = (name, fn) => unsubs.push(onSnapshot(collection(db, name), (s) => { fn(s.docs.map((d) => ({ id: d.id, ...d.data() }))); refreshLedger(); }));
-  sub("ledgerAccounts", (x) => { accounts = x; });
+  sub("ledgerAccounts", (x) => { accounts = x; accountsIn = true; });
   sub("ledgerPrograms", (x) => { programs = x; });
   sub("ledgerAliases", (x) => { aliases = x; });
   sub("ledgerCycles", (x) => { cycles = Object.fromEntries(x.map((c) => [c.id, c])); });
@@ -159,14 +167,15 @@ export function startLedger() {
   unsubs.push(...planSubs(db));
   if (!seeded) { seeded = true; ensureSeeds(db).catch(() => { seeded = false; }); }
 }
-export function stopLedger() { unsubs.forEach((u) => u()); unsubs = []; stopPlanReads(); txnState = "loading"; }
+export function stopLedger() { unsubs.forEach((u) => u()); unsubs = []; stopPlanReads(); txnState = "loading"; accountsIn = false; }
 // For Day Review (decision 03): whether spending has arrived ("loading" | "ready" | "cached" | "failed").
 let txnState = "loading", txnReads = () => {};
 export const txnsState = () => txnState;
 
 export function refreshLedger() {
   if (!$("ledgerAdd") || !people().length) return;
-  renderPlan();
+  renderPlan(); // draws This month too (monthChanged)
+  renderSpending();
   renderSpend();
   renderAnalytics();
   renderFuel();
@@ -179,157 +188,152 @@ export function refreshLedger() {
   renderCards();
   renderTrends();
   renderList();
-  refreshLedgerParts();
   changed();
 }
 
 // ---------- add spending ----------
-// The small card is just "+ Spend": the full form pops out in a sheet (#lgSheet) and the card stays put.
-// sheetView = "l" while that sheet is open.
-let sheetView = null;
-let savingSpending = false, savedPurchase = null;
-const purchaseActions = `<div class="actions" id="lgAfterSave" hidden>
-    <button type="button" id="lgStocky">Add item in Stocky</button>
-    <button type="button" id="lgNextReceipt">Next receipt</button>
-  </div>`;
-// Beside Save: what's left this pay month, so adding spending and the money plan answer each other (pass 3).
-function paintLeft() {
-  const v = f.type === "purchase" ? spendLeft() : null;
-  document.querySelectorAll("[data-lgleft]").forEach((el) => {
-    el.hidden = !v;
-    if (v) el.innerHTML = v.freeSen < 0 ? `<b class="over">${rm(-v.freeSen, { whole: true })}</b> over this month`
-      : `<b>${rm(v.freeSen, { whole: true })}</b> left · ${rm(v.perDaySen, { whole: true })} a day`;
-  });
-}
+// One sheet over whatever page you're on (#lgSheet): amount, where, paid with and category on top, the rest under More
+// options. After saving, the same sheet says so (a toast would sit behind it) with Undo, Next one and Done.
+let savingSpending = false, moreOpen = false;
+let draftId = null;  // the doc id kept through a refused save, so trying again writes the same item
+let dupSeen = "";    // "Add it again" said for exactly this spending
+let saved = null;    // what was just saved: { id, form, what, receipt: { shop, date } | null }
+const sheetOpen = () => $("lgSheet").open;
+const typed = () => !!(f.amount.trim() || f.raw.trim());
 
+// #ledgerAdd is only the form for a card or wallet: first thing on This month, and on Cards when asked for.
 function renderAdd() {
-  const card = $("ledgerAdd"), a = acct();
-  if (cardForm || !live().length) { if (sheetView) closeSheet(); card.dataset.force = "l"; card.dataset.why = "card"; return renderCardForm(card); }
-  if (card.dataset.why === "card") { delete card.dataset.force; delete card.dataset.why; formKey = ""; }
-  const small = board.sizeOf("add") === "s" && !card.dataset.force;
-  if (!small && sheetView) closeSheet();
-  if (small && !card.querySelector(".lsq")) card.innerHTML = `<div class="lsq">
-      <span class="lsqt"><h2 id="ledgerAddTitle">Add spending</h2><small id="lgLast"></small></span>
-      <button type="button" class="primary" id="lgOpen" aria-haspopup="dialog">＋ Spend</button>
-    </div>`;
-  // Medium: amount, where, Save, the rest guessed and shown in one line. Large: everything.
-  // On the card, "More options" opens large for now (data-force).
-  const host = small ? (sheetView ? $("lgSheet") : null) : card;
-  const view = small ? sheetView : card.dataset.force || board.sizeOf("add");
+  const card = $("ledgerAdd"), first = accountsIn && !live().length;
+  card.hidden = !(first || (cardForm && route().page === "cards"));
+  if (card.hidden) { if (!cardForm) card.innerHTML = ""; } else renderCardForm(card);
+  if (sheetOpen()) { if (saved) paintSaved(); else renderForm(); }
+}
+function renderForm() {
+  const host = $("lgSheet"), a = acct(), pay = f.type === "payment";
   // Drawn once per shape, so new data from the other phone never wipes what's being typed.
-  const key = [small ? "sheet" : "card", view, who(), f.type, live().map((x) => x.id + x.name).join(","), people().map((p) => p.id + p.name).join(",")].join("|");
-  if (host && (key !== formKey || !host.querySelector("#lgAmt"))) {
+  const key = [who(), f.type, live().map((x) => x.id + x.name).join(","), people().map((p) => p.id + p.name).join(",")].join("|");
+  if (key !== formKey || !$("lgAmt")) {
     formKey = key;
-    const pay = f.type === "payment", tid = small ? "lgSheetTitle" : "ledgerAddTitle";
-    const title = pay ? "Log a card payment" : f.type === "refund" ? "Log a refund" : "Add spending";
-    const amount = `<label>Amount, RM<input type="text" id="lgAmt" inputmode="decimal" autocomplete="off" placeholder="0.00" value="${esc(f.amount)}"></label>`;
-    // Our own suggestion list, not a <datalist>: on phones a datalist often showed nothing while typing.
-    const where = pay ? "" : `<div class="lgwhere"><label>Where<input type="text" id="lgRaw" autocomplete="off" autocapitalize="words" enterkeyhint="done" role="combobox" aria-autocomplete="list" aria-controls="lgSug" aria-expanded="false" placeholder="Shop, e.g. Setel or Econsave" value="${esc(f.raw)}"></label>
-      <div class="sk-menu lgsug" id="lgSug" role="listbox" aria-label="Shops" hidden></div></div>`;
-    const close = small ? `<button type="button" class="mini lsx" id="lgFew" data-to="" aria-label="Close">✕</button>` : "";
-    const fewer = !small && card.dataset.force ? "" : null; // the pop-out is always the full form
-    const html = view === "m" ? `
-      <div class="mhead"><h2 id="${tid}">${title}</h2>${close}</div>
-      <div class="two">${amount}${pay ? "" : `<div>${where}</div>`}</div>
-      <p class="lgquick"><span id="lgQuick"></span> <button type="button" class="mini" id="lgAll">More options</button></p>
-      <div class="lwarn" id="lgWarn" role="status" hidden></div>
-      <div class="actions"><button type="button" class="primary" id="lgSave">Save</button><span class="lgleft" data-lgleft></span></div>
-      <p class="msg" id="lgMsg" aria-live="polite"></p>` : `
-      <div class="mhead"><h2 id="${tid}">${title}</h2>${close}
-        <label class="mealdate">Day<input type="date" id="lgDate" value="${esc(f.date)}" max="${today()}"></label></div>
-      ${whoSeg(pay ? "Paid by" : "Spent by", who(), "lg")}
-      <div class="chips" role="group" aria-label="Kind">${Object.entries(KINDS).map(([k, v]) => `<button type="button" class="chip" data-ltype="${k}" aria-pressed="${k === f.type}">${v}</button>`).join("")}</div>
-      <div class="two">
-        ${amount}
-        <label>${pay ? "Card" : "Paid with"}<select id="lgAcct">${live().filter((x) => !pay || x.type === "credit_card").map((x) => `<option value="${x.id}"${x.id === a?.id ? " selected" : ""}>${esc(x.name)}${x.last4 ? ` ··${esc(x.last4)}` : ""}</option>`).join("")}</select></label>
+    const recent = pay || f.raw.trim() ? [] : recentMerchants({ self: who(), day: today(), txns });
+    host.innerHTML = `<div class="gsin ladd">
+      <div class="mhead"><h2 id="lgSheetTitle">${pay ? "Log a card payment" : f.type === "refund" ? "Log a refund" : "Add spending"}</h2><button type="button" class="mini lsx" id="lgClose">Close</button></div>
+      <div class="lgbig"><label for="lgAmt">Amount</label><span class="lgleft" id="lgLeft"></span>
+        <span class="lgrm"><b aria-hidden="true">RM</b><input type="text" id="lgAmt" inputmode="decimal" autocomplete="off" placeholder="0.00" aria-label="Amount in ringgit" value="${esc(f.amount)}"></span></div>
+      ${pay ? "" : `<div class="lgwhere"><label>Where<input type="text" id="lgRaw" autocomplete="off" autocapitalize="words" enterkeyhint="done" role="combobox" aria-autocomplete="list" aria-controls="lgSug" aria-expanded="false" placeholder="Shop, e.g. Setel or Econsave" value="${esc(f.raw)}"></label>
+        <div class="sk-menu lgsug" id="lgSug" role="listbox" aria-label="Shops" hidden></div>
+        ${recent.length ? `<div class="chips lgrecent" id="lgRecent" role="group" aria-label="Recent shops">${recent.map((x) => `<button type="button" class="chip" data-lgshop="${esc(x)}">${esc(x)}</button>`).join("")}</div>` : ""}</div>`}
+      <div class="${pay ? "" : "two"}">
+        <label>${pay ? "Card" : "Paid with"}<select id="lgAcct">${payable().map((x, _, all) => `<option value="${x.id}"${x.id === a?.id ? " selected" : ""}>${esc(x.name)}${x.last4 && all.filter((y) => y.name === x.name).length > 1 ? ` ··${esc(x.last4)}` : ""}</option>`).join("")}</select></label>
+        ${pay ? "" : `<label>Category<select id="lgCat">${CATS.map((c) => `<option value="${c.id}"${c.id === f.cat ? " selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label>`}
       </div>
-      ${pay ? "" : `${where}
-      <label>Category <small id="lgWhy"></small><select id="lgCat">${CATS.map((c) => `<option value="${c.id}"${c.id === f.cat ? " selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label>
-      <div id="lgBucket"></div>`}
+      <p class="note lgwhy" id="lgWhy"></p>
+      <details class="lgmore" id="lgMore"${moreOpen ? " open" : ""}><summary><span>More options</span><span class="note" id="lgQuick"></span></summary><div class="lgmorein">
+        <div class="chips" role="group" aria-label="Kind">${Object.entries(KINDS).map(([k, v]) => `<button type="button" class="chip" data-ltype="${k}" aria-pressed="${k === f.type}">${v}</button>`).join("")}</div>
+        ${whoSeg(pay ? "Paid by" : "Spent by", who(), "lg")}
+        <label>Day<input type="date" id="lgDate" value="${esc(f.date)}" max="${today()}"></label>
+        <div id="lgBucket"></div>
+        <button type="button" class="mini" id="lgCard">${ico("plus")} Card or wallet</button>
+      </div></details>
+      <dl class="lgafter" id="lgAfter" hidden></dl>
       <div class="lwarn" id="lgWarn" role="status" hidden></div>
-      <div class="actions"><button type="button" class="primary" id="lgSave">Save</button><span class="lgleft" data-lgleft></span>${fewer != null ? `<button type="button" class="mini" id="lgFew" data-to="${fewer}">Fewer options</button>` : ""}<button type="button" class="mini" id="lgCard">＋ Card or wallet</button></div>
-      <p class="msg" id="lgMsg" aria-live="polite"></p>`;
-    host.innerHTML = small ? `<div class="gsin ladd">${html}${purchaseActions}</div>` : html + purchaseActions;
+      <div class="lwarn" id="lgDup" role="alert" hidden></div>
+      <p class="msg" id="lgMsg" aria-live="polite"></p>
+      <div class="actions"><button type="button" class="primary" id="lgSave">Save</button></div>
+    </div>`;
   }
-  if ($("lgSave")) $("lgSave").disabled = savingSpending;
-  paintLeft();
-  if ($("lgAfterSave")) $("lgAfterSave").hidden = !savedPurchase;
-  paintSug();
-  paintWhy(); paintWarn(); paintQuick();
-  if ($("lgMsg")) $("lgMsg").textContent = msg;
+  $("lgSave").disabled = savingSpending;
+  paintSug(); paintWhy(); paintSum();
+  $("lgMsg").textContent = msg;
 }
-// The medium card's one line of what it will save with (picked for you), and the small card's last save.
-function paintQuick() {
-  const q = $("lgQuick"), last = $("lgLast");
-  if (q) {
-    const a = acct(), c = cat(f.cat), day = f.date === today() ? "today" : shortDate(f.date);
-    q.textContent = [f.type === "payment" ? KINDS.payment : f.type === "refund" ? `${KINDS.refund} · ${c.name}` : c.name,
-      a?.name, day, people().filter((p) => canEdit(p.id)).length > 1 ? personName(who()) : ""].filter(Boolean).join(" · ");
-  }
-  if (last) {
-    const t = [...txns].filter((x) => x.spentBy === me()).sort((x, y) => (y.at ?? 0) - (x.at ?? 0))[0];
-    last.textContent = t ? `Last: ${rm(Math.abs(t.amountSen))} · ${t.type === "payment" ? "card payment" : t.merchant || t.raw || cat(t.cat).name}, ${t.date === today() ? "today" : shortDate(t.date)}` : "Log a coffee, petrol, groceries…";
-  }
+// Everything the form works out from what's typed: what's left, what this leaves, the payday forecast, warnings, Save.
+function paintSum() {
+  if (!sheetOpen() || !$("lgAmt")) return;
+  const v = monthView(), sen = toSen(f.amount), pay = f.type === "payment", ok = sen > 0;
+  const left = $("lgLeft"); left.hidden = !v || pay;
+  if (v) left.innerHTML = v.freeSen < 0 ? `<b class="over">${rm(-v.freeSen)}</b> over` : `<b>${rm(v.freeSen)}</b> left`;
+  // Only spending that counts in this pay month changes what's left (a PayLater instalment is a bill in the plan).
+  const counts = v && ok && !pay && f.date >= v.from && f.date <= v.to && inBuckets({ type: f.type, cat: f.cat });
+  const by = f.type === "refund" ? sen : -sen, fc = counts ? payForecast(v, today()) : null, box = $("lgAfter");
+  const money = (n) => `<dd class="${n < 0 ? "over" : ""}">${n < 0 ? `${rm(-n)} over` : rm(n)}</dd>`;
+  box.hidden = !counts;
+  box.innerHTML = counts ? `<div class="big"><dt>Left after this</dt>${money(v.freeSen + by)}</div>${fc ? `<div><dt>Payday forecast<small>if you keep spending ${rm(fc.paceSen, { whole: true })} a day</small></dt>${money(fc.leftSen + by)}</div>` : ""}` : "";
+  const day = f.date === today() ? "Today" : f.date ? shortDate(f.date) : "No day";
+  $("lgQuick").textContent = [personName(who()), day, f.type === "purchase" ? "" : KINDS[f.type]].filter(Boolean).join(" · ");
+  if ($("lgAcct") && !f.account) { const a = acct(); if (a) $("lgAcct").value = a.id; }
+  paintWarn();
+  if (dupKey() !== $("lgDup").dataset.key) $("lgDup").hidden = true; // the question was about something else
 }
-// Opens a bigger Add spending for now ("+ Spend", "More options"), or back to the chosen size. On the
-// small card that's the pop-out sheet (size null closes it).
-function openAdd(size) {
-  const host = $("ledgerAdd");
-  if (board.sizeOf("add") === "s" && !host.dataset.force) {
-    if (!size) return closeSheet();
-    sheetView = size; formKey = ""; renderAdd();
-    const d = $("lgSheet"); if (!d.open) d.showModal();
-    $("lgAmt")?.focus();
-    return;
-  }
-  if (size) host.dataset.force = size; else delete host.dataset.force;
-  formKey = ""; renderAdd();
-  if (size) $("lgAmt")?.focus({ preventScroll: true });
-  host.scrollIntoView({ block: "nearest" });
+const dupKey = () => [f.type, whereRaw().trim().toLowerCase(), f.date, toSen(f.amount)].join("|");
+// Logged already? Asked once, in place of saving; "Add it again" saves it.
+function askDup(same) {
+  const el = $("lgDup"); el.hidden = false; el.dataset.key = dupKey();
+  el.innerHTML = `<b>Already logged?</b> ${rm(Math.abs(same.amountSen))} at ${esc(same.merchant || same.raw)} is in Ledger for ${same.date === today() ? "today" : shortDate(same.date)}${personName(same.spentBy) ? `, by ${esc(personName(same.spentBy))}` : ""}.
+    <div class="actions"><button type="button" id="lgDupYes">It's a new one, add it</button><button type="button" id="lgDupNo">It's the same one</button></div>`;
+  el.scrollIntoView({ block: "nearest" }); $("lgDupNo").focus({ preventScroll: true });
 }
-// Quick Add (decision 03): open Add spending on Ledger, with a recent shop in Where when one was picked. Nothing is saved
-// until the person types the amount, checks the card and taps Save; a form already being typed is kept as it is.
+/** Opens Add spending over the page you're on. With no card or wallet yet, that form comes first (This month). */
+function openAdd() {
+  if (!live().length) { if (route().page !== "month") location.hash = "#ledger"; setTimeout(() => { $("ledgerAdd").scrollIntoView({ block: "nearest" }); $("lcName")?.focus(); }, 80); return; }
+  if (!typed()) f.date = today(); // a day left from last time (or a phone left open overnight) isn't carried over
+  saved = null; msg = ""; formKey = "";
+  const d = $("lgSheet"); if (!d.open) d.showModal();
+  renderForm();
+  $("lgAmt").focus();
+}
+// Quick Add (decision 03): open Add spending, with a recent shop in Where when one was picked. Nothing is saved until the
+// person types the amount, checks the card and taps Save; a form already being typed is kept as it is.
 export function openSpending({ where = "" } = {}) {
   const go = () => {
-    const typed = !!(f.amount.trim() || f.raw.trim());
-    if (where && !typed) { f.type = "purchase"; formKey = ""; renderAdd(); setWhere(where); }
-    focusSpendingForm();
-    if (typed && where) toast("Your spending form already had something typed, so it's kept as it was.");
+    const kept = typed();
+    if (where && !kept) { f.type = "purchase"; f.raw = where; followShop(); }
+    openAdd();
+    if (kept && where) say("You had already typed something, so it's kept as it was.");
   };
-  if (location.hash === "#ledger") go(); else { addEventListener("hashchange", () => setTimeout(go, 80), { once: true }); location.hash = "#ledger"; }
-}
-function clearSavedPurchase() {
-  savedPurchase = null;
-  if ($("lgAfterSave")) $("lgAfterSave").hidden = true;
-}
-function focusSpendingForm() {
-  if ($("lgOpen")) openAdd("l");
-  else {
-    $("ledgerAdd").scrollIntoView({ block: "nearest" });
-    $("lgAmt")?.focus({ preventScroll: true });
-  }
+  if (viewNow() === "ledger") go(); else { addEventListener("hashchange", () => setTimeout(go, 80), { once: true }); location.hash = "#ledger"; }
 }
 function openReceiptItem() {
-  if (!savedPurchase) return;
-  const receipt = savedPurchase;
-  clearSavedPurchase();
-  if (sheetView) closeSheet();
+  if (!saved?.receipt) return;
+  const receipt = saved.receipt, back = location.hash || "#ledger";
+  closeSheet();
   stocky.addFromLedger({
     ...receipt,
     onReturn() {
-      addEventListener("hashchange", () => {
-        if (location.hash === "#ledger") focusSpendingForm();
-      }, { once: true });
-      location.replace("#ledger");
+      addEventListener("hashchange", () => { if (location.hash === back) openAdd(); }, { once: true });
+      location.replace(back);
     },
   });
 }
 function closeSheet() {
   const d = $("lgSheet");
-  sheetView = null; formKey = "";
-  clearSavedPurchase();
+  saved = null; formKey = ""; moreOpen = false;
   if (d.open) d.close();
   d.innerHTML = "";
+}
+// The sheet once it's saved: what went in, and what to do next.
+function renderSaved(note = "") {
+  $("lgSheet").innerHTML = `<div class="gsin ladd lgdone">
+    <span class="lgtick" aria-hidden="true">${ico("check")}</span>
+    <h2 id="lgSheetTitle" tabindex="-1">Saved</h2>
+    <p role="status">${esc(saved.what)}.</p>
+    <p class="note" id="lgSavedLeft"></p>
+    <p class="msg" id="lgMsg" aria-live="polite">${esc(note)}</p>
+    <div class="actions"><button type="button" class="primary" id="lgDone">Done</button><button type="button" id="lgNextReceipt">Add another</button></div>
+    <div class="actions"><button type="button" class="mini" id="lgUndo">Undo</button>${saved.receipt && stocky.addFromLedger ? `<button type="button" class="mini" id="lgStocky">${ico("cart")} Add item in Stocky</button>` : ""}</div>
+  </div>`;
+  paintSaved();
+}
+// What's left now (again when the live update brings the new item in).
+function paintSaved() {
+  const v = monthView(), el = $("lgSavedLeft"); if (!el) return;
+  el.textContent = !v ? "" : v.freeSen < 0 ? `${rm(-v.freeSen)} over this month` : `${rm(v.freeSen)} left · ${rm(v.perDaySen)} a day`;
+}
+// Undo takes that one item back out and puts the form back as it was typed.
+async function undoSaved() {
+  const s0 = saved; if (!s0) return;
+  $("lgUndo").disabled = true;
+  try { await commit(() => deleteDoc(doc(db, "ledgerTxns", s0.id)), "Taken back out."); } catch (_) { if (saved === s0) renderSaved("That didn't work, so it's still saved. Try again."); return; }
+  Object.assign(f, s0.form);
+  if (sheetOpen()) { openAdd(); say("Taken back out. Change it and save again, or close."); }
 }
 // The "Where" suggestions under the field while it's focused: whereMatches() over whereChoices() (your
 // shop names, every shop with spending, saved shops, then Stocky's). Tapping one fills Where.
@@ -344,25 +348,30 @@ function paintSug(open = !$("lgSug")?.hidden) {
 }
 // What's typed (or picked) in Where: the category follows it while it's still the guessed one.
 function setWhere(v) {
-  f.raw = v;
-  if (f.catAuto) { const r = autoCat(); f.cat = r.cat === "payment" ? "other" : r.cat; if ($("lgCat")) $("lgCat").value = f.cat; }
-  paintWhy(); paintQuick();
+  f.raw = v; followShop();
+  if ($("lgCat")) $("lgCat").value = f.cat;
+  paintWhy(); paintSum();
 }
+function followShop() { if (f.catAuto) { const r = autoCat(); f.cat = r.cat === "payment" ? "other" : r.cat; } }
 // The shop name to save: a typed nickname gives its shop's statement name, so it groups with the rest.
 const whereRaw = () => byNick(f.raw, shopNames)?.name ?? f.raw;
-// The category for what's typed in Where: the merchant rules first; for one of your shop names with no
-// rule, the category that shop's items usually have. { cat, rule, usual }
+// The category for what's typed in Where: the merchant rules first; with no rule, the category that shop's items
+// usually have. { cat, rule, usual }
 function autoCat() {
-  const r = categorise(whereRaw(), aliases), named = byNick(f.raw, shopNames);
-  if (r.rule || !named) return r;
-  const mine = txns.filter((t) => t.type !== "payment" && shopKey(t) === named.key);
+  const r = categorise(whereRaw(), aliases), key = byNick(f.raw, shopNames)?.key ?? norm(f.raw);
+  if (r.rule || !key) return r;
+  const mine = txns.filter((t) => t.type !== "payment" && shopKey(t) === key);
   return mine.length ? { cat: usualCat(mine), usual: true } : r;
 }
 function paintWhy() {
   paintAddBucket();
   const el = $("lgWhy"); if (!el) return;
-  const r = f.raw.trim() ? autoCat() : null, named = byNick(f.raw, shopNames);
-  el.textContent = [named ? `· your name for ${named.name}` : "", f.catAuto && r?.rule ? "· picked from the shop name" : f.catAuto && r?.usual ? "· what it usually is" : ""].filter(Boolean).join(" ");
+  if (f.type === "payment") { el.hidden = true; return; }
+  const r = f.raw.trim() ? autoCat() : null, named = byNick(f.raw, shopNames), ids = live().map((a) => a.id);
+  const usualPay = f.type === "purchase" && ids.length > 1 && !f.account && !!lastPaidWith(txns, whereRaw(), who(), ids);
+  const guess = f.catAuto && r?.rule ? "category picked from the shop name" : f.catAuto && r?.usual ? "category is what it usually is" : "";
+  const line = [named ? `your name for ${named.name}` : "", guess, usualPay ? "paid with is from your last visit" : ""].filter(Boolean).join(" · ");
+  el.textContent = line ? line[0].toUpperCase() + line.slice(1) + "." : ""; el.hidden = !line;
 }
 // The item as Add spending would save it, for working out its bucket.
 function addItem() {
@@ -381,8 +390,9 @@ function paintWarn() {
   const w = f.type === "payment" ? warning() : null;
   el.hidden = !w;
   el.classList.toggle("calm", !!w?.calm);
-  el.innerHTML = w ? (w.calm ? esc(w.text) : `<b>Wait — don't pay yet?</b> ${esc(w.text)}`) : "";
-  if (save) save.textContent = w && !w.calm ? "Save anyway" : "Save";
+  el.innerHTML = w ? (w.calm ? esc(w.text) : `<b>Wait, don't pay yet?</b> ${esc(w.text)}`) : "";
+  const sen = toSen(f.amount);
+  if (save) save.textContent = w && !w.calm ? "Save anyway" : sen > 0 ? `Save ${rm(sen)}` : "Save";
 }
 function warning() {
   const a = acct(), sen = toSen(f.amount);
@@ -398,12 +408,13 @@ function warning() {
 async function save() {
   if (savingSpending) return;
   const a = acct(), sen = toSen(f.amount);
-  if (!a) return say("Add a card or wallet first.");
+  if (!a) return say(f.type === "payment" ? "Card payments are for credit cards. Add one under More options." : "Add a card or wallet first.");
   if (!(sen > 0)) return say("Type the amount, like 12.50.");
   if (f.type !== "payment" && !f.raw.trim()) return say("Type where, like Setel or Econsave.");
   if (!f.date || f.date > today()) return say("Pick a day up to today.");
-  if (f.type === "payment" && a.type !== "credit_card") return say("Card payments are for credit cards.");
   const raw = whereRaw(), r = categorise(raw, aliases);
+  const same = f.type === "payment" || dupSeen === dupKey() ? null : sameSpending(txns, { shop: r.merchant || raw.trim(), date: f.date, amountSen: sen, type: f.type });
+  if (same && same.id !== draftId) return askDup(same);
   // `at` (ms) is required: Firestore refuses a field that is undefined, and the save used to fail silently.
   const t = manualTxn(a, { spentBy: who(), date: f.date, amount: f.amount, type: f.type, raw: f.type === "payment" ? "Card payment" : raw, cat: f.cat, merchant: r.merchant || raw.trim() }, Date.now());
   const own = f.bucketPicked ? ownBucket(t, planState().plan, f.bucket) : null;
@@ -412,32 +423,27 @@ async function save() {
   const cyc = cycleOf(a, t.posted);
   const what = f.type === "payment" ? `${rm(sen)} paid to ${a.name}` : `${f.type === "refund" ? "Refund of " : ""}${rm(sen)} at ${f.raw.trim()}`;
   const receipt = t.type === "purchase" && stocky.addFromLedger ? { shop: raw.trim(), date: t.date } : null;
-  const savedFrom = location.hash, hadSheet = !!sheetView;
-  savingSpending = true;
-  $("lgSave").disabled = true;
+  const id = draftId ??= doc(collection(db, "ledgerTxns")).id, form = { ...f }, whom = personName(who());
+  savingSpending = true; msg = "";
+  $("lgSave").disabled = true; $("lgSave").textContent = "Saving…";
   try {
-    await commit(() => Promise.all([setDoc(doc(collection(db, "ledgerTxns")), t), a.type === "credit_card" ? saveCycle(db, cyc) : Promise.resolve()]),
-      `Saved ${what} for ${personName(who())}.`);
+    await commit(() => Promise.all([setDoc(doc(db, "ledgerTxns", id), t), a.type === "credit_card" ? saveCycle(db, cyc) : Promise.resolve()]), `Saved ${what} for ${whom}.`);
   } catch (_) {
-    return say("Not saved yet. Your numbers are still here: try again.");
-  } finally {
     savingSpending = false;
-    if ($("lgSave")) $("lgSave").disabled = false;
+    if ($("lgSave")) { $("lgSave").disabled = false; paintWarn(); }
+    return say("Not saved yet. Your numbers are still here: try again.");
   }
-  msg = "";
-  Object.assign(f, { amount: "", raw: "", cat: "other", catAuto: true, bucket: null, bucketPicked: false, type: "purchase" });
-  formKey = "";
-  delete $("ledgerAdd").dataset.force; // "More options" opened it: back to the chosen size, the toast says it's saved
-  savedPurchase = location.hash === savedFrom && (!hadSheet || sheetView) ? receipt : null;
-  if (sheetView && !savedPurchase) closeSheet();
+  savingSpending = false; draftId = null; dupSeen = "";
+  Object.assign(f, { amount: "", raw: "", cat: "other", catAuto: true, bucket: null, bucketPicked: false, account: null, type: "purchase" });
+  formKey = ""; moreOpen = false;
+  if (sheetOpen()) saved = { id, form, what: `${what} · ${a.name}`, receipt };
   refreshLedger();
-  if (savedPurchase) $("lgStocky")?.focus();
+  if (saved) { renderSaved(); $("lgSheetTitle").focus({ preventScroll: true }); }
 }
 function say(text) { msg = text; const el = $("lgMsg"); if (el) el.textContent = text; }
 
 // ---------- add a card or wallet ----------
 function renderCardForm(host) {
-  formKey = "";
   if ($("lcName")) return; // already open: keep what's typed
   const first = !live().length;
   host.innerHTML = `<h2 id="ledgerAddTitle">${first ? "Start with your card" : "Add a card or wallet"}</h2>
@@ -484,6 +490,7 @@ async function saveCard() {
   cardForm = false; cardMsg = ""; msg = "";
   $("ledgerAdd").innerHTML = "";
   refreshLedger();
+  if (backToAdd) { backToAdd = false; if (typed()) openAdd(); } // the spending they were typing when they needed the card
 }
 
 // ---------- card rebates ----------
@@ -493,19 +500,14 @@ const tierColor = (prog, i) => (i === 0 ? "var(--muted)" : i === prog.tiers.leng
 
 function renderCards() {
   const host = $("ledgerCards"), day = today();
-  const cards = live().filter((a) => a.type === "credit_card");
-  host.innerHTML = cards.map((a) => {
+  const cards = live().filter((a) => a.type === "credit_card"), rest = live().filter((a) => a.type !== "credit_card");
+  if (!live().length) { host.innerHTML = ""; return; }
+  host.innerHTML = cardsTop(cards, rest, day) + cards.map((a) => {
     const v = cycleView(a, { programs, cycles, txns, day });
     const last = Object.values(cycles).filter((c) => c.account === a.id && c.status === "closed").sort((x, y) => y.statement.localeCompare(x.statement))[0];
     const lastReb = last && rebates[last.id];
-    const size = board.sizeOf(`card:${a.id}`), cid = `card:${a.id}`;
-    const days = v.daysLeft === 0 ? "statement today" : `${v.daysLeft} ${v.daysLeft === 1 ? "day" : "days"} to statement`;
-    const open = `<section class="panel lcard" id="lcard-${a.id}" data-card="${cid}" data-title="${esc(a.name)}${v.program ? " rebate" : ""}">`;
-    // Small: one tile (tap to see it all). Medium: the gauge and what's next.
-    if (size === "s") return `${open}${board.tile(cid, v.program
-      ? `<small>Rebate · ${esc(a.name)}</small><b class="bdbig">${rm(v.rebate.totalSen, { whole: true })}</b><small>${v.next ? `${rm(v.next.needSen, { whole: true })} to next tier` : "Top tier"}</small><small class="note">${days}</small>`
-      : `<small>${esc(a.name)} · next statement</small><b class="bdbig">${rm(v.balanceSen, { whole: true })}</b><small class="note">${days}</small>`, a.name)}</section>`;
-    const head = `<div class="lhead"><h2>${esc(a.name)}</h2>${a.last4 ? `<span class="note">··${esc(a.last4)}</span>` : ""}<span class="lbtnrow"><button type="button" class="mini" data-lrules="${a.id}">${ico("sliders")} Rules</button><button type="button" class="mini" data-limport="${a.id}">${ico("file")} Import statement</button>${board.less(cid)}</span></div>
+    const open = `<section class="panel lcard" id="lcard-${a.id}" data-card="card:${a.id}" data-title="${esc(a.name)}${v.program ? " rebate" : ""}">`;
+    const head = `<div class="lhead"><h2>${esc(a.name)}</h2>${a.last4 ? `<span class="note">··${esc(a.last4)}</span>` : ""}<span class="lbtnrow"><button type="button" class="mini" data-lrules="${a.id}">${ico("sliders")} Rules</button><button type="button" class="mini" data-limport="${a.id}">${ico("file")} Import statement</button></span></div>
       <p class="lcycle">${shortDate(v.cycle.start)} – ${shortDate(v.cycle.statement)} · <b>${v.daysLeft === 0 ? "statement today" : `${v.daysLeft} ${v.daysLeft === 1 ? "day" : "days"} to statement`}</b> · due ${shortDate(v.cycle.due)}</p>
       ${last ? `<p class="note llast">Last statement ${shortDate(last.statement)}: <b>${last.balanceSen == null ? "–" : rm(last.balanceSen)}</b>${lastReb ? ` · rebate <b>${rm(lastReb.totalSen)}</b> (${esc(lastReb.tierLabel)} tier)` : ""} ✓</p>` : ""}`;
     if (!v.program) return `${open}${head}
@@ -515,15 +517,6 @@ function renderCards() {
     const max = Math.max(top * 1.25, v.balanceSen * 1.05, 1), at = (sen) => Math.max(0, Math.min(100, (sen / max) * 100));
     // At the 0% tier, show what the first paying tier would give, so the gap is real money.
     const gs = withEligible(r.tier > 0 || !p.tiers[1] ? r : computeRebate(p, { txns: v.txns, balanceSen: p.tiers[1].minSen }));
-    if (size === "m") return `${open}${head}
-      <div class="stats">
-        <div class="stat"><small>Next statement so far</small><b>${rm(v.balanceSen, { whole: true })}</b></div>
-        <div class="stat"><small>Rebate so far</small><b>${rm(r.totalSen, { whole: true })}</b></div>
-        <span class="pill" style="--c:${tierColor(p, r.tier)}">${r.tierLabel} tier</span>
-      </div>
-      <div class="lbarbg"><i style="width:${at(v.balanceSen)}%;--c:${tierColor(p, r.tier)}"></i></div>
-      <p class="lnext">${v.next ? `<b>${rm(v.next.needSen)}</b> more to reach ${v.next.label}.` : "Top tier. Nice."} ${board.more(cid, "Caps and safe to pay")}</p>
-    </section>`;
     return `${open}${head}
       <div class="stats">
         <div class="stat"><small>Next statement so far</small><b>${rm(v.balanceSen, { whole: true })}</b><i>.${String(Math.abs(v.balanceSen) % 100).padStart(2, "0")}</i></div>
@@ -545,8 +538,30 @@ function renderCards() {
       ${r.tier > 0 && v.daysLeft >= 0 ? `<p class="note">Safe to pay before ${shortDate(v.cycle.statement)}: <b>${rm(v.safeSen)}</b>. Pay the rest after, by ${shortDate(v.cycle.due)}.</p>` : ""}
       ${v.risky.length ? `<p class="note">${ico("alert")} ${v.risky.length} ${v.risky.length === 1 ? "swipe" : "swipes"} near the cut-off may post in the next cycle.</p>` : ""}
       ${p.needsMinPay ? `<p class="note">The bank pays the rebate on the next statement, if at least the minimum is paid on time.</p>` : ""}
+      ${historyHtml(a)}
     </section>`;
   }).join("");
+}
+// What's owed on every credit card together (last statement still to pay + everything since), and adding another one.
+function cardsTop(cards, rest, day) {
+  const views = cards.map((a) => ({ a, v: cycleView(a, { programs, cycles, txns, day }) }));
+  const total = views.reduce((n, { v }) => n + v.balanceSen + v.owedSen, 0), due = views.filter(({ v }) => v.owedSen > 0);
+  return `<section class="lhero" aria-labelledby="lcaTitle">
+    <h2 id="lcaTitle">${cards.length ? "On your credit cards now" : "No credit card yet"}</h2>
+    ${cards.length ? `<p class="lh-big">${rm(Math.abs(total))}${total < 0 ? " CR" : ""}</p>
+    <p class="lh-sub">${due.length ? due.map(({ a, v }) => `<b>${rm(v.owedSen)}</b> to pay by ${shortDate(v.prevDue)}${cards.length > 1 ? ` (${esc(a.name)})` : ""}`).join(" · ") : "Nothing from the last statement left to pay."}</p>` : `<p class="lh-sub">Add one to follow its statement and rebate.</p>`}
+    ${rest.length ? `<p class="lh-sub">You also pay with ${rest.map((a) => esc(a.name)).join(", ")}.</p>` : ""}
+    ${cardForm ? "" : `<div class="actions"><button type="button" data-laddcard>${ico("plus")} Card or wallet</button></div>`}
+  </section>`;
+}
+// Every closed statement: the rebate it earned and whether the bank really paid it.
+const openHistory = new Set();
+function historyHtml(a) {
+  const rows = rebateHistory(a, { cycles, rebates, txns }).filter((r) => r.expectedSen != null || r.creditedSen);
+  if (!rows.length) return "";
+  const ok = (r) => ["credited", "more"].includes(r.status);
+  return `<details class="lhist" data-lhist="${a.id}"${openHistory.has(a.id) ? " open" : ""}><summary><span>Rebate history</span><span class="note">${rows.length} ${rows.length === 1 ? "statement" : "statements"}</span></summary>
+    <div class="lpbl">${rows.map((r) => `<div class="lm-reb"><span class="lpbn"><b>${shortDate(r.statement)}</b><small class="${ok(r) ? "ok" : r.status === "short" || r.status === "missing" ? "over" : ""}">${rebateWord(r)}${r.creditedSen && r.expectedSen != null && r.creditedSen !== r.expectedSen ? ` · expected ${rm(r.expectedSen)}` : ""}</small></span><b class="lpba">${rm(r.creditedSen || r.expectedSen || 0)}</b></div>`).join("")}</div></details>`;
 }
 // "Top up RM… in Setel to fill the PETRONAS cap": the card is charged the top-up plus Setel's fee (SST in it),
 // all of it PETRONAS spending. Fee rate from the newest imported top-up, else Setel's 1%.
@@ -564,23 +579,27 @@ function withEligible(r) {
   return { ...r, groups: r.groups.map((g) => ({ ...g, eligible: r.cats.filter((c) => g.cats.includes(c.cat)).reduce((s, c) => s + c.eligibleSen, 0) })) };
 }
 
-// ---------- recent ----------
-// Tap an item to open it: change its category (which offers "always categorise") or delete it.
+// ---------- items ----------
+// The last few on This month, or the Items view on Spending (spendingItems()). Tap one to open it: change its category
+// (which offers "always categorise"), fix it or delete it.
 function renderList() {
-  const host = $("ledgerList");
+  const host = $("ledgerList"), page = route().page, month = page === "month", picked = page === "spending" ? spendingItems() : null;
+  host.hidden = !(month ? live().length || txns.length : picked);
+  if (host.hidden) { listKey = ""; host.innerHTML = ""; return; } // a fix that was being typed waits in `edit`
+  const same = listKey === page; listKey = page;
   // A row being fixed keeps what's typed: no redraw until it's saved or cancelled (unless it was deleted elsewhere).
-  if (edit && $("leForm")) { if (txns.some((x) => x.id === edit.id)) return; edit = null; }
-  const list = [...txns].sort((a, b) => b.date.localeCompare(a.date) || (b.at ?? 0) - (a.at ?? 0));
+  if (same && edit && $("leForm")) { if (txns.some((x) => x.id === edit.id)) return; edit = null; }
+  const list = [...(month ? txns : picked.items)].sort((a, b) => b.date.localeCompare(a.date) || (b.at ?? 0) - (a.at ?? 0));
   const names = Object.fromEntries(accounts.map((a) => [a.id, a.name])), shopDocs = Object.fromEntries(shopNames.filter((x) => x.key).map((x) => [x.key, x]));
-  const size = board.sizeOf("recent"), shown = RECENT_BY_SIZE[size] + extra;
-  host.innerHTML = `<div class="lhead"><h2>${size === "s" ? "Last saved" : "Recent"}</h2>${board.less("recent")}</div><div id="lgOffer"></div>${list.length ? `<div class="llist">${list.slice(0, shown).map((t) => {
+  const shown = month ? LATEST : PAGE + extra;
+  host.innerHTML = `<div class="lhead"><h2>${month ? "Recent" : list.length === 1 ? "1 item" : `${list.length} items`}</h2>${month ? `<span class="lbtnrow"><a class="btn mini" href="#ledger/spending" data-lgall>See all</a></span>` : `<span class="lbtnrow"><button type="button" class="mini" data-lgadd>${ico("plus")} Add spending</button></span>`}</div><div id="lgOffer"></div>${list.length ? `<div class="llist">${list.slice(0, shown).map((t) => {
     const c = cat(t.cat), credit = t.amountSen < 0, open = openRow === t.id, name = t.merchant || t.raw || c.name;
     if (open && edit?.id === t.id) return `<div class="lrow open editing" data-row="${t.id}">${editForm(t)}</div>`;
     const glow = flashed?.id === t.id && Date.now() - flashed.at < FLASH_MS;
     return `<div class="lrow${open ? " open" : ""}${glow ? " lflash" : ""}" data-row="${t.id}"${glow ? ` style="animation-delay:-${Date.now() - flashed.at}ms"` : ""}>
       <button type="button" class="lopen" data-lopen="${t.id}" aria-expanded="${open}">
         <span class="lic" aria-hidden="true">${ico(c.icon)}</span>
-        <span class="lmain"><b>${t.type === "payment" ? esc(name) : shopHtml(shopDocs[shopKey(t)], name)}</b><small>${shortDate(t.date)} · ${esc(personName(t.spentBy))} · ${esc(names[t.account] ?? "")}${t.type === "payment" ? "" : ` · ${esc(c.name)}`}${t.reconciled ? " · ✓ statement" : ""}${t.docs?.length ? ` · ${ico("clip")}${t.docs.length > 1 ? ` ${t.docs.length}` : ""}` : ""}</small></span>
+        <span class="lmain"><b>${t.type === "payment" ? esc(name) : shopHtml(shopDocs[shopKey(t)], name)}</b><small>${[shortDate(t.date), month ? "" : esc(personName(t.spentBy)), esc(names[t.account] ?? "")].filter(Boolean).join(" · ")}${t.type === "payment" ? "" : ` · ${esc(c.name)}`}${t.reconciled ? " · ✓ statement" : ""}${t.docs?.length ? ` · ${ico("clip")}${t.docs.length > 1 ? ` ${t.docs.length}` : ""}` : ""}</small></span>
         <span class="lamt${credit ? " cr" : ""}">${rm(Math.abs(t.amountSen))}${credit ? " CR" : ""}</span>
       </button>
       ${open && !own(t) ? `<div class="ledit">${t.raw && t.raw !== norm(name) ? `<p class="note">On the statement: ${esc(t.raw)}</p>` : ""}${viewOnly(t.spentBy, "spending")}${docsOn() && t.docs?.length ? `<div class="actions">${docsBtn(t)}</div>` : ""}</div>` : open ? `<div class="ledit">
@@ -589,8 +608,8 @@ function renderList() {
         <div class="actions"><button type="button" class="mini" data-ledit="${t.id}">${ico("pen")} Edit</button>${docsOn() ? docsBtn(t) : ""}<button type="button" class="mini" data-ldel="${t.id}">Delete</button></div>
       </div>` : ""}
     </div>`;
-  }).join("")}</div>${list.length > shown ? `<button type="button" class="mini" id="lgMore">Show more</button>` : ""}`
-    : `<p class="note">Nothing yet. What you add shows here.</p>`}`;
+  }).join("")}</div>${!month && list.length > shown ? `<button type="button" class="mini" id="lgMore">Show more</button>` : ""}`
+    : `<p class="note">${month ? "Nothing yet. What you add shows here." : "Nothing logged here."}</p>`}`;
   paintOffer("lgOffer");
 }
 
@@ -701,7 +720,7 @@ async function saveEdit() {
   // Show the change at once (the live update follows), then close the form right where it is.
   Object.assign(old, body);
   edit = null; openRow = null;
-  renderList(); refreshLedgerParts(); flashRow(old.id);
+  refreshLedger(); flashRow(old.id);
 }
 // The saved item after a fix: the form's fields over the old item, keeping what the form doesn't show (where it
 // came from, statement check, notes, created time). A statement item keeps its statement name unless Where changed,
@@ -760,36 +779,14 @@ async function acceptOffer(host) {
   await commit(() => b.commit());
 }
 
-// ---------- person card part ----------
-// This pay month so far (from payday, moneyplan.js), against the same number of days of the last one.
-export function refreshLedgerParts() {
-  if (!people().length) return;
-  const t = today(), pay = payOf(planState().plan), m = monthOf(t, pay), from = monthRange(m, pay).from;
-  const lastFrom = monthRange(addMonths(m, -1), pay).from, lastTo = addDays(lastFrom, dayNum(t) - dayNum(from));
-  const month = pay > 1 ? `since ${shortDate(from)}` : `in ${new Date(`${t}T12:00`).toLocaleDateString(undefined, { month: "long" })}`;
-  people().forEach((p) => {
-    const slot = $("ledgerSlot-" + p.id); if (!slot) return;
-    const rows = spendByCat(txns, { from, to: t, person: p.id }), total = spendTotal(rows);
-    const last = spendTotal(spendByCat(txns, { from: lastFrom, to: lastTo, person: p.id }));
-    const big = rows[0]?.sen || 1;
-    slot.innerHTML = `<div class="calhead"><h3 class="ptitle">Spending</h3><a class="btn mini" href="#ledger/spend/all">See all →</a></div>
-      ${rows.length ? `<p class="week"><b>${rm(total)}</b> ${esc(month)}${pay > 1 ? "" : " so far"}${last ? ` · ${rm(last)} by this day last month` : ""}</p>
-      <div class="lcats">${rows.slice(0, 5).map((r) => `<div class="lcat"><span>${ico(cat(r.cat).icon)} ${esc(cat(r.cat).name)}</span><i style="width:${Math.max(3, Math.round((r.sen / big) * 100))}%"></i><b>${rm(r.sen, { whole: true })}</b></div>`).join("")}</div>`
-        : `<p class="note">Nothing logged ${esc(month)} yet. Logging is optional: add what you want to keep an eye on.</p>`}`;
-  });
-}
-
 // ---------- events ----------
 function wire() {
-  // The form lives on the card, or in the pop-out sheet when the card is small: same handlers for both.
   const sheet = $("lgSheet");
-  sheet.addEventListener("close", () => { if (!sheet.open && sheetView) closeSheet(); });
-  addEventListener("hashchange", () => {
-    clearSavedPurchase();
-    if (sheetView) closeSheet();
-  });
-  // Tapping outside closes it, unless something's been typed (Escape or ✕ still close; typing is kept in `f`).
-  sheet.addEventListener("click", (ev) => { if (ev.target === sheet && !f.amount.trim() && !f.raw.trim()) closeSheet(); });
+  sheet.addEventListener("close", () => { if (!sheet.open && sheet.innerHTML) closeSheet(); });
+  addEventListener("hashchange", () => { if (sheet.open) closeSheet(); });
+  // Tapping outside closes it, unless something's been typed (Escape or Close still do; typing is kept in `f`).
+  sheet.addEventListener("click", (ev) => { if (ev.target === sheet && !typed()) closeSheet(); });
+  sheet.addEventListener("toggle", (ev) => { if (ev.target.id === "lgMore") moreOpen = ev.target.open; }, true);
   for (const add of [$("ledgerAdd"), sheet]) wireAdd(add);
   wireRest();
 }
@@ -806,37 +803,44 @@ function wireAdd(add) {
   });
   add.addEventListener("input", (ev) => {
     const id = ev.target.id;
-    if (id === "lgAmt" || id === "lgRaw") clearSavedPurchase();
-    if (id === "lgAmt") { f.amount = ev.target.value; paintWarn(); }
+    if (id === "lgAmt") { f.amount = ev.target.value; paintSum(); }
     if (id === "lgRaw") { setWhere(ev.target.value); paintSug(true); }
     if (id === "lcStmt") paintCardForm();
   });
   add.addEventListener("change", (ev) => {
     const el = ev.target;
     if (el.name === "lgWho") { f.who = el.value; formKey = ""; renderAdd(); }
-    if (el.id === "lgDate") { f.date = el.value; paintWarn(); }
-    if (el.id === "lgAcct") { f.account = el.value; paintWarn(); }
-    if (el.id === "lgCat") { f.cat = el.value; f.catAuto = false; paintWhy(); }
+    if (el.id === "lgDate") { f.date = el.value; paintSum(); }
+    if (el.id === "lgAcct") { f.account = el.value; paintWhy(); paintSum(); }
+    if (el.id === "lgCat") { f.cat = el.value; f.catAuto = false; paintWhy(); paintSum(); }
     if (el.id === "lcType") { const cc = el.value === "credit_card"; $("lcName").value = cc ? ($("lcPreset").value ? "CIMB PETRONAS" : "") : TYPES[el.value]; paintCardForm(); }
     if (el.id === "lcPreset") $("lcName").value = el.value ? "CIMB PETRONAS" : "";
   });
   add.addEventListener("click", (ev) => {
     const b = ev.target.closest("button"); if (!b) return;
-    if (b.dataset.lgshop != null) { clearSavedPurchase(); $("lgRaw").value = b.dataset.lgshop; setWhere(b.dataset.lgshop); paintSug(false); return; }
-    if (b.dataset.ltype) { clearSavedPurchase(); f.type = b.dataset.ltype; msg = ""; formKey = ""; renderAdd(); }
+    if (b.dataset.lgshop != null) { $("lgRaw").value = b.dataset.lgshop; setWhere(b.dataset.lgshop); paintSug(false); return; }
+    if (b.dataset.ltype) { f.type = b.dataset.ltype; msg = ""; formKey = ""; renderAdd(); document.querySelector(`#lgSheet [data-ltype="${f.type}"]`)?.focus({ preventScroll: true }); }
     if (b.dataset.lgbucket) { f.bucket = b.dataset.lgbucket; f.bucketPicked = true; paintAddBucket(); }
     if (b.id === "lgSave") save();
     if (b.id === "lgStocky") openReceiptItem();
-    if (b.id === "lgNextReceipt") { clearSavedPurchase(); focusSpendingForm(); }
-    if (b.id === "lgOpen") { msg = ""; openAdd("l"); } // the pop-out has the screen to itself: the full form
-    if (b.id === "lgAll") openAdd("l");
-    if (b.id === "lgFew") openAdd(b.dataset.to || null);
-    if (b.id === "lgCard") { if (sheetView) closeSheet(); cardForm = true; msg = ""; renderAdd(); $("lcName")?.focus(); }
+    if (b.id === "lgNextReceipt") openAdd();
+    if (b.id === "lgClose" || b.id === "lgDone") closeSheet();
+    if (b.id === "lgUndo") undoSaved();
+    if (b.id === "lgDupYes") { dupSeen = dupKey(); save(); }
+    if (b.id === "lgDupNo") { Object.assign(f, { amount: "", raw: "", cat: "other", catAuto: true, bucket: null, bucketPicked: false }); closeSheet(); toast("Nothing added. It was already in Ledger."); }
+    if (b.id === "lgCard") { closeSheet(); backToAdd = true; openCardForm(); }
     if (b.id === "lcSave") saveCard();
-    if (b.id === "lcCancel") { cardForm = false; $("ledgerAdd").innerHTML = ""; renderAdd(); }
+    if (b.id === "lcCancel") { cardForm = false; $("ledgerAdd").innerHTML = ""; refreshLedger(); if (backToAdd) { backToAdd = false; if (typed()) openAdd(); } }
   });
 }
+// "+ Card or wallet": its form opens at the top of Cards.
+function openCardForm() {
+  cardForm = true; msg = "";
+  if (route().page !== "cards") location.hash = "#ledger/cards"; else refreshLedger();
+  setTimeout(() => { $("ledgerAdd").scrollIntoView({ block: "nearest" }); $("lcName")?.focus({ preventScroll: true }); }, 80);
+}
 function wireRest() {
+  $("ledgerCards").addEventListener("toggle", (ev) => { const id = ev.target.dataset.lhist; if (id) openHistory[ev.target.open ? "add" : "delete"](id); }, true);
   // The in-row fix form: every field goes straight into `edit`.
   const list = $("ledgerList");
   const readEdit = (el) => {
@@ -859,10 +863,12 @@ function wireRest() {
     makeOffer(t.raw || t.merchant, ev.target.value, "lgOffer");
   });
   $("ledger").addEventListener("click", (ev) => {
+    if (ev.target.closest("[data-lgall]")) { extra = 0; showAllItems(); }
     const b = ev.target.closest("button"); if (!b) return;
-    // These open their own panel on the page, so a popped-out card closes first.
-    if (b.dataset.limport) { board.close(); startImport(b.dataset.limport); }
-    if (b.dataset.lrules) { board.close(); startRules(b.dataset.lrules); }
+    if (b.dataset.lgadd != null) openAdd();
+    if (b.dataset.laddcard != null) openCardForm();
+    if (b.dataset.limport) startImport(b.dataset.limport);
+    if (b.dataset.lrules) startRules(b.dataset.lrules);
     if (b.dataset.offer === "yes") acceptOffer(b.dataset.host);
     if (b.dataset.offer === "no") { const h = b.dataset.host; offer = null; paintOffer(h); }
   });
@@ -870,7 +876,7 @@ function wireRest() {
     const b = ev.target.closest("button"); if (!b) return;
     if (b.dataset.ldocs) { const t = txns.find((x) => x.id === b.dataset.ldocs); if (t) openDocs(txnEntry(t)); }
     if (b.dataset.lopen) { edit = null; openRow = openRow === b.dataset.lopen ? null : b.dataset.lopen; renderList(); }
-    if (b.id === "lgMore") { extra += RECENT; renderList(); }
+    if (b.id === "lgMore") { extra += PAGE; renderList(); }
     if (b.dataset.ldel) removeTxn(b.dataset.ldel);
     if (b.dataset.ledit) startEdit(b.dataset.ledit);
     if (b.dataset.letype && edit) { edit.type = b.dataset.letype; b.parentElement.querySelectorAll("[data-letype]").forEach((c) => c.setAttribute("aria-pressed", String(c === b))); }

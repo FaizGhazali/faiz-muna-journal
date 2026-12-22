@@ -2,7 +2,7 @@
 // Pure: no Firebase, no DOM. The numbers are random but repeatable, so every visitor sees the same story.
 // Never put real family data here.
 import { iso, parse, addDays } from "../core/util.js";
-import { CIMB_PETRONAS, lastStatement, cycleOf, manualTxn } from "../logic/ledger.js";
+import { CIMB_PETRONAS, lastStatement, cycleOf, cycleView, manualTxn } from "../logic/ledger.js";
 import { DEFAULT_BUCKETS, DEFAULT_PAY_DAY, addMonths, paidKey, dueDate, monthOf } from "../logic/moneyplan.js";
 import { foodSignature } from "../logic/baseline.js";
 
@@ -245,17 +245,24 @@ export function sampleData(now = new Date()) {
   fuelAt(37, "17:40", "PETRONAS Pekan Kampung", 24.511, "c2");
   fuelAt(9, "20:37", "PETRONAS Hentian Selatan", 14.418, "c3");
   fuelAt(5, "10:52", "PETRONAS Bandar Jauh", 26.852, "c4");
-  // Pay each finished statement in full 12 days after it (after the cut-off, so the rebate tier holds).
+  const ledgerPrograms = { "d-prog": { ...structuredClone(CIMB_PETRONAS), account: "d-card", preset: "cimb-petronas", created: 1, updated: 1 } };
+  // Each finished statement: closed with its rebate, the rebate credited three days later, and paid in full 12 days
+  // after it (after the cut-off, so the rebate tier holds).
+  const ledgerCycles = {}, ledgerRebates = {};
+  const listed = (o) => Object.entries(o).map(([id, x]) => ({ id, ...x }));
   for (let s = cycleOf(acc, card.openingDate).statement; s < T; s = cycleOf(acc, addDays(s, 1)).statement) {
-    const payDay = addDays(s, 12);
-    if (s <= card.openingDate || payDay >= T) continue;
+    if (s <= card.openingDate) continue;
+    const payDay = addDays(s, 12), credit = addDays(s, 3), cyc = cycleOf(acc, s), at = parse(s).getTime() + 20 * 36e5;
+    const v = cycleView(acc, { programs: listed(ledgerPrograms), cycles: ledgerCycles, txns: listed(ledgerTxns), day: s });
     const owed = Object.values(ledgerTxns).filter((t) => t.posted <= s).reduce((a, t) => a + t.amountSen, 0);
-    if (owed > 0) ledgerTxns[`d-ltx-${ln++}`] = manualTxn(acc, { spentBy: "p1", date: payDay, amount: (owed / 100).toFixed(2), type: "payment", raw: "Card payment" }, parse(payDay).getTime() + 20 * 36e5);
+    ledgerCycles[cyc.id] = { ...cyc, balanceSen: owed, status: "closed", created: at, updated: at };
+    ledgerRebates[cyc.id] = { cycle: cyc.id, account: "d-card", totalSen: v.rebate.totalSen, tierLabel: v.rebate.tierLabel, at };
+    if (credit <= T && v.rebate.totalSen) ledgerTxns[`d-ltx-${ln++}`] = { ...manualTxn(acc, { spentBy: "p1", date: credit, amount: (v.rebate.totalSen / 100).toFixed(2), type: "rebate_credit", raw: "CASH REBATE", cat: "payment", merchant: "Cash rebate" }, parse(credit).getTime()), source: "statement_import" };
+    if (owed > 0 && payDay < T) ledgerTxns[`d-ltx-${ln++}`] = manualTxn(acc, { spentBy: "p1", date: payDay, amount: (owed / 100).toFixed(2), type: "payment", raw: "Card payment" }, parse(payDay).getTime() + 20 * 36e5);
   }
   const ledgerAccounts = { "d-card": card };
   // One shop list for Stocky and Ledger: the statement's "Pasar Raya Segar" is the "Pasar" Stocky buys at.
   const ledgerShops = { "d-shop-pasar": { key: "PASAR RAYA SEGAR", name: "Pasar Raya Segar", nick: "Pasar", created: stamp(30), updated: stamp(30) } };
-  const ledgerPrograms = { "d-prog": { ...structuredClone(CIMB_PETRONAS), account: "d-card", preset: "cimb-petronas", created: 1, updated: 1 } };
 
   // Money plan: a made-up income, the default split, and a few bills and instalments; the ones due by today are ticked.
   const mo = T.slice(0, 7), pm = monthOf(T, DEFAULT_PAY_DAY); // calendar month (bill start / end), pay month (ticks)
@@ -331,5 +338,5 @@ export function sampleData(now = new Date()) {
       else if (n > 3) hday(person, n, { sleepQuality: 2 + (n + (person === "p1" ? 1 : 0)) % 4 });
     }
   }
-  return { config: { people: { people } }, calendarEvents, roomNights, healthDays, prefs, entries, activities, habitDays, moves, foods, mealSets, meals, burns, diary, pantry, buys, prices, shopList, kinds, ledgerAccounts, ledgerPrograms, ledgerTxns, ledgerPlan, ledgerCommitments, ledgerPaid, ledgerIncome, ledgerShops };
+  return { config: { people: { people } }, calendarEvents, roomNights, healthDays, prefs, entries, activities, habitDays, moves, foods, mealSets, meals, burns, diary, pantry, buys, prices, shopList, kinds, ledgerAccounts, ledgerPrograms, ledgerTxns, ledgerCycles, ledgerRebates, ledgerPlan, ledgerCommitments, ledgerPaid, ledgerIncome, ledgerShops };
 }

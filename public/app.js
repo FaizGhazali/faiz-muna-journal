@@ -61,7 +61,7 @@ import { initWidget } from "./shell/widget.js";
 import { initSettings } from "./shell/settings.js";
 import { passHtml, onPassClick } from "./features/ledger/setelpass.js";
 import { initDiary, startDiary, stopDiary, refreshDiary, diaryList, diaryState, seedDiaryDate, journalDay } from "./features/diary/diaryui.js";
-import { initLedger, startLedger, stopLedger, refreshLedger, refreshLedgerParts, billsDue, billsRange, payBill, undoPayBill, ledgerShops, ledgerData, allSpending, loadSpending, editShop, receiptLedger, todayBills, billFacts, reviewBill, spendLeft, openSpending, txnsState, paydayFacts } from "./features/ledger/ledgerui.js";
+import { initLedger, startLedger, stopLedger, refreshLedger, billsDue, billsRange, payBill, undoPayBill, ledgerShops, ledgerData, allSpending, loadSpending, editShop, receiptLedger, todayBills, billFacts, reviewBill, spendLeft, openSpending, txnsState, paydayFacts } from "./features/ledger/ledgerui.js";
 import { initShops, openShops, openStore, refreshShops } from "./features/shops/shopsui.js";
 import { setSelf, selfId } from "./core/owner.js";
 import { uploadsReady, resumeUploads } from "./shell/onedrive.js";
@@ -132,7 +132,7 @@ async function commit(write, ok) {
   await Promise.race([done, new Promise((res) => setTimeout(res, 2500))]);
   if (ok) { const back = backAction(); toast(navigator.onLine ? ok : `${ok} It'll sync when you're back online.`, back ? { action: back } : undefined); } // a page that sent them here offers the way back, never jumps
 }
-function render() { renderPeople(); renderFeed(); refreshFitDetail(); refreshMood(); refreshCalories(); refreshLedgerParts(); refreshGrow(); refreshCalendar(); baselineChanged(); refreshToday(); refreshInsights(); }
+function render() { renderPeople(); renderFeed(); refreshFitDetail(); refreshMood(); refreshCalories(); refreshGrow(); refreshCalendar(); baselineChanged(); refreshToday(); refreshInsights(); }
 
 // ---------- wire the modules ----------
 const exercisedToday = (pid) => withTraining().some((e) => e.person === pid && e.date === today() && (e.minutes > 0 || e.run));
@@ -173,7 +173,7 @@ initMeals({ db, people, me: currentPerson, entries: withTraining, commit, health
 const doer = () => selfId() ?? currentPerson();
 initStocky({ db, people, me: doer, commit, mealData, pricesChanged: () => { refreshMealCost(); refreshShops(); }, listChanged: () => refreshToday(), ledgerShops, ledger: receiptLedger, demo: DEMO, token: async () => (auth?.currentUser ? auth.currentUser.getIdToken() : null) });
 initHolidays({ db }); // public holiday files and each person's region, for the Calendar and Dearly (shell/holidays.js)
-initPrefs({ db, commit, demo: DEMO }); // card layouts that follow each person (before the Ledger board uses it)
+initPrefs({ db, commit, demo: DEMO }); // each person's own settings
 initLedger({ db, people, me: doer, commit, token: DEMO ? null : () => auth?.currentUser?.getIdToken(), billsChanged: () => { refreshActivities(); refreshCalendar(); refreshToday(); refreshInsights(); }, readsChanged: () => { refreshToday(); refreshDayReview(); refreshInsights(); }, stocky: { shops: stockyShops, at: stockyAtShop, since: stockySince, rename: renameStockyShop, addFromLedger: openStockyAddFromLedger }, shopsChanged: () => refreshStocky(), openStore, changed: () => { refreshShops(); refreshStocky(); refreshInsights(); } });
 // Shops: one pop-up for a shop, the same from Stocky, Ledger and the wheel's ⋯ menu (features/shops/shopsui.js).
 initShops({ people, stocky: stockyData, ledger: ledgerData, spending: allSpending, loadSpending, editShop, openPrices: openStockyPrices, priceBook: openPriceBookAt });

@@ -23,7 +23,7 @@ export function billCandidates(commitments, paid, day, pay = 1) {
   const m = monthOf(day, pay);
   return monthBills(commitments || [], paid || {}, m, pay).filter((r) => !r.paid && r.due <= day).map((r) => ({
     key: `bill:${paidKey(r.c.id, m)}`, tier: TIERS.bill, kind: "bill", at: msOf(r.due), due: r.due, overdue: r.due < day,
-    title: r.c.name, amountSen: r.amountSen, bill: r.c.id, month: m, destination: "#ledger",
+    title: r.c.name, amountSen: r.amountSen, bill: r.c.id, month: m, destination: "#ledger/plan",
   }));
 }
 

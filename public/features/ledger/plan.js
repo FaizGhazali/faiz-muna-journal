@@ -1,8 +1,7 @@
-// Ledger: the money plan at the top of #ledger (#ledgerPlan): where this month's income goes, what's
-// left to spend (and per day), the plan's buckets and this month's bills to tick off (the next 12 months
-// moved to the Analytics page, analytics.js). Each is a card on the Ledger board (shell/board.js) with a small, medium and
-// large version (sizeOf); a form always shows large (data-force). Bills are ticked by hand
-// ("Typed"); a statement import can later mark them checked. All maths is in logic/moneyplan.js.
+// Ledger → Plan (#ledger/plan, #ledgerPlan): where this month's income goes, the plan's buckets, and this month's bills to
+// tick off (the next 12 months are a page of their own, analytics.js). This month (month.js) shows the same numbers and
+// the next few bills from here. Bills are ticked by hand ("Typed"); a statement import can later mark them checked.
+// All maths is in logic/moneyplan.js.
 import { collection, doc, setDoc, deleteDoc, onSnapshot, writeBatch } from "../../core/fs.js";
 import { $, esc, lastUsed, today as todayIso } from "../../core/util.js";
 import { billCandidates } from "../../logic/today.js";
@@ -23,6 +22,7 @@ import {
 const SLOT = { essentials: 1, fun: 4, debt: 8, savings: 3, invest: 7 };
 const SPARE = [2, 5, 6];
 
+const PLAN = "#ledger/plan";
 let ctx, plan = null, commitments = [], paid = {};
 // What Today needs to know before it may say "nothing needs you" (decision 02): each listener's state, pending (not
 // heard), cache (only this phone's copy so far), ready (the server's answer) or failed.
@@ -109,11 +109,11 @@ export function paydayFacts() {
   return { state, plan, commitments, paid: Object.fromEntries(Object.entries(paid).filter(([, p]) => !p.pending)) };
 }
 
-// Today's "Review in Ledger": open Bills this month on that bill's row, without writing anything. The person then taps
+// Today's "Review in Ledger": open the Plan tab on that bill's row, without writing anything. The person then taps
 // the row's own Paid button (a tick only: no money moves, no expense is added). Shown once the page and data are there.
 export function reviewBill(bill, month) { review = { bill, month, at: Date.now() }; setTimeout(showReview, 60); }
 function showReview() {
-  if (!review || !ctx || $("ledger")?.hidden || location.hash !== "#ledger") return;
+  if (!review || !ctx || $("ledger")?.hidden || location.hash !== PLAN) return;
   if (Date.now() - review.at > 60000) { review = null; return; }
   if (todayBills().state === "pending") return; // the plan and bills arrive: this runs again then
   const { bill, month } = review; review = null;
@@ -128,7 +128,6 @@ function showReview() {
   editing = null; manage = false;
   const card = host?.querySelector('[data-card="bills"]');
   if (card) unfold(card);
-  ctx.board.open?.("bills"); // a small or medium card opens large, so every row shows
   renderPlan();
   requestAnimationFrame(() => {
     const row = c && document.querySelector(`#ledgerPlan [data-row="${CSS.escape(c.id)}"]`), el = row || document.querySelector('#ledgerPlan [data-card="bills"]');
@@ -138,24 +137,27 @@ function showReview() {
   });
 }
 
+/** This pay month's numbers (planView with the real income), or null until there's a plan. */
+export function monthView(day = ctx?.today()) {
+  return ctx && plan ? planView({ plan, commitments, paid, txns: ctx.txns(), day, incomeSen: realIncome(day).totalSen }) : null;
+}
+
 export function renderPlan() {
+  ctx.monthChanged?.(); // This month shows the same bills and numbers
   const host = $("ledgerPlan"); if (!host || !ctx.people().length) return;
   // A form someone has started typing in isn't redrawn by the other phone's changes.
   if (host.querySelector("[data-form][data-dirty]")) return;
-  const day = ctx.today(), v = planView({ plan, commitments, paid, txns: ctx.txns(), day, incomeSen: realIncome(day).totalSen });
-  const size = (id) => ctx.board.sizeOf(id);
-  const sumForm = !plan || editing === "plan", billOpen = editing?.startsWith("bill:") || manage;
+  const v = monthView(), sumForm = !plan || editing === "plan";
   host.innerHTML = `
-    <section class="panel lpsum" data-card="sum" data-title="Money plan" aria-labelledby="lpTitle"${sumForm ? ` data-force="l"` : ""}>${sumForm ? planForm() : summary(v, size("sum"))}</section>
-    ${plan ? `<section class="panel lpbills" data-card="bills" data-title="Bills this month" aria-labelledby="lpbTitle"${billOpen ? ` data-force="l"` : ""}>${bills(v, billOpen ? "l" : size("bills"))}</section>` : ""}`;
+    <section class="panel lpsum" data-card="sum" data-title="Money plan" aria-labelledby="lpTitle">${sumForm ? planForm() : summary(v)}</section>
+    ${plan ? `<section class="panel lpbills" data-card="bills" data-title="Bills this month" aria-labelledby="lpbTitle">${bills(v)}</section>` : ""}`;
 }
 
 // What's left to spend this pay month and per day (the money plan's own numbers), for the Add spending card. Null
 // until there's a plan.
 export function spendLeft(day = ctx?.today()) {
-  if (!ctx || !plan) return null;
-  const v = planView({ plan, commitments, paid, txns: ctx.txns(), day, incomeSen: realIncome(day).totalSen });
-  return { freeSen: v.freeSen, perDaySen: v.perDaySen, to: v.to };
+  const v = monthView(day);
+  return v && { freeSen: v.freeSen, perDaySen: v.perDaySen, to: v.to };
 }
 
 // The month's real income (logged salaries and extras; the plan's until a salary is logged), logic/income.js.
@@ -165,19 +167,16 @@ export function realIncome(day = ctx.today()) {
 }
 
 // ---------- where the money goes ----------
-function summary(v, size = "l") {
+function summary(v) {
   const col = colourOf(v.buckets), used = v.buckets.filter((b) => b.usedSen > 0);
   const over = v.freeSen < 0, end = shortDate(v.to);
-  const left = `${rm(Math.abs(v.freeSen), { whole: true })}`, label = over ? "Over your income by" : "Can still spend";
-  if (size === "s") return ctx.board.tile("sum", `<small id="lpTitle">${label}</small><b class="bdbig${over ? " over" : ""}">${left}</b><small>${over ? `in ${esc(v.label)}` : `${rm(v.perDaySen, { whole: true })} a day`}</small>`, label);
-  // Medium (the family's favourite, 24 Nov 2026): the ring and where each ringgit went; Large adds the rest.
+  // The ring first (the family's favourite, 24 Nov 2026), then what's left and each bucket against its share.
   const top = `<div class="lhead"><h2 id="lpTitle">Where ${rm(v.incomeSen, { whole: true })} goes</h2><span class="note">${esc(v.label)}</span>
-      <span class="lbtnrow"><button type="button" class="mini" data-lp="edit-plan">Edit plan</button>${ctx.board.less("sum")}</span></div>
+      <span class="lbtnrow"><button type="button" class="mini" data-lp="edit-plan">Edit plan</button></span></div>
     <div class="lpring">
       ${ring(v, used, col, over)}
       <ul class="lpleg">${used.map((b) => `<li><a href="#ledger/spend/${b.id}"><span class="dot" style="--c:${col[b.id]}"></span><span>${esc(b.name)}</span><b>${rm(b.usedSen, { whole: true })}</b></a></li>`).join("")}${over ? "" : `<li><span class="dot free"></span><span>Free</span><b>${rm(v.freeSen, { whole: true })}</b></li>`}</ul>
     </div>`;
-  if (size === "m") return `${top}<p class="note">${over ? "" : `${rm(v.perDaySen, { whole: true })} a day to ${end}. `}${ctx.board.more("sum", "See your plan")}</p>`;
   return `${top}
     <div class="lpleft">
       <div><small>${over ? "Over your income by" : "Can still spend"}</small><b class="${over ? "over" : ""}">${rm(Math.abs(v.freeSen), { whole: true })}</b></div>
@@ -254,29 +253,23 @@ async function savePlan() {
 }
 
 // ---------- bills this month ----------
-const BILLS_M = 3; // unpaid bills on the medium card
-function bills(v, size = "l") {
-  const people = Object.fromEntries(ctx.people().map((p) => [p.id, p.name]));
-  const list = v.bills, due = list.filter((r) => !r.paid);
-  if (size === "s") return ctx.board.tile("bills", `<small id="lpbTitle">Bills this month</small><b class="bdbig">${list.length ? (due.length ? `${due.length} to pay` : "All paid ✓") : "None yet"}</b><small>${due.length ? `${rm(v.toPaySen, { whole: true })} · next ${shortDate(due[0].due)}` : list.length ? `${list.length} paid` : "Tap to add one"}</small>`, "Bills this month");
-  if (size === "m") return `<div class="lhead"><h2 id="lpbTitle">Bills this month</h2><span class="note">${list.length ? (v.toPaySen ? `${rm(v.toPaySen)} still to pay` : "All paid ✓") : ""}</span></div>
-    ${due.length ? `<div class="lpbl">${due.slice(0, BILLS_M).map((r) => billRow(r, people)).join("")}</div>` : `<p class="note">${list.length ? "Every bill this month is paid." : "No bills yet."}</p>`}
-    <p class="note">${due.length > BILLS_M ? `And ${due.length - BILLS_M} more to pay. ` : ""}${ctx.board.more("bills", list.length - due.length ? `All bills, ${list.length - due.length} paid` : "All bills")}</p>
-    <p class="msg" aria-live="polite">${esc(billMsg)}</p>`;
+function bills(v) {
+  const list = v.bills;
   const form = editing === "bill:new" ? billForm("new") : ""; // editing a bill opens in its own row (manageList)
   return `<div class="lhead"><h2 id="lpbTitle">Bills this month</h2><span class="note">${list.length ? (v.toPaySen ? `${rm(v.toPaySen)} still to pay` : "All paid ✓") : ""}</span>
-      <span class="lbtnrow">${commitments.length ? `<button type="button" class="mini" data-lp="manage" aria-pressed="${manage}">All bills</button>` : ""}<button type="button" class="mini" data-lp="new-bill">＋ Add a bill</button>${ctx.board.less("bills")}</span></div>
+      <span class="lbtnrow">${commitments.length ? `<button type="button" class="mini" data-lp="manage" aria-pressed="${manage}">All bills</button>` : ""}<button type="button" class="mini" data-lp="new-bill">＋ Add a bill</button></span></div>
     ${form}
-    ${manage ? manageList() : list.length ? `<div class="lpbl">${list.map((r) => billRow(r, people)).join("")}</div>`
+    ${manage ? manageList() : list.length ? `<div class="lpbl">${list.map((r) => billRow(r)).join("")}</div>`
       : `<p class="note">${commitments.length ? "No bills this month." : "Add what you pay every month: house, car, loans, PayLater. For an instalment, add its final payment month so Ledger counts down."}</p>`}
     <p class="msg" aria-live="polite">${esc(billMsg)}</p>`;
 }
-function billRow(r, people) {
-  const c = r.c, p = r.paid;
+/** One bill, unpaid (with Paid) or paid (with Undo); This month draws its next few with it too. */
+export function billRow(r) {
+  const c = r.c, p = r.paid, people = Object.fromEntries(ctx.people().map((x) => [x.id, x.name])), late = !p && r.due < ctx.today();
   const left = r.left == null ? "" : r.left === 0 ? "last one done" : `${r.left} left`;
   if (!p) return `<div class="lpb" data-row="${esc(c.id)}">
     <span class="lpdue">${shortDate(r.due)}</span>
-    <span class="lpbn"><b>${esc(c.name)}</b><small>${left || "every month"}</small></span>
+    <span class="lpbn"><b>${esc(c.name)}</b><small>${late ? `<span class="over">Overdue</span> · ` : ""}${left || "every month"}</small></span>
     <b class="lpba">${rm(r.amountSen)}</b>
     <button type="button" class="mini go" data-lp="pay" data-id="${c.id}"${paying.has(c.id) ? ` disabled aria-busy="true"` : ""} aria-label="${esc(c.name)} is paid">${paying.has(c.id) ? "Saving…" : "Paid"}</button>
   </div>`;
@@ -384,6 +377,8 @@ export function billEntry(p, c) {
 }
 
 // ---------- events ----------
+// Also called by This month for its bill rows (Paid).
+export const planClick = (b) => click(b);
 function click(b) {
   const a = b.dataset.lp, id = b.dataset.id;
   if (!a) return;

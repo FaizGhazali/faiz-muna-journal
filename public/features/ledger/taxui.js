@@ -69,8 +69,7 @@ function renderTax() {
   if (location.hash !== TAX) return;
   page().innerHTML = `<div class="taxsheet">
     <div class="lhead taxheading">
-      <a class="btn mini" href="#ledger">← Ledger</a>
-      <a class="btn mini" href="#ledger/analytics">Analytics</a>
+      <a class="btn mini" href="#ledger/plan">← Plan</a>
     </div>
     <h2 id="ledgerTaxTitle" tabindex="-1">Income Tax</h2>
     ${draft ? editForm(data) : `
@@ -191,7 +190,7 @@ function act(control) {
     if (!item) return;
     if (action === "income-docs") return openDocs(ctx.incomeEntry(item));
     if (canEdit(person)) {
-      location.hash = "#ledger";
+      location.hash = "#ledger/plan";
       requestAnimationFrame(() => ctx.openIncome(item.id));
     }
     return;

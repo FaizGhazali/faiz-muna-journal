@@ -116,7 +116,7 @@ export function renderSpend() {
 
 function frame(bucket, buckets, months, now) {
   const col = bucketColours(), b = buckets.find((x) => x.id === bucket);
-  return `<div class="lhead"><a class="btn mini" href="#ledger">← Money plan</a></div>
+  return `<div class="lhead"><a class="btn mini" href="#ledger/spending">← Spending</a></div>
     <h2 id="lsTitle">${b ? `<span class="dot" style="--c:${col[b.id]}"></span>${esc(b.name)}` : "All spending"}</h2>
     ${b?.about ? `<p class="note">${esc(b.about)}</p>` : ""}
     <div class="chips" role="group" aria-label="Bucket">${[...buckets.map((x) => [x.id, x.name]), [ALL, "All"]].map(([i, n]) => `<button type="button" class="chip" data-lsb="${i}" aria-pressed="${i === bucket}">${esc(n)}</button>`).join("")}</div>

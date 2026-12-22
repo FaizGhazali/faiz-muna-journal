@@ -1,12 +1,11 @@
-// Ledger: the Analytics page (#ledger/analytics, section #ledgerAnalytics), opened by "Analytics" beside
-// "Arrange cards". Graphs that are good to look at now and then but don't need a place on the everyday board
+// Ledger: the year ahead (#ledger/analytics, section #ledgerAnalytics), opened from the Plan tab. Graphs that are good to
+// look at now and then but don't need a place on an everyday page
 // (decided 24 Nov 2026: "Next 12 months, free after bills" was a board card the family found little use for).
 // For now: the next 12 months (income less bills) and the debt-free countdown. Maths in logic/moneyplan.js.
 import { $, esc } from "../../core/util.js";
 import { rm } from "../../logic/ledger.js";
 import { outlook, countdown, planView, monthName, addMonths } from "../../logic/moneyplan.js";
 import { planState, realIncome } from "./plan.js";
-import { FUEL } from "./fuel.js";
 import { ANALYTICS_PAGE } from "../../logic/fuel.js";
 
 export const ANALYTICS = ANALYTICS_PAGE;
@@ -23,10 +22,9 @@ export function renderAnalytics() {
   $("ledger").classList.toggle("anpage", on);
   if (!on || !host || !ctx.people().length) return;
   const { plan, commitments, paid } = planState();
-  const head = `<div class="lhead"><a class="btn mini" href="#ledger">← Ledger</a></div><h2 id="laTitle">Analytics</h2>
-    <a class="lprow la-go" href="${FUEL}"><span><b>⛽ Fuel</b><small>Routine vs trips, your motorcycle, every fill</small></span><span aria-hidden="true">→</span></a>`;
+  const head = `<div class="lhead"><a class="btn mini" href="#ledger/plan">← Plan</a></div><h2 id="laTitle">The year ahead</h2>`;
   if (!plan || !commitments.length) {
-    host.innerHTML = `${head}<p class="note">Nothing to show yet. Set up your money plan and add your bills on the Ledger page, and the next 12 months shows up here.</p>`;
+    host.innerHTML = `${head}<p class="note">Nothing to show yet. Set up your money plan and add your bills on the Plan tab, and the next 12 months shows up here.</p>`;
     return;
   }
   const inc = realIncome(), v = planView({ plan, commitments, paid, txns: ctx.txns(), day: ctx.today(), incomeSen: inc.totalSen });

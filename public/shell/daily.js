@@ -51,7 +51,7 @@ export function openQuick(btn = document.activeElement) {
   if (!H?.context().self) { toast("Sign in first to add things."); return; }
   if (!sheet) build();
   if (sheet.open) return;
-  if ([...document.querySelectorAll("dialog[open]")].length || document.querySelector(".bd-pop")) return; // never stacked over another sheet
+  if ([...document.querySelectorAll("dialog[open]")].length) return; // never stacked over another sheet
   opener = btn; from = location.hash || "#";
   draw();
   sheet.showModal();

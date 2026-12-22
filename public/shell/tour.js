@@ -16,7 +16,7 @@ import { toast } from "../core/toast.js";
 import { handOff, hasReturn } from "../core/returnto.js";
 import { canWidget, offerWidget } from "./widget.js";
 import { FEATURES, canUse, searchFeatures, featureById, JOURNAL_NAMES } from "../logic/discovery.js";
-import { FUEL_PAGE, ANALYTICS_PAGE } from "../logic/fuel.js";
+import { FUEL_PAGE } from "../logic/fuel.js";
 
 const LOST_MS = 600;
 const MISSING_MS = 2500; // a part to tap that isn't on the page this long ends the walkthrough
@@ -51,15 +51,16 @@ const WEIGH = [
     enter: () => { $("formMsg").textContent = ""; }, done: () => /^(Saved|Updated)/.test($("formMsg").textContent), lost: () => !onWeight(), backTo: 0 },
 ];
 
-// Ledger → Analytics → Fuel (decision 04). Two steps, both on links that are already there; nothing is saved.
+// Ledger → Spending → Fuel (decision 04; Fuel moved to the Spending tab with Ledger's tabs, 22 Dec 2026). Two steps, both on links that are already there; nothing is saved.
+const SPENDING = "#ledger/spending";
 const onLedger = () => location.hash === "#ledger" || location.hash === "#ledger/";
 const FUEL = [
-  { title: "Open Analytics", text: "In Ledger, tap Analytics at the top of the cards.", at: "#ledger", tap: "Tap here",
-    spot: () => document.querySelector(`#ledgerBar a[href="${ANALYTICS_PAGE}"]`),
-    done: () => location.hash === ANALYTICS_PAGE, lost: () => !onLedger() && location.hash !== ANALYTICS_PAGE, backTo: 0 },
-  { title: "Tap Fuel", text: "Fuel sorts your fill-ups into routine driving and trips.", at: ANALYTICS_PAGE, tap: "Tap here",
-    spot: () => document.querySelector(`#ledgerAnalytics a[href="${FUEL_PAGE}"]`),
-    done: () => location.hash === FUEL_PAGE, lost: () => location.hash !== ANALYTICS_PAGE, backTo: 0 },
+  { title: "Open Spending", text: "In Ledger, tap Spending in the row at the top.", at: "#ledger", tap: "Tap here",
+    spot: () => document.querySelector(`#ledgerTabs a[href="${SPENDING}"]`),
+    done: () => location.hash === SPENDING, lost: () => !onLedger() && location.hash !== SPENDING, backTo: 0 },
+  { title: "Tap Fuel", text: "Fuel sorts your fill-ups into routine driving and trips.", at: SPENDING, tap: "Tap here",
+    spot: () => document.querySelector(`#ledgerSpendMore a[href="${FUEL_PAGE}"]`),
+    done: () => location.hash === FUEL_PAGE, lost: () => location.hash !== SPENDING, backTo: 0 },
 ];
 
 // Grow → Habits (21 Dec 2026). Grow's own tab row, then the month wheel; nothing is ticked or saved by the walkthrough.

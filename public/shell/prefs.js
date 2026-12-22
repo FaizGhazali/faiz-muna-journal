@@ -1,10 +1,7 @@
-// Settings that follow a person to any phone, and the family's starting choices (today: card layouts).
-// - Each person's own: prefs/{person id} → { person, boards: { <journal>: [{ id, size }] }, crochet?, created, updated }.
-//   Only that person writes it (firestore.rules). Their phone keeps a copy too (shell/board.js), so it opens
-//   instantly and offline; a newer copy from the account replaces it when it arrives.
-// - The family's starting layout: config/boards → { boards: { <journal>: [{ id, size }] }, by, created, updated },
-//   set by either person with "Make this the starting layout". A layout nobody has arranged starts from it,
-//   and so does "Start over". The demo never reaches Firestore, so its starting layout is the one in code.
+// Settings that follow a person to any phone: prefs/{person id} → { person, crochet?, training?, today?, …, created, updated }.
+// - Only that person writes it (firestore.rules).
+// - `boards` (and config/boards) held Ledger's arranged cards until its tabs came (22 Dec 2026). Nothing reads them now;
+//   they stay saved, untouched.
 // - Their profile (onboarding, handoff 01): prefs/{person}.profile → { name, cm?, born?, … } and .interest. Both people's
 //   are read (family reads, as before) so the roster can include someone named only here (logic/onboarding.js).
 import { doc, setDoc, getDoc, onSnapshot, runTransaction } from "../core/fs.js";
@@ -14,7 +11,7 @@ import { insightsPatch, sameShare } from "../logic/insights.js";
 import { cleanRetention, retentionPatch } from "../logic/retention.js";
 
 let db, commit, demo = false, pid = null, unsubs = [];
-let mine, family; // undefined = not loaded yet, then the doc's data ({} when there's none)
+let mine; // undefined = not loaded yet, then the doc's data ({} when there's none)
 // Each person's prefs doc for the roster: undefined = not heard yet, null = none, else its data; `sure` = the server said so
 // (not only this phone's cache, and no write of ours still on its way).
 let docs = {}, sure = {}, failed = false;
@@ -35,11 +32,10 @@ export function startPrefs(person) {
       if (id === pid) { mine = data || {}; failed = false; }
       if (!same) tell(); // only a metadata change (cache → server with the same data) that changes nothing: stay quiet
     }, () => { if (id === pid) { docs[id] = undefined; sure[id] = false; failed = true; tell(); } })),
-    onSnapshot(doc(db, "config", "boards"), (s) => { family = s.exists() ? s.data() : {}; tell(); }, () => {}),
   ];
-  tell(); // a different person on this phone: the board switches to their phone copy straight away
+  tell();
 }
-export function stopPrefs() { unsubs.forEach((u) => u()); unsubs = []; pid = null; holding.clear(); mine = family = undefined; docs = {}; sure = {}; failed = false; }
+export function stopPrefs() { unsubs.forEach((u) => u()); unsubs = []; pid = null; holding.clear(); mine = undefined; docs = {}; sure = {}; failed = false; }
 
 // For the roster (app.js): both people's prefs docs, and whether the signed-in person's own is confirmed.
 export const profileDocs = () => ({ ...docs });
@@ -156,25 +152,6 @@ export function ownPrefs(field) {
     get: () => (mine === undefined ? undefined : mine[field] ?? null),
     save: (value, ok) => (pid ? commit(() => setDoc(doc(db, "prefs", pid),
       { person: pid, [field]: value, updated: Date.now(), ...(mine?.created ? {} : { created: Date.now() }) }, { merge: true }), ok) : Promise.resolve()),
-    changed: (fn) => subs.add(fn),
-  };
-}
-
-// What one board (key = the journal, e.g. "ledger") needs.
-export function boardPrefs(key) {
-  const now = () => Date.now();
-  return {
-    who: () => pid,
-    // The person's saved layout: undefined while loading, null when they never saved one.
-    mine: () => (mine === undefined ? undefined : mine.boards?.[key] ?? null),
-    // The family's starting layout, or null for the one in code.
-    family: () => family?.boards?.[key] ?? null,
-    save: (layout, ok) => (pid ? commit(() => setDoc(doc(db, "prefs", pid),
-      { person: pid, boards: { [key]: layout }, updated: now(), ...(mine?.created ? {} : { created: now() }) }, { merge: true }), ok) : Promise.resolve()),
-    // Only signed-in people set the family's starting layout (the demo's lives in code).
-    canShare: () => !!pid && !demo,
-    share: (layout, ok) => commit(() => setDoc(doc(db, "config", "boards"),
-      { boards: { [key]: layout }, by: pid, updated: now(), ...(family?.created ? {} : { created: now() }) }, { merge: true }), ok),
     changed: (fn) => subs.add(fn),
   };
 }

@@ -1,0 +1,73 @@
+// Ledger's tabs (public/logic/ledgertabs.js), on made-up spending.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { LEDGER_TABS, ledgerRoute, payForecast, likeForLike, splitByPerson, inside, sumOf, sameSpending, lastPaidWith, rebateHistory, monthsLoaded } from "../public/logic/ledgertabs.js";
+import { planView, DEFAULT_BUCKETS } from "../public/logic/moneyplan.js";
+import { cycleOf } from "../public/logic/ledger.js";
+import { viewOf } from "../public/logic/grow.js";
+
+const buy = (o) => ({ type: "purchase", cat: "dining", spentBy: "p1", account: "a", date: "2026-12-10", merchant: "Kopi", amountSen: 1200, at: 1, ...o });
+
+test("every tab and old address opens the right tab", () => {
+  for (const t of LEDGER_TABS) { assert.deepEqual(ledgerRoute(t.href), { tab: t.id, page: t.id }); assert.equal(viewOf(t.href, "meals"), "ledger"); }
+  assert.deepEqual(ledgerRoute(""), { tab: "month", page: "month" });
+  assert.deepEqual(ledgerRoute("#ledger/nowhere"), { tab: "month", page: "month" });
+  for (const [h, tab] of [["#ledger/spend/fun", "spending"], ["#ledger/spend/all", "spending"], ["#ledger/fuel", "spending"], ["#ledger/analytics", "plan"], ["#ledger/tax", "plan"]]) assert.deepEqual(ledgerRoute(h), { tab, page: "sub" });
+});
+
+test("the payday forecast carries on at the pace so far, without counting today or unpaid bills twice", () => {
+  const plan = { incomeSen: 300000, payDay: 25, buckets: DEFAULT_BUCKETS };
+  const commitments = [{ id: "c", name: "House", bucket: "essentials", amountSen: 100000, dueDay: 20, startMonth: "2026-01" }];
+  const txns = [buy({ date: "2026-11-26", amountSen: 40000 }), buy({ date: "2026-12-14", amountSen: 20000 })];
+  const v = planView({ plan, commitments, paid: {}, txns, day: "2026-12-14" }); // day 20 of 30
+  assert.equal(v.freeSen, 140000);
+  assert.deepEqual(payForecast(v, "2026-12-14"), { paceSen: 3000, days: 20, ahead: 10, leftSen: 110000 });
+  const last = planView({ plan, commitments, paid: {}, txns, day: "2026-12-24" });
+  assert.equal(payForecast(last, "2026-12-24").leftSen, last.freeSen); // nothing left to project on the last day
+  assert.equal(payForecast(planView({ plan, day: "2026-11-26" }), "2026-11-26"), null); // two days in
+});
+
+test("this month compares with the same days of the last one, a finished month with a whole one", () => {
+  assert.deepEqual(likeForLike("2026-12-16", "2026-12", 25), { now: ["2026-11-25", "2026-12-16"], before: ["2026-10-25", "2026-11-15"], days: 22, done: false });
+  assert.deepEqual(likeForLike("2026-12-16", "2026-11", 25), { now: ["2026-10-25", "2026-11-24"], before: ["2026-09-25", "2026-10-24"], days: 31, done: true });
+  assert.deepEqual(likeForLike("2026-03-31", "2026-03", 1).before, ["2026-02-01", "2026-02-28"]); // never past the shorter month
+});
+
+test("each person's part adds up to the household's, refunds and unnamed items included", () => {
+  const items = [buy({}), buy({ spentBy: "p2", amountSen: 5000 }), buy({ type: "refund", amountSen: -200 }), buy({ spentBy: undefined, amountSen: 700 })];
+  const rows = splitByPerson(items, [{ id: "p1", name: "Amir" }, { id: "p2", name: "Lina" }]);
+  assert.deepEqual(rows.map((r) => [r.name, r.sen]), [["Amir", 1000], ["Lina", 5000], ["Not said", 700]]);
+  assert.equal(sumOf(rows.map((r) => ({ amountSen: r.sen }))), sumOf(items));
+  assert.equal(splitByPerson(items.slice(0, 1), [{ id: "p1", name: "Amir" }]).length, 1);
+  assert.equal(inside(items, ["2026-12-11", "2026-12-12"]).length, 0);
+});
+
+test("the same shop, amount and day is asked about; anything different isn't", () => {
+  const txns = [buy({ id: "x" }), buy({ id: "y", spentBy: "p2", at: 9 })], same = { shop: "kopi", date: "2026-12-10", amountSen: 1200 };
+  assert.equal(sameSpending(txns, same).id, "y"); // either of you may have logged it
+  for (const other of [{ shop: "Kopi 2" }, { date: "2026-12-11" }, { amountSen: 1201 }, { type: "refund" }]) assert.equal(sameSpending(txns, { ...same, ...other }), null);
+});
+
+test("Paid with follows this person's last visit, only to a card still in use", () => {
+  const txns = [buy({ account: "a", date: "2026-12-01" }), buy({ account: "b", date: "2026-12-05" }), buy({ account: "c", date: "2026-12-09", spentBy: "p2" })];
+  assert.equal(lastPaidWith(txns, "KOPI", "p1", ["a", "b", "c"]), "b");
+  assert.equal(lastPaidWith(txns, "Kopi", "p1", ["a"]), "a");
+  assert.equal(lastPaidWith(txns, "", "p1", ["a"]), null);
+  assert.equal(lastPaidWith(txns, "New place", "p1", ["a"]), null);
+});
+
+test("rebate history says what came in, short, missing or still on its way", () => {
+  const card = { id: "a", statementDay: 20, dueDay: 10 }, cycles = {}, rebates = {};
+  const close = (day, sen) => { const c = cycleOf(card, day); cycles[c.id] = { ...c, account: "a", status: "closed" }; if (sen != null) rebates[c.id] = { totalSen: sen }; };
+  close("2026-07-20", 2600); close("2026-08-20", 2700); close("2026-09-20", 2800); close("2026-10-20", 3000); close("2026-11-20", 3200);
+  const credit = (date, sen) => buy({ type: "rebate_credit", cat: "other", date, posted: date, amountSen: -sen });
+  const txns = [credit("2026-09-20", 2700), credit("2026-10-19", 2200), credit("2026-08-20", 2600), buy({ date: "2026-11-01" })];
+  assert.deepEqual(rebateHistory(card, { cycles, rebates, txns }).map((r) => [r.statement, r.status, r.creditedSen, r.diffSen]), [
+    ["2026-11-20", "waiting", 0, 0], ["2026-10-20", "missing", 0, 0], ["2026-09-20", "short", 2200, -600], ["2026-08-20", "credited", 2700, 0], ["2026-07-20", "credited", 2600, 0]]);
+  assert.deepEqual(rebateHistory({ ...card, id: "b" }, { cycles, rebates, txns }), []);
+});
+
+test("the month picker only offers whole months this phone has", () => {
+  const txns = [buy({ date: "2026-10-20" }), buy({ date: "2026-11-24" }), buy({ date: "2026-12-10" })];
+  assert.deepEqual(monthsLoaded(txns, "2026-12-16", 25, "2026-10-01"), ["2026-12", "2026-11"]);
+});

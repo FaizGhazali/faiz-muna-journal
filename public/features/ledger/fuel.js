@@ -1,4 +1,4 @@
-// Ledger → Fuel (#ledger/fuel, section #ledgerFuel), opened from the Analytics page. Built 15 Dec 2026 from the
+// Ledger → Fuel (#ledger/fuel, section #ledgerFuel), opened from the Spending tab. Built 15 Dec 2026 from the
 // Fuel.html mock-up: the month's fuel split into routine and possible trips, each trip with its stops, the
 // motorcycle, the BUDI95 quota when Setel gave it, six months of history, stations and every fill. All the
 // sorting is logic/fuel.js, worked out when drawing; the only thing saved is a correction on a fill
@@ -44,7 +44,7 @@ export function renderFuel() {
   if (!v.month || v.month > thisMonth()) v.month = thisMonth();
   if (!v.bar) v.bar = v.month;
   const all = sorted();
-  const head = `<div class="lhead"><a class="btn mini" href="#ledger/analytics">← Analytics</a></div>
+  const head = `<div class="lhead"><a class="btn mini" href="#ledger/spending">← Spending</a></div>
     <div class="fu-top"><h2 id="fuTitle">Fuel</h2>${ps.length > 1 ? `<div class="chips" role="group" aria-label="Whose fuel">${ps.map((p) => `<button type="button" class="chip" data-fu="who" data-id="${esc(p.id)}" aria-pressed="${p.id === v.who}">${esc(p.name)}</button>`).join("")}</div>` : ""}</div>`;
   if (!all.length) {
     host.innerHTML = `${head}<p class="note">No fuel yet${v.who === selfId() ? "" : ` for ${esc(name(v.who))}`}. Import your Setel statement (a card's 📄 Import statement, then Setel zip) and each fill shows up here with its station, time and litres.</p>`;

@@ -1446,7 +1446,6 @@ button.mini.primary, a.btn.mini.primary { color: var(--on-accent); font-weight: 
 .sk-kindnote:empty { display: none }
 /* Ledger Add spending: Where's own suggestion list (same look as the Kind list) */
 .lgwhere { position: relative; min-width: 0 }
-.lgsug { left: auto; right: 0 } /* in the medium card Where is the right column: grow leftwards */
 /* Stocky receipt scanning (features/stocky/receipt.js) */
 .rc-pick { cursor: pointer }
 .rc-status { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: var(--r-ctl); background: var(--surface-2); font-weight: 600 }
@@ -1778,7 +1777,6 @@ button.fu-line { background: none; border-left: 0; border-right: 0; border-botto
 .ldlist small { color: var(--muted); font-size: 12px; overflow-wrap: anywhere }
 .ldadd label.btn { cursor: pointer }
 .ldadd label.disabled { opacity: .5; pointer-events: none }
-#lgSheet .mhead .mealdate { flex-basis: 100% } /* the pop-out: title and ✕ on top, the day under them */
 #lsSheet .lbl { display: grid; gap: 6px }
 .lpleft { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 8px 20px; border-top: 1px solid var(--line); padding-top: 12px }
 .lpleft div { display: grid }
@@ -1880,53 +1878,6 @@ button.fu-line { background: none; border-left: 0; border-right: 0; border-botto
 .lpchart .lab.end { text-anchor: end }
 @media (max-width: 420px) { .lpb { grid-template-columns: 4.2em minmax(0, 1fr) auto; } .lpb > button { grid-column: 2 / -1; justify-self: end } }
 
-/* Card boards (shell/board.js): the family arranges cards, each Small / Medium / Large. JS sets each card's
-   `order` and column span (so rows never leave a hole); small = one column, two a row on a phone. */
-#ledger.lboard { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px }
-@media (min-width: 760px) { #ledger.lboard { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px } }
-.lboard > *, .lboard [data-card] { grid-column: 1 / -1; min-width: 0 }
-.lboard > .lplan, .lboard > .lcards { display: contents }
-.bd-bar { order: -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 12px }
-.bd-bar.on { justify-content: space-between; background: var(--accent-soft); border-radius: var(--r-sm); padding: 10px 14px }
-.bd-bar .note { margin: 0; flex: 1 1 200px }
-.bd-acts { display: flex; gap: 8px; margin-left: auto }
-.lboard .panel[data-size="s"] { padding: 16px 14px; align-content: start }
-.bd-tile { display: grid; gap: 3px; width: 100%; height: 100%; align-content: start; text-align: left; background: none; border: 0; border-radius: 0; box-shadow: none;
-  padding: 0; min-height: 0; font: inherit; color: inherit; cursor: pointer }
-.bd-tile small { color: var(--muted); font-size: 13px; line-height: 1.3 }
-.bd-tile small.note { font-size: 12px }
-.bdbig { font: 700 24px/1.15 var(--display); font-variant-numeric: tabular-nums; overflow-wrap: anywhere }
-.bdbig.over { color: var(--obese) }
-.bd-more { margin-left: 4px }
-.bd-ctl { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px; padding-bottom: 10px; margin-bottom: 4px; border-bottom: 1px dashed var(--line) }
-.bd-ctl > span { display: flex; gap: 4px }
-.bd-ctl button { min-width: 40px; min-height: 40px; padding: 0 10px; border-radius: 999px; font-weight: 700 }
-.bd-ctl button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: var(--accent) }
-.bd-ctl button[disabled] { opacity: .35 }
-.bd-ctl .note { font-size: 13px }
-.lboard.arranging [data-card] { outline: 2px dashed var(--accent); outline-offset: 2px; border-radius: var(--r) }
-/* A popped-out card: a sheet over the blurred page (bottom of the screen on a phone, centred on a computer). */
-.bd-scrim { position: fixed; inset: 0; z-index: 79; background: var(--scrim) }
-.bd-scrim[hidden] { display: none }
-html.bd-locked { overflow: hidden }
-.lboard [data-card].bd-pop { position: fixed; z-index: 80; inset: 0; margin: auto; height: fit-content; width: min(560px, calc(100vw - 32px));
-  max-height: min(86vh, 900px); overflow: auto; overscroll-behavior: contain; border-radius: var(--r); box-shadow: var(--shadow-lg); outline: none }
-/* cozyIn stays in the list: a card's page entrance (cozyIn, below) would otherwise replay when bd-popin goes, so it popped out twice. */
-.lboard [data-card].bd-pop.bd-popin { animation: cozyIn .42s var(--ease) both, gup .4s var(--ease) }
-@media (max-width: 600px) { .lboard [data-card].bd-pop { top: auto; bottom: max(16px, env(safe-area-inset-bottom, 0px)) } }
-.bd-pop > .fold, .bd-pop > .bd-ctl { display: none }
-.bd-less { margin-left: auto }
-@media (prefers-reduced-motion: reduce) { .lboard [data-card].bd-pop { animation: none } }
-@keyframes bdglow { from { box-shadow: 0 0 0 4px var(--accent) } to { box-shadow: 0 0 0 4px transparent } }
-.bd-moved { animation: bdglow 1.2s ease-out }
-@media (prefers-reduced-motion: reduce) { .bd-moved { animation: none } }
-/* Add spending, small: a "+ Spend" button; medium: amount, where and one line of what's picked for you. */
-.lsq { display: grid; gap: 10px }
-.lsqt { display: grid; gap: 2px; min-width: 0 }
-.lsqt h2 { margin: 0; font-size: 18px }
-.lsqt small { color: var(--muted); font-size: 13px; line-height: 1.3 }
-.lsq .primary { width: 100% }
-.lgquick { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0; color: var(--muted); font-size: 14px }
 
 /* ---------- toasts (core/toast.js): "Saved" notes above the wheel button ---------- */
 .toasts { position: fixed; z-index: 60; left: 50%; transform: translateX(-50%); bottom: calc(max(18px, env(safe-area-inset-bottom, 0px)) + 74px);
@@ -3097,12 +3048,6 @@ header.top { padding-bottom: 16px; border-bottom: 1px solid var(--line) }
 .c-band .c-eyebrow { margin: 0; flex-basis: 100% }
 /* Ledger's Add spending: what's left this month beside Save, from the money plan. */
 /* Ledger's tools (Shops, Analytics, Income Tax, Arrange) keep each name on one line and wrap as whole buttons. */
-.bd-bar > :is(button, a), .bd-bar .lbtnrow > :is(button, a), .bd-acts > :is(button, a) { white-space: nowrap }
-.bd-acts { flex-wrap: wrap; justify-content: flex-end; min-width: 0; max-width: 100% } /* wraps instead of running off the left edge at 360 px */
-.bd-bar { gap: 8px }
-.lgleft { align-self: center; font-size: 14px; color: var(--muted) }
-.lgleft b { font: 500 17px var(--display); color: var(--ink); font-variant-numeric: tabular-nums }
-.lgleft b.over { color: var(--obese) }
 
 /* Metric tiles: label small and muted, number in the display face, on the page's paper inside a card. */
 .mtot > div, .hb-tile, .hb-tile.t1, .hb-tile.t2, .hb-tile.t3, .sh-tile, .fdtile, .caltiles .tile, .taxmetrics > *, .tiles > .tile {
@@ -4127,3 +4072,112 @@ a.mo-wday:hover { background: var(--accent-soft) } .mo-wday.is-today b { text-de
 .dy-read .dy-tags { align-items: center; gap: 0 12px } .dy-read .dy-tags .linkbtn { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px }
 .dycheck :is(.dyh-view, .wk-how) { display: inline-flex; align-items: center; min-height: 44px }
 @media (max-width: 359px) { .dy-cal, .mo-month, .mo-week { padding-inline: 6px } }
+
+/* ---------- Ledger's tabs (22 Dec 2026) ----------
+   #ledger[data-page] says which parts show (data-on in index.html); a page behind a tab ("sub") shows alone. */
+#ledger[data-page="month"] > :not([data-on~="month"]), #ledger[data-page="spending"] > :not([data-on~="spending"]),
+#ledger[data-page="cards"] > :not([data-on~="cards"]), #ledger[data-page="plan"] > :not([data-on~="plan"]), #ledger > [hidden] { display: none }
+#ledger > * { min-width: 0 }
+.lstack, .lm-lead { display: grid; gap: 16px; min-width: 0; align-content: start }
+.lhero { display: grid; gap: 6px; padding: 20px; border-radius: var(--r); background: var(--chapter-soft); min-width: 0 }
+.lhero h2 { margin: 0; font: 600 15px/1.35 var(--body); letter-spacing: 0; color: var(--ink) }
+.lhero p { margin: 0 }
+.lh-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; font-size: 13px; font-weight: 600; color: var(--chapter-ink) }
+.lh-big { font: 550 clamp(36px, 10vw, 48px)/1.1 var(--display); letter-spacing: -.03em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere }
+.lh-sub { font-size: 14px; line-height: 1.45; color: var(--muted) }
+.lh-sub b { color: var(--ink); font-variant-numeric: tabular-nums }
+.lhero .over, .lm-card .over, .lpbn .over, .lhist .over, .lgafter .over, .lgbig .over { color: var(--obese) }
+.lh-fc { margin-top: 8px !important; padding-top: 10px; border-top: 1px solid color-mix(in srgb, var(--ink) 14%, transparent) }
+#ledger :is(.lh-fc, .lhist, #ltAll) { border-bottom: 0; padding-bottom: 0 }
+#ltAll, .lgmore { padding-top: 0 }
+.lh-fc summary, .lgmore summary, .lhist summary, #ltAll > summary { display: flex; align-items: center; gap: 8px 12px; min-height: 44px; cursor: pointer; list-style: none }
+:is(.lh-fc, .lgmore, .lhist, #ltAll) > summary::-webkit-details-marker { display: none }
+:is(.lh-fc, .lgmore, .lhist, #ltAll) > summary::after { content: ""; flex: none; width: 8px; height: 8px; margin: -4px 4px 0; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(45deg); transition: transform .25s var(--ease) }
+:is(.lh-fc, .lgmore, .lhist, #ltAll)[open] > summary::after { transform: rotate(-135deg); margin-top: 4px }
+:is(.lh-fc, .lgmore, .lhist, #ltAll) > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 8px }
+.lh-fc summary > span { flex: 1; font-size: 15px; font-weight: 650 }
+.lh-fc summary small { display: block; font-size: 13px; font-weight: 400; color: var(--muted) }
+.lh-fc summary b { font: 550 21px var(--display); font-variant-numeric: tabular-nums }
+.lh-fc dl { display: grid; gap: 4px; margin: 6px 0 8px; font-size: 14px }
+.lh-fc dl > div { display: flex; justify-content: space-between; gap: 12px }
+.lh-fc dd { margin: 0; font-variant-numeric: tabular-nums; white-space: nowrap }
+.lh-fc > p { font-size: 13px; line-height: 1.45; color: var(--muted) }
+.lm-add { min-height: 52px; width: 100%; display: inline-flex; align-items: center; justify-content: center; gap: 8px; font-size: 16px }
+.lm-card { display: grid; gap: 8px; align-content: start }
+.lm-card .lhead .note { margin-left: auto }
+.lgo { justify-self: start; min-height: 44px; display: inline-flex; align-items: center; font-size: 14px; font-weight: 600; text-decoration: none }
+.lm-reb { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 10px 0; min-height: 52px; border-top: 1px solid var(--line); font-size: 15px }
+.lpbl > .lm-reb:first-child { border-top: 0 }
+.lpbn small.ok { color: var(--good) }
+.lwarn b.in { display: inline; margin: 0 }
+.lp-pick { display: grid; gap: 10px }
+.lp-pick .g-switch button { min-width: 0; overflow-wrap: anywhere }
+.lsplit { display: flex; gap: 2px; height: 10px; margin-top: 8px }
+.lsplit i { background: var(--c); border-radius: 3px; min-width: 3px }
+.lsplit-k { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; padding: 0; list-style: none; font-size: 13px; color: var(--muted) }
+.lsplit-k .sw { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 3px; background: var(--c) }
+.lsplit-k b { color: var(--ink); font-variant-numeric: tabular-nums }
+.lbreak { display: grid; gap: 10px }
+.lbreak p { margin: 0 }
+.lp-rows { display: grid }
+.lp-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 10px 4px; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; box-shadow: none; color: inherit; font: inherit; text-align: left; cursor: pointer }
+.lp-row:first-child { border-top: 0 }
+.lp-row:hover, .lp-row:focus-visible { background: color-mix(in srgb, var(--accent-soft) 55%, transparent) }
+.lp-main { flex: 1; min-width: 0; display: grid; gap: 5px }
+.lp-line { display: flex; justify-content: space-between; gap: 12px; font-size: 15px }
+.lp-line > b:first-child { min-width: 0; overflow-wrap: anywhere; font-weight: 600 }
+.lp-main small { font-size: 13px; color: var(--muted) }
+.lp-main .lbarbg { display: block }
+.lp-go { color: var(--muted); font-size: 18px }
+.lp-only { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 15px }
+.lbreak > .mini { justify-self: start }
+#ltAll > summary h2 { margin: 0; font-size: 18px; flex: 1 }
+.ltbody { display: grid; gap: 12px; padding-top: 10px }
+.llinks { display: grid; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); overflow: hidden }
+.llinks > * { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 60px; padding: 10px 18px; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; box-shadow: none; color: var(--ink); font: 400 15px/1.35 var(--body); text-align: left; text-decoration: none; cursor: pointer }
+.llinks > :first-child { border-top: 0 }
+.llinks > :hover, .llinks > :focus-visible { background: color-mix(in srgb, var(--accent-soft) 55%, transparent) }
+.llinks small { display: block; font-size: 13px; color: var(--muted) }
+.lhist { border-top: 1px solid var(--line) }
+.lhist summary > span:first-child { flex: 1; font-weight: 600; font-size: 15px }
+/* Add spending: one sheet, Save always in reach. */
+#lgSheet .gsin { max-height: 88dvh; overflow-y: auto; overscroll-behavior: contain }
+#lgSheet .mhead { align-items: center }
+#lgSheet .mhead h2 { margin: 0 }
+#lgSheet .gsin > .actions:last-child { position: sticky; bottom: -20px; margin: 0 -20px -20px; padding: 12px 20px 20px; background: var(--surface) }
+.lgbig { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 12px; padding: 14px 16px; border: 1px solid transparent; border-radius: var(--r-ctl); background: var(--butter) }
+.lgbig:focus-within { border-color: var(--accent) }
+.lgbig > label { font-size: 14px; font-weight: 600; color: var(--ink) }
+.lgleft { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums }
+.lgrm { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 10px }
+.lgrm > b { font: 550 22px var(--display); color: var(--ink) }
+.lgrm input { flex: 1; min-width: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; outline: 0; color: var(--ink); font: 550 38px/1.15 var(--display); letter-spacing: -.02em; font-variant-numeric: tabular-nums }
+.lgrecent { margin-top: 10px }
+.lgrecent .chip { max-width: 100%; overflow-wrap: anywhere }
+.ladd .two select { min-width: 0; width: 100% }
+.lgwhy { margin: -4px 0 0 !important }
+.lgmore { padding: 0; border-block: 1px solid var(--line) }
+.lgmore summary > span:first-child { flex: 1; font-weight: 600; font-size: 15px }
+.lgmorein { display: grid; gap: 12px; padding: 4px 0 14px }
+.lgmorein > .mini { justify-self: start }
+.lgafter { display: grid; gap: 4px; margin: 0; font-size: 14px }
+.lgafter[hidden] { display: none }
+.lgafter > div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px }
+.lgafter dt small { display: block; font-size: 12px; color: var(--muted) }
+.lgafter dd { margin: 0; font-variant-numeric: tabular-nums; white-space: nowrap }
+.lgafter .big dd { font: 550 20px var(--display) }
+#lgDup .actions { margin-top: 10px }
+#lgSheet .msg:empty { display: none }
+.lgdone { justify-items: center; text-align: center }
+.lgdone > .actions { width: 100%; justify-content: center }
+.lgdone h2 { margin: 0; outline: 0 }
+.lgtick { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; background: var(--good-soft); color: var(--good); font-size: 24px }
+@media (max-width: 360px) { #ledgerTabs a { font-size: 12px; padding-inline: 2px } }
+@media (min-width: 860px) {
+  #ledgerMonth, #ledger[data-page="plan"] .lplan { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start }
+  #ledgerMonth > .lm-lead { grid-column: 1 / -1 }
+  #ledgerMonth > .lm-card:last-child:nth-child(2) { grid-column: 1 / -1 }
+  .lm-add { width: auto; justify-self: start; padding-inline: 28px }
+  .lp-pick { grid-template-columns: minmax(0, 1fr) auto; align-items: center }
+}
+@media (prefers-reduced-motion: reduce) { :is(.lh-fc, .lgmore, .lhist, #ltAll) > summary::after { transition: none } }

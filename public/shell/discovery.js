@@ -47,7 +47,7 @@ export function resetDiscovery() {
 function blocked(ev) {
   if (ev.isComposing || $("app").hidden || document.documentElement.classList.contains("touring")) return true;
   if ($("wheel")?.classList.contains("open")) return true;
-  if ([...document.querySelectorAll("dialog[open]")].some((d) => d !== sheet) || document.querySelector(".bd-pop")) return true;
+  if ([...document.querySelectorAll("dialog[open]")].some((d) => d !== sheet)) return true;
   const a = document.activeElement;
   return !!(a && (a.tagName === "TEXTAREA" || a.isContentEditable || a.closest?.("[data-dirty]")));
 }

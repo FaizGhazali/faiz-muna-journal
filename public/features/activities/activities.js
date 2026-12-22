@@ -171,10 +171,10 @@ function showView() {
   // An empty address shows the journal picked on the wheel or its link (journalView in journal.js); hashes in viewOf (logic/grow.js).
   const view = viewOf(h, journalView());
   VIEWS.forEach((v) => { $(v).hidden = v !== view; });
-  // Each journal has its own dashboard (DASH in journal.js): Grow's Health shows the whole person cards; Meals and Ledger
-  // get the person cards with just their own part, under their own cards; a Ledger page (#ledger/…) keeps to itself.
-  const dash = DASH[view] || {}, subpage = view === "ledger" && h.includes("/");
-  const journal = (!subpage && dash.people) || "", slot = journal && document.querySelector(`.jslot[data-slot="${journal}"]`), people = $("people");
+  // Each journal has its own dashboard (DASH in journal.js): Grow's Health shows the whole person cards; Meals gets
+  // them with just its own part, under its own cards.
+  const dash = DASH[view] || {};
+  const journal = dash.people || "", slot = journal && document.querySelector(`.jslot[data-slot="${journal}"]`), people = $("people");
   if (slot && people.parentNode !== slot) slot.append(people);
   people.hidden = !journal;
   if (people.dataset.journal !== journal) { people.dataset.journal = journal; dispatchEvent(new Event("journalchange")); }
@@ -201,7 +201,7 @@ function showView() {
   $("growNav").querySelectorAll("a").forEach((a) => (a.dataset.tab === gt ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
   const boxHome = gt ? $("growWho") : $("navRow"); // the For switch's own line under the primary links (Grow: its header)
   if (box.parentNode !== boxHome) boxHome.append(box);
-  box.hidden = ["today", "fitness", "guide", "stocky", "crochet", "mastery", "train", "calendar"].includes(view); // Today is always your own // the calendar is shared: no For // the fitness page has its own person switch; groceries are shared; crochet and the running plan are always your own
+  box.hidden = ["today", "fitness", "guide", "stocky", "ledger", "crochet", "mastery", "train", "calendar"].includes(view); // Today is always your own // the calendar is shared: no For // the fitness page has its own person switch; groceries and money are shared (Spending has its own Household / person switch); crochet and the running plan are always your own
   dispatchEvent(new Event("viewchange")); // the page is on screen: a journal with its own tabs (Meals) paints them
   // The primary row's current link is shell/nav.js's (navOf in logic/nav.js), worked out from the same address.
 }

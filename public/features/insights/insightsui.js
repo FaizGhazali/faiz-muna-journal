@@ -419,10 +419,10 @@ function ctxClick(ev) {
     return;
   }
   if (a === "why") { sel = null; openCat = "sleep"; if (!hasReturn()) handOff(); location.hash = "#diary"; setTimeout(() => $("dyWeek")?.scrollIntoView({ block: "start" }), 150); return; }
-  if (a === "bills") { const el = document.querySelector('#ledgerPlan [data-card="bills"]'); el?.scrollIntoView({ block: "center" }); el?.querySelector("button")?.focus({ preventScroll: true }); return; }
+  if (a === "bills") { const el = $("lmBills"); el?.scrollIntoView({ block: "center" }); el?.querySelector("button")?.focus({ preventScroll: true }); return; }
   if (a === "go" && !hasReturn()) handOff();
 }
-// Ledger's card sits above the board (full width), only on Ledger's own dashboard.
+// Ledger's card sits at the top of This month, only there.
 function paintLedger() {
   const el = $("ledgerInsight");
   if (!el || !H?.self()) return;

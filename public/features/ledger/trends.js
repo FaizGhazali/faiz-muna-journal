@@ -1,11 +1,11 @@
-// Ledger: the "Spending trends" card (#ledgerTrends): spending per month by category (stacked bars),
-// this cycle (or month) so far vs the last one, and the top shops. Filters: who spent it, which card.
+// Ledger → Spending: six months of spending (#ledgerTrends), folded until tapped: per calendar month by category (stacked
+// bars) and the top shops, plus this statement against the last one once a card is picked. Whose = the Spending tab's.
 // The sums are pure (ledger.js: monthlyByCat, compareSpend, topMerchants); this file draws them.
 import { SYSTEM_CATEGORIES, rm, shortDate, monthsBack, monthlyByCat, comparePeriods, compareSpend, topMerchants, daysBetween } from "../../logic/ledger.js";
 import { $, esc } from "../../core/util.js";
 
 const MONTHS = 6;
-const KEY = "journal-ledger-trends"; // per device: { who, acct }
+const KEY = "journal-ledger-trends"; // per device: { acct }
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 // Each category keeps its own colour slot whatever is shown (colour follows the category, never its rank).
@@ -16,16 +16,16 @@ const ORDER = [...Object.keys(SLOT), "other"];
 const colour = (s) => (s === "other" ? "var(--s-other)" : `var(--s${SLOT[s]})`);
 const label = (s) => (s === "other" ? "Other" : SYSTEM_CATEGORIES.find((c) => c.id === s)?.name ?? s);
 
-let ctx, filt = { who: "", acct: "" };
+/** A category's colour, the same everywhere in Ledger. */
+export const catColour = (cat) => colour(series(cat));
+
+let ctx, open = false, filt = { acct: "" };
 
 export function initTrends(c) {
   ctx = c;
-  try { filt = { ...filt, ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch (_) {}
+  try { filt.acct = JSON.parse(localStorage.getItem(KEY) || "{}").acct ?? ""; } catch (_) {}
   const host = $("ledgerTrends");
-  host.addEventListener("click", (ev) => {
-    const b = ev.target.closest("button[data-who]"); if (!b) return;
-    filt.who = b.dataset.who; keep(); renderTrends();
-  });
+  host.addEventListener("toggle", (ev) => { if (ev.target.id === "ltAll") { open = ev.target.open; drawChart(); } }, true);
   host.addEventListener("change", (ev) => { if (ev.target.id === "ltAcct") { filt.acct = ev.target.value; keep(); renderTrends(); } });
   let w = 0;
   new ResizeObserver(() => { const nw = host.clientWidth; if (nw && nw !== w) { w = nw; drawChart(); } }).observe(host);
@@ -34,10 +34,9 @@ const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(filt)); } ca
 
 export function renderTrends() {
   const host = $("ledgerTrends"); if (!host || !ctx.people().length) return;
-  const people = ctx.people(), accounts = ctx.accounts();
-  if (filt.who && !people.some((p) => p.id === filt.who)) filt.who = "";
+  const accounts = ctx.accounts(), who = ctx.spendWho();
   if (filt.acct && !accounts.some((a) => a.id === filt.acct)) filt.acct = "";
-  const day = ctx.today(), f = { person: filt.who || null, account: filt.acct || null };
+  const day = ctx.today(), f = { person: who || null, account: filt.acct || null };
   const acc = accounts.find((a) => a.id === filt.acct);
   const per = comparePeriods(day, acc && acc.type === "credit_card" ? acc : null);
   const cmp = compareSpend(ctx.txns(), per, f);
@@ -49,43 +48,30 @@ export function renderTrends() {
     const d = Math.round(((now - before) / before) * 100);
     return d === 0 ? "same" : `${d > 0 ? "▲" : "▼"} ${Math.abs(d)}%`;
   };
-  // Small: this month vs last, one tile. Medium: the monthly chart. Large: everything (shell/board.js).
-  const size = ctx.board.sizeOf("trends"), what = per.kind === "cycle" ? "This statement so far" : "This month so far";
-  const change = diff(cmp.nowSen, cmp.beforeSen);
-  if (size === "s") { host.innerHTML = ctx.board.tile("trends", `<small id="ltTitle">${what}</small><b class="bdbig">${rm(cmp.nowSen, { whole: true })}</b><small>${rm(cmp.beforeSen, { whole: true })} by this day last time${change && change !== "new" ? ` · ${change}` : ""}</small>`, "Spending trends"); return; }
-  if (size === "m") {
-    host.innerHTML = `<div class="lhead"><h2 id="ltTitle">Spending trends</h2><span class="note">${filt.who || filt.acct ? "filtered" : "both of you"}</span></div>
-      <ul class="lleg" id="ltLeg"></ul>
-      <div class="chart ltchart" id="ltChart"></div>
-      <p class="week"><b>${rm(cmp.nowSen)}</b> ${what.toLowerCase()} · ${rm(cmp.beforeSen)} by the same day last time ${ctx.board.more("trends", "Shops and categories")}</p>`;
-    drawChart();
-    return;
-  }
-  host.innerHTML = `<div class="lhead"><h2 id="ltTitle">Spending trends</h2>${ctx.board.less("trends")}</div>
+  host.innerHTML = `<details id="ltAll"${open ? " open" : ""}><summary><h2 id="ltTitle">Six-month trend</h2><span class="note">${who ? esc(ctx.people().find((p) => p.id === who)?.name ?? "") : "Household"}</span></summary><div class="ltbody">
     <div class="ltf">
-      <div class="chips" role="group" aria-label="Whose spending">${[["", "Both"], ...people.map((p) => [p.id, p.name])].map(([id, n]) => `<button type="button" class="chip" data-who="${id}" aria-pressed="${filt.who === id}">${esc(n)}</button>`).join("")}</div>
       <select id="ltAcct" aria-label="Which card or wallet"><option value="">All cards and wallets</option>${accounts.map((a) => `<option value="${a.id}"${a.id === filt.acct ? " selected" : ""}>${esc(a.name)}</option>`).join("")}</select>
     </div>
-    <h3 class="lth">Each month</h3>
+    <h3 class="lth">Each calendar month <span class="note">PayLater on a card included</span></h3>
     <ul class="lleg" id="ltLeg"></ul>
     <div class="chart ltchart" id="ltChart"></div>
     <details class="ltnum"><summary>Show numbers</summary><div id="ltTable"></div></details>
-    <h3 class="lth">${per.kind === "cycle" ? "This statement so far vs last one" : "This month so far vs last month"}</h3>
+    ${per.kind !== "cycle" ? "" : `<h3 class="lth">This statement so far vs last one</h3>
     <p class="week"><b>${rm(cmp.nowSen)}</b> in ${days} ${days === 1 ? "day" : "days"} (${shortDate(per.now[0])} – ${shortDate(per.now[1])}) · ${rm(cmp.beforeSen)} by the same day last time</p>
     ${cmp.rows.length ? `<div class="ltcmp" role="table" aria-label="Spending by category, now and last time">
       <div class="ltrow lthead" role="row"><span role="columnheader">Category</span><span role="columnheader">Now</span><span role="columnheader">Last time</span><span role="columnheader">Change</span></div>
       ${cmp.rows.slice(0, 6).map((r) => `<div class="ltrow" role="row"><span role="cell"><i class="sw" style="--c:${colour(series(r.cat))}"></i>${esc(SYSTEM_CATEGORIES.find((c) => c.id === r.cat)?.name ?? r.cat)}</span><span role="cell">${rm(r.nowSen, { whole: true })}</span><span role="cell">${rm(r.beforeSen, { whole: true })}</span><span role="cell" class="ltd">${diff(r.nowSen, r.beforeSen)}</span></div>`).join("")}
-    </div>` : `<p class="note">Nothing logged in either stretch yet.</p>`}
+    </div>` : `<p class="note">Nothing logged in either stretch yet.</p>`}`}
     <h3 class="lth">Top shops · last ${MONTHS} months</h3>
     ${shops.length ? `<div class="ltshops">${shops.map((s) => `<div class="ltshop"><span class="ltsn">${esc(s.name)}<small>${s.n} ${s.n === 1 ? "time" : "times"}</small></span><i style="width:${Math.max(2, Math.round((s.sen / big) * 100))}%"></i><b>${rm(s.sen, { whole: true })}</b></div>`).join("")}</div>`
-      : `<p class="note">No spending logged in the last ${MONTHS} months.</p>`}`;
+      : `<p class="note">No spending logged in the last ${MONTHS} months.</p>`}</div></details>`;
   drawChart();
 }
 
 // Stacked bars: one per month, categories bottom-up in their fixed order, 2px gaps, rounded top, total above.
 function drawChart() {
   const host = $("ltChart"); if (!host || !host.clientWidth) return;
-  const f = { person: filt.who || null, account: filt.acct || null };
+  const f = { person: ctx.spendWho() || null, account: filt.acct || null };
   const rows = monthlyByCat(ctx.txns(), monthsBack(ctx.today(), MONTHS), f).map((r) => {
     const s = {};
     for (const [cat, sen] of Object.entries(r.cats)) if (sen > 0) s[series(cat)] = (s[series(cat)] ?? 0) + sen;

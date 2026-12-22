@@ -5,6 +5,7 @@ const NAMES = [
   ["#next", "Grow · My day"], ["#mealsets", "Foods & sets"], ["#meals", "Meals"], ["#diary", "Dearly"], ["#mood", "Mood"],
   ["#stocky", "Stocky"], ["#ledger", "Ledger"], ["#calendar", "Calendar"], ["#guide", "Show me how"],
   // Full addresses under a head above (checked first): a Meals tab that has its own name (22 Dec 2026).
+  ["#ledger/spending", "Ledger · Spending"], ["#ledger/cards", "Ledger · Cards"], ["#ledger/plan", "Ledger · Plan"],
   ["#meals/insights", "Meals · Insights"], ["#meals/pregnancy", "Pregnancy menu"],
 ];
 

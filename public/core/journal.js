@@ -33,8 +33,8 @@ export function pickJournal(target) {
   return true;
 }
 
-// Each journal has its own dashboard: Grow's Health shows the full person cards, Meals and Ledger show only their own
-// part of each person card under their own cards, Dearly and Stocky keep to themselves. `people` = which part of the
+// Each journal has its own dashboard: Grow's Health shows the full person cards, Meals shows only its own
+// part of each person card under its own cards, Dearly, Stocky and Ledger keep to themselves. `people` = which part of the
 // person cards shows. Grow's pages (grow, home = Health, hbview, activities, crochet, train, fitness) have Grow's header.
 export const DASH = {
   today: { line: "What deserves your attention now." }, // the app-wide Today (features/today), shared view: no chapter, no For
@@ -42,7 +42,7 @@ export const DASH = {
   baseline: { line: "What we know about each of us so far, and what's missing." },
   home: { people: "weight", line: "Our goal: both of us in the normal BMI range, 18.5 to 24.9." },
   meals: { people: "meals", line: "What we eat each day, and how it fits what we burn." },
-  ledger: { people: "ledger", line: "Where our money goes, and what's left this month." },
+  ledger: { line: "Where our money goes, and what's left this month." },
   diary: { line: "A few words a day, kept for later." },
   stocky: { line: "What's at home, and what to buy next." },
   activities: { line: "Things we're learning, making and trying." },

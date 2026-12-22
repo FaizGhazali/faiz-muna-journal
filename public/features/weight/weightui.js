@@ -74,7 +74,7 @@ function goalHtml(p, w) {
 // Each person has one card: weight and BMI on top, then a part per journal. On Weight it's the whole card;
 // Meals and Ledger move it under their own cards (showView) and CSS shows only the header and their part.
 // #people[data-journal] shows only the matching .pextra. A new journal adds its id here and fills "<id>Slot-<person>".
-const JOURNAL_PARTS = ["weight", "meals", "ledger"];
+const JOURNAL_PARTS = ["weight", "meals"];
 export function renderPeople() {
   $("people").innerHTML = people().map((p) => {
     const pts = weighIns(p), w = pts.length ? pts[pts.length - 1].weight : null;
