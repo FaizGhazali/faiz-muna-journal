@@ -29,7 +29,7 @@ let commit, me, people, entries, stock, foodsCol, setsCol, mealsCol, burnsCol, u
 let foods = [], sets = [], meals = [], burns = {};
 // The pregnancy menu (pregnancyui.js): due dates and dish swaps from each person's prefs, and the logged guide meal
 // whose grams are being typed (the meal card pops out over the page for it, then goes back).
-let db, prefsCol, dues = {}, swaps = {}, prefsReady = false, mealsReady = false, guide, guidePlate = null;
+let db, prefsCol, dues = {}, swaps = {}, prefsReady = false, mealsReady = false, foodsReady = false, setsReady = false, guide, guidePlate = null;
 // For Baseline (features/grow/, through app.js): each person's first-week start from the same prefs snapshot, whether
 // burns have arrived, and which snapshots failed. healthChanged() hears every meals / burns / prefs change.
 let since = {}, burnsReady = false, failed = {}, healthChanged = () => {};
@@ -72,7 +72,7 @@ export function initMeals(opts) {
     logDish: logGuideDish,
   });
   initLibrary({ commit, foodsCol, setsCol, stock, data: () => ({ foods, sets }), removed: (_, id) => { if (picked === id) { picked = null; rows = []; renderPlate(); } } });
-  initMealPaste({ db, foodsCol, setsCol, mealsCol, people, who, data: () => ({ foods, sets, meals, ready: mealsReady }), showDay });
+  initMealPaste({ db, foodsCol, setsCol, mealsCol, people, who, data: () => ({ foods, sets, meals, ready: mealsReady && foodsReady && setsReady }), showDay });
   wire();
 }
 export function startMeals() {
@@ -82,8 +82,8 @@ export function startMeals() {
     since = Object.fromEntries(s.docs.map((d) => [d.id, d.data().baselineSince || null]));
     prefsReady = true; failed.prefs = false; guide.draw(); refreshCalories(); healthChanged();
   }));
-  unsubs.push(onSnapshot(foodsCol, (s) => { foods = s.docs.map((d) => ({ id: d.id, ...d.data() })).sort(byName); refreshMeals(); stock.changed(); }));
-  unsubs.push(onSnapshot(setsCol, (s) => { sets = s.docs.map((d) => ({ id: d.id, ...d.data() })).sort(byName); refreshMeals(); stock.changed(); }));
+  unsubs.push(onSnapshot(foodsCol, (s) => { foods = s.docs.map((d) => ({ id: d.id, ...d.data() })).sort(byName); foodsReady = true; refreshMeals(); stock.changed(); }));
+  unsubs.push(onSnapshot(setsCol, (s) => { sets = s.docs.map((d) => ({ id: d.id, ...d.data() })).sort(byName); setsReady = true; refreshMeals(); stock.changed(); }));
   // A year and a bit: enough for the year strip and to learn usual portions.
   unsubs.push(onSnapshot(query(mealsCol, where("date", ">=", addDays(today(), -380))), (s) => { meals = s.docs.map((d) => ({ id: d.id, ...d.data() })); mealsReady = true; failed.meals = false; if (checkEdit()) redrawEditor = true; renderPicker(); renderDay(); guide.draw(); refreshCalories(); pasteLink(); stock.changed(); healthChanged(); }, () => { failed.meals = true; renderDay(); healthChanged(); }));
   unsubs.push(onSnapshot(query(burnsCol, where("date", ">=", addDays(today(), -380))), (s) => { burns = Object.fromEntries(s.docs.map((d) => [d.id, d.data()])); burnsReady = true; failed.burns = false; refreshCalories(); healthChanged(); }, () => { failed.burns = true; healthChanged(); }));
@@ -92,7 +92,7 @@ export function startMeals() {
 export const mealData = () => ({ foods, sets, meals });
 // For Today (decision 02, through app.js): which meals one person has logged today, in day order. null until loaded.
 export const mealsToday = (pid) => (mealsReady ? [...new Set(meals.filter((m) => m.person === pid && m.date === today()).map((m) => m.slot))] : null);
-export function stopMeals() { unsubs.forEach((u) => u()); unsubs = []; prefsReady = mealsReady = burnsReady = false; dues = {}; swaps = {}; since = {}; failed = {}; meals = []; burns = {}; resetPlate(); closeSheet(); resetEdit(); resetLibrary(); resetMealPaste(); openRows.clear(); flash = null; saving = false; date = today(); followToday = true; }
+export function stopMeals() { unsubs.forEach((u) => u()); unsubs = []; prefsReady = mealsReady = burnsReady = foodsReady = setsReady = false; dues = {}; swaps = {}; since = {}; failed = {}; meals = []; burns = {}; resetPlate(); closeSheet(); resetEdit(); resetLibrary(); resetMealPaste(); openRows.clear(); flash = null; saving = false; date = today(); followToday = true; }
 
 // ---------- for Baseline (features/grow/baselinedata.js, through app.js): read only, plus the watch-total writer ----------
 // Meals stays the only writer of meals and burns. `since(pid)`: undefined while prefs load, null when never started.

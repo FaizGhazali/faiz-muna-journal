@@ -10,5 +10,5 @@ date,time,meal_type,food_name,weight_g,calories_kcal,carbs_g,protein_g,fat_g
 - Use whole grams from 1 to 3000. Give calories in kcal and carbs, protein and fat in grams for the portion eaten. Use non-negative numbers with decimal points and no units, thousands separators or blank fields. Never use zero for an unknown value.
 - Prefer actual weights and label nutrition when available. For photo estimates, explain uncertain portions outside the file and ask for clarification when needed. Do not count a dish and its ingredients twice.
 - No extra columns, examples, daily totals, notes or markdown inside the file. Limit each file to 100 meals, 500 foods and 256 KB. Keep all rows of a meal together in one file.
-- Each new meal is also saved as a meal set (and new foods per 100 g), so keep food names consistent between files: the same name reuses the same food.
+- Each new meal is also saved as a meal set (and new foods per 100 g), so keep food names consistent between files: the same name reuses the same food, and the same foods reuse the same meal set.
 - Include only meals requested for this import. A previous import for the same person, date, time and type will be skipped, even if the foods have changed.

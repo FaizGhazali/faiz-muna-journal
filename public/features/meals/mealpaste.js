@@ -167,6 +167,7 @@ function reviewHtml() {
     <p class="mp-for">For ${esc(nameOf(pid))} · ${fresh.length} new · ${skipped.length} already in your log</p>
     <ul class="mp-meals">${meals}</ul>
     ${keep}
+    ${plan.reused.length ? `<p class="mp-note">Already in your meal sets, so not saved again: ${plan.reused.map(esc).join(" · ")}.</p>` : ""}
     ${plan.bad.length ? `<p class="mp-note">Not saved as foods (numbers too high per 100 g): ${plan.bad.map(esc).join(", ")}.</p>` : ""}
     ${!fresh.length && !nPre ? '<p class="mp-note">Nothing to save: these meals are already in your log.</p>' : ""}
     <p class="mp-error" role="alert">${esc(error)}</p>

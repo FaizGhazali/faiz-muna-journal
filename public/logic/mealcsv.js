@@ -98,41 +98,59 @@ export function parseMeals(text, person, today) {
   return [...groups.values()];
 }
 
-// Same food or set name, whatever the case or spacing.
-export const nameKey = s => String(s ?? "").trim().toLowerCase().replace(/\s+/g, " ");
-const SET_NAME_MAX = 60;
+// Same food or set name, whatever the case, spacing, punctuation or a plural "s" ("Nasi lemak, plain" = "nasi lemak (plain)").
+export const nameKey = s => String(s ?? "").normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{M}\p{N}.%]+/gu, " ")
+  .split(" ").map(w => w.replace(/^\.+|\.+$/g, "")).filter(Boolean)
+  .map(w => (w.length > 3 && /[^s]s$/.test(w) ? w.slice(0, -1) : w)).join(" ");
+const SET_NAME_MAX = 60, FOOD_NAME_MAX = 60; // FOOD_NAME_MAX = where readFood() cuts a name
 
 // The library foods and meal sets a CSV adds, so next time it's one tap on the meal card.
-// A food whose name is already in the library is reused (its numbers are never changed); a new one is
-// saved per 100 g from the portion. One set per distinct plate (same foods and grams), offered at that
-// meal; a plate or name already saved is skipped. newId() gives a doc id, called once per new doc, so
-// the caller can keep the plan for a retry. Returns { foods, sets, foodOf (name key → id), bad (names) }.
+// A food already in the library is reused (its numbers are never changed), found by its name or by the name a CSV
+// first gave it (csvName, kept when the family renames it); a new one is saved per 100 g from the portion.
+// One set per distinct plate, offered at that meal. A set already saved with the same foods (any order or grams) or
+// the same name is reused, never saved again. newId() gives a doc id, called once per new doc, so the caller can keep
+// the plan for a retry. Returns { foods, sets, reused (names of saved sets), foodOf (name key → id), bad (names) }.
 export function presetsFrom(entries, library, savedSets, newId, now = Date.now()) {
-  const foodOf = new Map(library.map(f => [nameKey(f.name), f.id]));
-  const foods = [], sets = [], bad = [];
-  const plates = new Set(savedSets.map(s => plateKey(s.items || [])));
-  const names = new Set(savedSets.map(s => nameKey(s.name)));
+  const foodOf = new Map();
+  const know = (name, id) => { const k = nameKey(name); if (k && !foodOf.has(k)) foodOf.set(k, id); };
+  for (const f of library) know(f.name, f.id);
+  for (const f of library) know(f.csvName, f.id);
+  // Two library foods with one name count as the same food when plates are compared.
+  const same = new Map(library.map(f => [f.id, foodOf.get(nameKey(f.name)) || f.id]));
+  const plateKey = items => [...new Set(items.map(x => same.get(x.food) || x.food))].sort().join("|");
+  const foods = [], sets = [], bad = [], reused = new Set();
+  const plates = new Map(), names = new Map(); // key → the saved set's name, or null for one this file adds
+  for (const s of savedSets) {
+    if (s.items?.length) plates.set(plateKey(s.items), s.name);
+    names.set(nameKey(s.name), s.name);
+  }
   for (const { body } of entries) for (const it of body.items) {
     const k = nameKey(it.name);
     if (foodOf.has(k) || bad.includes(it.name)) continue;
+    // Foods imported before csvName was kept have long names cut short.
+    const cut = it.name.length > FOOD_NAME_MAX && foodOf.get(nameKey(it.name.slice(0, FOOD_NAME_MAX)));
+    if (cut && library.some(f => f.id === cut && !f.csvName)) { foodOf.set(k, cut); continue; }
     const { food } = readFood({ name: it.name, ...it.csvPer100 });
     if (!food) { bad.push(it.name); continue; }
     const id = newId();
-    foods.push({ id, body: { ...food, from: "csv", created: now, updated: now } });
+    foods.push({ id, body: { ...food, from: "csv", csvName: it.name, created: now, updated: now } });
     foodOf.set(k, id);
   }
   for (const { body } of entries) {
     const items = body.items.map(it => ({ food: foodOf.get(nameKey(it.name)), g: it.g }));
     if (items.some(x => !x.food)) continue;
     const name = (body.items.length === 1 ? body.items[0].name : body.name).slice(0, SET_NAME_MAX).trim();
-    const pk = plateKey(items);
-    if (plates.has(pk) || names.has(nameKey(name))) continue;
-    plates.add(pk); names.add(nameKey(name));
+    const pk = plateKey(items), nk = nameKey(name);
+    if (plates.has(pk) || names.has(nk)) {
+      const old = plates.get(pk) || names.get(nk);
+      if (old) reused.add(old);
+      continue;
+    }
+    plates.set(pk, null); names.set(nk, null);
     sets.push({ id: newId(), body: { name, items, slots: [body.slot], from: "csv", created: now, updated: now } });
   }
-  return { foods, sets, foodOf, bad };
+  return { foods, sets, reused: [...reused], foodOf, bad };
 }
-const plateKey = items => items.map(x => x.food + ":" + Math.round(x.g)).sort().join("|");
 
 // The meals pointing at the library foods, so usual grams are learned from imports too.
 // Each item keeps its own csvPer100, so a later edit still uses the file's numbers.

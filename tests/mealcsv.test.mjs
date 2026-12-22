@@ -81,3 +81,27 @@ test("imports become library foods and meal sets, reusing names already saved", 
   const again = presetsFrom(entries, foods, plan.sets.map(s => ({ id: s.id, ...s.body })), () => "x");
   assert.equal(again.foods.length + again.sets.length, 0);
 });
+
+test("importing again after deleting the meal reuses the saved set and foods", async () => {
+  const { presetsFrom } = await import("../public/logic/mealcsv.js");
+  const row = (name, g = 100) => `2026-12-20,13:00,lunch,"${name}",${g},150,10,10,5`;
+  const file = (...rows) => parse([header, ...rows].join("\n"));
+  const long = "Nasi goreng kampung with fried egg, anchovies and plenty of water spinach";
+  let n = 0;
+  const id = () => "n" + n++;
+  const first = presetsFrom(file(row("Grilled chicken"), row(long)), [], [], id);
+  const foods = first.foods.map(f => ({ id: f.id, ...f.body })), sets = first.sets.map(s => ({ id: s.id, ...s.body }));
+  assert.equal(sets.length, 1);
+  const nothingNew = (entries, lib = foods, saved = sets) => {
+    const p = presetsFrom(entries, lib, saved, id);
+    assert.deepEqual([p.foods.length, p.sets.length, p.reused], [0, 0, [saved[0].name]]);
+  };
+  nothingNew(file(row("Grilled chicken"), row(long)));
+  nothingNew(file(row(long, 180), row("grilled chicken.", 120))); // other order, grams and punctuation
+  // Set and foods renamed since: still found.
+  nothingNew(file(row("Grilled chicken"), row(long)), foods.map((f, i) => ({ ...f, name: "Mine " + i })), [{ ...sets[0], name: "My lunch" }]);
+  // Foods saved before csvName, with the long name cut short.
+  nothingNew(file(row("Grilled chicken"), row(long)), foods.map(({ csvName, ...f }) => f), [{ ...sets[0], name: "My lunch" }]);
+  // A really different plate is still its own set.
+  assert.equal(presetsFrom(file(row("Grilled chicken"), row("Papaya")), foods, sets, id).sets.length, 1);
+});
