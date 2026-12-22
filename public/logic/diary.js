@@ -144,10 +144,11 @@ export const byDate = (list) => {
   for (const e of live(list).sort(newestFirst)) out.set(e.date, [...(out.get(e.date) || []), e]);
   return out;
 };
-// Seven days ending on the picked one: [{ date, n (entries) }].
-export function weekStrip(list, date) {
+// The sliding strip: `count` days back from today, newest first: [{ date, n (entries) }]. Always starts at today, so
+// picking an older day never hides the later ones.
+export function dayStrip(list, today, count) {
   const by = byDate(list);
-  return Array.from({ length: 7 }, (_, i) => addDays(date, i - 6)).map((d) => ({ date: d, n: by.get(d)?.length || 0 }));
+  return Array.from({ length: count }, (_, i) => addDays(today, -i)).map((d) => ({ date: d, n: by.get(d)?.length || 0 }));
 }
 // Every photo, newest entry first, in the order the entry keeps them: [{ entry, id, date, i, n }].
 export const gallery = (list) => live(list).sort(newestFirst).flatMap((e) => (e.photos || []).map((id, i, all) => ({ entry: e.id, id, date: e.date, i: i + 1, n: all.length })));

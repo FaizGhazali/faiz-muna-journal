@@ -375,7 +375,7 @@ test("holiday tags: searchable and filterable across years", () => {
 });
 
 // ---------- Dearly's pages (22 Dec 2026) ----------
-import { dearlyTab, weekStrip, gallery, byDate, hasDraft, pickDraft } from "../public/logic/diary.js";
+import { dearlyTab, dayStrip, gallery, byDate, hasDraft, pickDraft } from "../public/logic/diary.js";
 
 test("dearlyTab: which tab a page belongs to", () => {
   assert.equal(dearlyTab("diary", "#diary"), "journal");
@@ -386,11 +386,11 @@ test("dearlyTab: which tab a page belongs to", () => {
   assert.equal(dearlyTab("meals", "#meals"), null);
 });
 
-test("weekStrip: seven days ending on the picked one, deleted entries not counted", () => {
+test("dayStrip: today first, back in time across the year, deleted entries not counted", () => {
   const list = [{ id: "a", date: "2026-12-31" }, { id: "b", date: "2026-12-31" }, { id: "c", date: "2027-01-02", deleted: 1 }];
-  const s = weekStrip(list, "2027-01-02");
-  assert.deepEqual([s.length, s[0].date, s[6].date], [7, "2026-12-27", "2027-01-02"]);
-  assert.deepEqual(s.map((d) => d.n), [0, 0, 0, 0, 2, 0, 0]);
+  const s = dayStrip(list, "2027-01-02", 7);
+  assert.deepEqual([s.length, s[0].date, s[6].date], [7, "2027-01-02", "2026-12-27"]);
+  assert.deepEqual(s.map((d) => d.n), [0, 0, 2, 0, 0, 0, 0]);
   assert.deepEqual(byDate(list).get("2026-12-31").map((e) => e.id).sort(), ["a", "b"]);
 });
 

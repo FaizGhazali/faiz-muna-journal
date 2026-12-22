@@ -3933,7 +3933,16 @@ details > summary, .dy-fail summary, .sk-part summary, .sh-fold summary, .cal-mo
 .dy-rprev { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 14px; line-height: 1.45; color: var(--muted); overflow-wrap: anywhere }
 .dy-more { justify-self: center; min-height: 44px }
 /* Journal */
-.dy-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px }
+.dy-striphead { display: flex; align-items: center; gap: 8px; min-height: 44px; margin-bottom: -8px }
+.dy-striphead b { margin-right: auto; font-size: 15px }
+.dy-striphead .mini { min-height: 44px; min-width: 44px }
+@media (hover: none) { .dy-striphead .dy-slide { display: none } } /* a finger slides the strip itself */
+/* Reversed: today is the start, so older days join on the left without moving anything. Part of a day peeks in at the edge. */
+.dy-week { display: flex; flex-direction: row-reverse; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; padding: 3px 0 }
+.dy-week::-webkit-scrollbar { display: none }
+.dy-week button { flex: 0 0 clamp(44px, 15.2%, 72px) }
+.dy-week button:focus-visible { outline-offset: -2px }
+.dy-older { flex: none; display: grid; place-items: center; min-height: 64px; padding: 0 14px }
 .dy-week button { display: grid; justify-items: center; align-content: center; gap: 2px; min-height: 64px; padding: 6px 0; border: 0; border-radius: 13px; background: none; color: var(--ink); line-height: 1.2 }
 .dy-week button:hover { background: var(--accent-soft) }
 .dy-week small { font-size: 13px; font-weight: 500; color: var(--muted) }
