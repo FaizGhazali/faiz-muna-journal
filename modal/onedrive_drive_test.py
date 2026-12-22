@@ -46,4 +46,7 @@ assert d.NAME_OK.match("2026-12-18 Zayn é growth DjIFak4x.jpg")
 assert not d.NAME_OK.match("../x.jpg") or ".." in "../x.jpg"
 assert not d.NAME_OK.match("Dearly/x.jpg")
 assert not d.NAME_OK.match("x.png")
+assert d.redirect_refused("invalid_request: The provided value for the input parameter &#39;redirect_uri&#39; is not valid. The expected")
+assert not d.redirect_refused("<title>Sign in to your Microsoft account</title>") and not d.redirect_refused("")
+assert d.CALLBACK.startswith("https://") and d.CALLBACK.endswith("/callback")
 print("onedrive_drive helpers: all checks passed")

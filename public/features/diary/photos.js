@@ -32,7 +32,8 @@ const renameItem = (item, name) => B().rename(item, name);
 export const viaServer = () => dr.available();
 export const useOneDrive = () => B().available() && !S.demo;
 export const onedriveOn = () => useOneDrive() && connected();
-export const reconnect = () => B().connect(location.hash);
+// Says why when it can't start (offline, or the server knows Microsoft would refuse it) instead of doing nothing.
+export const reconnect = async () => { try { await B().connect(location.hash); } catch (e) { toast(e.message, { kind: "error" }); } };
 
 // ---------- this phone's copy ----------
 const keyOf = (id, size) => `${location.origin}/__dearly/${encodeURIComponent(id)}/${size}`;

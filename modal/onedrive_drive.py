@@ -24,6 +24,7 @@ Setup (docs/onedrive-setup.md, "The family server"):
 """
 import base64
 import hashlib
+import html
 import json
 import os
 import re
@@ -46,6 +47,9 @@ ORIGINS = [
 CLIENT_ID = "74f1dd19-aec4-4814-a0a6-3122cd8dd330"  # the same Entra app as public/shell/onedrive.js
 AUTH = "https://login.microsoftonline.com/common/oauth2/v2.0"
 GRAPH = "https://graph.microsoft.com/v1.0/me/drive"
+# Where Microsoft sends the browser back. Written out, not worked out from the request, because it must be exactly the
+# address registered in Entra (docs/onedrive-setup.md). If the server's address ever changes, change both.
+CALLBACK = "https://faizghazali21--journal-onedrive-web.us-east.modal.run/callback"
 SCOPE = "Files.ReadWrite.AppFolder offline_access"
 FOLDER = "Dearly"                 # everything this server reads or writes sits under Apps/Our Journal/Dearly
 PATH_OK = re.compile(r"^Dearly/[\w\- ./]{1,200}\.jpe?g$")
@@ -73,6 +77,12 @@ def safe_back(back: str) -> str:
 
 def return_url(origin: str, back: str, result: str) -> str:
     return f"{origin}/?drive={result}{safe_back(back)}"
+
+
+def redirect_refused(page: str) -> bool:
+    """Microsoft's "redirect_uri is not valid" page: CALLBACK isn't registered in Entra."""
+    text = html.unescape(page or "")
+    return bool(re.search(r"input parameter 'redirect_uri' is not valid", text)) or "AADSTS50011" in text
 
 
 def under_folder(item: dict) -> bool:
@@ -115,8 +125,15 @@ def web():
             raise HTTPException(403, "not this family")
         return pid
 
-    def redirect_uri(request: Request) -> str:
-        return f"https://{request.url.hostname}/callback"
+    def callback_refused(query: str) -> bool:
+        """Asks Microsoft's personal-account sign-in whether it takes CALLBACK, before anyone is sent there (22 Dec 2026:
+        it wasn't registered and the person was left on Microsoft's error page). Unsure = let them through."""
+        try:
+            r = requests.get(f"{AUTH.replace('/common/', '/consumers/')}/authorize?{query}", timeout=10,
+                             headers={"User-Agent": "Mozilla/5.0", "Accept-Language": "en"})
+            return redirect_refused(r.text)
+        except requests.RequestException:
+            return False
 
     # ---- the stored connection ----
     def connection():
@@ -189,9 +206,12 @@ def web():
             raise HTTPException(403, "unknown app address")
         state, verifier = secrets.token_urlsafe(24), secrets.token_urlsafe(48)
         challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
-        store[f"state:{state}"] = {"pid": pid, "verifier": verifier, "origin": origin, "back": safe_back(body.get("back", "")), "exp": time.time() + STATE_TTL}
-        q = urllib.parse.urlencode({"client_id": CLIENT_ID, "response_type": "code", "redirect_uri": redirect_uri(request), "scope": SCOPE,
+        q = urllib.parse.urlencode({"client_id": CLIENT_ID, "response_type": "code", "redirect_uri": CALLBACK, "scope": SCOPE,
                                     "state": state, "code_challenge": challenge, "code_challenge_method": "S256", "prompt": "select_account"})
+        if await run_in_threadpool(callback_refused, q):
+            print("connect refused: CALLBACK isn't registered in Entra")
+            raise HTTPException(503, "OneDrive isn't set up with Microsoft yet: the photo server's address needs adding in Microsoft Entra. New photos wait safely on this phone.")
+        store[f"state:{state}"] = {"pid": pid, "verifier": verifier, "origin": origin, "back": safe_back(body.get("back", "")), "exp": time.time() + STATE_TTL}
         print(f"connect started by {pid}")
         return {"url": f"{AUTH}/authorize?{q}"}
 
@@ -204,7 +224,7 @@ def web():
         if q.get("error") or not q.get("code"):
             return RedirectResponse(return_url(st["origin"], st["back"], "cancelled"), 303)
         try:
-            token_from({"grant_type": "authorization_code", "code": q["code"], "code_verifier": st["verifier"], "redirect_uri": redirect_uri(request)})
+            token_from({"grant_type": "authorization_code", "code": q["code"], "code_verifier": st["verifier"], "redirect_uri": CALLBACK})
         except HTTPException:
             return RedirectResponse(return_url(st["origin"], st["back"], "failed"), 303)
         store["conn"] = {**connection(), "since": int(time.time()), "by": st["pid"]}

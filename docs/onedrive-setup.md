@@ -119,6 +119,10 @@ secret `onedrive` holds its random `TOKEN_KEY` (it encrypts the stored Microsoft
 4. Save. (No client secret is needed, so nothing expires. If you'd rather use one, add `MS_CLIENT_SECRET` to the
    Modal secret `onedrive`, add the redirect under the **Web** platform instead, and redeploy.)
 
+Until this is done, Connect says "OneDrive isn't set up with Microsoft yet" and stays in the journal: the server asks
+Microsoft first (`callback_refused()`). The address is `CALLBACK` in `modal/onedrive_drive.py`; if the server ever moves,
+change it there and in Entra.
+
 **Then, in the app:** Settings › OneDrive › **Connect the family OneDrive**, and sign in with the **same Microsoft
 account** the first photos went to (its files keep their ids). Either of you can do it; it's for both.
 
