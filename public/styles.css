@@ -1546,7 +1546,12 @@ button.mini.primary, a.btn.mini.primary { color: var(--on-accent); font-weight: 
 .lcat { display: grid; grid-template-columns: minmax(0, 9em) minmax(0, 1fr) auto; gap: 8px; align-items: center; font-size: 14px; font-variant-numeric: tabular-nums }
 .lcat span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .lcat i { display: block; height: 8px; border-radius: 99px; background: var(--accent) }
-.lowed { margin: 0; font-size: 14px; padding: 8px 12px; border-radius: 12px; background: var(--accent-soft) }
+/* The last statement on a card: what's still to pay, then how it got there. */
+.lbill { padding: 14px 16px 4px; border-radius: var(--r-ctl); background: var(--accent-soft) }
+.lbill-top { margin: 0 0 10px; display: grid; gap: 2px }
+.lbill-top small { color: var(--muted) }
+.lbill-top b { font: 550 32px/1.1 var(--display); letter-spacing: -.02em; font-variant-numeric: tabular-nums }
+.lnexth { margin: 6px 0 0; font-size: 16px }
 .limport { display: grid; gap: 14px; align-content: start }
 .limp { margin-left: auto }
 .llast { margin-top: -8px }

@@ -359,3 +359,23 @@ test("setelFeeBps: the newest top-up's fee rate, else null", () => {
   ];
   assert.equal(Math.round(setelFeeBps(t)), 108);
 });
+
+test("a rebate credited after the statement lowers what's still to pay, not the next statement", () => {
+  const card = { ...CARD, openingDate: "2026-12-20", openingSen: 300000 };
+  const t = (o) => ({ account: card.id, spentBy: "p1", date: "2026-12-21", posted: "2026-12-21", cat: "groceries", ...o });
+  const spend = t({ type: "purchase", amountSen: 895 }), rebate = t({ type: "rebate_credit", amountSen: -6700 });
+  const view = (txns) => cycleView(card, { txns, day: "2026-12-22" });
+  let v = view([spend, rebate]);
+  assert.deepEqual([v.owedSen, v.balanceSen, v.last.rebateSen, v.last.rebateAt, v.last.paidSen, v.last.real], [293300, 895, 6700, "2026-12-21", 0, true]);
+  // Paid what it asks for: nothing left, and the next statement is still only the new spending.
+  v = view([spend, rebate, t({ type: "payment", amountSen: -293300 })]);
+  assert.deepEqual([v.owedSen, v.balanceSen], [0, 895]);
+  // Paid the full statement as well: now there really is credit.
+  v = view([spend, rebate, t({ type: "payment", amountSen: -300000 })]);
+  assert.deepEqual([v.owedSen, v.balanceSen], [0, 895 - 6700]);
+  // A refund bigger than the new spending comes off what's owed; a smaller one off the new spending.
+  v = view([spend, t({ type: "refund", amountSen: -5000 })]);
+  assert.deepEqual([v.owedSen, v.balanceSen], [300000 - 4105, 0]);
+  v = view([spend, t({ type: "refund", amountSen: -500 })]);
+  assert.deepEqual([v.owedSen, v.balanceSen], [300000, 395]);
+});

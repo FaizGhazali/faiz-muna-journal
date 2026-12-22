@@ -67,6 +67,11 @@ test("rebate history says what came in, short, missing or still on its way", () 
   assert.deepEqual(rebateHistory({ ...card, id: "b" }, { cycles, rebates, txns }), []);
 });
 
+test("a rebate for a statement nobody imported still shows as received", () => {
+  const card = { id: "a", statementDay: 20, dueDay: 10 }, t = buy({ type: "rebate_credit", date: "2026-12-21", posted: "2026-12-21", amountSen: -6700 });
+  assert.deepEqual(rebateHistory(card, { txns: [t] }).map((r) => [r.statement, r.status, r.creditedSen, r.expectedSen]), [["2026-12-20", "credited", 6700, null]]);
+});
+
 test("the month picker only offers whole months this phone has", () => {
   const txns = [buy({ date: "2026-10-20" }), buy({ date: "2026-11-24" }), buy({ date: "2026-12-10" })];
   assert.deepEqual(monthsLoaded(txns, "2026-12-16", 25, "2026-10-01"), ["2026-12", "2026-11"]);

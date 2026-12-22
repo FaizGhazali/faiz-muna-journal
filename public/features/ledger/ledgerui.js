@@ -509,9 +509,10 @@ function renderCards() {
     const open = `<section class="panel lcard" id="lcard-${a.id}" data-card="card:${a.id}" data-title="${esc(a.name)}${v.program ? " rebate" : ""}">`;
     const head = `<div class="lhead"><h2>${esc(a.name)}</h2>${a.last4 ? `<span class="note">··${esc(a.last4)}</span>` : ""}<span class="lbtnrow"><button type="button" class="mini" data-lrules="${a.id}">${ico("sliders")} Rules</button><button type="button" class="mini" data-limport="${a.id}">${ico("file")} Import statement</button></span></div>
       <p class="lcycle">${shortDate(v.cycle.start)} – ${shortDate(v.cycle.statement)} · <b>${v.daysLeft === 0 ? "statement today" : `${v.daysLeft} ${v.daysLeft === 1 ? "day" : "days"} to statement`}</b> · due ${shortDate(v.cycle.due)}</p>
-      ${last ? `<p class="note llast">Last statement ${shortDate(last.statement)}: <b>${last.balanceSen == null ? "–" : rm(last.balanceSen)}</b>${lastReb ? ` · rebate <b>${rm(lastReb.totalSen)}</b> (${esc(lastReb.tierLabel)} tier)` : ""} ✓</p>` : ""}`;
+      ${last?.statement === v.last.statement ? `<p class="note llast">Last statement ${shortDate(last.statement)}: <b>${last.balanceSen == null ? "–" : rm(last.balanceSen)}</b>${lastReb ? ` · rebate <b>${rm(lastReb.totalSen)}</b> (${esc(lastReb.tierLabel)} tier)` : ""} ✓</p>` : ""}
+      ${lastBill(v)}<h3 class="lnexth">Next statement, ${shortDate(v.cycle.statement)}</h3>`;
     if (!v.program) return `${open}${head}
-      <div class="stats"><div class="stat"><small>Next statement so far</small><b>${rm(v.balanceSen)}</b></div></div>
+      <div class="stats"><div class="stat"><small>${v.balanceSen < 0 ? "In credit" : "So far"}</small><b>${rm(Math.abs(v.balanceSen))}</b></div></div>
       <p class="note">No rebate rules for this card yet. Tap Rules to add them.</p></section>`;
     const p = v.program, r = v.rebate, top = p.tiers.at(-1).minSen;
     const max = Math.max(top * 1.25, v.balanceSen * 1.05, 1), at = (sen) => Math.max(0, Math.min(100, (sen / max) * 100));
@@ -519,7 +520,7 @@ function renderCards() {
     const gs = withEligible(r.tier > 0 || !p.tiers[1] ? r : computeRebate(p, { txns: v.txns, balanceSen: p.tiers[1].minSen }));
     return `${open}${head}
       <div class="stats">
-        <div class="stat"><small>Next statement so far</small><b>${rm(v.balanceSen, { whole: true })}</b><i>.${String(Math.abs(v.balanceSen) % 100).padStart(2, "0")}</i></div>
+        <div class="stat"><small>${v.balanceSen < 0 ? "In credit" : "So far"}</small><b>${rm(Math.abs(v.balanceSen), { whole: true })}</b><i>.${String(Math.abs(v.balanceSen) % 100).padStart(2, "0")}</i></div>
         <div class="stat"><small>Rebate so far</small><b>${rm(r.totalSen, { whole: true })}</b></div>
         <span class="pill" style="--c:${tierColor(p, r.tier)}">${r.tierLabel} tier</span>
       </div>
@@ -527,7 +528,6 @@ function renderCards() {
         <div class="lbarbg"><i style="width:${at(v.balanceSen)}%;--c:${tierColor(p, r.tier)}"></i></div>
         ${p.tiers.slice(1).map((t, i) => `<span class="ltick" style="left:${at(t.minSen)}%"><em>${rm(t.minSen, { whole: true })}</em><small>${tierLabel(p.tiers[i + 1])}</small></span>`).join("")}
       </div>
-      ${v.owedSen > 0 ? `<p class="lowed">Last statement: <b>${rm(v.owedSen)}</b> to pay by ${shortDate(v.prevDue)}. Paying it is fine any time; it's left out above.</p>` : ""}
       ${v.next ? `<p class="lnext"><b>${rm(v.next.needSen)}</b> more on the statement to reach ${v.next.label}.${r.tier === 0 && v.txns.some((t) => t.type === "payment" && t.date <= v.cycle.statement) ? ` Paying before ${shortDate(v.cycle.statement)} lowers it.` : ""}</p>` : `<p class="lnext">Top tier. Nice.</p>`}
       <div class="lgroups">${gs.groups.map((g) => `<div class="lgroup">
         <div class="lgline"><span>${esc(groupName(g))}</span><b>${r.tier > 0 ? `${rm(g.finalSen)}` : `<small>at ${tierLabel(p.tiers[1])}:</small> ${rm(g.finalSen)}`}</b></div>
@@ -541,6 +541,19 @@ function renderCards() {
       ${historyHtml(a)}
     </section>`;
   }).join("");
+}
+// The last statement: what it said, less what's been paid and the rebate that came in = what's still to pay.
+function lastBill(v) {
+  const l = v.last, back = l.sen - l.paidSen - l.rebateSen - v.owedSen;
+  if (l.sen <= 0 && !l.rebateSen) return "";
+  const row = (name, sen, { note = "", minus = false, cls = "" } = {}) => `<div class="lm-reb"><span class="lpbn"><b>${name}</b>${note ? `<small>${note}</small>` : ""}</span><b class="lpba ${cls}">${minus ? "−" : ""}${rm(sen)}</b></div>`;
+  return `<section class="lbill" aria-label="Last statement">
+    <p class="lbill-top"><small>${v.owedSen > 0 ? `Still to pay by ${shortDate(l.due)}` : "Last statement"}</small><b>${v.owedSen > 0 ? rm(v.owedSen) : "All paid ✓"}</b></p>
+    ${l.sen > 0 ? row(`${shortDate(l.statement)} statement`, l.sen, { note: l.real ? "" : "Added up from what's logged. Import the statement for the bank's own figure." }) : ""}
+    ${l.rebateSen ? row("Cash rebate received", l.rebateSen, { note: shortDate(l.rebateAt), minus: true, cls: "ok" }) : ""}
+    ${l.paidSen ? row("Paid", l.paidSen, { minus: true }) : ""}
+    ${v.owedSen > 0 && back > 0 ? row("Refunds", back, { minus: true, cls: "ok" }) : ""}
+  </section>`;
 }
 // What's owed on every credit card together (last statement still to pay + everything since), and adding another one.
 function cardsTop(cards, rest, day) {

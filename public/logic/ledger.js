@@ -249,11 +249,17 @@ export function cycleView(account, { programs = [], cycles = {}, txns = [], day 
   const prevSen = openingBalance(account, cycles, mine, cycle.statement);
   // owedSen: last statement still to pay (by prevDue). balanceSen: the statement to expect once that's paid.
   const owedSen = owedPrev(prevSen, inCycle), balanceSen = expectedBalance(prevSen, inCycle);
-  const prevDue = cycleOf(account, prevStatement(account, cycle.statement)).due;
+  const prevCycle = cycleOf(account, prevStatement(account, cycle.statement)), prevDue = prevCycle.due;
+  const came = (type) => inCycle.filter((t) => t.type === type), total = (list) => Math.abs(list.reduce((s, t) => s + t.amountSen, 0));
+  // The last statement line by line: what it said, paid since, rebate credited since. prevReal = the bank's own figure
+  // (an imported statement or the balance typed with the card), not one added up from what's logged.
+  const last = { statement: prevCycle.statement, due: prevDue, sen: prevSen, paidSen: total(came("payment")), rebateSen: total(came("rebate_credit")),
+    rebateAt: came("rebate_credit").map(cycleDate.bind(null, account)).sort().at(-1) ?? null,
+    real: cycles[prevCycle.id]?.balanceSen != null || prevCycle.statement === account.openingDate };
   const program = programs.find((p) => p.id === account.program) ?? programFor(programs, account.id, cycle.statement);
   const rebate = program ? computeRebate(program, { txns: inCycle, balanceSen }) : null;
   return {
-    cycle, prevSen, owedSen, prevDue, balanceSen, txns: inCycle, program, rebate,
+    cycle, prevSen, owedSen, prevDue, last, balanceSen, txns: inCycle, program, rebate,
     daysLeft: daysBetween(day, cycle.statement), next: program ? toNextTier(program, balanceSen) : null,
     safeSen: program ? owedSen + safeToPay(program, balanceSen) : null,
     risky: inCycle.filter((t) => nearCutoff(account, t)),
@@ -438,8 +444,14 @@ export function safeToPay(program, balanceSen) {
 }
 
 // What's still unpaid from the last statement. It falls due inside this cycle (CIMB: due 10th, statement 20th),
-// so paying it is never "early": the projection assumes it's paid in full by its due date.
-export const owedPrev = (prevSen, txns) => Math.max(0, prevSen + txns.filter((t) => t.type === "payment").reduce((s, t) => s + t.amountSen, 0));
+// so paying it is never "early": the projection assumes it's paid in full by its due date. A rebate credited since
+// comes off it, and so do refunds bigger than what's been bought since: money the bank gave back lowers what you owe
+// now, never the next statement below zero while this one is unpaid (Faiz, 22 Dec 2026).
+export function owedPrev(prevSen, txns) {
+  const off = (t) => t.type === "payment" || t.type === "rebate_credit";
+  const sum = (list) => list.reduce((s, t) => s + t.amountSen, 0);
+  return Math.max(0, prevSen + sum(txns.filter(off)) + Math.min(0, sum(txns.filter((t) => !off(t)))));
+}
 
 // The statement balance to expect: what's posted so far, with the last statement paid off on time.
 export const expectedBalance = (prevSen, txns) => projectedBalance(prevSen, txns) - owedPrev(prevSen, txns);

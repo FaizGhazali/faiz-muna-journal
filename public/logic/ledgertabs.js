@@ -68,10 +68,13 @@ export function lastPaidWith(txns, shop, person, accountIds) {
 // ---------- rebates that came in ----------
 /** A card's closed statements, newest first, each with the rebate it earned (worked out when it closed) and what the bank
  *  credited in the cycle after it. status: credited | short | more | missing (the next statement is in and has none) |
- *  waiting (the next statement isn't in yet) | none (nothing was due). expectedSen null = no rebate rules then. */
+ *  waiting (the next statement isn't in yet) | none (nothing was due). expectedSen null = no rebate rules then.
+ *  A rebate that came in for a statement nobody imported is listed too (credited, nothing to compare it with). */
 export function rebateHistory(account, { cycles = {}, rebates = {}, txns = [] }) {
   const credits = txns.filter((t) => t.account === account.id && t.type === "rebate_credit");
-  return Object.values(cycles).filter((c) => c.account === account.id && c.status === "closed")
+  const closed = Object.values(cycles).filter((c) => c.account === account.id && c.status === "closed"), known = new Set(closed.map((c) => c.id));
+  const others = new Map(credits.map((t) => cycleOf(account, addDays(cycleForTxn(account, t).start, -1))).filter((c) => !known.has(c.id)).map((c) => [c.id, c]));
+  return [...closed, ...others.values()]
     .sort((a, b) => b.statement.localeCompare(a.statement))
     .map((c) => {
       const next = cycleOf(account, addDays(c.statement, 1)), got = credits.filter((t) => cycleForTxn(account, t).id === next.id);
