@@ -63,7 +63,7 @@ export const FEATURES = [
     need: "Prices come from what you've bought or seen. Shared by both of you.",
     aliases: ["harga", "murah", "banding harga", "price"],
     words: "price prices compare cheapest sale wishlist shop", open: "go", destination: "#stocky/prices", access: "signedIn" },
-  { id: "sets", icon: "bowl", journal: "meals", title: "Meal sets", blurb: "Foods you often eat together, saved as one set, plus your food list.",
+  { id: "sets", icon: "bowl", journal: "meals", title: "Foods & sets", blurb: "Meals, then the Foods & sets tab: foods you often eat together, saved as one set, plus your food list.",
     need: "Sets and foods are shared by both of you.",
     aliases: ["set makanan", "set", "resipi"],
     words: "meal sets foods portion recipe cooked bought library", open: "go", destination: "#mealsets", access: "signedIn" },
@@ -129,6 +129,19 @@ export const FEATURES = [
   { id: "backup", icon: "save", journal: "app", title: "Back up the journal", blurb: "Settings (top right, or ⋯ on the round button), then Backup: Save backup makes one file of the whole journal; Load backup adds it back without deleting anything.",
     aliases: ["sandaran", "backup", "simpan fail"],
     words: "backup save file export restore load json copy", open: null, destination: null, access: "signedIn" },
+  // Added 22 Dec 2026: Meals' local views (Paste CSV, Insights, Pregnancy menu). Last in the list, as above.
+  { id: "mealcsv", icon: "file", journal: "meals", title: "Paste meal CSV", blurb: "Meals: paste the rows an AI or spreadsheet made, check them, then save. Meals already imported are skipped.",
+    need: "Your own meals, with For on you. Needs a connection.",
+    aliases: ["paste csv", "csv", "paste meal", "import meal csv", "tampal csv", "tampal makanan"],
+    words: "paste csv meal import rows spreadsheet ai table copy review save meals breakfast lunch dinner snack", open: "go", destination: "#meals/paste", access: "self" },
+  { id: "mealinsights", icon: "chart", journal: "meals", title: "Meal insights", blurb: "Meals, then Insights: your calories over 14 days or a year, against your range, with the watch burn.",
+    need: "Shared by both of you: each person sees their own numbers.",
+    aliases: ["calorie history", "calorie trend", "sejarah kalori"],
+    words: "insights calories kcal history graph year range burn watch intake trend", open: "go", destination: "#meals/insights", access: "signedIn" },
+  { id: "pregnancymenu", icon: "heart", journal: "meals", title: "Pregnancy menu", blurb: "Meals, then the pregnancy menu: this week's meals, one tap to log them, and a list to shop for.",
+    need: "Shown when someone is following it. Browse it any time from Meals.",
+    aliases: ["pregnancy menu", "expecting", "menu hamil", "ibu mengandung"],
+    words: "pregnancy pregnant expecting due menu week meals safe shop groceries hamil mengandung", open: "go", destination: "#meals/pregnancy", access: "signedIn" },
 ];
 
 // Search with nothing typed is a directory (decided 21 Dec 2026): "Browse by journal", one closed group per journal in

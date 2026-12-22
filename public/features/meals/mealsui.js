@@ -1,20 +1,22 @@
-// The Meals journal page (#meals view): pick a saved meal set, check the grams, add it to a meal.
-// Also the food library (per 100 g) and the meal sets. Maths lives in meals.js; data model is described there.
+// The Meals journal: its tabs (Daily log #meals, Foods & sets #mealsets, Insights #meals/insights), the Daily log, the
+// Add meal sheet (pick a saved set, check the grams, add it) and Insights (calories against the range). The library is
+// mealslib.js, the CSV sheet mealpaste.js, the menu pregnancyui.js, changing a logged meal mealedit.js.
+// Maths lives in logic/meals.js; the data model is described there. Everything shows whoever "For" shows.
 import { spot, hasSpot } from "../../core/spots.js";
-import { collection, doc, setDoc, deleteDoc, writeBatch, onSnapshot, query, where, runTransaction } from "../../core/fs.js";
-import { parseMeals, pastedCsv, saveNewMeals, presetsFrom, linkFoods } from "../../logic/mealcsv.js";
+import { collection, doc, setDoc, deleteDoc, writeBatch, onSnapshot, query, where } from "../../core/fs.js";
+import { initMealPaste, openMealPaste, resetMealPaste } from "./mealpaste.js";
+import { initLibrary, renderLibrary, editLibrary, resetLibrary, costLine } from "./mealslib.js";
 import { initPregnancy } from "./pregnancyui.js";
 import { guideStats } from "../../logic/pregnancy.js";
 import { scansOf, freshLean } from "../../logic/body.js"; // a recent scale scan's fat-free mass for the resting burn
-import { SLOTS, LEARN_AFTER, slotAt, portion, total, dayTotal, plateOf, rowFor, logItems, rankSets, readFood, fitsSlot, burnOf, intakeRange, canEstimate, weightOn, verdict, shadeOf, yearStats, readBurn, BURN_MIN, BURN_MAX } from "../../logic/meals.js";
+import { SLOTS, LEARN_AFTER, slotAt, portion, total, dayTotal, plateOf, rowFor, logItems, rankSets, fitsSlot, missingMeal, mealTime, mealOrder, daySummary, burnOf, intakeRange, canEstimate, weightOn, verdict, shadeOf, yearStats, readBurn, BURN_MIN, BURN_MAX } from "../../logic/meals.js";
 
-import { money, SERVES_MAX } from "../../logic/stocky.js";
 import { ico } from "../../core/icons.js";
 import { offerWidget } from "../../shell/widget.js";
 import { confirmDelete } from "../../core/confirm.js";
 import { toast } from "../../core/toast.js";
-import { canEdit, viewOnly, selfId } from "../../core/owner.js";
-import { $, esc, iso, parse, addDays, dayNum, today, lastUsed } from "../../core/util.js";
+import { canEdit, viewOnly } from "../../core/owner.js";
+import { $, esc, iso, parse, addDays, dayNum, today } from "../../core/util.js";
 import { currentJournal, viewNow, pickJournal } from "../../core/journal.js";
 import { journalOfView as journalOf } from "../../logic/nav.js";
 import { handOff } from "../../core/returnto.js";
@@ -31,21 +33,18 @@ let db, prefsCol, dues = {}, swaps = {}, prefsReady = false, mealsReady = false,
 // For Baseline (features/grow/, through app.js): each person's first-week start from the same prefs snapshot, whether
 // burns have arrived, and which snapshots failed. healthChanged() hears every meals / burns / prefs change.
 let since = {}, burnsReady = false, failed = {}, healthChanged = () => {};
-// Who the meals are for: picked on the card, starting from the "For" switch at the top.
-let whoId = null;
-const who = () => (people().some((p) => p.id === whoId) ? whoId : me());
+// Who the meals are for: always whoever "For" shows, so the header, the totals and what gets saved never disagree.
+const who = () => me();
 // The other person's meals show, but only they log or delete them (core/owner.js).
 const ro = () => !canEdit(who());
 const CAL_DAYS = 14;
 let burnEdit = null; // the person whose watch burn is being typed
 // The plate being put together on the card.
 let date = today(), slot = slotAt(new Date().getHours()), picked = null, rows = [], naming = false, cardMsg = "";
-// Library editing: { kind: "food"|"set", id|null }. Deletes ask through confirmDelete().
 let moreSets = false; // showing other meals' sets on the card
-let editing = null, setRows = [], setSlots = [], libMsg = "", libAt = "food", fresh = null; // libAt: the list the last message is about; fresh: the item just added, lit up once
-// How the set being edited is made: "cooked" (ingredients from the Price book) or "bought" (a price per plate).
-let setMade = "", setIngr = [], setServes = "", setPrice = "";
-let setTitle = ""; // the name typed in the set form, kept when the form redraws
+let followToday = true; // the day moves on at midnight unless another day was picked
+let openRows = new Set(), flash = null; // log rows opened in place; { ids, at } = rows just added, lit up once
+const FLASH_MS = 1800;
 // One plate = one meal (decision 03): its id is reserved on the first Add and kept through a refused save and its Retry,
 // so a retry can't log it twice; `saving` stops a double tap; `dup` = a same-grams meal already logged, waiting for
 // "Add it again" (dupOk = that meal's id once they said it's a separate one).
@@ -65,13 +64,15 @@ export function initMeals(opts) {
   initMealEdit({ db, mealsCol, foods: () => foods, meals: () => meals });
   onEditChange(() => renderDay(true));
   guide = initPregnancy({
-    state: () => ({ pid: guidePerson(), people: people(), date, dues, swaps, meals, hasFoods: foods.length > 0, ready: prefsReady && mealsReady }),
+    state: () => ({ mode: modeNow(), pid: guidePerson(), people: people(), date, dues, swaps, meals, hasFoods: foods.length > 0, ready: prefsReady && mealsReady }),
     chooseDate: setDate, openPlate: openGuidePlate, unlogDish: deleteMeal,
     groceryState: stock.groceryState, addGroceries: stock.addGroceries,
     saveDue: (pid, due) => commit(() => setDoc(doc(prefsCol, pid), { person: pid, pregnancyDue: due, updated: Date.now() }, { merge: true }), due ? "Due date saved. The menu follows your week." : "Stopped following. Your meals are still here."),
     saveSwap: (pid, day, picks) => commit(() => setDoc(doc(prefsCol, pid), { person: pid, pregnancySwaps: { ...swaps[pid], [day]: picks }, updated: Date.now() }, { merge: true })),
     logDish: logGuideDish,
   });
+  initLibrary({ commit, foodsCol, setsCol, stock, data: () => ({ foods, sets }), removed: (_, id) => { if (picked === id) { picked = null; rows = []; renderPlate(); } } });
+  initMealPaste({ db, foodsCol, setsCol, mealsCol, people, who, data: () => ({ foods, sets, meals, ready: mealsReady }), showDay });
   wire();
 }
 export function startMeals() {
@@ -84,14 +85,14 @@ export function startMeals() {
   unsubs.push(onSnapshot(foodsCol, (s) => { foods = s.docs.map((d) => ({ id: d.id, ...d.data() })).sort(byName); refreshMeals(); stock.changed(); }));
   unsubs.push(onSnapshot(setsCol, (s) => { sets = s.docs.map((d) => ({ id: d.id, ...d.data() })).sort(byName); refreshMeals(); stock.changed(); }));
   // A year and a bit: enough for the year strip and to learn usual portions.
-  unsubs.push(onSnapshot(query(mealsCol, where("date", ">=", addDays(today(), -380))), (s) => { meals = s.docs.map((d) => ({ id: d.id, ...d.data() })); mealsReady = true; failed.meals = false; if (checkEdit()) redrawEditor = true; renderPicker(); renderDay(); guide.draw(); refreshCalories(); stock.changed(); healthChanged(); }, () => { failed.meals = true; healthChanged(); }));
+  unsubs.push(onSnapshot(query(mealsCol, where("date", ">=", addDays(today(), -380))), (s) => { meals = s.docs.map((d) => ({ id: d.id, ...d.data() })); mealsReady = true; failed.meals = false; if (checkEdit()) redrawEditor = true; renderPicker(); renderDay(); guide.draw(); refreshCalories(); pasteLink(); stock.changed(); healthChanged(); }, () => { failed.meals = true; renderDay(); healthChanged(); }));
   unsubs.push(onSnapshot(query(burnsCol, where("date", ">=", addDays(today(), -380))), (s) => { burns = Object.fromEntries(s.docs.map((d) => [d.id, d.data()])); burnsReady = true; failed.burns = false; refreshCalories(); healthChanged(); }, () => { failed.burns = true; healthChanged(); }));
 }
 // Foods, sets and meals for Stocky (it reads them, never writes meals).
 export const mealData = () => ({ foods, sets, meals });
 // For Today (decision 02, through app.js): which meals one person has logged today, in day order. null until loaded.
 export const mealsToday = (pid) => (mealsReady ? [...new Set(meals.filter((m) => m.person === pid && m.date === today()).map((m) => m.slot))] : null);
-export function stopMeals() { unsubs.forEach((u) => u()); unsubs = []; prefsReady = mealsReady = burnsReady = false; dues = {}; swaps = {}; since = {}; failed = {}; meals = []; burns = {}; closePlate(); resetEdit(); draftId = null; saving = false; dup = dupOk = null; }
+export function stopMeals() { unsubs.forEach((u) => u()); unsubs = []; prefsReady = mealsReady = burnsReady = false; dues = {}; swaps = {}; since = {}; failed = {}; meals = []; burns = {}; resetPlate(); closeSheet(); resetEdit(); resetLibrary(); resetMealPaste(); openRows.clear(); flash = null; saving = false; date = today(); followToday = true; }
 
 // ---------- for Baseline (features/grow/baselinedata.js, through app.js): read only, plus the watch-total writer ----------
 // Meals stays the only writer of meals and burns. `since(pid)`: undefined while prefs load, null when never started.
@@ -113,8 +114,8 @@ export function putBurn(batch, pid, day, kcal) {
   if (kcal == null) { batch.delete(ref); return; }
   batch.set(ref, { person: pid, date: day, kcal: Math.round(kcal), at: Date.now() });
 }
-// Opens the meal card on someone's own day, coming back to `back` once a meal is logged. A plate already being put
-// together for another person or day is kept: the card just opens, and says so.
+// Opens the Add meal sheet on someone's own day, coming back to `back` once a meal is logged. A plate already being put
+// together for another person or day is kept: the sheet just opens, and says so.
 // `pre` = { slot, set }: Quick Add's breakfast repeat, a starting plate the person checks before Add (only on an empty
 // plate: a plate already started, even for the same day, is never replaced).
 export function openMealsFor(pid, day, back, pre = null) {
@@ -127,9 +128,9 @@ export function openMealsFor(pid, day, back, pre = null) {
   if (back) handOff(back);
   location.hash = "#meals";
   setTimeout(() => {
-    $("mealCard")?.scrollIntoView({ block: "start" });
+    if (viewNow() !== "meals") return; // they went somewhere else meanwhile
+    openSheet();
     if (busy) toast("Finish or clear the plate you started first.", { kind: "error" });
-    else $("mealCard")?.querySelector("[data-act=log]:not([disabled]), [data-set], #mealDate")?.focus({ preventScroll: true });
   }, 120);
   return !busy;
 }
@@ -139,16 +140,39 @@ export function refreshMeals() {
   if (!$("mealCard") || !people().length) return;
   // Drop plate rows whose food was deleted.
   rows = rows.filter((r) => foods.some((f) => f.id === r.food)).map((r) => ({ ...r, per100: foods.find((f) => f.id === r.food) }));
-  renderCard();
+  paintTabs();
+  // Grams being typed keep their box: only the numbers around it change.
+  if ($("mealPlate")?.contains(document.activeElement)) { renderPicker(); updateTotals(); } else renderCard();
   renderDay();
-  renderLib();
+  renderLibrary();
   guide.draw();
   refreshCalories();
+  pasteLink();
 }
 
-function chooseMealPerson(id) {
-  closePlate();
-  whoId = id; picked = null; rows = []; naming = false; cardMsg = ""; burnEdit = null;
+// ---------- the tabs ----------
+// Which part of Meals the address shows: "log" | "insights" | "menu" (the pregnancy menu, reached from Insights).
+const modeOf = (h) => (h === "#meals/insights" ? "insights" : h === "#meals/pregnancy" ? "menu" : "log");
+const modeNow = () => modeOf(location.hash);
+function paintTabs() {
+  const view = viewNow(), mode = modeNow(), nav = $("mealTabs");
+  nav.hidden = view !== "meals" && view !== "mealsets";
+  const on = view === "mealsets" ? "sets" : mode === "log" ? "log" : "insights";
+  nav.querySelectorAll("a").forEach((a) => (a.dataset.mtab === on ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
+  $("mealLog").hidden = mode !== "log";
+  $("mealInsights").hidden = mode !== "insights";
+}
+// #meals/paste (Search): the Daily log with the CSV sheet open. The address goes back to #meals so Back and a reload don't reopen it.
+function pasteLink() {
+  if (location.hash !== "#meals/paste" || !mealsReady || !people().length || $("app").hidden) return;
+  history.replaceState(history.state, "", "#meals");
+  setTimeout(() => openMealPaste($("mealPasteGo")), 0); // after this address change is done: it closes any open sheet
+}
+
+// Show someone's meals: "For" itself moves, so the whole page (and the header) is theirs.
+function chooseMealPerson(id) { if (id !== who()) $(`me-${id}`)?.click(); }
+function personChanged() {
+  resetPlate(); closeSheet(); burnEdit = null; openRows.clear();
   renderCard(); renderDay(); refreshCalories(); guide.draw();
 }
 
@@ -163,33 +187,18 @@ async function logGuideDish({ id, pid, dish, date: day, week, day: menuDay }) {
     ...(items.length ? { items, set: set.id } : {}) }));
   toast(`Eaten: ${dish.name}.${items.length ? ` ${total(items).kcal} kcal.` : ""}`, { action: { label: "Undo", run: () => commit(() => deleteDoc(doc(mealsCol, id)), "Not eaten after all.") } });
 }
-// Type the grams of a logged guide dish. The meal card itself pops out over the page, so nothing scrolls away.
+// Type the grams of a logged guide dish, in the Add meal sheet with only its plate.
 function openGuidePlate(m) {
-  if (whoId !== m.person && who() !== m.person) chooseMealPerson(m.person);
+  chooseMealPerson(m.person);
   slot = m.slot;
   const set = sets.find((s) => s.pregnancyDish === m.pregnancyDish);
   pick(set?.id || "");
   if (m.items?.length) rows = m.items.map((x) => ({ ...x, per100: foods.find((f) => f.id === x.food) })).filter((r) => r.per100);
   guidePlate = { id: m.id, name: m.name, dish: m.pregnancyDish, remember: true };
-  renderPlate();
-  let scrim = $("pgScrim");
-  if (!scrim) {
-    scrim = Object.assign(document.createElement("div"), { id: "pgScrim", className: "bd-scrim" });
-    scrim.addEventListener("click", () => { if (!guidePlate?.touched) pick(null); });
-    document.body.append(scrim);
-  }
-  scrim.hidden = false;
-  $("mealCard").classList.add("pg-pop");
-  document.documentElement.classList.add("bd-locked");
-  $("mealCard").querySelector("[data-act=clear]")?.focus({ preventScroll: true });
+  renderCard();
+  openSheet();
 }
-function closePlate() {
-  if (!guidePlate) return;
-  guidePlate = null;
-  $("mealCard").classList.remove("pg-pop");
-  document.documentElement.classList.remove("bd-locked");
-  if ($("pgScrim")) $("pgScrim").hidden = true;
-}
+function endGuide() { if (guidePlate) { guidePlate = null; renderCard(); } }
 async function saveGuidePlate(items) {
   const draft = guidePlate, batch = writeBatch(db), now = Date.now(), old = sets.find((s) => s.pregnancyDish === draft.dish);
   const setRef = doc(setsCol, old?.id || "guide_" + draft.dish);
@@ -197,139 +206,40 @@ async function saveGuidePlate(items) {
   if (draft.remember) batch.set(setRef, { name: old?.name || draft.name, items: items.map((x) => ({ food: x.food, g: x.g })), slots: old?.slots || [slot],
     pregnancyDish: draft.dish, created: old?.created || now, updated: now }, { merge: true });
   await commit(() => batch.commit(), `${draft.name}: ${total(items).kcal} kcal.${draft.remember ? " Remembered for next time." : ""}`);
-  if (guidePlate === draft) pick(null);
+  if (guidePlate === draft) { pick(null); closeSheet(); }
 }
 
-// ---------- the card ----------
+// ---------- the Add meal sheet ----------
+// #mealSheet holds the card. Closing it keeps a plate that was started (the button then says "Continue meal").
+function openSheet() {
+  const sheet = $("mealSheet");
+  if (!sheet.open) sheet.showModal();
+  (sheet.querySelector(guidePlate ? ".grams input" : rows.length ? "[data-act=log]:not([disabled])" : "[data-slot][aria-pressed=true]") || $("mealSheetX")).focus({ preventScroll: true });
+}
+function closeSheet() { if ($("mealSheet").open) $("mealSheet").close(); }
+// "Add meal", or the missing meal's own row. A plate already started is never replaced.
+function addMeal(want) {
+  if (ro()) return;
+  if (!rows.length && !saving && !guidePlate) {
+    slot = want || (date === today() ? slotAt(new Date().getHours()) : missingMeal(mineOn(date).map((m) => m.slot), { isToday: false }) || "snack");
+    moreSets = false; cardMsg = "";
+    renderCard();
+  }
+  openSheet();
+}
+function resetPlate() { guidePlate = null; picked = null; rows = []; naming = false; cardMsg = ""; draftId = null; dup = dupOk = null; }
 function renderCard() {
-  $("mealCard").innerHTML = `
-    <div class="mhead"><h2 id="mealTitle">${ro() ? `${esc(people().find((p) => p.id === who())?.name || "")}'s meals` : "Add a meal"}</h2>
-      <label class="mealdate">Day<input type="date" id="mealDate" value="${esc(date)}" max="${today()}"></label></div>
-    <div class="lbl mwho"><span>Who</span><div class="seg">${people().map((p) => `<input type="radio" name="mealWho" id="mw-${p.id}" value="${p.id}"${p.id === who() ? " checked" : ""}><label for="mw-${p.id}">${esc(p.name)}</label>`).join("")}</div></div>
-    ${ro() ? viewOnly(who(), "meals") : `<div class="chips" role="group" aria-label="Which meal">${Object.entries(SLOTS).map(([k, v]) => `<button type="button" class="chip" data-slot="${k}" aria-pressed="${k === slot}">${v}</button>`).join("")}</div>
-    <div id="mealPicker"></div>
-    <div id="mealPlate"></div>`}
+  const day = date === today() ? "Today" : parse(date).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+  $("mealTitle").textContent = guidePlate ? guidePlate.name : "Add a meal";
+  $("mealCard").innerHTML = ro() ? viewOnly(who(), "meals") : `${guidePlate ? "" : `
+    <label class="md-when">Day<input type="date" id="sheetDate" value="${esc(date)}" max="${today()}" aria-label="Day, now ${esc(day)}"></label>
+    <div class="chips" role="group" aria-label="Which meal">${Object.entries(SLOTS).map(([k, v]) => `<button type="button" class="chip" data-slot="${k}" aria-pressed="${k === slot}">${v}</button>`).join("")}</div>
+    <div id="mealPicker"></div>`}
+    <div id="mealPlate"></div>
     <p class="note" id="mealMsg" role="status">${esc(cardMsg)}</p>
-    <a class="btn more" href="#mealsets">Meal sets and foods →</a>`;
-  if (who() && who() === selfId()) mountMealImport($("mealCard"), who());
+    ${guidePlate ? "" : `<a class="md-lib" href="#mealsets">Foods & sets →</a>`}`;
   renderPicker();
   renderPlate();
-}
-
-function mountMealImport(card, pid) {
-  const panel = document.createElement("details");
-  panel.className = "meal-import";
-  panel.innerHTML = `<summary>Import meal CSV</summary>
-    <p class="note">One food per row. Use YYYY-MM-DD for the date; the time can be written any usual way (13:00, 1 PM, 1:00pm, 1300). Choose breakfast, lunch, dinner or snack. Enter whole grams and nutrition for the portion eaten.</p>
-    <p class="note">Each meal is also saved as a meal set with its foods, so next time you can just pick it on the card.</p>
-    <p class="note">Rows with the same date, time and meal type form one meal. Previous CSV imports at that time and meal type are skipped. Check manually logged meals separately.</p>
-    <div class="actions"><a class="btn" href="/meal-template.csv" download>Download template</a>
-      <a class="btn" href="/meal-example.csv" download>Example CSV</a></div>
-    <input type="file" accept=".csv,text/csv" aria-label="Choose meal CSV">
-    <button type="button" class="meal-paste">Paste CSV</button>
-    <dialog class="meal-csv-dialog" aria-labelledby="mealPasteTitle">
-      <h2 id="mealPasteTitle">Paste meal CSV</h2>
-      <label>Include the header and one row per food
-        <textarea rows="8" autofocus spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="date,time,meal_type,food_name,…"></textarea>
-      </label>
-      <p class="note">You’ll review the meals before saving.</p>
-      <p role="alert"></p>
-      <div class="actions"><button type="button" class="primary">Done</button><button type="button">Cancel</button></div>
-    </dialog>
-    <p class="note" role="status"></p><div class="meal-preview"></div>
-    <div class="actions"></div>`;
-  card.append(panel);
-  const input = panel.querySelector("input"), msg = panel.querySelector("[role=status]");
-  const preview = panel.querySelector(".meal-preview"), actions = panel.lastElementChild;
-  const active = () => panel.isConnected && who() === pid && selfId() === pid;
-  const paste = panel.querySelector(".meal-paste"), dialog = panel.querySelector("dialog");
-  const area = dialog.querySelector("textarea"), error = dialog.querySelector("[role=alert]");
-  paste.onclick = () => {
-    error.textContent = "";
-    dialog.showModal();
-    area.focus();
-  };
-  dialog.querySelector("button:last-child").onclick = () => dialog.close();
-  dialog.querySelector(".primary").onclick = () => {
-    if (!active()) return;
-    let entries;
-    try { entries = parseMeals(pastedCsv(area.value), pid, today()); }
-    catch (e) { error.textContent = e.message; area.focus(); return; }
-    dialog.close();
-    review(entries);
-    msg.scrollIntoView({ block: "nearest" });
-  };
-  input.onchange = async () => {
-    const file = input.files[0];
-    if (!file) return;
-    input.value = "";
-    input.disabled = paste.disabled = true;
-    actions.replaceChildren();
-    preview.replaceChildren();
-    msg.textContent = "Checking meals…";
-    let entries;
-    try {
-      if (file.size > 256 * 1024) throw new Error("Choose a CSV up to 256 KB.");
-      entries = parseMeals(await file.text(), pid, today());
-      area.value = "";
-    } catch (error) {
-      msg.textContent = error.message;
-      return;
-    } finally { input.disabled = paste.disabled = false; }
-    if (!active()) return;
-    review(entries);
-  };
-  function review(entries) {
-    const existing = new Set(meals.map(m => m.id));
-    const fresh = entries.filter(e => !existing.has(e.id));
-    const plan = presetsFrom(entries, foods, sets, () => doc(foodsCol).id);
-    const nPre = plan.foods.length + plan.sets.length;
-    msg.textContent = `${fresh.length} new for ${people().find(p => p.id === pid)?.name || "you"} · ${entries.length - fresh.length} already imported. Review before saving.`;
-    preview.innerHTML = entries.map(({ id, time, body }) => {
-      const t = total(body.items);
-      return `<p><b>${body.date} · ${time} · ${SLOTS[body.slot]}${existing.has(id) ? " (skip)" : ""}</b><br>
-        ${body.items.map(it => esc(it.name) + " " + it.g + " g").join(" + ")}<br>
-        <small>${t.kcal} kcal · ${t.carb} g carbs · ${t.protein} g protein · ${t.fat} g fat</small></p>`;
-    }).join("");
-    const plural = (n, w) => n + " " + w + (n === 1 ? "" : "s");
-    const preset = nPre ? `<label class="meal-preset"><input type="checkbox" checked> Save for next time: ${[
-      plan.sets.length && plural(plan.sets.length, "meal set"), plan.foods.length && plural(plan.foods.length, "new food")].filter(Boolean).join(" and ")}
-      ${plan.sets.length ? `<small>${plan.sets.map(x => esc(x.body.name)).join(" · ")}</small>` : ""}</label>` : "";
-    const badNote = plan.bad.length ? `<p class="note">Not saved as foods (numbers too high per 100 g): ${plan.bad.map(esc).join(", ")}.</p>` : "";
-    preview.insertAdjacentHTML("beforeend", preset + badNote);
-    const keepBox = preview.querySelector(".meal-preset input");
-    const keep = () => !!keepBox?.checked;
-    const label = () => (fresh.length ? "Import meals" : "Save meal sets");
-    actions.innerHTML = `${fresh.length || nPre ? `<button type="button" class="primary">${label()}</button>` : ""}
-      <button type="button">Cancel</button>`;
-    if (keepBox && !fresh.length) keepBox.onchange = () => { actions.firstElementChild.disabled = !keep(); };
-    actions.lastElementChild.onclick = () => {
-      actions.replaceChildren(); preview.replaceChildren(); msg.textContent = ""; input.focus();
-    };
-    if (!fresh.length && !nPre) return;
-    const save = actions.firstElementChild;
-    save.onclick = async () => {
-      if (input.disabled || !active()) return;
-      input.disabled = paste.disabled = save.disabled = actions.lastElementChild.disabled = true;
-      msg.textContent = "Saving meals…";
-      try {
-        const on = keep();
-        const extra = on ? [...plan.foods.map(f => ({ ref: doc(foodsCol, f.id), body: f.body })),
-          ...plan.sets.map(x => ({ ref: doc(setsCol, x.id), body: x.body }))] : [];
-        const n = await runTransaction(db, tx => saveNewMeals(tx, on ? linkFoods(fresh, plan.foodOf) : fresh, id => doc(mealsCol, id), extra));
-        const added = on && plan.sets.length ? ` · ${plural(plan.sets.length, "meal set")} ready on the card` : "";
-        const result = fresh.length ? `Imported ${n} · skipped ${entries.length - n}${added}. Check the dates in Meals.`
-          : `Saved ${plural(plan.sets.length, "meal set")}${plan.foods.length ? " and " + plural(plan.foods.length, "food") : ""}. Pick them on the meal card.`;
-        msg.textContent = result;
-        if (selfId() === pid) toast(result);
-        area.value = "";
-        actions.replaceChildren(); preview.replaceChildren();
-      } catch {
-        msg.textContent = "Could not confirm the import. Check your connection and retry. Saved imports will be skipped.";
-        save.disabled = actions.lastElementChild.disabled = false;
-      } finally { input.disabled = paste.disabled = false; }
-    };
-  }
 }
 
 function renderPicker() {
@@ -356,8 +266,7 @@ function renderPlate() {
   if (picked === null) { host.innerHTML = ""; return; }
   const left = foods.filter((f) => !rows.some((r) => r.food === f.id));
   const t = total(rows.map((r) => portion(r.per100, r.g || 0)));
-  host.innerHTML = `${guidePlate ? `<div class="mhead"><h2>${esc(guidePlate.name)}</h2><button type="button" class="mini" data-act="clear" aria-label="Close">✕</button></div>
-      <p class="note">Put what was on the plate. Skip anything you don't weigh.</p>` : ""}<div class="plate">
+  host.innerHTML = `${guidePlate ? `<p class="note">Put what was on the plate. Skip anything you don't weigh.</p>` : ""}<div class="plate">
     ${rows.map((r, i) => `<div class="prow">
       <div class="pname">${esc(r.name)}<small>${r.learned ? `your usual ${r.g} g` : r.n ? `weighed ${r.n} of ${LEARN_AFTER} times` : "weigh it the first time"}</small></div>
       <div class="grams"><button type="button" class="mini" data-step="-10" data-i="${i}" aria-label="10 g less">−</button><input type="number" inputmode="numeric" min="0" max="3000" value="${r.g}" data-i="${i}" aria-label="${esc(r.name)}, grams"><span>g</span><button type="button" class="mini" data-step="10" data-i="${i}" aria-label="10 g more">+</button></div>
@@ -392,20 +301,10 @@ function plateCost() {
   const s = sets.find((x) => x.id === picked);
   return s && !changed() ? costLine(s) : "";
 }
-// One line saying how a set is made and what a plate costs. Ingredients with no price yet are named, never counted as free.
-function costLine(s) {
-  if (s.made !== "cooked" && s.made !== "bought") return "";
-  const c = stock.cost(s);
-  if (s.made === "bought") return c ? `${ico("bag")} Bought · <b>${money(c.plate)}</b> a plate` : `${ico("bag")} Bought`;
-  if (!c) return `${ico("cook")} Cooked · add what goes in the pot to see the cost`;
-  const none = c.missing.length ? `no price yet for ${esc(c.missing.join(", "))}` : "";
-  if (!c.priced) return `${ico("cook")} Cooked · ${none}`;
-  return `${ico("cook")} Cooked · about <b>${money(c.plate)}</b> a plate${c.serves > 1 ? ` (${money(c.pot)} makes ${c.serves})` : ""}${none ? ` · ${none}` : ""}`;
-}
 // Prices in Stocky changed: update the costs shown, but never redraw a set form someone is filling in.
 export function refreshMealCost() {
   const el = $("mealCost"); if (el) el.innerHTML = plateCost();
-  if (!editing) renderLib();
+  renderLibrary();
 }
 // True when the foods on the plate aren't the picked set's.
 function changed() {
@@ -420,7 +319,7 @@ function updateTotals() {
 }
 
 function pick(id) {
-  closePlate();
+  endGuide();
   picked = id; naming = false; cardMsg = ""; draftId = null; dup = dupOk = null;
   const s = sets.find((x) => x.id === id);
   rows = s ? plateOf(s, foods, meals, who()) : [];
@@ -439,30 +338,32 @@ async function logMeal() {
   const body = { person: who(), date, slot, name, items, at: Date.now() };
   if (s) body.set = s.id;
   const kcal = total(items).kcal, where = SLOTS[slot].toLowerCase(), day = date === today() ? "" : ` on ${parse(date).toLocaleDateString(undefined, { day: "numeric", month: "short" })}`;
-  const done = (text) => { picked = null; rows = []; naming = false; draftId = null; dup = dupOk = null; renderPicker(); renderPlate(); setMsg(text); };
+  // Saved: the sheet closes on the day it was added to, with the new row lit up. The toast (commit) says what was added.
+  const done = (id) => { resetPlate(); renderCard(); closeSheet(); showDay(body.date, [id]); };
   // An earlier try whose answer was lost may have saved it already: that's a success, never a second meal.
-  if (draftId && meals.some((m) => m.id === draftId)) { done(`Added to ${where}${day}: ${kcal} kcal.`); return; }
+  if (draftId && meals.some((m) => m.id === draftId)) { toast(`Added to ${where}${day}: ${kcal} kcal.`); done(draftId); return; }
   const twin = sameMealAs(meals, body, draftId);
-  if (twin && dupOk !== twin.id) { dup = twin; renderPlate(); $("mealCard").querySelector("[data-act=dup-yes]")?.focus(); return; }
+  if (twin && dupOk !== twin.id) { dup = twin; renderPlate(); $("mealCard").querySelector("[data-act=dup-no]")?.focus(); return; }
   dup = null;
   draftId ||= doc(mealsCol).id;
   const ref = doc(mealsCol, draftId), kept = { picked, rows, slot, date, who: who(), naming: false };
-  saving = true; renderPlate();
+  saving = true; renderPlate(); paintAdd();
   let settled = false, late = false;
-  const p = setDoc(ref, body);
+  const p = (async () => setDoc(ref, body))(); // a write refused at once is a failed save too, never a stuck "Saving…"
   p.then(() => { settled = true; }, (e) => { settled = true; if (late) lateRefusal(e, kept); });
   try { await commit(() => p, `Added to ${where}${day}: ${kcal} kcal.`); }
-  catch (_) { saving = false; renderPlate(); setMsg("That didn't save. Your plate is still here: try again."); return; } // same id on Retry
+  catch (_) { saving = false; if (who() !== kept.who) return; renderPlate(); paintAdd(); setMsg("That didn't save. Your plate is still here: try again."); return; } // same id on Retry
   saving = false;
   late = !settled; // still on its way (offline or slow): shown from this phone, sent when it can be
-  done(late ? `Saved on this phone: ${where}${day}, ${kcal} kcal. It'll be sent when the connection allows.` : `Added to ${where}${day}: ${kcal} kcal.`);
+  if (who() !== kept.who || draftId !== ref.id) { paintAdd(); return; } // signed out, or "For" moved on, while it was saving
+  done(ref.id);
 }
 // A queued meal refused later (rules, sign-out): put the plate back if nothing else was started, and say so.
 function lateRefusal(e, kept) {
   console.error("Meal refused later", e);
-  if (!rows.length && !guidePlate && who() === kept.who) { ({ picked, rows, slot } = kept); if (date !== kept.date) setDate(kept.date); renderPicker(); renderPlate(); }
+  if (!rows.length && !guidePlate && who() === kept.who) { ({ picked, rows, slot } = kept); if (date !== kept.date) setDate(kept.date); renderCard(); paintAdd(); }
   setMsg("A meal you added didn't save after all. It's back on the plate: try again.");
-  toast("A meal didn't save after all. It's back on the plate in Meals.", { kind: "error" });
+  toast("A meal didn't save after all. It's back on the plate in Meals.", { kind: "error", action: { label: "Open it", run: () => { location.hash = "#meals"; setTimeout(openSheet, 120); } } });
 }
 
 async function saveSetFromPlate() {
@@ -479,31 +380,44 @@ async function saveSetFromPlate() {
 
 // ---------- the day ----------
 let redrawEditor = true;
+const mineOn = (d) => meals.filter((m) => m.person === who() && m.date === d);
+const SLOT_ICON = { breakfast: "sun", lunch: "bowl", dinner: "moon", snack: "plate" };
+const clock = (d) => d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 function renderDay(shape = false) {
-  const host = $("mealDay"); if (!host) return;
+  const host = $("mealDay"); if (!host || !who()) return;
   if (shape) redrawEditor = true;
-  const old = host.querySelector("[data-medit]"), focus = old?.contains(document.activeElement) ? document.activeElement : null;
+  const old = host.querySelector("[data-medit]"), active = host.contains(document.activeElement) ? document.activeElement : null;
+  const focus = old?.contains(active) ? active : null, key = !focus && active?.dataset.k; // a live update never drops the keyboard's place
   old?.remove();
-  const mine = meals.filter((m) => m.person === who() && m.date === date).sort((a, b) => (a.at || 0) - (b.at || 0));
-  const t = dayTotal(mine), label = date === today() ? "Today" : parse(date).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "short" });
-  const unweighed = mine.some((m) => m.pregnancyDish && !m.items?.length);
-  renderSum(mine, t, label, unweighed);
-  host.innerHTML = `<h2>${esc(date === today() ? "Logged today" : `Logged on ${label}`)}</h2>
-    ${unweighed ? '<p class="note">Totals leave out meals without grams.</p>' : ""}
-    ${!unweighed || mine.some((m) => m.items?.length) ? `<div class="mtot">${totHtml(t)}</div>` : ""}
-    ${mine.length ? Object.keys(SLOTS).map((k) => {
-      const ms = mine.filter((m) => m.slot === k);
-      if (!ms.length) return "";
-      return `<div class="mslot"><h3>${SLOTS[k]}</h3>${ms.map((m) => editingId("day") === m.id ? `<div data-medit-slot="${esc(m.id)}"></div>` : `<div class="mlog" data-mrow="${esc(m.id)}">
-        <div><b>${esc(m.name)}</b><small>${esc((m.items || []).map((x) => `${x.name} ${x.g} g`).join(" · "))}</small></div>
-        <span>${m.pregnancyDish && !m.items?.length ? "No grams" : total(m.items || []).kcal + " kcal"}</span>
-        ${m.pregnancyDish && !m.items?.length && foods.length && canEdit(m.person) ? `<button type="button" class="mini" data-portions="${esc(m.id)}">Add grams</button>` : ""}
-        ${canEditMeal(m) ? `<button type="button" class="mini" data-me-open="${esc(m.id)}" data-host="day">Edit</button>` : ""}
-        ${canEdit(m.person) ? `<button type="button" class="mini" data-ask-meal="${esc(m.id)}">Delete</button>` : ""}
-      </div>`).join("")}</div>`;
-    }).join("") : `<p class="note">Nothing logged for this day yet.</p>`}
-    ${editingId("day") && !mine.some((m) => m.id === editingId("day")) ? `<div data-medit-slot="${esc(editingId("day"))}"></div>` : ""}`;
+  const mine = mealOrder(mineOn(date)), edit = editingId("day");
+  renderSum(mine);
+  if (!mealsReady) { host.innerHTML = `<div class="md-loghead"><h2>Meal log</h2></div><p class="note" role="status">${failed.meals ? "Your meals couldn't be read. Check the connection and open Meals again." : "Loading meals…"}</p>`; return; }
+  const glow = flash && Date.now() - flash.at < FLASH_MS ? flash : null;
+  const miss = ro() ? null : missingMeal(mine.map((m) => m.slot), { isToday: date === today(), hour: new Date().getHours() });
+  host.innerHTML = `<div class="md-loghead"><h2>Meal log</h2><small>${mine.length ? `${mine.length} meal${mine.length === 1 ? "" : "s"}` : ""}</small></div>
+    ${mine.length ? "" : `<p class="note">Nothing logged ${date === today() ? "yet today" : "for this day"}.</p>`}
+    <ul class="md-list">${mine.map((m) => (edit === m.id ? `<li class="md-editing"><div data-medit-slot="${esc(m.id)}"></div></li>` : rowHtml(m, glow))).join("")}
+    ${edit && !meals.some((m) => m.id === edit) ? `<li class="md-editing"><div data-medit-slot="${esc(edit)}"></div></li>` : ""}
+    ${miss ? `<li class="md-row"><button type="button" class="md-head" data-add="${miss}" data-k="add"><i class="md-ico is-${miss}">${ico(SLOT_ICON[miss])}</i><span><b>${SLOTS[miss]}</b><small>Add a meal</small></span><i class="md-plus">${ico("plus")}</i></button></li>` : ""}</ul>`;
   placeEditor(host, old, focus);
+  if (key) host.querySelector(`[data-k="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
+}
+// One logged meal: its slot, name, time and calories; opened in place for the portions, Edit and Delete.
+function rowHtml(m, glow) {
+  const open = openRows.has(m.id), at = mealTime(m, iso), grams = !!m.items?.length, id = esc(m.id), own = canEdit(m.person);
+  const t = total(m.items || []), lit = glow?.ids.includes(m.id);
+  return `<li class="md-row${open ? " is-open" : ""}${lit ? " lflash" : ""}"${lit ? ` style="animation-delay:-${Date.now() - glow.at}ms"` : ""} data-mrow="${id}">
+    <button type="button" class="md-head" data-open="${id}" data-k="o${id}" aria-expanded="${open}" aria-controls="md-${id}">
+      <i class="md-ico is-${esc(m.slot)}">${ico(SLOT_ICON[m.slot] || "plate")}</i>
+      <span><b>${esc(SLOTS[m.slot] || "Meal")}</b><small>${esc(m.name)}${at ? ` · ${esc(clock(at))}` : ""}</small></span>
+      <strong>${grams ? `${t.kcal.toLocaleString()} kcal` : "No grams"}</strong><i class="md-chev" aria-hidden="true">›</i></button>
+    <div class="md-more" id="md-${id}"${open ? "" : " hidden"}>
+      ${grams ? `<ul>${m.items.map((x) => `<li><span>${esc(x.name)}</span><span>${esc(x.g)} g</span><span>${esc(x.kcal)} kcal</span></li>`).join("")}</ul>
+      <p class="note">Protein ${num(t.protein)} g · carbs ${num(t.carb)} g · fat ${num(t.fat)} g</p>` : `<p class="note">Eaten, without grams, so it isn't in the totals.</p>`}
+      ${own ? `<div class="btns">${m.pregnancyDish && !grams && foods.length ? `<button type="button" data-portions="${id}" data-k="p${id}">Add grams</button>` : ""}
+        ${canEditMeal(m) ? `<button type="button" data-me-open="${id}" data-host="day" data-k="e${id}">Edit</button>` : ""}
+        <button type="button" data-ask-meal="${id}" data-k="d${id}">Delete</button></div>` : ""}
+    </div></li>`;
 }
 // The meal being changed keeps its own element through redraws (live updates never wipe what's typed); it's drawn
 // fresh only when the editor itself changed shape (opened, a slot picked, a food taken off, a conflict).
@@ -514,16 +428,23 @@ function placeEditor(host, old, focus) {
   redrawEditor = false;
 }
 
-// The day so far, first on Meals: the totals and which meals are in, so logging (the card under it) answers it.
-function renderSum(mine, t, label, unweighed) {
-  const host = $("mealSum"); if (!host) return;
-  const p = people().find((x) => x.id === who());
-  const slots = Object.keys(SLOTS).map((k) => { const n = mine.filter((m) => m.slot === k).length;
-    return `<span class="c-status${n ? " is-in" : ""}">${n ? ico("check") : ""}${esc(SLOTS[k])}</span>`; }).join("");
-  host.innerHTML = `<p class="c-eyebrow">${esc(p ? `${p.name} · ${label}` : label)}</p>
-    <h2>${mine.length && (!unweighed || mine.some((m) => m.items?.length)) ? `${t.kcal} kcal so far` : "Nothing logged yet"}</h2>
-    <div class="mslots" aria-label="Meals logged">${slots}</div>`;
+// The day's name, the lavender summary and the two buttons. The page's own elements (index.html) stay put and only their
+// words change, so a live update never takes the focus off an arrow or a button.
+function renderSum(mine) {
+  const { t, n, left } = daySummary(mine), isToday = date === today(), say = (v) => (t ? `${num(v)} g` : "–");
+  const day = parse(date).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+  $("mealDayName").textContent = isToday ? `Today · ${day}` : day;
+  const pick = $("mealDate"); pick.max = today(); if (document.activeElement !== pick || pick.value !== date) pick.value = date;
+  $("mealNext").disabled = isToday;
+  $("sumLabel").textContent = isToday ? "Calories so far" : "Calories";
+  $("sumKcal").textContent = t ? t.kcal.toLocaleString() : "–";
+  $("sumP").textContent = say(t?.protein); $("sumC").textContent = say(t?.carb); $("sumF").textContent = say(t?.fat);
+  $("sumLeft").textContent = left ? `${left} of ${n} meals ${left === 1 ? "has" : "have"} no grams, so ${left === 1 ? "it isn't" : "they aren't"} counted here.` : "";
+  $("mealRo").innerHTML = ro() ? viewOnly(who(), "meals") : "";
+  $("mealGo").hidden = ro();
+  paintAdd();
 }
+function paintAdd() { $("mealAddText").textContent = rows.length && !guidePlate ? (saving ? "Saving…" : "Continue meal") : "Add meal"; }
 
 async function deleteMeal(m) {
   const day = esc(parse(m.date).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "short" }));
@@ -532,125 +453,11 @@ async function deleteMeal(m) {
   if (ok) await commit(() => deleteDoc(doc(mealsCol, m.id)));
 }
 
-// ---------- the library ----------
-function renderLib() {
-  const host = $("mealLib"); if (!host) return;
-  const fname = (id) => foods.find((f) => f.id === id)?.name;
-  const delBtns = (kind, id) => `<button type="button" class="mini" data-act="edit" data-kind="${kind}" data-id="${esc(id)}">Edit</button><button type="button" class="mini" data-act="del" data-kind="${kind}" data-id="${esc(id)}">Delete</button>`;
-  const ed = (kind, id) => editing && editing.kind === kind && editing.id === id;
-  host.innerHTML = `<h2>Your meal sets</h2>
-    <p class="note">A set is a plate you eat often. The grams here are a starting point: after you weigh a food ${LEARN_AFTER} times, your usual amount is filled in for you.</p>
-    ${ed("set", null) ? setForm(null) : foods.length ? `<button type="button" data-act="new" data-kind="set">+ New meal set</button>` : ""}
-    ${!editing && libMsg && libAt === "set" ? `<p class="note" id="libMsg" role="status">${esc(libMsg)}</p>` : ""}
-    <div class="mlist">${sets.map((s) => ed("set", s.id) ? setForm(s) : `<div class="mitem${fresh === s.id ? " lflash" : ""}" data-mid="${esc(s.id)}"><div><b>${esc(s.name)}</b><small class="slottags">${(s.slots?.length ? s.slots.filter((k) => SLOTS[k]).map((k) => SLOTS[k]) : ["Any meal"]).map((t) => `<span>${esc(t)}</span>`).join("")}</small><small>${esc((s.items || []).filter((x) => fname(x.food)).map((x) => `${fname(x.food)} ${x.g} g`).join(" · ") || "No foods")}</small>${s.made ? `<small class="mcost">${costLine(s)}</small>` : ""}</div><span class="btns">${delBtns("set", s.id)}</span></div>`).join("")}</div>
-    <h2 id="foodLib">Your foods <small>per 100 g</small></h2>
-    <p class="note">Find the numbers on the pack or a nutrition website. They're for 100 g, so any portion works them out.</p>
-    ${ed("food", null) ? foodForm(null) : `<button type="button" data-act="new" data-kind="food">+ New food</button>`}
-    ${!editing && libMsg && libAt === "food" ? `<p class="note" id="libMsg" role="status">${esc(libMsg)}</p>` : ""}
-    <div class="mlist">${foods.map((f) => ed("food", f.id) ? foodForm(f) : `<div class="mitem${fresh === f.id ? " lflash" : ""}" data-mid="${esc(f.id)}"><div><b>${esc(f.name)}</b><small>${f.kcal} kcal · carbs ${num(f.carb || 0)} g · protein ${num(f.protein || 0)} g · fat ${num(f.fat || 0)} g</small></div><span class="btns">${delBtns("food", f.id)}</span></div>`).join("")}</div>`;
-  if (fresh) { const el = host.querySelector(`[data-mid="${CSS.escape(fresh)}"]`); if (el) { fresh = null; el.scrollIntoView({ block: "nearest", behavior: "smooth" }); } } // waits until the saved item is in the list
-}
-function foodForm(f) {
-  const v = (k) => (f && f[k] != null ? esc(f[k]) : "");
-  return `<form class="mform" data-form="food" novalidate>
-    <label>Food<input type="text" name="name" maxlength="60" value="${v("name")}" placeholder="Ikan patin goreng"></label>
-    <div class="four">
-      <label>kcal<input type="number" name="kcal" inputmode="decimal" min="0" max="900" value="${v("kcal")}"></label>
-      <label>Carbs g<input type="number" name="carb" inputmode="decimal" min="0" max="100" step="0.1" value="${v("carb")}"></label>
-      <label>Protein g<input type="number" name="protein" inputmode="decimal" min="0" max="100" step="0.1" value="${v("protein")}"></label>
-      <label>Fat g<input type="number" name="fat" inputmode="decimal" min="0" max="100" step="0.1" value="${v("fat")}"></label>
-    </div>
-    <p class="note" id="libMsg" role="status">${esc(libMsg)}</p><div class="actions"><button type="submit" class="primary">${f ? "Save changes" : "Add food"}</button><button type="button" data-act="cancel">Cancel</button></div>
-  </form>`;
-}
-function setForm(s) {
-  return `<form class="mform" data-form="set" novalidate>
-    <label>Set name<input type="text" name="name" maxlength="60" value="${esc(setTitle)}" placeholder="Nasi + patin + sayur"></label>
-    <fieldset class="slotpick"><legend>Eaten at</legend><div class="chips">${Object.entries(SLOTS).map(([k, v]) => `<label class="chip"><input type="checkbox" name="slots" value="${k}"${setSlots.includes(k) ? " checked" : ""}> ${v}</label>`).join("")}</div>
-      <small class="note">It's offered only at these meals. Leave all empty for any meal.</small></fieldset>
-    ${editing?.pregnancyDish ? '<p class="note">From the pregnancy menu. Its grams fill in when you mark the dish eaten.</p>' : ""}
-    ${setRows.map((r, i) => `<div class="srow">
-      <select data-srow="${i}" aria-label="Food ${i + 1}"><option value="">Pick a food</option>${foods.map((f) => `<option value="${esc(f.id)}"${f.id === r.food ? " selected" : ""}>${esc(f.name)}</option>`).join("")}</select>
-      <label class="inline"><input type="number" data-sg="${i}" min="1" max="3000" inputmode="numeric" value="${r.g}" aria-label="Grams"> g</label>
-      <button type="button" class="mini" data-act="srow-drop" data-i="${i}" aria-label="Remove">✕</button></div>`).join("")}
-    <button type="button" class="mini" data-act="srow-add">+ Another food</button>
-    <fieldset class="madepick"><legend>Made</legend>
-      <div class="seg">${[["cooked", `${ico("cook")} Cooked`], ["bought", `${ico("bag")} Bought`]].map(([k, v]) => `<input type="radio" name="made" id="made-${k}" value="${k}"${setMade === k ? " checked" : ""}><label for="made-${k}">${v}</label>`).join("")}</div>
-      ${setMade === "cooked" ? cookedHtml() : setMade === "bought" ? boughtHtml() : `<small class="note">Cooked at home or bought outside? Pick one to see what a plate costs.</small>`}
-    </fieldset>
-    <p class="note" id="libMsg" role="status">${esc(libMsg)}</p><div class="actions"><button type="submit" class="primary">${s ? "Save changes" : "Save set"}</button><button type="button" data-act="cancel">Cancel</button></div>
-  </form>`;
-}
-// Cooked: what goes in the whole pot, picked from the Price book, and how many plates it makes.
-function cookedHtml() {
-  const items = stock.items();
-  if (!items.length) return `<p class="note">Nothing in the Price book yet. <a href="#stocky/add" data-back-here>Add the ingredients in Stocky</a> first, then pick them here.</p>`;
-  const unitOf = (id) => items.find((x) => x.id === id)?.unit || "g";
-  return `<small class="note">What goes in the whole pot, from the Price book.</small>
-    ${setIngr.map((r, i) => `<div class="srow">
-      <select data-irow="${i}" aria-label="Ingredient ${i + 1}"><option value="">Pick an ingredient</option>${items.map((x) => `<option value="${esc(x.id)}"${x.id === r.item ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select>
-      <label class="inline"><input type="number" data-iq="${i}" min="0" step="any" inputmode="decimal" value="${esc(r.qty)}" aria-label="How much"> ${unitOf(r.item)}</label>
-      <button type="button" class="mini" data-act="irow-drop" data-i="${i}" aria-label="Remove">✕</button></div>`).join("")}
-    <button type="button" class="mini" data-act="irow-add">+ Another ingredient</button>
-    <label class="inline mserves">Makes <input type="number" name="serves" min="1" max="${SERVES_MAX}" inputmode="numeric" value="${esc(setServes)}" placeholder="1" aria-label="How many plates"> plates</label>`;
-}
-function boughtHtml() {
-  return `<label class="inline mserves">One plate costs RM <input type="number" name="price" min="0" max="1000" step="0.1" inputmode="decimal" value="${esc(setPrice)}" placeholder="8.50" aria-label="Price of one plate"></label>
-    <small class="note">Bought outside, so no ingredients to look up.</small>`;
-}
-function libSay(t) { libMsg = t; const el = $("libMsg"); if (el) el.textContent = t; }
-
-async function submitFood(form) {
-  const fd = Object.fromEntries(new FormData(form));
-  const { food, error } = readFood(fd);
-  if (error) { libSay(error); return; }
-  const id = editing.id;
-  if (foods.some((f) => f.id !== id && f.name.toLowerCase() === food.name.toLowerCase())) { libSay("That food is already in the list."); return; }
-  editing = null; libAt = "food"; libMsg = id ? `Saved ${food.name}.` : `Added ${food.name}.`;
-  const now = Date.now(), was = id ? foods.find((f) => f.id === id) : null, ref = id ? doc(foodsCol, id) : doc(foodsCol);
-  fresh = ref.id;
-  await commit(() => setDoc(ref, { ...food, created: was?.created || now, updated: now }), libMsg);
-  renderLib();
-}
-async function submitSet(form) {
-  const name = form.elements.name.value.trim(), items = setRows.filter((r) => r.food).map((r) => ({ food: r.food, g: Math.round(Number(r.g)) || 0 }));
-  if (!name) { libSay("Give the set a name."); return; }
-  const pregnancyDish = editing.pregnancyDish;
-  if (!items.length && !pregnancyDish) { libSay("Pick at least one food."); return; }
-  if (items.some((x) => !(x.g >= 1 && x.g <= 3000))) { libSay("Grams go from 1 to 3000."); return; }
-  const id = editing.id;
-  if (sets.some((s) => s.id !== id && s.name.toLowerCase() === name.toLowerCase())) { libSay("There's already a set with that name."); return; }
-  const slots = Object.keys(SLOTS).filter((k) => setSlots.includes(k));
-  const { made, error } = readMade();
-  if (error) { libSay(error); return; }
-  editing = null; setRows = []; setSlots = []; setMade = ""; setIngr = []; setTitle = ""; libAt = "set"; libMsg = `Saved "${name}".`;
-  const now = Date.now(), times = { created: sets.find((s) => s.id === id)?.created || now, updated: now };
-  const ref = id ? doc(setsCol, id) : doc(setsCol);
-  fresh = ref.id;
-  await commit(() => setDoc(ref, { name, items, ...(slots.length ? { slots } : {}), ...(pregnancyDish ? { pregnancyDish } : {}), ...made, ...times }), libMsg);
-  renderLib();
-}
-
-// The "Made" part of the set form as fields to save: {} when not picked.
-function readMade() {
-  if (setMade === "bought") {
-    if (setPrice === "" || setPrice == null) return { made: { made: "bought" } };
-    const price = Math.round(Number(setPrice) * 100) / 100;
-    return price > 0 && price <= 1000 ? { made: { made: "bought", price } } : { error: "A plate costs between RM 0.10 and RM 1000." };
-  }
-  if (setMade !== "cooked") return { made: {} };
-  const ingredients = setIngr.filter((r) => r.item).map((r) => ({ item: r.item, qty: Number(r.qty) || 0 }));
-  if (ingredients.some((r) => !(r.qty > 0 && r.qty <= 100000))) return { error: "Put how much of each ingredient goes in the pot." };
-  const serves = setServes === "" ? 1 : Math.round(Number(setServes));
-  if (!(serves >= 1 && serves <= SERVES_MAX)) return { error: `A pot makes 1 to ${SERVES_MAX} plates.` };
-  return { made: { made: "cooked", ingredients, serves } };
-}
-
 // ---------- events ----------
 function wire() {
   const card = $("mealCard");
   card.addEventListener("click", (ev) => {
-    if (ev.target.closest("[data-act=go-lib]")) { editing = { kind: "food", id: null }; renderLib(); return; }
+    if (ev.target.closest("[data-act=go-lib]")) { editLibrary("food"); return; }
     const b = ev.target.closest("button"); if (!b) return;
     if (b.dataset.slot) { slot = b.dataset.slot; moreSets = false; card.querySelectorAll("[data-slot]").forEach((x) => x.setAttribute("aria-pressed", x === b)); renderPicker(); renderPlate(); return; }
     if (b.dataset.act === "more-sets") { moreSets = true; renderPicker(); return; }
@@ -665,7 +472,7 @@ function wire() {
     }
     const act = b.dataset.act;
     if (act === "drop") { rows.splice(+b.dataset.i, 1); renderPlate(); }
-    if (act === "clear") pick(null);
+    if (act === "clear") { const guided = !!guidePlate; pick(null); if (guided) closeSheet(); }
     if (act === "dup-yes") { dupOk = dup?.id; dup = null; logMeal(); }
     if (act === "dup-no") { pick(null); setMsg("Kept the one already logged. Nothing new was added."); }
     if (act === "log") logMeal();
@@ -682,13 +489,31 @@ function wire() {
   });
   card.addEventListener("change", (ev) => {
     if (ev.target.id === "guideKeep" && guidePlate) guidePlate.remember = ev.target.checked;
-    if (ev.target.id === "mealDate") { setDate(ev.target.value); ev.target.value = date; }
-    if (ev.target.name === "mealWho") chooseMealPerson(ev.target.value);
+    if (ev.target.id === "sheetDate") { setDate(ev.target.value); ev.target.value = date; }
     if (ev.target.id === "mealAddFood") { const f = foods.find((x) => x.id === ev.target.value); if (f) { rows.push(rowFor(f, meals, who())); renderPlate(); } }
   });
   card.addEventListener("keydown", (ev) => { if (ev.key === "Enter" && ev.target.id === "setName") { ev.preventDefault(); saveSetFromPlate(); } });
-  addEventListener("keydown", (ev) => { if (ev.key === "Escape" && guidePlate) pick(null); });
-  addEventListener("hashchange", () => { if (guidePlate) pick(null); });
+  const sheet = $("mealSheet");
+  sheet.addEventListener("click", (ev) => { if (ev.target === sheet && !guidePlate?.touched) closeSheet(); }); // tapping outside never drops typed grams
+  sheet.addEventListener("close", () => {
+    if (guidePlate) pick(null);
+    paintAdd();
+    if (document.activeElement === document.body && !$("mealLog").hidden) $("mealAdd").focus({ preventScroll: true }); // the row it opened from was redrawn
+  });
+  $("sumSpot").innerHTML = spot("meals");
+  $("mealSheetX").addEventListener("click", closeSheet);
+  const moved = () => { paintTabs(); guide.draw(); refreshCalories(); pasteLink(); };
+  addEventListener("viewchange", moved); // fired by showView (activities.js) once the page is on screen
+  addEventListener("hashchange", closeSheet);
+  // Past midnight on an open app: today's log is the new day, unless another day was picked or a plate is started.
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && followToday && date !== today() && !rows.length) setDate(today()); });
+
+  $("mealPrev").addEventListener("click", () => setDate(addDays(date, -1)));
+  $("mealNext").addEventListener("click", () => { setDate(addDays(date, 1)); if ($("mealNext").disabled) $("mealPrev").focus(); });
+  $("mealDate").addEventListener("change", (ev) => { setDate(ev.target.value); ev.target.value = date; });
+  $("mealDate").addEventListener("click", (ev) => { try { ev.target.showPicker(); } catch (_) {} }); // the whole label opens the calendar, not only its icon
+  $("mealAdd").addEventListener("click", () => addMeal());
+  $("mealPasteGo").addEventListener("click", (ev) => openMealPaste(ev.currentTarget));
 
   $("mealDay").addEventListener("input", editInput);
   $("mealDay").addEventListener("change", editInput);
@@ -696,6 +521,8 @@ function wire() {
   $("mealDay").addEventListener("click", async (ev) => {
     if (editClick(ev)) return;
     const b = ev.target.closest("button"); if (!b) return;
+    if (b.dataset.add) { addMeal(b.dataset.add); return; }
+    if (b.dataset.open) { const id = b.dataset.open; openRows.has(id) ? openRows.delete(id) : openRows.add(id); renderDay(); return; }
     if (b.dataset.portions) {
       const m = meals.find((x) => x.id === b.dataset.portions);
       if (m?.pregnancyDish && canEdit(m.person)) openGuidePlate(m);
@@ -704,62 +531,23 @@ function wire() {
     if (b.dataset.askMeal) { const m = meals.find((x) => x.id === b.dataset.askMeal); if (m && canEdit(m.person)) await deleteMeal(m); }
   });
 
-  const lib = $("mealLib");
-  lib.addEventListener("click", async (ev) => {
-    const b = ev.target.closest("button"); if (!b || b.type === "submit") return;
-    const { act, kind, id } = b.dataset;
-    if (act === "new" || act === "edit") {
-      editing = { kind, id: id || null }; libMsg = "";
-      if (kind === "set") { const s = sets.find((x) => x.id === id); editing.pregnancyDish = s?.pregnancyDish; setRows = s?.items?.length ? s.items.map((x) => ({ ...x })) : [{ food: "", g: 100 }]; setSlots = s ? [...(s.slots || [])] : []; setTitle = s?.name || "";
-        setMade = s ? s.made || "" : lastUsed(sets, "made"); // a new set starts on the last set's (great-ux)
-        setIngr = (s?.ingredients || []).map((x) => ({ ...x })); if (!s && setMade === "cooked") setIngr.push({ item: "", qty: "" }); setServes = s?.serves ?? ""; setPrice = s?.price ?? ""; }
-      renderLib(); lib.querySelector(".mform input")?.focus();
-    }
-    if (act === "cancel") { editing = null; setRows = []; setSlots = []; setMade = ""; setIngr = []; setTitle = ""; libMsg = ""; renderLib(); }
-    if (act === "irow-add") { readSetRows(); setIngr.push({ item: "", qty: "" }); renderLib(); }
-    if (act === "irow-drop") { readSetRows(); setIngr.splice(+b.dataset.i, 1); renderLib(); }
-    if (act === "srow-add") { readSetRows(); setRows.push({ food: "", g: 100 }); renderLib(); }
-    if (act === "srow-drop") { readSetRows(); setRows.splice(+b.dataset.i, 1); renderLib(); }
-    if (act === "del") {
-      const name = (kind === "food" ? foods : sets).find((x) => x.id === id)?.name || "";
-      const inSets = kind === "food" ? sets.filter((s) => (s.items || []).some((x) => x.food === id)) : [];
-      const ok = await confirmDelete({ title: kind === "food" ? `Delete the food ${name}?` : `Delete the meal set ${name}?`, yes: kind === "food" ? "Delete food" : "Delete set",
-        body: kind === "food"
-          ? `<p>Meals already logged keep their numbers.${inSets.length ? ` It's in ${inSets.length} meal set${inSets.length === 1 ? "" : "s"} (${esc(inSets.map((s) => s.name).join(", "))}), which will skip it.` : ""}</p>`
-          : `<p>Meals already logged from it stay.</p>` });
-      if (!ok) return;
-      libAt = kind; libMsg = kind === "food" ? `Deleted ${name}. Meals you already logged keep their numbers.` : `Deleted "${name}".`;
-      if (picked === id) { picked = null; rows = []; renderPlate(); }
-      await commit(() => deleteDoc(doc(kind === "food" ? foodsCol : setsCol, id)));
-      renderLib();
-    }
-  });
-  lib.addEventListener("submit", (ev) => {
-    ev.preventDefault();
-    if (ev.target.dataset.form === "food") submitFood(ev.target);
-    if (ev.target.dataset.form === "set") { readSetRows(); submitSet(ev.target); }
-  });
-  lib.addEventListener("input", () => { if (libMsg) libSay(""); });
-  // Picking Cooked / Bought, or an ingredient (its unit shows beside the amount), redraws the form.
-  lib.addEventListener("change", (ev) => {
-    const t = ev.target;
-    if (t.name !== "made" && t.dataset.irow === undefined) return;
-    readSetRows();
-    if (t.name === "made" && setMade === "cooked" && !setIngr.length) setIngr.push({ item: "", qty: "" });
-    renderLib();
-  });
-
   // A new person picked with "For": start a fresh plate for them.
-  $("me").addEventListener("change", () => chooseMealPerson(null));
-  $("setsBack").addEventListener("click", () => { location.hash = "#meals"; });
+  $("me").addEventListener("change", personChanged);
   wireCalories();
 }
 function setDate(d) {
   if (d !== date && guidePlate) pick(null);
   date = d && d <= today() ? d : today();
+  followToday = date === today();
   burnEdit = null;
-  const inp = $("mealDate"); if (inp) inp.value = date;
+  const inp = $("sheetDate"); if (inp) inp.value = date;
   renderDay(); refreshCalories(); guide.follow(date);
+}
+// After a save: the day it went to, with the new rows lit up (they may arrive a moment later).
+function showDay(d, ids = []) {
+  flash = { ids, at: Date.now() };
+  if (d !== date) setDate(d); else renderDay();
+  setTimeout(() => $("mealDay").querySelector(".lflash")?.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }), 60);
 }
 
 // ---------- calories vs your range ----------
@@ -787,7 +575,7 @@ function scansFor(pid) {
 }
 // The Calories part of each person's card (the "mealsSlot-<id>" box under their weight). The day shown is the meal card's day.
 export function refreshCalories() {
-  if (!people().length) return;
+  if (!people().length || viewNow() !== "meals" || modeNow() !== "insights") return; // only drawn while Insights is on screen
   people().forEach((p) => {
     const slot = $("mealsSlot-" + p.id); if (!slot) return;
     const pregnancy = Boolean(dues[p.id]) || meals.some((m) => m.person === p.id && m.date === date && m.pregnancyDish);
@@ -827,7 +615,7 @@ function calHtml(p, pregnancy) {
   if (!prefsReady || !mealsReady) return '<p class="note">Loading meal history…</p>';
   if (pregnancy) {
     const stats = guideStats(meals, p.id, date);
-    return `<h3 class="ptitle">Pregnancy menu</h3><p>${stats.meals ? `<b>${stats.meals}</b> menu meals on <b>${stats.days}</b> of the last 7 days.` : "No menu meals in the last 7 days."}</p><p class="note">Calorie targets are paused. Your clinic can advise on how much you need.</p><button type="button" class="mini" data-guide-person="${esc(p.id)}">Open the menu ↑</button>`;
+    return `<h3 class="ptitle">Pregnancy menu</h3><p>${stats.meals ? `<b>${stats.meals}</b> menu meals on <b>${stats.days}</b> of the last 7 days.` : "No menu meals in the last 7 days."}</p><p class="note">Calorie targets are paused. Your clinic can advise on how much you need.</p><button type="button" class="mini" data-guide-person="${esc(p.id)}">Open the menu →</button>`;
   }
   const now = dayInfo(p, date);
   const head = `<div class="calhead"><h3 class="ptitle">Calories</h3><div class="chips" role="group" aria-label="Show">${[["14", "14 days"], ["year", "Year"]].map(([k, v]) => `<button type="button" class="chip" data-calview="${k}" aria-pressed="${calView === k}">${v}</button>`).join("")}</div></div>`;
@@ -852,6 +640,7 @@ function calHtml(p, pregnancy) {
       <div class="stat"><small>Eaten ${esc(label)}</small><b>${now.eaten.toLocaleString()}</b><i>kcal</i></div>
       <div class="stat"><small>Range</small><b class="rng">${now.range.lo.toLocaleString()}–${now.range.hi.toLocaleString()}</b><i>kcal</i></div>
       ${pill ? `<span class="pill" style="--c:var(${pill[0]})">${pill[1]}</span>` : ""}
+      <button type="button" class="link md-seeday" data-cal="log">See ${date === today() ? "today's" : `${esc(label)}'s`} meals →</button>
     </div>
     ${calView === "year" ? yearHtml(p) : `<div class="chart calchart" id="calChart-${p.id}"></div>
     <p class="week">${logged.length ? `Logged ${logged.length} of the last ${days.length} days, ${inRange} in range. Average ${avg.toLocaleString()} kcal on days logged.` : "No meals logged in the last two weeks."} Skipped days are simply left out.</p>`}
@@ -897,7 +686,9 @@ function wireCalories() {
     }
     const v = ev.target.closest("[data-calview]");
     if (v) { calView = v.dataset.calview; try { localStorage.setItem("journal-calview", calView); } catch (_) {} refreshCalories(); return; }
-    const b = ev.target.closest("[data-cal]"); if (!b || !canEdit(pid)) return;
+    const b = ev.target.closest("[data-cal]"); if (!b) return;
+    if (b.dataset.cal === "log") { if (pid !== who()) chooseMealPerson(pid); location.hash = "#meals"; scrollTo({ top: 0 }); return; }
+    if (!canEdit(pid)) return;
     const act = b.dataset.cal, id = `${pid}_${date}`;
     if (act === "edit") { burnEdit = pid; refreshCalories(); $("burnIn")?.focus(); }
     if (act === "cancel") { burnEdit = null; refreshCalories(); }
@@ -919,21 +710,6 @@ async function saveBurn(pid) {
   const body = { person: pid, date, kcal: r.kcal, at: Date.now() };
   burns[id] = body; burnEdit = null; refreshCalories();
   await commit(() => setDoc(doc(burnsCol, id), body), `Saved ${body.kcal.toLocaleString()} kcal burned.`);
-}
-
-// Keep what was typed in the set form before re-drawing it.
-function readSetRows() {
-  setRows = setRows.map((r, i) => ({
-    food: $("mealLib").querySelector(`[data-srow="${i}"]`)?.value ?? r.food,
-    g: $("mealLib").querySelector(`[data-sg="${i}"]`)?.value ?? r.g,
-  }));
-  const lib = $("mealLib"), val = (sel, d) => lib.querySelector(sel)?.value ?? d;
-  setIngr = setIngr.map((r, i) => ({ item: val(`[data-irow="${i}"]`, r.item), qty: val(`[data-iq="${i}"]`, r.qty) }));
-  setMade = lib.querySelector('input[name="made"]:checked')?.value ?? setMade;
-  setTitle = lib.querySelector('form[data-form="set"] input[name="name"]')?.value ?? setTitle;
-  setServes = val('input[name="serves"]', setServes); setPrice = val('input[name="price"]', setPrice);
-  const boxes = lib.querySelectorAll('input[name="slots"]');
-  if (boxes.length) setSlots = [...boxes].filter((b) => b.checked).map((b) => b.value);
 }
 
 // ---------- journal wheel ----------

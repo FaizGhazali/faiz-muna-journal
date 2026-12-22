@@ -37,7 +37,7 @@ export function viewOf(hash, home) {
   if (h.startsWith("#diary")) return "diary";
   if (h.startsWith("#stocky")) return "stocky";
   if (h.startsWith("#ledger")) return "ledger";
-  if (h === "#meals" || h === "#meals/pregnancy") return "meals";
+  if (["#meals", "#meals/pregnancy", "#meals/insights", "#meals/paste"].includes(h)) return "meals";
   if (h === "#mealsets") return "mealsets";
   return home;
 }

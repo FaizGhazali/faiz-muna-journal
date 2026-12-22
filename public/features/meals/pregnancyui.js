@@ -1,6 +1,6 @@
 // The pregnancy menu: one card on the Meals page (#pgCard). Today's dishes come first and everything is done
 // where it is: tick what was eaten, swap a dish, open a row for the why, shop the week in a pop-up (pregnancyshop.js).
-// There is no page of its own; #meals/pregnancy (older links) opens Meals with the card.
+// Someone following sees it under the Daily log; #meals/pregnancy (Insights' "Expecting?", Search, older links) shows it alone.
 // Menu rules are in logic/pregnancy.js, the dishes in pregnancymenu.js. Saving goes through the hooks from mealsui.js.
 import { $, addDays, esc, fmt, parse, today } from "../../core/util.js";
 import { canEdit, viewOnly } from "../../core/owner.js";
@@ -13,16 +13,10 @@ import { initGuideShop } from "./pregnancyshop.js";
 
 const LOG_DAYS = 374; // how far back the meal log on this phone goes
 const FLASH_MS = 1800;
-const OPEN_KEY = "journal-pgmenu"; // someone who isn't following keeps the card open, per device
-const store = {
-  get() { try { return localStorage.getItem(OPEN_KEY) === "1"; } catch (_) { return false; } },
-  set(on) { try { localStorage.setItem(OPEN_KEY, on ? "1" : ""); } catch (_) {} },
-};
-
-// `state()`: { people, pid, date, dues, swaps, meals, ready, hasFoods } where pid is whose menu it is (mealsui.js).
+// `state()`: { mode ("log" | "insights" | "menu"), people, pid, date, dues, swaps, meals, ready, hasFoods } where pid is whose menu it is (mealsui.js).
 export function initPregnancy({ state, chooseDate, saveDue, saveSwap, logDish, unlogDish, openPlate, groceryState, addGroceries }) {
   const card = $("pgCard"), invite = $("pgInvite");
-  let sel = today(), browse = 1, openRow = "", dueForm = false, info = new Set(), shown = store.get(), flash = null;
+  let sel = today(), browse = 1, openRow = "", dueForm = false, info = new Set(), flash = null;
   const pending = new Set();
   const menuOn = (date) => {
     const { pid, dues, swaps } = state(), { week, day } = menuDay(dues[pid], date, browse);
@@ -34,11 +28,11 @@ export function initPregnancy({ state, chooseDate, saveDue, saveSwap, logDish, u
   const longDay = (d) => (d === today() ? "Today" : d === addDays(today(), 1) ? "Tomorrow" : d === addDays(today(), -1) ? "Yesterday" : fmt(d, { weekday: "long", day: "numeric", month: "short" }));
 
   function draw() {
-    const { pid, people, dues, ready } = state(), person = people.find((p) => p.id === pid);
+    const { mode, pid, people, dues, ready } = state(), person = people.find((p) => p.id === pid);
     if (!person) return;
     const due = dues[pid] || "";
-    card.hidden = !ready || !(due || shown);
-    invite.hidden = !ready || !card.hidden;
+    card.hidden = !ready || !(mode === "menu" || (due && mode === "log"));
+    invite.hidden = !ready || !!due; // whoever follows opens it from their own card in Insights
     if (card.hidden || card.querySelector("form[data-dirty]")) return; // never redraw over a date being typed
     const focus = card.contains(document.activeElement) ? document.activeElement.dataset.pgFocus : null;
     const week = guideWeek(due, sel, browse), own = canEdit(pid);
@@ -61,7 +55,7 @@ export function initPregnancy({ state, chooseDate, saveDue, saveSwap, logDish, u
       <div><p class="eyebrow">Trimester ${trimester(week)} · ${line}</p>
         <h2 id="pgTitle">${due ? `${esc(person.name)}'s menu` : "Pregnancy menu"}</h2>
         <div class="pg-links">${own ? `<button type="button" class="mini" data-pg="due" data-pg-focus="due" aria-expanded="${dueForm}">${due ? `Due ${esc(fmt(due, { day: "numeric", month: "short", year: "numeric" }))} ✎` : "Set due date"}</button>` : due ? `<span class="note">Due ${esc(fmt(due, { day: "numeric", month: "short", year: "numeric" }))}</span>` : ""}
-          ${due ? "" : `<button type="button" class="mini" data-pg="hide">Hide</button>`}</div></div>
+          ${due ? "" : `<button type="button" class="mini" data-pg="hide">Close menu</button>`}</div></div>
     </header>`;
   }
   const dueHtml = (due) => `<form class="mform pg-due" data-form="pgdue" novalidate>
@@ -179,7 +173,7 @@ export function initPregnancy({ state, chooseDate, saveDue, saveSwap, logDish, u
       shop.openWeeks([days.filter((d) => d >= today()), days.map((d) => addDays(d, 7))]);
     }
     if (act === "due") { dueForm = !dueForm; card.querySelector("form")?.removeAttribute("data-dirty"); draw(); }
-    if (act === "hide") { shown = false; store.set(false); draw(); invite.focus(); }
+    if (act === "hide") location.hash = "#meals/insights";
     if (act === "stop" && await confirmDelete({ title: "Stop following this pregnancy?", yes: "Stop following", note: "You can set a due date again any time.",
       body: "<p>The menu closes and calorie targets come back. Meals already logged stay.</p>" })) {
       dueForm = false; card.querySelector("form")?.removeAttribute("data-dirty");
@@ -203,14 +197,12 @@ export function initPregnancy({ state, chooseDate, saveDue, saveSwap, logDish, u
     try { sel = today(); await saveDue(pid, el.due.value); dueForm = false; f.removeAttribute("data-dirty"); draw(); } catch (_) { save.disabled = false; }
   });
   card.addEventListener("toggle", (ev) => { const k = ev.target.dataset?.pgInfo; if (k) ev.target.open ? info.add(k) : info.delete(k); }, true); // "toggle" doesn't bubble
-  function reveal() { shown = true; store.set(true); draw(); card.scrollIntoView({ block: "start", behavior: "smooth" }); }
+  const reveal = () => { location.hash = "#meals/pregnancy"; scrollTo({ top: 0 }); };
   invite.addEventListener("click", reveal);
-  const fromLink = () => { if (location.hash === "#meals/pregnancy" && state().ready) { history.replaceState(history.state, "", "#meals"); reveal(); } };
-  addEventListener("hashchange", fromLink);
 
   return {
-    draw() { fromLink(); draw(); },
-    // The Day on the meal card changed: the menu follows it.
+    draw,
+    // The Daily log's day changed: the menu follows it.
     follow(date) { if (date !== sel) { sel = date; openRow = ""; draw(); } },
     open: reveal,
   };

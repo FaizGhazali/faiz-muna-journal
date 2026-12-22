@@ -2,8 +2,10 @@
 const NAMES = [
   ["#today", "Today"], ["#grow", "Grow · My day"], ["#health", "Health"], ["#baseline", "Baseline"], ["#habits", "Habits"],
   ["#activities", "My list"], ["#pursuits", "Pursuits"], ["#train", "Running"], ["#crochet", "Crochet"], ["#mastery", "Mastery"], ["#fitness", "Fitness"],
-  ["#next", "Grow · My day"], ["#mealsets", "Meal sets"], ["#meals", "Meals"], ["#diary", "Dearly"], ["#mood", "Mood"],
+  ["#next", "Grow · My day"], ["#mealsets", "Foods & sets"], ["#meals", "Meals"], ["#diary", "Dearly"], ["#mood", "Mood"],
   ["#stocky", "Stocky"], ["#ledger", "Ledger"], ["#calendar", "Calendar"], ["#guide", "Show me how"],
+  // Full addresses under a head above (checked first): a Meals tab that has its own name (22 Dec 2026).
+  ["#meals/insights", "Meals · Insights"], ["#meals/pregnancy", "Pregnancy menu"],
 ];
 
 /** The page's name for a hash: "#baseline" → "Baseline", "#calendar/2026-12-16" → "Calendar", "" → "your journal"
@@ -12,7 +14,7 @@ export function placeName(hash) {
   const h = String(hash || "").split("?")[0];
   if (!h || h === "#") return "your journal";
   const head = h.split("/")[0];
-  const hit = NAMES.find(([k]) => k === head);
+  const hit = NAMES.find(([k]) => k === h) || NAMES.find(([k]) => k === head); // a full address first, then its page
   return hit ? hit[1] : "where you were";
 }
 

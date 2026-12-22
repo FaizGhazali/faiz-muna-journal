@@ -166,7 +166,7 @@ test("empty groups are left out, and nobody signed in gets none", () => {
 test("a hint never advertises a feature the person can't use now", () => {
   const groups = Object.fromEntries(browseGroups(PARTNER).map((g) => [g.journal, g]));
   assert.ok(!groups.diary, "Dearly's features are all personal: no group on the other person's view");
-  assert.equal(groups.meals.hint, "Meal sets"); // not "Food and …": logging food is yours only
+  assert.equal(groups.meals.hint, "Foods & sets · Meal insights · 1 more"); // not "Food and …": logging food is yours only
   assert.ok(!/health|habit|running/i.test(groups.weight.hint), groups.weight.hint);
   assert.ok(groups.weight.features.every((f) => groups.weight.hint.includes(f.title) || /more$/.test(groups.weight.hint)));
   assert.equal(groups.stocky.hint, "Groceries and prices"); // shared: the usual hint
@@ -217,4 +217,32 @@ test("22 Dec 2026 entries: English and Malay find them, destinations are real, o
   assert.equal(searchFeatures("cukai", PARTNER).hits[0]?.id, "tax"); // shared page: still found
   const older = { card: "fold", hide: "fold", save: searchFeatures("save", ME).hits[0]?.id, find: "shops", chart: "zoom" };
   for (const [q, id] of Object.entries(older)) assert.equal(searchFeatures(q, ME).hits[0]?.id, id, q);
+});
+
+// ---------- Meals' local views (22 Dec 2026): Paste CSV, Insights, Pregnancy menu ----------
+test("csv, paste and tampal csv find Paste meal CSV for your own view, and nothing for the partner's", () => {
+  for (const q of ["paste csv", "csv", "paste", "tampal csv", "Import Meal CSV"]) {
+    assert.ok(ids(searchFeatures(q, ME).hits).includes("mealcsv"), q);
+    assert.ok(!ids(searchFeatures(q, PARTNER).hits).includes("mealcsv"), `${q} hidden on the partner's view`);
+  }
+  assert.equal(searchFeatures("paste csv", ME).hits[0]?.id, "mealcsv");
+  assert.equal(searchFeatures("tampal csv", ME).hits[0]?.id, "mealcsv");
+  assert.equal(searchFeatures("csv", ME).hits[0]?.id, "mealcsv");
+  assert.equal(viewOf(featureById("mealcsv").destination, "grow"), "meals");
+  assert.equal(placeName("#meals/paste"), "Meals");
+});
+
+test("Meal insights and the Pregnancy menu find their pages, and the partner's view only gets Insights", () => {
+  assert.equal(searchFeatures("calorie history", ME).hits[0]?.id, "mealinsights");
+  assert.equal(searchFeatures("sejarah kalori", ME).hits[0]?.id, "mealinsights");
+  assert.equal(searchFeatures("calorie trend", PARTNER).hits[0]?.id, "mealinsights");
+  assert.equal(searchFeatures("menu hamil", ME).hits[0]?.id, "pregnancymenu");
+  assert.equal(searchFeatures("expecting", ME).hits[0]?.id, "pregnancymenu");
+  assert.equal(featureById("pregnancymenu").destination, "#meals/pregnancy");
+  assert.equal(viewOf("#meals/pregnancy", "grow"), "meals");
+  assert.equal(viewOf("#meals/insights", "grow"), "meals");
+  assert.equal(placeName("#meals/insights"), "Meals · Insights");
+  assert.equal(placeName("#meals/pregnancy"), "Pregnancy menu");
+  assert.equal(placeName("#mealsets"), "Foods & sets");
+  assert.equal(featureById("sets").title, "Foods & sets");
 });

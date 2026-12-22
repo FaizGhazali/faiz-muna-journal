@@ -7,8 +7,12 @@ test("pages are named by their address", () => {
   assert.equal(placeName("#grow"), "Grow · My day"); // the app-wide Today (#today) is "Today" (decision 02); Grow's is "My day" (21 Dec 2026)
   assert.equal(placeName("#calendar/2026-12-16"), "Calendar");
   assert.equal(placeName("#train/s/abc"), "Running");
-  assert.equal(placeName("#mealsets"), "Meal sets");
+  assert.equal(placeName("#mealsets"), "Foods & sets");
   assert.equal(placeName("#meals"), "Meals");
+  assert.equal(placeName("#meals/paste"), "Meals");
+  assert.equal(placeName("#meals/insights"), "Meals · Insights");
+  assert.equal(placeName("#meals/pregnancy"), "Pregnancy menu");
+  assert.equal(placeName("#meals/xyz"), "Meals"); // unknown sub-page: its journal's page, as before
   assert.equal(placeName("#diary/read/x"), "Dearly");
   assert.equal(placeName("#ledger/fuel"), "Ledger");
 });
@@ -25,6 +29,7 @@ test("pages belong to their journal", async () => {
   assert.equal(areaOf("#train/s/x"), "grow");
   assert.equal(areaOf("#health"), areaOf("#grow"));
   assert.equal(areaOf("#mealsets"), areaOf("#meals"));
+  for (const h of ["#meals", "#mealsets", "#meals/insights", "#meals/pregnancy", "#meals/paste"]) assert.equal(areaOf(h), "meals", h);
   assert.equal(areaOf("#mood"), "diary");
   assert.notEqual(areaOf("#baseline"), areaOf("#meals"));
   assert.equal(areaOf("#stocky/add"), "stocky");

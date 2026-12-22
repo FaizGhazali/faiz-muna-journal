@@ -11,7 +11,7 @@ import { journalOfView } from "../logic/nav.js";
 const PANEL = ["topHead", "navRow"];
 const PHONE = "(max-width: 560px)";
 // Each journal's picture leads the bar (core/spots.js, by the journal a page is in); shared pages have none.
-const PAGES = { today: "Today", grow: "Grow · My day", home: "Health", baseline: "Baseline", meals: "Meals", ledger: "Ledger", diary: "Dearly", stocky: "Stocky", mealsets: "Meal sets", soon: "Coming soon",
+const PAGES = { today: "Today", grow: "Grow · My day", home: "Health", baseline: "Baseline", meals: "Meals", ledger: "Ledger", diary: "Dearly", stocky: "Stocky", mealsets: "Meals", soon: "Coming soon",
   guide: "Show me how", calendar: "Calendar", activities: "Pursuits", hbview: "Habits", train: "Running", crochet: "Crochet", mastery: "Mastery", fitness: "Fitness", mood: "Mood" };
 // Where the full name doesn't fit the bar, the shorter one (the primary row right under it already says Grow).
 const SHORT = { grow: "My day" };

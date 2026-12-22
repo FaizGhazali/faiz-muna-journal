@@ -37,7 +37,7 @@ export function dumpDoc({ text, kind, owner, from, day, now }) {
 }
 
 // "#ledger/spend/fun" → "Ledger", for the "from …" line under a dumped idea.
-const PAGES = { ledger: "Ledger", stocky: "Stocky", diary: "Dearly", meals: "Meals", mealsets: "Meal sets", home: "Grow", grow: "Grow", health: "Grow",
+const PAGES = { ledger: "Ledger", stocky: "Stocky", diary: "Dearly", meals: "Meals", mealsets: "Foods & sets", home: "Grow", grow: "Grow", health: "Grow",
   habits: "Habits", train: "Running", activities: "Pursuits", crochet: "Crochet", fitness: "Fitness", mood: "Mood", guide: "Show me how", soon: "Coming soon" };
 export function pageName(from) {
   const key = String(from || "").replace(/^#/, "").split("/")[0];

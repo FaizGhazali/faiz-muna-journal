@@ -51,7 +51,7 @@ test("Grow owns every view with a Grow tab, nested routes included", () => {
 });
 
 test("Meals, Dearly, Stocky and Ledger own their nested pages", () => {
-  const cases = { "#meals": "meals", "#mealsets": "meals", "#meals/pregnancy": "meals", "#diary": "dearly", "#diary/write": "dearly", "#diary/read/x1": "dearly",
+  const cases = { "#meals": "meals", "#mealsets": "meals", "#meals/pregnancy": "meals", "#meals/insights": "meals", "#meals/paste": "meals", "#diary": "dearly", "#diary/write": "dearly", "#diary/read/x1": "dearly",
     "#diary/chapters/2026-12": "dearly", "#mood": "dearly", "#stocky": "stocky", "#stocky/prices": "stocky", "#stocky/item/x": "stocky",
     "#ledger": "ledger", "#ledger/analytics": "ledger", "#ledger/fuel": "ledger", "#ledger/spend/all": "ledger", "#ledger/tax": "ledger",
     "#today": "today", "#calendar": "calendar", "#calendar/2026-12-21": "calendar" };

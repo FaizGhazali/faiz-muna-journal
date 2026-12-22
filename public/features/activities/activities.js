@@ -156,7 +156,7 @@ export function habitFacts(pid) {
   return out;
 }
 
-const RESUME = /^#(grow|health|baseline|activities|habits|train(?:\/(?:history|stats|types|plan|s\/[\w.-]+|w\/[\w.-]+))?|crochet(?:\/[\w-]+)?|mastery(?:\/[\w-]+)?|mood|mealsets|fitness\/[\w-]+|diary(?:\/(?:write|ai|(?:edit|read)\/[\w-]+))?|stocky(?:\/(?:add|prices|plan|receipts|(?:item|receipt)\/[\w-]+))?|ledger(?:\/spend\/[\w-]+|\/analytics)?|calendar)$/;
+const RESUME = /^#(grow|health|baseline|activities|habits|train(?:\/(?:history|stats|types|plan|s\/[\w.-]+|w\/[\w.-]+))?|crochet(?:\/[\w-]+)?|mastery(?:\/[\w-]+)?|mood|mealsets|meals\/(?:insights|pregnancy)|fitness\/[\w-]+|diary(?:\/(?:write|ai|(?:edit|read)\/[\w-]+))?|stocky(?:\/(?:add|prices|plan|receipts|(?:item|receipt)\/[\w-]+))?|ledger(?:\/spend\/[\w-]+|\/analytics)?|calendar)$/;
 const SPOT_OF = { meals: "meals", mealsets: "meals", diary: "diary", stocky: "stocky", ledger: "ledger" };
 const CHAPTER_NAME = { meals: "Meals", grow: "Grow", dearly: "Dearly", stocky: "Stocky", ledger: "Ledger" };
 // The chapter accent per journal (journalOfView in logic/nav.js says which journal a page is in; Grow's pages are "grow").
@@ -197,7 +197,8 @@ function showView() {
   $("growNav").querySelectorAll("a").forEach((a) => (a.dataset.tab === gt ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
   const boxHome = gt ? $("growWho") : $("navRow"); // the For switch's own line under the primary links (Grow: its header)
   if (box.parentNode !== boxHome) boxHome.append(box);
-  box.hidden = ["today", "fitness", "mealsets", "guide", "stocky", "crochet", "mastery", "train", "calendar"].includes(view); // Today is always your own // the calendar is shared: no For // the fitness page has its own person switch; sets and groceries are shared; crochet and the running plan are always your own
+  box.hidden = ["today", "fitness", "guide", "stocky", "crochet", "mastery", "train", "calendar"].includes(view); // Today is always your own // the calendar is shared: no For // the fitness page has its own person switch; groceries are shared; crochet and the running plan are always your own
+  dispatchEvent(new Event("viewchange")); // the page is on screen: a journal with its own tabs (Meals) paints them
   // The primary row's current link is shell/nav.js's (navOf in logic/nav.js), worked out from the same address.
 }
 

@@ -21,6 +21,10 @@ test("routes: old links land on the right Grow page", () => {
   assert.equal(viewOf("#meals/pregnancy", "grow"), "meals");
   assert.equal(viewOf("#baseline", "meals"), "baseline"); // Health's Baseline page
   assert.equal(viewOf("#baseline/x", "meals"), "meals"); // exact only
+  // Meals' local views (22 Dec 2026): Daily log, Foods & sets, Insights, the menu and the paste sheet are all "meals"
+  for (const h of ["#meals", "#meals/insights", "#meals/pregnancy", "#meals/paste"]) assert.equal(viewOf(h, "grow"), "meals", h);
+  assert.equal(viewOf("#mealsets", "grow"), "mealsets");
+  assert.equal(viewOf("#meals/xyz", "grow"), "grow"); // unknown sub-pages keep their old fall-through (the given home view)
 });
 
 test("tabs: four, in order, and each page lights the right one", () => {

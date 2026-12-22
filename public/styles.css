@@ -782,12 +782,6 @@ button.mface[aria-pressed="true"] { border-color: var(--ink) }
 .mtot b { display: block; font: 700 22px/1.1 var(--display) }
 .mtot small { color: var(--muted); font-size: 12px }
 .addrow1 { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px }
-.mslot { display: grid; gap: 6px }
-.mslot h3 { color: var(--muted) }
-.mlog, .mitem { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 4px 10px; padding: 8px 0; border-bottom: 1px solid var(--line) }
-.mitem { grid-template-columns: minmax(0, 1fr) auto }
-.mlog small, .mitem small { display: block; color: var(--muted); font-size: 13px }
-.mlog > span { font-weight: 700; white-space: nowrap }
 .mlist { display: grid }
 .mlib h2 small { font: 400 14px var(--body); color: var(--muted) }
 .mlib > button { justify-self: start }
@@ -804,8 +798,6 @@ button.mface[aria-pressed="true"] { border-color: var(--ink) }
   .mtot b { font-size: 18px }
   .mform .four { grid-template-columns: 1fr 1fr }
   .addrow1 { grid-template-columns: 1fr 1fr } .addrow1 input { grid-column: 1 / -1 }
-  .mlog { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px }
-  .mlog > div:first-child { flex: 1 0 60%; min-width: 0 }
 }
 .soon { display: grid; gap: 10px; justify-items: center; text-align: center; padding: 40px 20px }
 .soonicon { margin: 0; width: 64px; height: 64px; border-radius: 50%; border: 2px dashed var(--line); display: grid; place-items: center; font-size: 28px; color: var(--muted) }
@@ -1053,6 +1045,7 @@ html.touring .wheel.hint .wmore::after { display: none }
 /* Meal set: Cooked (ingredients from the Price book) or Bought (a price per plate) */
 .madepick { border: 0; padding: 0; margin: 0; display: grid; gap: 8px }
 .madepick legend { font-weight: 700; padding: 0; margin-bottom: 6px }
+.madepick .seg { grid-template-columns: repeat(auto-fit, minmax(min(100%, 7em), 1fr)) }
 .madepick .seg label { padding: 7px 12px }
 .madepick > button { justify-self: start }
 .madepick .mserves { display: flex; align-items: center; gap: 6px; flex-wrap: wrap }
@@ -2076,9 +2069,9 @@ html.bd-locked { overflow: hidden }
 .ledform { display: grid; gap: 12px }
 .ledform .ledtop { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px }
 .ledform .msg:empty { display: none }
-.lrow.lflash, .lpb.lflash, .mitem.lflash { animation: lflash 1.8s ease-out }
+.lrow.lflash, .lpb.lflash, .md-row.lflash { animation: lflash 1.8s ease-out }
 @keyframes lflash { 0%, 35% { background: var(--good-soft); box-shadow: inset 3px 0 0 var(--good) } 100% { background: transparent; box-shadow: inset 3px 0 0 transparent } }
-@media (prefers-reduced-motion: reduce) { .lrow.lflash, .lpb.lflash, .mitem.lflash { animation: none; background: var(--good-soft) } }
+@media (prefers-reduced-motion: reduce) { .lrow.lflash, .lpb.lflash, .md-row.lflash { animation: none; background: var(--good-soft) } }
 
 /* ---------- Cozy finish ---------- */
 /* Cards drift up softly when a page opens (the view switching from hidden restarts it). */
@@ -2282,13 +2275,13 @@ button.cr-card { width: 100%; text-align: left; font-weight: 400 }
 .pg-ring b { font: 700 28px/1 var(--display) }
 .pg-ring small { font-size: 12px; color: var(--muted) }
 .pg-links { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px }
-.pg-links .mini, .pg-week .mini, .pg-more .mini { min-height: 40px }
+.pg-links .mini, .pg-week .mini, .pg-more .mini { min-height: 44px; min-width: 44px }
 .pg-due { padding: 14px; background: var(--surface-2); border-radius: var(--r-sm) }
 .pg-due .two { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) }
 .pg-stop { margin-left: auto }
 .pg-week { display: flex; align-items: center; gap: 4px 8px }
 .pg-week small { color: var(--muted); font-size: 13px; margin-right: auto }
-.pg-week [data-pg="week"] { min-width: 40px; font-size: 18px; padding: 0 }
+.pg-week [data-pg="week"] { min-width: 44px; font-size: 18px; padding: 0 }
 .pg-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px }
 .pg-days button { display: grid; justify-items: center; gap: 1px; min-width: 0; min-height: 60px; padding: 7px 0; background: transparent; border: 1px solid transparent; border-radius: var(--r-ctl); color: var(--ink) }
 .pg-days small { font-size: 12px; color: var(--muted); font-weight: 400 }
@@ -2340,16 +2333,10 @@ button.cr-card { width: 100%; text-align: left; font-weight: 400 }
 .pg-shopfoot { position: sticky; bottom: 0; margin: 4px -20px -20px; padding: 12px 20px 20px; background: var(--surface); border-top: 1px solid var(--line) }
 .pg-shopfoot button { width: 100%; min-height: 48px }
 /* Typing grams: the meal card pops out over the page instead of scrolling to it */
-.mcard.pg-pop { position: fixed; z-index: 80; inset: 0; margin: auto; height: fit-content; width: min(560px, calc(100vw - 32px)); max-height: 86vh; overflow: auto; overscroll-behavior: contain; box-shadow: var(--shadow-lg); animation: gup .4s var(--ease) }
-@media (max-width: 600px) { .mcard.pg-pop { top: auto; bottom: max(16px, env(safe-area-inset-bottom, 0px)) } }
-.mcard.pg-pop > :not(#mealPlate, #mealMsg) { display: none }
-.mcard.pg-pop #mealPlate > .mhead { flex-wrap: nowrap; justify-content: space-between }
-.mcard.pg-pop #mealPlate { display: grid; gap: 10px }
 #people[data-journal="meals"] .person[data-pregnancy-meals] .pmeta[data-journal="meals"] { display:none; }
 @media (max-width: 540px) {
-  .mlog:has([data-portions]) > span { font-size: 13px; white-space: normal }
 }
-@media (prefers-reduced-motion: reduce) { .mcard.pg-pop, .pg-row.is-flash .pg-name { animation: none } }
+@media (prefers-reduced-motion: reduce) { .pg-row.is-flash .pg-name { animation: none } }
 
 /* ---------- Running plan (#train, features/training/) ---------- */
 .tr-sub { margin-top: -4px }
@@ -3223,12 +3210,6 @@ header.top { padding-bottom: 16px; border-bottom: 1px solid var(--line) }
 :is(.c-hero, #ledgerPlan .lpsum) :is(.mtot > div, .tile) { background: var(--surface) }
 @media (min-width: 700px) { .c-hero { padding: 28px } }
 /* Compact hero (Meals' day so far): a label, one line in the display face and a row of states. */
-.mealsum { min-height: 0; padding: 18px 20px; gap: 8px }
-.mealsum h2 { font-size: clamp(24px, 5vw, 28px); margin: 0 }
-.mslots { display: flex; flex-wrap: wrap; gap: 6px }
-.mslots .c-status { background: var(--surface); color: var(--muted) }
-.mslots .c-status.is-in { color: var(--ink) }
-.mslots .c-status .ico { width: 14px; height: 14px; color: var(--good) }
 /* Band: a one-line summary inside a card, in the chapter tint (Stocky's At home on the shopping list). */
 .c-band { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 0; padding: 10px 14px; border-radius: 12px;
   background: var(--chapter-soft); font-size: 14px; color: var(--muted) }
@@ -3257,9 +3238,9 @@ header.top { padding-bottom: 16px; border-bottom: 1px solid var(--line) }
 
 /* Data rows: one rhythm for every list of things (title, small detail, value or action on the right). */
 /* Only height and vertical padding: each list keeps its own columns and alignment. */
-.act, .mlog, .mitem, .mdrow, .sk-row, .sk-shoprow, .rc-line, .lrrow, .lsshop, .lpb, .tr-day, .hb-row, .g-hrow, .bl-list > li, .dy-bin > li, .taxlines > div, .sh-visits > div {
+.act, .mdrow, .sk-row, .sk-shoprow, .rc-line, .lrrow, .lsshop, .lpb, .tr-day, .hb-row, .g-hrow, .bl-list > li, .dy-bin > li, .taxlines > div, .sh-visits > div {
   min-height: 52px; padding-top: 10px; padding-bottom: 10px }
-:where(.mlog, .mitem, .sk-row, .sk-shoprow, .lrrow, .lsshop, .hb-row, .bl-list li, .act) small { color: var(--muted); font-size: 13px }
+:where(.sk-row, .sk-shoprow, .lrrow, .lsshop, .hb-row, .bl-list li, .act) small { color: var(--muted); font-size: 13px }
 
 /* Section headers inside cards. */
 /* :where() keeps this at the base h2's weight, so a card that sized its own heading (Add spending, Habits, On this
@@ -3850,22 +3831,6 @@ details > summary, .dy-fail summary, .sk-part summary, .sh-fold summary, .cal-mo
 @media (min-width: 560px) { .ms-rankgrid { grid-template-columns: repeat(3, minmax(0, 1fr)) } }
 .ms-addform input[type=text], .ms-addform input[type=url], .ms-addform select, .ms-addform textarea { width: 100%; min-width: 0; min-height: 44px }
 
-.meal-import { margin-top: 12px; overflow-wrap: anywhere; }
-.meal-import summary { cursor: pointer; padding: 12px 0; font-weight: 600; }
-.meal-import input[type=file] { width: 100%; min-width: 0; margin-top: 12px; }
-.meal-paste { margin-top: 10px; min-height: 44px; }
-.meal-csv-dialog { width: min(540px, 94vw); max-height: 90dvh; margin: auto; padding: 20px; border: 1px solid var(--line); border-radius: 18px; color: var(--ink); background: var(--surface); }
-.meal-csv-dialog::backdrop { background: var(--scrim); }
-.meal-csv-dialog label { margin-top: 12px; }
-.meal-csv-dialog textarea { font-family: monospace; max-height: 40dvh; }
-.meal-csv-dialog [role=alert]:empty { display: none; }
-.meal-import .actions { flex-wrap: wrap; }
-.meal-import .actions:empty { display: none; }
-.meal-preview { max-height: 40vh; overflow: auto; }
-.meal-preview p { margin: 0 0 12px; }
-.meal-preset { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; min-height: 44px; margin: 4px 0 12px; font-weight: 600; }
-.meal-preset input { width: 22px; height: 22px; }
-.meal-preset small { flex-basis: 100%; font-weight: 400; color: var(--muted); }
 
 /* Shared bedroom readings */
 .room { display:grid; gap:8px; padding:14px; border:1px solid var(--line); border-radius:16px; background:var(--accent-soft); font-size:14px; min-width:0 }
@@ -3878,3 +3843,177 @@ details > summary, .dy-fail summary, .sk-part summary, .sh-fold summary, .cal-mo
 .room th:first-child { text-align:left }
 .room h3 { margin:0 }
 .wk > .room, #today .room { margin-block:14px }
+
+/* ---------- Meals (22 Dec 2026): Daily log · Foods & sets · Insights, one tab row under the primary links ---------- */
+.mtabs { display: flex; gap: 2px; padding: 3px; border-radius: 15px; background: color-mix(in srgb, var(--ink) 7%, transparent); width: 100%; max-width: 700px; margin-inline: auto }
+.mtabs[hidden] { display: none }
+.mtabs a { flex: 1 1 auto; display: grid; place-items: center; min-height: 44px; padding: 4px 6px; border-radius: 12px; color: var(--muted); font-size: 13px; font-weight: 600; text-align: center; text-decoration: none }
+.mtabs a[aria-current="page"] { background: var(--surface); color: var(--accent); font-weight: 750; box-shadow: var(--shadow) }
+.mtabs a:focus-visible, .md-day button:focus-visible, .md-head:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+#mealLog[hidden], #mealInsights[hidden] { display: none }
+.md-log, .md-insights, #meals > #pgCard { width: 100%; max-width: 700px; margin-inline: auto; min-width: 0 }
+.md-insights { display: grid; gap: 18px }
+.md-day { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; margin-bottom: 6px }
+.md-day button { min-width: 44px; min-height: 44px; padding: 0; border: 0; background: none; box-shadow: none; color: var(--ink); font: 24px/1 var(--display) }
+.md-day button:disabled { visibility: hidden }
+.md-date { position: relative; justify-self: center; display: grid; place-items: center; min-height: 44px; margin: 0; padding: 4px 14px; border-radius: var(--r-ctl); color: var(--ink); font-size: 14px; font-weight: 700; text-align: center }
+.md-date input { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; padding: 0; opacity: 0; cursor: pointer; font-size: 16px }
+.md-date:focus-within { outline: 2px solid var(--accent); outline-offset: -2px }
+.md-sum { padding: 13px 18px; border-radius: 20px; background: color-mix(in srgb, var(--accent-soft) 92%, var(--accent)); color: var(--accent) }
+.md-sumtop { display: flex; align-items: center; justify-content: space-between; gap: 10px }
+.md-sumtop p { margin: 0; display: grid; font-size: 14px }
+.md-sumtop b { font: 700 38px/1.15 var(--display); letter-spacing: -.03em }
+.md-sumtop .spot { width: 104px; height: 74px; color: var(--spot-ink) }
+.md-sum dl { display: flex; justify-content: space-between; gap: 10px; margin: 8px 0 0; padding-top: 9px; border-top: 1px solid color-mix(in srgb, var(--accent) 22%, transparent) }
+.md-sum dt { font-size: 13px }
+.md-sum dd { margin: 0; font-size: 16px; font-weight: 750 }
+.md-left { margin: 8px 0 0; font-size: 13px }
+.md-left:empty, #mealRo:empty { display: none }
+#mealRo { margin-top: 12px }
+.md-go { display: flex; gap: 10px; margin: 14px 0 0 }
+.md-go[hidden] { display: none }
+:is(.md-sheet, .md-log) .grams .mini { min-width: 44px }
+:is(.md-sheet, .md-log) .grams input { min-height: 44px }
+@media (min-width: 561px) { #app[data-chapter="meals"] { padding-bottom: 156px } } /* the last row clears the ✎ and wheel buttons */
+.md-go button { flex: 1 1 0; min-width: 0; min-height: 48px; padding: 6px; border-radius: 12px; border-color: var(--accent); font-size: 14px; font-weight: 700 }
+#mealDay { margin-top: 20px }
+.md-loghead { display: flex; align-items: baseline; justify-content: space-between; gap: 10px }
+.md-loghead small { color: var(--muted); font-size: 13px }
+.md-list, .md-more ul { list-style: none; margin: 0; padding: 0 }
+.md-row, .md-editing { border-bottom: 1px solid var(--line) }
+.md-editing { padding: 10px 0 }
+.md-head { display: flex; align-items: center; gap: 11px; width: 100%; min-height: 78px; padding: 10px 0; border: 0; border-radius: 10px; background: none; box-shadow: none; color: var(--ink); text-align: left; font: 400 14px/1.4 var(--body) }
+.md-head > span { flex: 1; min-width: 0; overflow-wrap: anywhere }
+.md-head > span b { display: block; font-size: 14px }
+.md-head small { display: block; margin-top: 2px; color: var(--muted); font-size: 13px }
+.md-head strong { flex: 0 1 auto; font-size: 13.5px; text-align: right }
+.md-head i { font-style: normal }
+.md-ico { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--accent-soft) }
+.md-ico.is-breakfast { background: var(--butter) } .md-ico.is-lunch { background: var(--sage) } .md-ico.is-snack { background: var(--peach) }
+.md-chev { flex: none; width: 10px; color: var(--muted); font-size: 21px; transition: transform .25s var(--ease) }
+.md-row.is-open .md-chev { transform: rotate(90deg) }
+.md-plus { flex: none; color: var(--accent) }
+.md-more { padding: 0 0 14px 51px; font-size: 14px }
+.md-more[hidden] { display: none }
+.md-more ul li { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(64px, auto); gap: 10px; padding: 3px 0 }
+.md-more ul li span:first-child { overflow-wrap: anywhere }
+.md-more ul li span:not(:first-child) { color: var(--muted); text-align: right; white-space: nowrap }
+.md-more .btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px }
+.md-more .btns button { min-height: 44px }
+.md-sheet .gsin { max-height: 88dvh; overflow-y: auto; overscroll-behavior: contain }
+.md-sheethead { display: flex; align-items: center; justify-content: space-between; gap: 10px }
+.md-sheethead h2 { min-width: 0; overflow-wrap: anywhere }
+.md-sheethead button { flex: none; min-height: 44px }
+.md-sheet .mcard { min-width: 0 }
+.md-sheet #mealMsg:empty { display: none }
+.md-when { display: flex; align-items: center; gap: 10px; margin: 0; color: var(--muted); font-weight: 400; font-size: 14px }
+.md-when input { width: auto; min-height: 44px }
+.md-lib { justify-self: start; display: inline-flex; align-items: center; min-height: 44px; font-weight: 600 }
+.md-seeday { min-height: 44px }
+@media (max-width: 600px) { .gsheet.md-sheet { width: 100%; margin: auto auto 0; border-radius: 24px 24px 0 0; padding-bottom: env(safe-area-inset-bottom, 0px) } }
+@media (max-width: 350px) { .md-go button { font-size: 13px } .md-more { padding-left: 0 } .md-head { gap: 8px } }
+/* Phone: a flat header on Meals, and the wheel and pen wait behind it so they never sit on the log (a walkthrough still shows them). */
+@media (max-width: 560px) {
+  #app[data-chapter="meals"] { gap: 10px; padding: 8px max(15px, env(safe-area-inset-right, 0px)) 40px max(15px, env(safe-area-inset-left, 0px)) }
+  #app[data-chapter="meals"] :is(.topbar, .calshort) { border-color: transparent; background: none; box-shadow: none }
+  #app[data-chapter="meals"] .topline { gap: 4px }
+  #app[data-chapter="meals"] .topbar { padding: 4px 0 }
+  #app[data-chapter="meals"] .topbar .tb-spot { display: none }
+  #app[data-chapter="meals"] .topbar > span { font: 650 21px/1.2 var(--display); letter-spacing: -.02em }
+  #app[data-chapter="meals"] .pnav { margin-top: 0 }
+  html:not(.touring) #app[data-chapter="meals"]:not(.top-open) :is(#dumpBtn, #wheelBtn) { visibility: hidden }
+  body:has(#app[data-chapter="meals"]:not(.top-open)) .toasts { bottom: max(14px, env(safe-area-inset-bottom, 0px)) }
+  body:has(#app[data-chapter="meals"]):has(.toast) #app { padding-bottom: 96px }
+}
+@media (prefers-reduced-motion: reduce) { .md-chev { transition: none } }
+
+/* Paste meal CSV sheet (features/meals/mealpaste.js) */
+.gsheet.mp-sheet { width: min(480px, calc(100vw - 32px)); max-height: 90vh; max-height: 90dvh; overflow: hidden }
+.gsheet.mp-sheet[open] { display: flex; flex-direction: column }
+.mp-in { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 20px; min-height: 0; overflow-y: auto; overscroll-behavior: contain }
+.mp-in :is(p, ul) { margin: 0 }
+.mp-in ul { list-style: none; padding: 0 }
+.mp-head { display: flex; align-items: center; justify-content: space-between; gap: 12px }
+.mp-head h2 { font-family: var(--display); min-width: 0; outline: none }
+.mp-head .mp-close { flex: none; min-width: 44px; min-height: 44px; font-size: 13px; color: var(--muted); padding: 8px 14px }
+.mp-for, .mp-note { color: var(--muted); font-size: 14px; overflow-wrap: anywhere }
+.mp-in textarea { width: 100%; min-height: 160px; font: 16px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; overflow-wrap: anywhere }
+.mp-error { color: var(--obese); font-size: 14px; font-weight: 700; overflow-wrap: anywhere }
+.mp-error:empty { position: absolute; width: 1px; height: 1px; overflow: hidden }
+.mp-main { justify-self: end; min-height: 48px }
+.mp-more { border-top: 1px solid var(--line); border-bottom: 0 }
+.mp-more > summary { display: list-item; align-content: center; min-height: 44px }
+.mp-more[open] > :not(summary) { margin-top: 10px }
+.mp-more p { font-size: 14px }
+.mp-more input[type=file] { width: 100%; min-height: 44px; font: 15px var(--body) }
+.mp-links { display: flex; flex-wrap: wrap; gap: 8px }
+.mp-links .btn { display: inline-flex; align-items: center; min-height: 44px }
+.mp-meals { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px }
+.mp-meal { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 12px 14px; border-radius: var(--r-ctl); background: var(--accent-soft); overflow-wrap: anywhere }
+.mp-meal.is-in { background: var(--surface-2); color: var(--muted) }
+.mp-meal ul { display: grid; gap: 4px }
+.mp-meal small { display: block; font-size: 12px; color: var(--muted) }
+.mp-in-tag { display: inline-block; margin-left: 4px; padding: 1px 8px; border: 1px solid var(--line); border-radius: 99px; background: var(--surface); font-size: 12px; font-weight: 700 }
+.mp-sum { font-size: 13px; font-weight: 700 }
+.mp-keep { display: flex; gap: 10px; align-items: flex-start; min-height: 44px; cursor: pointer }
+.mp-keep input { flex: none; width: 22px; height: 22px; margin: 0 }
+.mp-keep span { min-width: 0; overflow-wrap: anywhere }
+.mp-keep small { display: block; margin-top: 4px }
+.mp-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr)); gap: 10px }
+.mp-actions button { min-height: 48px }
+.mp-days { display: grid; gap: 8px }
+.mp-days button { min-height: 48px; text-align: left }
+@media (max-width: 600px) {
+  .gsheet.mp-sheet { margin: auto 0 0; width: 100%; max-width: 100%; border-radius: var(--r) var(--r) 0 0; border-width: 1px 0 0 }
+  .mp-in { padding: 20px 16px calc(16px + env(safe-area-inset-bottom, 0px)) }
+}
+@media (prefers-reduced-motion: reduce) { .gsheet.mp-sheet[open] { animation: none } }
+
+/* Foods & sets library (features/meals/mealslib.js): hairline rows on the paper, one focused editor. */
+#mealLib.panel { background: none; border: 0; box-shadow: none; padding: 0 }
+#mealLib { min-width: 0 }
+.ml { width: 100%; max-width: 700px; margin-inline: auto; min-width: 0 }
+.ml [hidden] { display: none !important }
+.ml-listview, .ml-results, .ml-editor, .ml-sec { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-content: start }
+.ml-results { gap: 28px }
+.ml-find { display: grid; gap: 4px; margin-bottom: 16px }
+.ml-find .gsearch { width: 100%; min-height: 48px }
+.ml-count:empty { display: none }
+.ml-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px }
+.ml-head h2 { font-family: var(--display) }
+.ml-head h2 small { font-family: var(--body); font-size: 13px; font-weight: 400; color: var(--muted) }
+.ml-list, .ml-foods, .ml-crumbs ol { list-style: none; margin: 0; padding: 0 }
+.ml-item { border-bottom: 1px solid var(--line) }
+.ml-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 8px 4px; border: 0; border-radius: var(--r-sm); background: none; color: var(--ink); text-align: left; font-weight: 400 }
+.ml-text { flex: 1; min-width: 0; display: grid; overflow-wrap: anywhere }
+.ml-text small { color: var(--muted); font-size: 13px }
+.ml-chev { flex: none; width: 24px; height: 24px; display: grid; place-items: center; color: var(--muted); font-size: 20px; line-height: 1; transition: transform .2s var(--ease) }
+.ml-row[aria-expanded="true"] .ml-chev { transform: rotate(90deg) }
+.ml-detail { display: grid; gap: 8px; padding: 0 4px 14px; font-size: 14px; overflow-wrap: anywhere }
+.ml-detail p, .ml-none p, .ml-gone p { margin: 0 }
+.ml-foods li { display: flex; justify-content: space-between; gap: 12px; padding: 2px 0 }
+.ml-cost { color: var(--muted) }
+.ml-btns, .ml-offer, .ml-mean { display: flex; flex-wrap: wrap; align-items: center; gap: 8px }
+.ml-btns button, .ml-offer button, .ml-head button, .ml-mean button { min-height: 44px; max-width: 100%; overflow-wrap: anywhere }
+.ml-none { display: grid; gap: 12px; overflow-wrap: anywhere }
+.ml-link { display: inline-flex; align-items: center; min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 700; text-decoration: underline }
+.ml-crumbs ol { display: flex; flex-wrap: wrap; align-items: center; column-gap: 4px; font-size: 14px }
+.ml-crumbs li { display: flex; align-items: center; gap: 4px; min-height: 44px }
+.ml-crumbs li + li::before { content: "›"; color: var(--muted) }
+.ml-crumbs a { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; color: var(--accent) }
+.ml-crumbs li[aria-current] { color: var(--muted) }
+.ml .ml-form { margin: 0; min-width: 0 }
+.ml-form fieldset { min-width: 0 }
+.ml-form input, .ml-form select { min-width: 0; min-height: 44px }
+.ml-form input[type="checkbox"] { min-height: 0 }
+.ml-form button, .ml-form .slotpick .chip, .ml-form .seg label { min-height: 44px }
+.ml-form .seg label { display: flex; align-items: center; justify-content: center; gap: 6px }
+.ml-form [data-act$="row-drop"] { min-width: 44px }
+.ml-gone:empty, .ml-msg:empty { display: none }
+.ml-gone { display: grid; gap: 8px; padding: 12px; border-radius: var(--r-sm); background: var(--butter) }
+@media (max-width: 359px) {
+  .ml-form .srow { grid-template-columns: minmax(0, 1fr) auto }
+  .ml-form .srow select { grid-column: 1 / -1 }
+}
+.ml-item.lflash { animation: lflash 1.8s ease-out }
+@media (prefers-reduced-motion: reduce) { .ml-item.lflash { animation: none; background: var(--good-soft) } .ml-chev { transition: none } }

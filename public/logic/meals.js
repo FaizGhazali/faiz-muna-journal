@@ -167,3 +167,32 @@ export function readFood({ name, kcal, carb, protein, fat }) {
   if (out.carb + out.protein + out.fat > 100) return { error: "Carbs, protein and fat add up to more than 100 g. Check the numbers." };
   return { food: out };
 }
+
+// ---------- the Daily log ----------
+const MAIN = [["breakfast", 0], ["lunch", 11], ["dinner", 16]]; // each main meal and the hour it starts (slotAt's own cut-offs)
+/** The meal worth a one-tap "Add a meal" row, or null. slots = what's already logged that day.
+ *  Today: the latest main meal whose time has come and isn't in, else the next one still ahead. An earlier day: the
+ *  first main meal missing. Snacks are never "missing". */
+export function missingMeal(slots, { isToday, hour }) {
+  const open = MAIN.filter(([k]) => !slots.includes(k));
+  if (!open.length) return null;
+  if (!isToday) return open[0][0];
+  return (open.filter(([, from]) => from <= hour).at(-1) || open[0])[0];
+}
+/** The clock time a meal was eaten, as a Date, or null: `at` is when it was logged, so it's only the meal's own time
+ *  when that was the same local day (yesterday's lunch typed this morning has no known time). */
+export function mealTime(meal, iso) {
+  if (!(meal.at > 0)) return null;
+  const d = new Date(meal.at);
+  return iso(d) === meal.date ? d : null;
+}
+/** A day's meals in reading order: breakfast, lunch, dinner, snacks; several of one kind by when they were logged. */
+export function mealOrder(meals) {
+  const rank = Object.keys(SLOTS);
+  return [...meals].sort((a, b) => rank.indexOf(a.slot) - rank.indexOf(b.slot) || (a.at || 0) - (b.at || 0));
+}
+/** A day's totals for the summary: t = null when nothing has grams yet (unknown, never 0); left = meals left out. */
+export function daySummary(meals) {
+  const known = meals.filter((m) => m.items?.length);
+  return { t: known.length ? dayTotal(known) : null, n: meals.length, left: meals.length - known.length };
+}
