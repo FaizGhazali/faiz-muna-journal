@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ledger: This month (mock-up)</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.31.0/dist/tabler-icons.min.css">
+<style>body{margin:0;padding:12px 0 32px;background:#e9e6df;font:15px/1.45 sans-serif}body>div>button{min-height:44px;padding:0 14px;font:inherit;cursor:pointer}.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}</style>
+</head>
+<body>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Plus+Jakarta+Sans:wght@400;600;700&display=swap');
+.lm{--bg:#f7f4ed;--sf:#fffcf7;--s2:#efebe3;--ink:#27283a;--mu:#65666f;--ln:#dedbd3;--ac:#414475;--on:#fff;--as:#eeedf7;--ch:#8b6b35;--cs:#f3ecdc;--ci:#6e5636;--bad:#b23a32;position:relative;width:100%;max-width:375px;margin:12px auto 0;background:var(--bg);color:var(--ink);border:1px solid var(--ln);border-radius:28px;overflow:hidden;font:15px/1.45 "Plus Jakarta Sans",sans-serif;font-variant-numeric:tabular-nums}
+.lm.night{--bg:#0f1118;--sf:#181a23;--s2:#22242f;--ink:#efece7;--mu:#adafbc;--ln:#31333f;--ac:#a9b0f5;--on:#14162b;--as:#2b2e52;--ch:#c3ad86;--cs:#332d23;--ci:#d3c09d;--bad:#f0938b}
+.lm *{box-sizing:border-box}.lm button{font:inherit;color:inherit;background:none;border:0;min-height:44px;cursor:pointer;border-radius:12px;padding:0 12px}
+.lm button:focus-visible,.lm input:focus-visible{outline:2.5px solid var(--ac);outline-offset:-2px}
+.lm .nav,.lm .tabs{display:flex;justify-content:space-between;padding:0 10px;border-bottom:1px solid var(--ln)}
+.lm .nav button{padding:0 4px;font-size:13px;color:var(--mu)}.lm .tabs button{padding:0 6px;font-size:14px;color:var(--mu);border-radius:0;border-bottom:2px solid transparent}
+.lm .nav [aria-current],.lm .tabs [aria-current]{color:var(--ink);font-weight:700}.lm .tabs [aria-current]{border-color:var(--ac)}
+.lm .card{background:var(--sf);border:1px solid var(--ln);border-radius:18px;padding:14px 16px 6px}
+.lm .hd{display:flex;justify-content:space-between;align-items:center}.lm .hd b{font-size:15px}.lm .hd button{color:var(--ac);font-size:13px;font-weight:600;padding:0 0 0 12px}
+.lm .row{display:flex;align-items:center;gap:10px;min-height:54px;border-top:1px solid var(--ln)}.lm .row>div{flex:1;min-width:0}.lm small{font-size:13px;color:var(--mu);display:block}
+.lm .main{background:var(--ac)!important;color:var(--on)!important;font-weight:700}.lm .soft{background:var(--as)!important;color:var(--ac)!important;font-weight:700;font-size:14px}
+.lm .bar{display:flex;gap:2px;height:10px;margin:12px 0 8px}.lm .bar i{border-radius:3px;min-width:0}
+.lm .key{display:flex;justify-content:space-between;font-size:13px;color:var(--ci)}.lm .key i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:5px}
+.lm input{width:100%;height:48px;font:16px "Plus Jakarta Sans",sans-serif;color:var(--ink);background:var(--s2);border:1.5px solid var(--ln);border-radius:10px;padding:0 14px;margin-top:5px}
+.lm label{display:block;font-size:14px;font-weight:700;margin-top:12px}.lm .err{color:var(--bad);font-size:13px;min-height:18px;margin:2px 0 0}
+.lm [hidden]{display:none!important}
+</style>
+<h2 class="sr-only">Phone mock-up of Ledger's This month tab: money left, Add spending, next bills and recent items.</h2>
+<div style="display:flex;justify-content:center;gap:8px"><button id="lmMode" aria-pressed="false"><i class="ti ti-moon" aria-hidden="true"></i> Night</button><button id="lmReset"><i class="ti ti-refresh" aria-hidden="true"></i> Start over</button></div>
+<div class="lm" id="lm">
+<div style="display:flex;align-items:center;padding:6px 8px 0 16px"><b style="flex:1;font:600 21px Fraunces,serif">Ledger</b><button data-no aria-label="Search"><i class="ti ti-search" style="font-size:20px" aria-hidden="true"></i></button><button data-no aria-label="Calendar"><i class="ti ti-calendar" style="font-size:20px" aria-hidden="true"></i></button></div>
+<div class="nav"><button data-no>Today</button><button data-no>Meals</button><button data-no>Grow</button><button data-no>Dearly</button><button data-no>Stocky</button><button aria-current="page">Ledger</button></div>
+<div class="tabs"><button aria-current="page">This month</button><button data-no>Spending</button><button data-no>Cards</button><button data-no>Plan</button></div>
+<div style="padding:14px;display:grid;gap:12px">
+<section style="background:var(--cs);border-radius:18px;padding:16px">
+<div style="display:flex;justify-content:space-between;font-size:13px;color:var(--ci);font-weight:600"><span id="lmLab">Can still spend</span><span>Payday in 3 days</span></div>
+<div style="display:flex;align-items:baseline;gap:10px;margin-top:2px"><b id="lmLeft" style="font:500 42px/1.15 Fraunces,serif;letter-spacing:-.03em">RM186</b><span id="lmDay" style="color:var(--ci)">RM62 a day</span></div>
+<div class="bar" aria-hidden="true"><i id="b1" style="background:var(--ch)"></i><i id="b2" style="background:var(--ac)"></i><i id="b3" style="background:var(--sf);border:1px solid var(--ch)"></i></div>
+<div class="key"><span><i style="background:var(--ch)"></i>Bills RM2,640</span><span><i style="background:var(--ac)"></i>Spent <span id="lmSpent"></span></span><span>of RM4,500</span></div>
+<button class="main" id="lmAdd" style="width:100%;min-height:50px;margin-top:14px"><i class="ti ti-plus" aria-hidden="true"></i> Add spending</button>
+</section>
+<section class="card"><div class="hd"><b>Next bills</b><button data-no>All 7 bills</button></div><div id="lmBills"></div><small id="lmPaid" style="border-top:1px solid var(--ln);padding:10px 0"></small></section>
+<section class="card"><div class="hd"><b>Recent</b><button data-no>All spending</button></div><div id="lmRec"></div></section>
+<div style="height:46px"></div></div>
+<div id="lmToast" role="status" hidden style="position:absolute;left:14px;right:14px;bottom:14px;background:var(--ink);color:var(--bg);border-radius:12px;padding:4px 6px 4px 16px;display:flex;align-items:center;min-height:52px"><span style="flex:1;font-size:14px"></span><button id="lmUndo" style="font-weight:700">Undo</button></div>
+<div id="lmSheet" hidden style="position:absolute;inset:0;background:rgba(15,17,24,.55);display:flex;align-items:flex-end">
+<form id="lmForm" novalidate role="dialog" aria-label="Add spending" style="width:100%;background:var(--sf);border-radius:22px 22px 0 0;padding:12px 16px 18px">
+<div class="hd"><b style="font:600 21px Fraunces,serif">Add spending</b><button type="button" id="lmX" aria-label="Close"><i class="ti ti-x" style="font-size:20px" aria-hidden="true"></i></button></div>
+<label>Amount (RM)<input id="lmAmt" data-share-edit="amount" inputmode="decimal" placeholder="12.50" autocomplete="off"></label><p class="err" id="e1"></p>
+<label style="margin-top:4px">Where<input id="lmWhere" data-share-edit="where" placeholder="Pasar Raya Segar" autocomplete="off"></label><p class="err" id="e2"></p>
+<div style="display:flex;gap:8px;margin-bottom:8px" aria-label="Shops used lately"><button type="button" class="soft" data-shop="Pasar">Pasar</button><button type="button" class="soft" data-shop="PETRONAS">PETRONAS</button><button type="button" class="soft" data-shop="Kedai Kopi">Kedai Kopi</button></div>
+<div class="row"><div>Fuel card<small>Today, category picked for you</small></div><button type="button" data-no style="color:var(--ac);font-weight:600;font-size:14px">Change</button></div>
+<button class="main" style="width:100%;min-height:50px;margin-top:6px">Save</button></form></div>
+</div>
+<script>
+(()=>{const $=i=>document.getElementById(i),F=()=>[["Pasar Raya Segar","Lina, today",45.8],["PETRONAS","Amir, yesterday",41.2],["Kedai Kopi","Amir, yesterday",18.5]];
+let rec,spent,bills,undo,timer,back;
+const n=v=>"RM"+Math.round(v).toLocaleString("en-MY");
+const el=(t,x,c)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;if(c)e.className=c;return e};
+function row(a,b,end){const r=el("div",null,"row"),d=el("div",a);d.append(el("small",b));r.append(d,...end);return r}
+function draw(){const left=4500-2640-spent,over=left<0;
+$("lmLab").textContent=over?"Over your income by":"Can still spend";$("lmLeft").textContent=n(Math.abs(left));$("lmLeft").style.color=over?"var(--bad)":"";
+$("lmDay").textContent=over?"":n(left/3)+" a day";$("lmSpent").textContent=n(spent);
+$("b1").style.flex="2640 0 0";$("b2").style.flex=spent+" 0 0";$("b3").style.flex=Math.max(left,0)+" 0 0";$("b3").hidden=left<=0;
+$("lmBills").replaceChildren(...bills.filter(b=>!b.paid).map(b=>{const k=el("button","Paid","soft");k.setAttribute("aria-label","Mark "+b.name+" paid");k.onclick=()=>{b.paid=true;draw();toast(b.name+" marked paid",()=>{b.paid=false})};return row(b.name,b.due,[el("b","RM"+b.amt),k])}));
+const p=5+bills.filter(b=>b.paid).length;$("lmPaid").textContent=p===7?"All 7 bills are paid this month":p+" of 7 paid this month";
+$("lmRec").replaceChildren(...rec.slice(0,3).map(r=>row(r[0],r[1],[el("b","RM"+r[2].toFixed(2))])))}
+function toast(t,u){const b=$("lmToast");b.hidden=false;b.firstChild.textContent=t;undo=u;$("lmUndo").hidden=!u;clearTimeout(timer);timer=setTimeout(()=>b.hidden=true,5000)}
+function reset(){rec=F();spent=1674;bills=[{name:"Internet",due:"Due tomorrow",amt:129},{name:"Phone",due:"Due Thursday 24 Dec",amt:68}];$("lmToast").hidden=true;$("lmForm").reset();shut();draw()}
+function shut(){$("lmSheet").hidden=true;$("e1").textContent=$("e2").textContent="";if(back){back.focus();back=null}}
+$("lmUndo").onclick=()=>{if(undo)undo();draw();$("lmToast").hidden=true};
+$("lmAdd").onclick=e=>{back=e.currentTarget;$("lmToast").hidden=true;$("lmSheet").hidden=false;$("lmAmt").focus()};
+$("lmX").onclick=shut;$("lmSheet").onclick=e=>{if(e.target===$("lmSheet")&&!$("lmAmt").value&&!$("lmWhere").value)shut()};$("lmSheet").onkeydown=e=>{if(e.key==="Escape")shut()};
+$("lmAmt").oninput=()=>$("e1").textContent="";$("lmWhere").oninput=()=>$("e2").textContent="";
+document.querySelectorAll("[data-shop]").forEach(b=>b.onclick=()=>{$("lmWhere").value=b.dataset.shop;$("e2").textContent=""});
+document.querySelectorAll("#lm [data-no]").forEach(b=>b.onclick=()=>toast("Not part of this mock-up",null));
+$("lmForm").onsubmit=e=>{e.preventDefault();const s=$("lmAmt").value.trim().replace(/,/g,""),a=/^\d+(\.\d{1,2})?$/.test(s)?+s:0,w=$("lmWhere").value.trim();
+if(!a)$("e1").textContent="Enter an amount, like 12.50";if(!w)$("e2").textContent="Enter where you spent it";if(!a){$("lmAmt").focus();return}if(!w){$("lmWhere").focus();return}
+const r=[w,"You, today",a];rec.unshift(r);spent+=a;$("lmForm").reset();shut();draw();toast("RM"+a.toFixed(2)+" saved",()=>{rec=rec.filter(x=>x!==r);spent-=a})};
+$("lmMode").onclick=e=>{const on=$("lm").classList.toggle("night");e.currentTarget.setAttribute("aria-pressed",on)};
+$("lmReset").onclick=reset;reset()})();
+</script>
+</body>
+</html>

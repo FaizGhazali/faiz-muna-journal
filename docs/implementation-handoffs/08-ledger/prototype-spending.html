@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ledger: Spending (mock-up)</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.31.0/dist/tabler-icons.min.css">
+<style>body{margin:0;padding:12px 0 32px;background:#e9e6df;font:15px/1.45 sans-serif}body>div>button{min-height:44px;padding:0 14px;font:inherit;cursor:pointer}.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}</style>
+</head>
+<body>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Plus+Jakarta+Sans:wght@400;600;700&display=swap');
+.ls{--bg:#f7f4ed;--sf:#fffcf7;--s2:#efebe3;--ink:#27283a;--mu:#65666f;--ln:#dedbd3;--ac:#414475;--as:#eeedf7;--ch:#b08a4a;position:relative;width:100%;max-width:375px;margin:12px auto 0;background:var(--bg);color:var(--ink);border:1px solid var(--ln);border-radius:28px;overflow:hidden;font:15px/1.45 "Plus Jakarta Sans",sans-serif;font-variant-numeric:tabular-nums}
+.ls.night{--bg:#0f1118;--sf:#181a23;--s2:#22242f;--ink:#efece7;--mu:#adafbc;--ln:#31333f;--ac:#a9b0f5;--as:#2b2e52;--ch:#c79c57}
+.ls *{box-sizing:border-box}.ls button{font:inherit;color:inherit;background:none;border:0;min-height:44px;cursor:pointer;border-radius:12px;padding:0 12px}
+.ls button:focus-visible,.ls input:focus-visible{outline:2.5px solid var(--ac);outline-offset:-2px}
+.ls .nav,.ls .tabs{display:flex;justify-content:space-between;padding:0 10px;border-bottom:1px solid var(--ln)}
+.ls .nav button{padding:0 4px;font-size:13px;color:var(--mu)}.ls .tabs button{padding:0 6px;font-size:14px;color:var(--mu);border-radius:0;border-bottom:2px solid transparent}
+.ls .nav [aria-current],.ls .tabs [aria-current]{color:var(--ink);font-weight:700}.ls .tabs [aria-current]{border-color:var(--ac)}
+.ls .card{background:var(--sf);border:1px solid var(--ln);border-radius:18px;padding:10px 16px 6px}
+.ls .hd{display:flex;justify-content:space-between;align-items:center;min-height:44px;gap:8px}.ls small{font-size:13px;color:var(--mu);display:block}
+.ls .seg{display:flex;background:var(--s2);border-radius:12px;padding:3px}.ls .seg button{flex:1;font-size:13px;color:var(--mu);padding:3px 8px;border-radius:9px}
+.ls .seg [aria-pressed=true]{background:var(--sf);color:var(--ink);font-weight:700;box-shadow:0 0 0 1px var(--ln)}
+.ls .sw{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:5px}
+.ls .line{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.ls .cat{display:block;width:calc(100% + 16px);margin:0 -8px;padding:7px 8px;text-align:left}.ls .cat[aria-pressed=true]{background:var(--as)}
+.ls .bar{display:flex;gap:2px;height:9px;margin-top:5px}.ls .bar i{border-radius:3px}
+.ls .row{display:flex;width:100%;align-items:center;gap:10px;min-height:54px!important;border-top:1px solid var(--ln);text-align:left;padding:0!important;border-radius:0!important}.ls .row>span{flex:1;min-width:0}
+.ls .sub{padding:0 0 8px 14px}.ls .sub .line{padding:5px 0;font-size:14px;color:var(--mu)}
+.ls input{width:100%;height:48px;font:16px "Plus Jakarta Sans",sans-serif;color:var(--ink);background:var(--sf);border:1.5px solid var(--ln);border-radius:12px;padding:0 48px 0 42px}
+.ls [hidden]{display:none!important}
+</style>
+<h2 class="sr-only">Phone mock-up of Ledger's Spending tab: search, a person switch, categories, shops, and links to Trends, Fuel and All shops.</h2>
+<div style="display:flex;justify-content:center;gap:8px"><button id="lsMode" aria-pressed="false"><i class="ti ti-moon" aria-hidden="true"></i> Night</button><button id="lsReset"><i class="ti ti-refresh" aria-hidden="true"></i> Start over</button></div>
+<div class="ls" id="ls">
+<div style="display:flex;align-items:center;padding:6px 8px 0 16px"><b style="flex:1;font:600 21px Fraunces,serif">Ledger</b><button data-no aria-label="Search features"><i class="ti ti-search" style="font-size:20px" aria-hidden="true"></i></button><button data-no aria-label="Calendar"><i class="ti ti-calendar" style="font-size:20px" aria-hidden="true"></i></button></div>
+<div class="nav"><button data-no>Today</button><button data-no>Meals</button><button data-no>Grow</button><button data-no>Dearly</button><button data-no>Stocky</button><button aria-current="page">Ledger</button></div>
+<div class="tabs"><button data-no>This month</button><button aria-current="page">Spending</button><button data-no>Cards</button><button data-no>Plan</button></div>
+<div style="padding:14px;display:grid;gap:12px">
+<div style="position:relative"><i class="ti ti-search" style="position:absolute;left:14px;top:14px;font-size:20px;color:var(--mu)" aria-hidden="true"></i><input id="lsQ" data-share-edit="search" aria-label="Search all spending" placeholder="Search a shop or category" autocomplete="off"><button id="lsClr" hidden aria-label="Clear search" style="position:absolute;right:2px;top:2px"><i class="ti ti-x" aria-hidden="true"></i></button></div>
+<div class="seg" id="lsWho" aria-label="Whose spending"></div>
+<section class="card" id="lsSum"><div class="hd" id="lsMon"><button id="lsPrev" aria-label="Earlier month" style="margin-left:-12px"><i class="ti ti-chevron-left" aria-hidden="true"></i></button><span style="text-align:center"><b id="lsMn"></b><small id="lsRange"></small></span><button id="lsNext" aria-label="Later month" style="margin-right:-12px"><i class="ti ti-chevron-right" aria-hidden="true"></i></button></div>
+<div style="margin:4px 0 8px"><b id="lsTot" style="font:500 36px/1.15 Fraunces,serif;letter-spacing:-.03em"></b><small id="lsCmp"></small></div><div id="lsCats"></div></section>
+<section class="card"><div class="hd"><b id="lsLt"></b><button id="lsAll" hidden style="color:var(--ac);font-size:13px;font-weight:600;padding-right:0">Show all</button></div><div class="seg" id="lsView" aria-label="List by" style="margin-bottom:8px"></div><div id="lsList" aria-live="polite"></div></section>
+<section class="card" id="lsMore"><b style="display:block;padding:6px 0 8px">Look closer</b>
+<button class="row" data-no><i class="ti ti-chart-bar" style="font-size:20px" aria-hidden="true"></i><span>Trends<small>Six months, side by side</small></span><i class="ti ti-chevron-right" aria-hidden="true"></i></button>
+<button class="row" data-no><i class="ti ti-gas-station" style="font-size:20px" aria-hidden="true"></i><span>Fuel<small>Fills, litres and possible trips</small></span><i class="ti ti-chevron-right" aria-hidden="true"></i></button>
+<button class="row" data-no><i class="ti ti-building-store" style="font-size:20px" aria-hidden="true"></i><span>All shops<small>Prices from Stocky and every visit</small></span><i class="ti ti-chevron-right" aria-hidden="true"></i></button></section>
+<div style="height:40px"></div></div>
+<div id="lsToast" role="status" hidden style="position:absolute;left:14px;right:14px;bottom:14px;background:var(--ink);color:var(--bg);border-radius:12px;padding:14px 16px;font-size:14px"></div>
+</div>
+<script>
+(()=>{const $=i=>document.getElementById(i),P="Pasar Raya Segar",G="Groceries",U="Fuel",E="Eating out",S="Shopping",H="Health";
+const D=[[1,"22 Dec",P,"Lina",G,45.8],[1,"21 Dec","PETRONAS","Amir",U,41.2],[1,"21 Dec","Kedai Kopi","Amir",E,18.5],[1,"19 Dec","Nasi Kandar Corner","Lina",E,46.5],[1,"15 Dec",P,"Lina",G,186.4],[1,"13 Dec","Kedai Baju","Lina",S,189],[1,"12 Dec","PETRONAS","Amir",U,62.8],[1,"10 Dec","Kedai Kopi","Lina",E,22],[1,"8 Dec",P,"Amir",G,142.3],[1,"6 Dec","Restoran Selera","Amir",E,128],[1,"5 Dec","PETRONAS","Lina",U,78],[1,"3 Dec","Home Corner","Amir",S,214],[1,"2 Dec","Farmasi Sihat","Lina",H,96],[1,"30 Nov","Klinik Keluarga","Amir",H,114],[1,"29 Nov",P,"Lina",G,231.5],[1,"27 Nov","PETRONAS","Amir",U,58],
+[0,"22 Nov",P,"Lina",G,210],[0,"20 Nov","PETRONAS","Lina",U,88],[0,"17 Nov","Restoran Selera","Amir",E,156],[0,"14 Nov",P,"Amir",G,198],[0,"11 Nov","Kedai Baju","Lina",S,120],[0,"8 Nov","PETRONAS","Amir",U,132],[0,"5 Nov","Kedai Kopi","Lina",E,64],[0,"2 Nov","Farmasi Sihat","Lina",H,72],[0,"28 Oct",P,"Lina",G,246]].map(a=>({m:a[0],d:a[1],s:a[2],w:a[3],c:a[4],a:a[5]}));
+const C={Amir:"var(--ac)",Lina:"var(--ch)"},sum=l=>l.reduce((t,x)=>t+x.a,0),n=v=>"RM"+Math.round(v).toLocaleString("en-MY"),f=v=>"RM"+v.toFixed(2);
+let st,timer;const el=(t,x,c)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;if(c)e.className=c;return e};
+function btn(k,on,fn,c){const b=el("button",null,c);b.dataset.k=k;b.setAttribute("aria-pressed",on);b.onclick=fn;return b}
+function group(l,k){const m=new Map;l.forEach(x=>m.set(x[k],[...(m.get(x[k])||[]),x]));return[...m].sort((a,b)=>sum(b[1])-sum(a[1]))}
+function set(o){Object.assign(st,o);draw()}
+function draw(){const key=document.activeElement?.dataset?.k,q=st.q.trim().toLowerCase();
+const hit=D.filter(x=>q?(x.s+" "+x.c).toLowerCase().includes(q):x.m===st.m),mine=hit.filter(x=>st.who==="Both"||x.w===st.who);
+$("lsClr").hidden=!st.q;$("lsMon").hidden=!!q;$("lsMore").hidden=!!q;
+$("lsWho").replaceChildren(...["Both","Amir","Lina"].map(w=>{const b=btn("w"+w,st.who===w,()=>set({who:w})),t=el("span");if(C[w]){const i=el("i",null,"sw");i.style.background=C[w];t.append(i)}t.append(w);b.append(t,el("small",n(sum(hit.filter(x=>w==="Both"||x.w===w)))));return b}));
+$("lsMn").textContent=st.m?"December":"November";$("lsRange").textContent=st.m?"25 Nov to 24 Dec":"25 Oct to 24 Nov";$("lsNext").style.visibility=st.m?"hidden":"";
+$("lsTot").textContent=n(sum(mine));const old=sum(D.filter(x=>!x.m&&(st.who==="Both"||x.w===st.who)));
+$("lsCmp").textContent=q?mine.length+(mine.length===1?" time":" times")+" since 25 Oct":st.m?"so far. All of November was "+n(old):mine.length+" times that month";
+const cs=group(mine,"c"),max=cs.length?sum(cs[0][1]):1;
+$("lsCats").hidden=!!q;$("lsCats").replaceChildren(...cs.map(([c,l])=>{const b=btn("c"+c,st.cat===c,()=>set({cat:st.cat===c?null:c,open:null}),"cat"),t=el("span",null,"line"),r=el("span",null,"bar");t.append(el("span",c),el("b",n(sum(l))));["Amir","Lina"].forEach(w=>{const v=sum(l.filter(x=>x.w===w));if(v){const i=el("i");i.style.cssText="width:"+(v/max*100).toFixed(1)+"%;background:"+C[w];r.append(i)}});b.append(t,r);return b}));
+const list=mine.filter(x=>q||!st.cat||x.c===st.cat);
+$("lsLt").textContent=q?"Found":st.cat||"Everything";$("lsAll").hidden=!!q||!st.cat;
+$("lsView").replaceChildren(...[["shop","By shop"],["day","By day"]].map(([v,t])=>{const b=btn("v"+v,st.view===v,()=>set({view:v}));b.textContent=t;return b}));
+const out=[];if(!list.length)out.push(el("p",q?"Nothing matches \u201c"+st.q.trim()+"\u201d. Try a shop, or a word like groceries.":"Nothing here for "+st.who+" this month."));
+else if(st.view==="day")list.forEach(x=>{const r=el("div",null,"row"),s=el("span",x.s);s.append(el("small",x.d+", "+x.w));r.append(s,el("b",f(x.a)));out.push(r)});
+else group(list,"s").forEach(([s,l])=>{const o=st.open===s,b=el("button",null,"row"),t=el("span",s),i=el("i",null,"ti ti-chevron-"+(o?"up":"down"));b.dataset.k="s"+s;b.setAttribute("aria-expanded",o);b.onclick=()=>set({open:o?null:s});t.append(el("small",l.length===1?"Once":l.length+" times"));i.setAttribute("aria-hidden","true");b.append(t,el("b",n(sum(l))),i);out.push(b);if(o){const d=el("div",null,"sub");l.forEach(x=>{const r=el("div",null,"line");r.append(el("span",x.d+", "+x.w),el("span",f(x.a)));d.append(r)});out.push(d)}});
+$("lsList").replaceChildren(...out);
+if(key){const b=[...document.querySelectorAll("#ls [data-k]")].find(x=>x.dataset.k===key);if(b&&b!==document.activeElement)b.focus({preventScroll:true})}}
+function toast(t){const b=$("lsToast");b.hidden=false;b.textContent=t;clearTimeout(timer);timer=setTimeout(()=>b.hidden=true,3000)}
+function reset(){$("lsQ").value="";$("lsToast").hidden=true;st={who:"Both",m:1,cat:null,view:"shop",open:null,q:""};draw()}
+$("lsQ").oninput=e=>set({q:e.target.value,open:null});$("lsClr").onclick=()=>{$("lsQ").value="";set({q:""});$("lsQ").focus()};
+$("lsPrev").onclick=()=>st.m?set({m:0,open:null,cat:null}):toast("Only two months are drawn here");$("lsNext").onclick=()=>set({m:1,open:null,cat:null});$("lsAll").onclick=()=>set({cat:null});
+document.querySelectorAll("#ls [data-no]").forEach(b=>b.onclick=()=>toast("Not part of this mock-up"));
+$("lsMode").onclick=e=>e.currentTarget.setAttribute("aria-pressed",$("ls").classList.toggle("night"));
+$("lsReset").onclick=reset;reset()})();
+</script>
+</body>
+</html>
