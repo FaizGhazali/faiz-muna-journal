@@ -100,9 +100,6 @@ export const average = (map, from, to) => avg(between(map, from, to));
 
 export const mondayOf = (date) => { const d = parse(date); return addDays(date, -((d.getDay() + 6) % 7)); };
 
-// Average of the 7 days up to and including `date`.
-export const lastSeven = (map, date) => average(map, addDays(date, -6), date);
-
 // This week / month / year, each with the period before for comparison. Averages are null when nothing was rated.
 export function periods(map, today) {
   const mon = mondayOf(today), t = parse(today), y = t.getFullYear(), m = t.getMonth();
@@ -144,31 +141,4 @@ export function yearGrid(map, year, today) {
       return { date, mood: map[date] ?? null, future: date > today };
     });
   });
-}
-
-// Mood mix: how many days of each mood (1 hard … 5 great) in the week, month or year around `anchor`.
-// counts[1..5]; rated = days rated; days = days so far in the period (up to today).
-// prev / next: a day in the period before / after (next is null once it would start after today).
-export const VIEWS = ["week", "month", "year"];
-export function moodMix(map, view, anchor, today) {
-  const a = parse(anchor), y = a.getFullYear(), m = a.getMonth();
-  let from, to, prev, next;
-  if (view === "year") { from = `${y}-01-01`; to = `${y}-12-31`; prev = `${y - 1}-01-01`; next = `${y + 1}-01-01`; }
-  else if (view === "month") { from = iso(new Date(y, m, 1)); to = iso(new Date(y, m + 1, 0)); prev = iso(new Date(y, m - 1, 1)); next = iso(new Date(y, m + 1, 1)); }
-  else { from = mondayOf(anchor); to = addDays(from, 6); prev = addDays(from, -7); next = addDays(from, 7); }
-  const end = to < today ? to : today, vals = between(map, from, end), counts = [0, 0, 0, 0, 0, 0];
-  for (const v of vals) counts[v]++;
-  const days = from > today ? 0 : Math.round((parse(end) - parse(from)) / 864e5) + 1;
-  return { view, from, to, counts, pct: shares(counts, vals.length), rated: vals.length, days, avg: avg(vals), prev, next: next > today ? null : next };
-}
-
-// Whole-number percentages of `total` for counts[1..5] that always add up to 100 (largest remainder).
-function shares(counts, total) {
-  const pct = [0, 0, 0, 0, 0, 0];
-  if (!total) return pct;
-  const raw = counts.map((n) => (n * 100) / total);
-  for (let v = 1; v <= 5; v++) pct[v] = Math.floor(raw[v]);
-  let left = 100 - pct.reduce((s, n) => s + n, 0);
-  [1, 2, 3, 4, 5].sort((a, b) => (raw[b] - pct[b]) - (raw[a] - pct[a]) || b - a).forEach((v) => { if (left > 0 && raw[v] > pct[v]) { pct[v]++; left--; } });
-  return pct;
 }

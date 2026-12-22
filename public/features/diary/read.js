@@ -1,6 +1,6 @@
 // Dearly reading view (#diary/read/<id>): one entry with its photos, older / newer, favourite and delete.
 import { doc, updateDoc } from "../../core/fs.js";
-import { OPENING, words, bodyText, titleOf, tagStats, showTags, neighbours, prettyDate, KEEP_DELETED_DAYS, holidayTags, hiddenHolidays, toggleHidden } from "../../logic/diary.js";
+import { words, bodyText, titleOf, tagStats, showTags, neighbours, prettyDate, KEEP_DELETED_DAYS, holidayTags, hiddenHolidays, toggleHidden } from "../../logic/diary.js";
 import { MOODS, isMood } from "../../logic/mood.js";
 import { face } from "../../core/face.js";
 import { confirmDelete } from "../../core/confirm.js";
@@ -16,49 +16,52 @@ import { photoBox, fillPhotos, reconnect, retry } from "./photos.js";
 import { memoryState } from "../../logic/retention.js";
 import { calHash } from "../../logic/calendar.js";
 import { setHide } from "./chapters.js";
+import { goBack, swapTo } from "./trail.js";
 
 function paras(body) {
   return bodyText(body).split(/\n\s*\n/).filter(Boolean).map((p) => `<p>${esc(p).replace(/\n/g, "<br>")}</p>`).join("");
 }
 
-export function renderRead(id) {
+const back = `<a class="dy-back" href="#diary" data-dy="back"><span aria-hidden="true">←</span> Back</a>`;
+
+export function renderRead(id, photo = null) {
   const e = find(id), host = $("diary");
   if (!e || e.deleted) {
-    host.innerHTML = `<div class="fdtop"><a class="btn" href="#diary">← All memories</a></div>
+    host.innerHTML = `<div class="dy-top">${back}</div>
       <section class="panel"><p>${S.ready ? "This entry isn't here any more. It may have been deleted." : "Opening…"}</p></section>`;
     return;
   }
   const pd = prettyDate(e.date), { older, newer } = neighbours(mine(), id), own = canEdit(e.person);
   wantHolidays([e]);
-  host.innerHTML = `<div class="fdtop dy-readtop"><a class="btn" href="#diary">← All memories</a>
-      <span class="dy-pager">${newer ? `<a class="btn mini" href="#diary/read/${esc(newer.id)}" aria-label="Newer entry">← Newer</a>` : ""}${older ? `<a class="btn mini" href="#diary/read/${esc(older.id)}" aria-label="Older entry">Older →</a>` : ""}</span></div>
-    <article class="panel paper dy-read" aria-labelledby="dyReadDate" data-title="Diary entry">
-      <header class="dy-rhead">
-        <div><p class="dy-day">${esc(pd.day)}</p><h2 class="dy-date" id="dyReadDate">${esc(pd.date)}</h2></div>
-        <div class="dy-rside">${isMood(e.mood) ? `<span class="dy-rmood">${face(e.mood, 30)}<small>${MOODS[e.mood].word}</small></span>` : ""}
-          ${own ? `<button type="button" class="dy-favbtn" data-dy="fav" aria-pressed="${!!e.fav}" aria-label="${e.fav ? "Remove from favourites" : "Add to favourites"}">${e.fav ? "★" : "☆"}</button>` : e.fav ? `<span class="dy-favbtn" aria-label="A favourite">★</span>` : ""}</div>
-      </header>
-      ${e.title ? `<h3 class="dy-title">${esc(e.title)}</h3>` : ""}
-      <p class="dy-dear">${esc(OPENING)}</p>
-      <div class="dy-text">${paras(e.body)}</div>
-      <div class="dy-photos" id="dyPhotos"></div>
-      ${e.photoLabel && (e.photos || []).length ? `<p class="note dy-phlabel">Photo label: <b>${esc(e.photoLabel)}</b>, in the photos' names in OneDrive</p>` : ""}
+  const fav = own ? `<button type="button" class="dy-act" data-dy="fav" aria-pressed="${!!e.fav}"><span aria-hidden="true">${e.fav ? "♥" : "♡"}</span> Favourite</button>` : e.fav ? `<span class="dy-act is-on"><span aria-hidden="true">♥</span> Favourite</span>` : "";
+  host.innerHTML = `<div class="dy-top">${back}<span class="dy-topacts">${fav}${own ? `<a class="dy-act" href="#diary/edit/${esc(e.id)}">Edit</a>` : ""}</span></div>
+    ${S.flash?.id === id ? `<p class="note dy-flash" role="status">${esc(S.flash.text)}</p>` : ""}
+    <article class="dy-read" aria-labelledby="dyReadTitle">
+      <p class="dy-eyebrow">${esc(e.title ? `${pd.day} ${pd.date}` : pd.day)}</p>
+      <h2 class="dy-title" id="dyReadTitle">${esc(e.title || pd.date)}</h2>
+      ${isMood(e.mood) ? `<p class="dy-rmood">${face(e.mood, 26)} ${MOODS[e.mood].word}</p>` : ""}
       ${tagsHtml(e, own)}
+      <div class="dy-photos" id="dyPhotos"></div>
+      <div class="dy-text">${paras(e.body)}</div>
+      ${e.photoLabel && (e.photos || []).length ? `<p class="note dy-phlabel">Photo label: <b>${esc(e.photoLabel)}</b>, in the photos' names in OneDrive</p>` : ""}
       <p class="dy-meta">${[e.ai ? "Written with Dearly's helper, from your notes" : "", e.noStyle ? "Not used to learn your style" : "", `${words(bodyText(e.body))} words`].filter(Boolean).map(esc).join(" · ")}</p>
-      ${own ? `<div class="actions" id="dyReadActs"><a class="btn" href="#diary/edit/${esc(e.id)}">Edit</a><button type="button" data-dy="del">Delete</button></div>` : viewOnly(e.person, "diary")}
-      ${lookbackHtml(e, own)}
-      ${S.flash?.id === id ? `<p class="note dy-flash" role="status">${esc(S.flash.text)}</p>` : ""}
+      ${own ? "" : viewOnly(e.person, "diary")}
     </article>
     <nav class="dy-nav" aria-label="More entries">
-      ${older ? `<a href="#diary/read/${esc(older.id)}"><small>Older</small>${esc(titleOf(older))}</a>` : "<span></span>"}
-      ${newer ? `<a href="#diary/read/${esc(newer.id)}" class="r"><small>Newer</small>${esc(titleOf(newer))}</a>` : "<span></span>"}
-    </nav>`;
+      ${older ? `<a href="#diary/read/${esc(older.id)}" data-swap><small>← Older</small>${esc(titleOf(older))}</a>` : "<span></span>"}
+      ${newer ? `<a href="#diary/read/${esc(newer.id)}" data-swap class="r"><small>Newer →</small>${esc(titleOf(newer))}</a>` : "<span></span>"}
+    </nav>
+    ${lookbackHtml(e, own)}`;
   if ((e.photos || []).length) loadPhotos(e).then((ph) => {
     const box = $("dyPhotos"); if (!box || parseRoute().id !== id) return;
     box.innerHTML = ph.map((p) => `<button type="button" class="dy-photo" data-dy="zoom" aria-label="Show photo bigger">${photoBox(p, "large")}<span class="sr">Photo from this day</span></button>`).join("");
     fillPhotos(box);
+    // Opened from the gallery: that photo, big, once.
+    const at = photo && ph.findIndex((p) => p.id === photo), btn = at >= 0 && at !== null ? box.children[at] : null;
+    if (btn && opened !== location.hash) { opened = location.hash; actions.zoom(btn); requestAnimationFrame(() => btn.scrollIntoView({ block: "center" })); }
   });
 }
+let opened = ""; // the gallery address already opened big, so a redraw doesn't do it again
 
 // The writer's tags, then that day's public holidays in their region: tap one to see every entry on it; the writer can take
 // one off (✕, with Undo) and put it back. Only the take-offs are saved (hideHol); the holidays themselves never are.
@@ -88,11 +91,13 @@ function lookbackHtml(e, own) {
   const hidden = memoryState(S.retention.memoryDoc(e.person)).hidden.has(e.id);
   return `<div class="dy-look"><a class="btn mini" href="${esc(calHash(e.date))}">${ico("calendar")} Revisit in Calendar</a>
     ${own ? `<button type="button" class="mini" data-dy="${hidden ? "unhide" : "hide"}" aria-pressed="${hidden}">${hidden ? "Show in lookbacks again" : "Hide from lookbacks"}</button>` : ""}
-    ${own ? `<p class="note">${hidden ? "Hidden from On this day, chapters, Mood, the Calendar and Today." : "Hiding keeps it out of On this day, chapters, Mood, the Calendar and Today."} The entry stays in your diary and the household backup.</p>` : ""}</div>`;
+    ${own ? `<p class="note">${hidden ? "Hidden from On this day, chapters, Mood, the Calendar and Today." : "Hiding keeps it out of On this day, chapters, Mood, the Calendar and Today."} The entry stays in your diary and the household backup.</p>
+      <button type="button" class="mini danger" data-dy="del">Delete entry</button>` : ""}</div>`;
 }
 
 // ---------- events (dispatched from diaryui.js) ----------
 export const actions = {
+  back(b, ev) { ev.preventDefault(); goBack(b.getAttribute("href")); },
   async hide() { const e = find(parseRoute().id); if (e && canEdit(e.person)) await setHide(e.id, true); },
   async unhide() { const e = find(parseRoute().id); if (e && canEdit(e.person)) await setHide(e.id, false); },
   async fav() {
@@ -108,9 +113,8 @@ export const actions = {
     if (!ok) return;
     const { older, newer } = neighbours(mine(), id), next = older || newer;
     e.deleted = Date.now();
-    S.flash = { id: next?.id || null, text: "Moved to Recently deleted. You can restore it from AI & privacy." };
-    location.hash = next ? `#diary/read/${next.id}` : "#diary";
-    await S.commit(() => updateDoc(doc(S.diaryCol, id), { deleted: e.deleted }));
+    swapTo(next ? `#diary/read/${next.id}` : "#diary"); // Back never returns to the deleted one
+    await S.commit(() => updateDoc(doc(S.diaryCol, id), { deleted: e.deleted }), "Moved to Recently deleted. You can restore it from AI & privacy.");
   },
   // Bigger: the whole photo (the original from OneDrive, kept on this phone once opened); smaller again: the preview.
   zoom(b, ev) {

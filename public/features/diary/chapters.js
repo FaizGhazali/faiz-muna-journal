@@ -16,7 +16,7 @@ const mineVisible = () => S.lookback().filter((e) => e.person === pid());
 export function renderChapters(month) {
   const host = $("diary"), t = today(), who = person()?.name || "";
   const state = memoryState(S.retention.memoryDoc(pid()));
-  const top = `<div class="fdtop"><a class="btn" href="${month ? "#diary/chapters" : "#diary"}">← ${month ? "Year in Review" : "All memories"}</a></div>`;
+  const top = `<div class="fdtop"><a class="dy-back" href="${month ? "#diary/chapters" : "#diary"}" data-dy="back"><span aria-hidden="true">←</span> Back</a></div>`;
   if (!S.ready || !state.known) { host.innerHTML = `${top}<section class="panel paper"><p class="note" role="status">${S.ready ? "Checking which memories can be shown…" : "Opening…"}</p></section>`; return; }
   if (month) {
     const ch = chapterOf(mineVisible(), month, t);

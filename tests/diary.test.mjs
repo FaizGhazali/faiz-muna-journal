@@ -373,3 +373,38 @@ test("holiday tags: searchable and filterable across years", () => {
   assert.deepEqual(filterE(list, { q: "thaipusam" }, holsOf).map((e) => e.id), ["x4"]);
   assert.deepEqual(filterE(list, { q: "christmas" }).map((e) => e.id), ["x4"]); // no holiday files: only typed words
 });
+
+// ---------- Dearly's pages (22 Dec 2026) ----------
+import { dearlyTab, weekStrip, gallery, byDate, hasDraft, pickDraft } from "../public/logic/diary.js";
+
+test("dearlyTab: which tab a page belongs to", () => {
+  assert.equal(dearlyTab("diary", "#diary"), "journal");
+  assert.equal(dearlyTab("diary", ""), "journal"); // the picked journal, no address
+  assert.equal(dearlyTab("diary", "#diary/memories/photos"), "memories");
+  assert.equal(dearlyTab("mood", "#mood/day/2026-12-01"), "mood");
+  for (const h of ["#diary/write", "#diary/read/x", "#diary/ai", "#diary/chapters"]) assert.equal(dearlyTab("diary", h), null);
+  assert.equal(dearlyTab("meals", "#meals"), null);
+});
+
+test("weekStrip: seven days ending on the picked one, deleted entries not counted", () => {
+  const list = [{ id: "a", date: "2026-12-31" }, { id: "b", date: "2026-12-31" }, { id: "c", date: "2027-01-02", deleted: 1 }];
+  const s = weekStrip(list, "2027-01-02");
+  assert.deepEqual([s.length, s[0].date, s[6].date], [7, "2026-12-27", "2027-01-02"]);
+  assert.deepEqual(s.map((d) => d.n), [0, 0, 0, 0, 2, 0, 0]);
+  assert.deepEqual(byDate(list).get("2026-12-31").map((e) => e.id).sort(), ["a", "b"]);
+});
+
+test("gallery: newest entry first, each entry's own photo order", () => {
+  const g = gallery([{ id: "a", date: "2026-01-01", photos: ["2", "1"] }, { id: "b", date: "2026-02-01", photos: ["9"] }, { id: "c", date: "2026-03-01" }, { id: "d", date: "2026-04-01", photos: ["x"], deleted: 1 }]);
+  assert.deepEqual(g.map((p) => [p.entry, p.id, p.i, p.n]), [["b", "9", 1, 1], ["a", "2", 1, 2], ["a", "1", 2, 2]]);
+});
+
+test("pickDraft: another day never overwrites an unfinished entry", () => {
+  const a = { date: "2026-12-20", body: "half" }, b = { date: "2026-12-21", body: "", title: "T" };
+  assert.deepEqual(pickDraft(a, [], "2026-12-20"), { current: a, aside: [] });
+  const s = pickDraft(a, [], "2026-12-21");
+  assert.deepEqual(s, { current: null, aside: [a] });
+  assert.deepEqual(pickDraft(b, s.aside, "2026-12-20"), { current: a, aside: [b] });
+  assert.deepEqual(pickDraft({ date: "2026-12-19", body: "" }, null, "2026-12-20"), { current: null, aside: [] }); // an empty page isn't a draft
+  assert.ok(hasDraft({ body: "", mood: 3 }) && hasDraft({ tags: "work" }) && !hasDraft({ body: "Dear Diary,\n\n" }) && !hasDraft(null));
+});

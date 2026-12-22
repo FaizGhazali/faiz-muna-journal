@@ -131,6 +131,38 @@ export function onThisDay(list, today) {
   }).sort(newestFirst);
 }
 
+// ---------- Dearly's pages: the week strip, the calendar, the gallery, the tabs ----------
+// Which of Dearly's three tabs a page belongs to; null on the pages that stand alone (writing, reading, settings, chapters).
+export function dearlyTab(view, hash) {
+  if (view === "mood") return "mood";
+  if (view !== "diary") return null;
+  if (/^#diary\/memories(\/|$)/.test(hash || "")) return "memories";
+  return /^#diary\//.test(hash || "") ? null : "journal";
+}
+export const byDate = (list) => {
+  const out = new Map();
+  for (const e of live(list).sort(newestFirst)) out.set(e.date, [...(out.get(e.date) || []), e]);
+  return out;
+};
+// Seven days ending on the picked one: [{ date, n (entries) }].
+export function weekStrip(list, date) {
+  const by = byDate(list);
+  return Array.from({ length: 7 }, (_, i) => addDays(date, i - 6)).map((d) => ({ date: d, n: by.get(d)?.length || 0 }));
+}
+// Every photo, newest entry first, in the order the entry keeps them: [{ entry, id, date, i, n }].
+export const gallery = (list) => live(list).sort(newestFirst).flatMap((e) => (e.photos || []).map((id, i, all) => ({ entry: e.id, id, date: e.date, i: i + 1, n: all.length })));
+
+// ---------- unfinished new entries ----------
+// One new entry is open at a time ("current"); starting another day puts it on the "aside" list, never over it.
+export const hasDraft = (d) => !!d && (words(bodyText(d.body)) + words(d.notes) + words(d.title) + words(d.tags) + words(d.tagText) > 0 || Number.isInteger(d.mood));
+/** The drafts after asking to write on `date`: that day's own draft comes back, anything else is set aside. */
+export function pickDraft(current, aside, date) {
+  const rest = (Array.isArray(aside) ? aside : []).filter(hasDraft), cur = hasDraft(current) ? current : null;
+  if (cur && cur.date === date) return { current: cur, aside: rest };
+  const i = rest.findIndex((d) => d.date === date), hit = i < 0 ? null : rest.splice(i, 1)[0];
+  return { current: hit, aside: cur ? [cur, ...rest] : rest };
+}
+
 export function tagsOf(list) { return tagStats(list).map((s) => s.tag).sort(); }
 
 // ---------- public holiday tags (worked out when drawing, never saved on the entry) ----------

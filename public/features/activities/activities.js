@@ -16,6 +16,7 @@ import { confirmDelete } from "../../core/confirm.js";
 import { canEdit, viewOnly, selfId } from "../../core/owner.js";
 import { viewOf, growTab, GROW_TABS } from "../../logic/grow.js";
 import { journalOfView } from "../../logic/nav.js";
+import { dearlyTab } from "../../logic/diary.js";
 import { handOff } from "../../core/returnto.js";
 import { ico } from "../../core/icons.js";
 import { trailArt } from "../grow/growart.js";
@@ -156,7 +157,7 @@ export function habitFacts(pid) {
   return out;
 }
 
-const RESUME = /^#(grow|health|baseline|activities|habits|train(?:\/(?:history|stats|types|plan|s\/[\w.-]+|w\/[\w.-]+))?|crochet(?:\/[\w-]+)?|mastery(?:\/[\w-]+)?|mood|mealsets|meals\/(?:insights|pregnancy)|fitness\/[\w-]+|diary(?:\/(?:write|ai|(?:edit|read)\/[\w-]+))?|stocky(?:\/(?:add|prices|plan|receipts|(?:item|receipt)\/[\w-]+))?|ledger(?:\/spend\/[\w-]+|\/analytics)?|calendar)$/;
+const RESUME = /^#(grow|health|baseline|activities|habits|train(?:\/(?:history|stats|types|plan|s\/[\w.-]+|w\/[\w.-]+))?|crochet(?:\/[\w-]+)?|mastery(?:\/[\w-]+)?|mood(?:\/(?:week|year))?|mealsets|meals\/(?:insights|pregnancy)|fitness\/[\w-]+|diary(?:\/(?:write|ai|memories(?:\/(?:calendar|photos))?|(?:edit|read)\/[\w-]+))?|stocky(?:\/(?:add|prices|plan|receipts|(?:item|receipt)\/[\w-]+))?|ledger(?:\/spend\/[\w-]+|\/analytics)?|calendar)$/;
 const SPOT_OF = { meals: "meals", mealsets: "meals", diary: "diary", stocky: "stocky", ledger: "ledger" };
 const CHAPTER_NAME = { meals: "Meals", grow: "Grow", dearly: "Dearly", stocky: "Stocky", ledger: "Ledger" };
 // The chapter accent per journal (journalOfView in logic/nav.js says which journal a page is in; Grow's pages are "grow").
@@ -182,8 +183,11 @@ function showView() {
   const sp = SPOT_OF[view] || "", js = $("jspot");
   if (js.dataset.spot !== sp) { js.dataset.spot = sp; js.innerHTML = spot(sp); js.hidden = !sp; }
   if (view === "hbview") refreshHabits();
-  // Dearly's check-in (yesterday's mood and a reflection) has its home on Dearly's dashboard only.
-  $("dyCheck").hidden = !(view === "diary" && !h.startsWith("#diary/"));
+  // Dearly's three tabs (not on the writing, reading and settings pages); the mood card and check-in belong to Journal.
+  const dt = dearlyTab(view, h);
+  $("dyTabs").hidden = !dt;
+  $("dyTabs").querySelectorAll("a").forEach((a) => (a.dataset.dtab === dt ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
+  $("moodCard").hidden = $("dyCheck").hidden = dt !== "journal";
   // Grow's pages share one header (sprout, Grow, the For switch) and the Today · Health · Habits · Pursuits row.
   const gt = growTab(view), box = $("meBox");
   $("growHead").hidden = !gt;

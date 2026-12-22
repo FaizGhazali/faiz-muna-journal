@@ -35,7 +35,7 @@ import { initTraining, startTraining, stopTraining, refreshTraining, workoutList
 import { initGrow, refreshGrow } from "./features/grow/growui.js";
 import { initMatch, resetMatch } from "./features/grow/matchui.js";
 import { watchBedroom } from "./features/grow/bedroom.js";
-import { initBaselineData, startBaselineData, stopBaselineData, baselineChanged, onBaselineChange, readDay, availability, healthDays, healthMap, pendingDates, healthLoadedFrom } from "./features/grow/baselinedata.js";
+import { initBaselineData, startBaselineData, stopBaselineData, baselineChanged, onBaselineChange, readDay, availability, healthDays, healthDoc, healthMap, pendingDates, healthLoadedFrom } from "./features/grow/baselinedata.js";
 import { initBaselineUI, openHealthCheckin, refreshBaseline } from "./features/grow/baselineui.js";
 import { initCheckin, closeCheckin, openCheckin } from "./features/grow/checkin.js";
 import { initReturn, handOff, backAction } from "./core/returnto.js";
@@ -60,7 +60,7 @@ import { initDiscovery, resetDiscovery } from "./shell/discovery.js";
 import { initWidget } from "./shell/widget.js";
 import { initSettings } from "./shell/settings.js";
 import { passHtml, onPassClick } from "./features/ledger/setelpass.js";
-import { initDiary, startDiary, stopDiary, refreshDiary, diaryList, diaryState, seedDiaryDate } from "./features/diary/diaryui.js";
+import { initDiary, startDiary, stopDiary, refreshDiary, diaryList, diaryState, seedDiaryDate, journalDay } from "./features/diary/diaryui.js";
 import { initLedger, startLedger, stopLedger, refreshLedger, refreshLedgerParts, billsDue, billsRange, payBill, undoPayBill, ledgerShops, ledgerData, allSpending, loadSpending, editShop, receiptLedger, todayBills, billFacts, reviewBill, spendLeft, openSpending, txnsState, paydayFacts } from "./features/ledger/ledgerui.js";
 import { initShops, openShops, openStore, refreshShops } from "./features/shops/shopsui.js";
 import { setSelf, selfId } from "./core/owner.js";
@@ -186,8 +186,8 @@ initReturn({ name: placeName, area: areaOf, home: () => "#" + journalView() }); 
 const findContext = () => ({ self: selfId(), viewed: currentPerson() });
 initGuides({ context: findContext, shops: openShops });
 initDiscovery({ context: findContext });
-initDiary({ db, people, me: currentPerson, commit, lookback: lookbackDiary, retention: { prefs: retentionPrefs, save: saveRetention, memoryDoc }, onChange: () => { refreshMood(); refreshCalendar(); refreshInsights(); }, demo: DEMO, token: async () => (auth?.currentUser ? auth.currentUser.getIdToken() : null) });
-initMood({ db, people, entries: withTraining, diary: lookbackDiary, me: currentPerson, habitFacts, commit });
+initDiary({ db, people, me: currentPerson, commit, onDay: () => refreshMood(), lookback: lookbackDiary, retention: { prefs: retentionPrefs, save: saveRetention, memoryDoc }, onChange: () => { refreshMood(); refreshCalendar(); refreshInsights(); }, demo: DEMO, token: async () => (auth?.currentUser ? auth.currentUser.getIdToken() : null) });
+initMood({ db, people, entries: withTraining, diary: lookbackDiary, me: currentPerson, habitFacts, health: healthDoc, day: journalDay, seed: seedDiaryDate, commit });
 // Calendar (#calendar): a shared view beside Dashboard. It writes only its own plans; every other journal's dates come
 // through these narrow getters and open in that journal (Ledger's Paid / Undo are Ledger's own).
 initCalendar({

@@ -31,7 +31,7 @@ export function viewOf(hash, home) {
   if (/^#train(\/|$)/.test(h)) return "train";
   if (h.startsWith("#fitness")) return "fitness";
   if (/^#calendar(\/|$)/.test(h)) return "calendar";
-  if (h === "#mood") return "mood";
+  if (/^#mood(\/|$)/.test(h)) return "mood"; // its periods and days (logic/moodview.js)
   if (h === "#soon") return "soon";
   if (h === "#guide") return "guide";
   if (h.startsWith("#diary")) return "diary";

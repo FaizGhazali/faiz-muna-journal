@@ -1,7 +1,7 @@
 // Run with: npm test
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { QUOTES, quoteFor, moodMap, periods, boosters, yearGrid, lastSeven, mondayOf, moodMix, MIN_DAYS } from "../public/logic/mood.js";
+import { QUOTES, quoteFor, moodMap, periods, boosters, yearGrid, mondayOf, MIN_DAYS } from "../public/logic/mood.js";
 
 test("moodMap keeps one person's valid ratings only", () => {
   const map = moodMap([
@@ -23,13 +23,10 @@ test("quote stays the same all day and comes from the right level", () => {
   assert.ok(days.size > 1, "quotes change from day to day");
 });
 
-test("week starts on Monday and the 7-day average covers seven days", () => {
+test("week starts on Monday", () => {
   assert.equal(mondayOf("2026-11-19"), "2026-11-16"); // Thursday
   assert.equal(mondayOf("2026-11-16"), "2026-11-16");
   assert.equal(mondayOf("2026-11-22"), "2026-11-16"); // Sunday
-  const map = { "2026-11-11": 1, "2026-11-12": 5, "2026-11-18": 3 };
-  assert.equal(lastSeven(map, "2026-11-18"), 4); // 12th to 18th; the 11th is left out
-  assert.equal(lastSeven({}, "2026-11-18"), null);
 });
 
 test("periods compare this week, month and year with the one before", () => {
@@ -73,42 +70,6 @@ test("year grid has every day of each month and marks the future", () => {
   assert.equal(g[10][18].future, false); // 19 Nov
   assert.equal(g[10][19].future, true); // 20 Nov
   assert.equal(yearGrid({}, 2028, "2028-01-01")[1].length, 29);
-});
-
-test("moodMix week: counts each mood Monday to Sunday, nothing after today", () => {
-  const map = { "2026-11-16": 4, "2026-11-17": 4, "2026-11-18": 2, "2026-11-15": 5, "2026-11-20": 1 };
-  const c = moodMix(map, "week", "2026-11-19", "2026-11-19");
-  assert.equal(c.from, "2026-11-16");
-  assert.equal(c.to, "2026-11-22");
-  assert.deepEqual(c.counts, [0, 0, 1, 0, 2, 0]);
-  assert.equal(c.rated, 3);
-  assert.equal(c.days, 4);
-  assert.equal(c.avg, 10 / 3);
-  assert.equal(c.prev, "2026-11-09");
-  assert.equal(c.next, null);
-  assert.equal(moodMix(map, "week", c.prev, "2026-11-19").next, "2026-11-16");
-});
-
-test("moodMix month and year", () => {
-  const map = { "2026-02-03": 3, "2026-02-28": 3, "2026-03-01": 5, "2025-12-31": 1 };
-  const m = moodMix(map, "month", "2026-02-15", "2026-11-19");
-  assert.deepEqual(m.counts, [0, 0, 0, 2, 0, 0]);
-  assert.equal(m.days, 28);
-  assert.equal(m.prev, "2026-01-01");
-  assert.equal(m.next, "2026-03-01");
-  const y = moodMix(map, "year", "2026-06-01", "2026-11-19");
-  assert.deepEqual(y.counts, [0, 0, 0, 2, 0, 1]);
-  assert.equal(y.next, null);
-  assert.equal(y.prev, "2025-01-01");
-});
-
-test("moodMix pct: share of rated days, whole numbers that add up to 100", () => {
-  const map = { "2026-11-16": 4, "2026-11-17": 4, "2026-11-18": 2 };
-  const c = moodMix(map, "week", "2026-11-19", "2026-11-19");
-  assert.deepEqual(c.pct, [0, 0, 33, 0, 67, 0]);
-  assert.deepEqual(moodMix({}, "week", "2026-11-19", "2026-11-19").pct, [0, 0, 0, 0, 0, 0]);
-  const three = moodMix({ "2026-11-16": 1, "2026-11-17": 3, "2026-11-18": 5 }, "week", "2026-11-19", "2026-11-19");
-  assert.equal(three.pct.reduce((s, n) => s + n, 0), 100);
 });
 
 test("diary moods set the day's mood, and several in a day are averaged", async () => {

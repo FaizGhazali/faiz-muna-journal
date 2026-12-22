@@ -162,6 +162,11 @@ export function sampleData(now = new Date()) {
     ["p2", ago(8), "Market morning", "Walked to the market with Amir. Bought too many mangoes again.\n\nWe sat by the lake after and talked about a trip next year.", 5, ["amir", "weekend"]],
     ["p2", ago(12), "", "Tried the new café near the office. The coffee was good, the cake was too sweet.\n\nWould go back for the coffee.", 3, ["explore"]],
   ];
+  // A few of Amir's check-ins carry tags and a note (Mood's "What shaped your days?"), on days he already rated.
+  const TAGGED = [["Work"], ["Family", "Rest"], ["Work", "Health"], ["Outdoors"], ["Family"], ["Work"], ["Friends"]];
+  const NOTES = { 1: "Dinner at home with nowhere to rush to.", 3: "The lake was quiet after the rain." };
+  Object.values(entries).filter((e) => e.person === "p1" && e.mood).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 21)
+    .forEach((e, i) => { if (i % 3 === 2) return; e.moodTags = TAGGED[i % TAGGED.length]; e.moodNote = NOTES[i] || ""; });
   const diary = {};
   pages.forEach(([person, date, title, text, mood, tags], i) => {
     const at = parse(date).getTime() + (20 + (i % 3)) * 36e5;

@@ -31,7 +31,7 @@ export function renderSettings() {
   const src = styleSource(S.list, pid(), st.since || ""), profile = styleProfile(src.map((e) => e.body));
   const excluded = live(mine()).filter((e) => e.noStyle), deleted = mine().filter((e) => e.deleted).sort((a, b) => b.deleted - a.deleted);
   const paperNow = store.get("journal-paper", "cream");
-  host.innerHTML = `<div class="fdtop"><a class="btn" href="#diary">← Back</a></div>
+  host.innerHTML = `<div class="fdtop"><a class="dy-back" href="#diary" data-dy="back"><span aria-hidden="true">←</span> Back</a></div>
     <section class="panel" aria-labelledby="dyAiTitle" data-title="Dearly's writer">
       <p class="eyebrow">Dearly AI</p><h2 id="dyAiTitle">Your writing helper</h2>
       <p class="note">Turns a few words about your day into a diary entry that sounds like you. It runs on this device's graphics chip, inside the browser. Nothing you write is sent anywhere, there's no account or key, and it's free to use as much as you like.</p>

@@ -8,10 +8,10 @@ WebGPU). There's no server, no API key, no account and no charge per use.
 
 Nothing to install. In the app:
 
-1. Round button → **Diary** → **Write today's diary**.
-2. Pick **✨ Help me write**, jot your notes, and tap **Write it for me**.
+1. **Dearly** in the top row → **Write an entry**.
+2. Tap **Help me write**, jot your notes, and tap **Suggest a draft**.
 3. The first time, tap **Download** (one time only). The model is saved in the browser and opens in a few seconds after that.
-4. Read the draft, fix anything, then **Save entry**.
+4. Read the suggestion. Nothing goes into your page until you tap **Add below my words** or **Replace my words** (Undo puts it back). Fix anything, then **Save entry**.
 
 Optional, on **✨ AI & privacy**:
 

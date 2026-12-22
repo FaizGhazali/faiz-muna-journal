@@ -1,87 +1,129 @@
 // Dearly editor (#diary/write, #diary/edit/<id>): notes for the writer, the page, title, mood, tags, photos.
 // Drafts autosave on this device (journal-diary-draft-<pid> / journal-diary-edit-<id>). The writer itself: writer.js.
 import { doc, deleteDoc, writeBatch } from "../../core/fs.js";
-import { OPENING, words, bodyText, parseTags, tagStats, tagMatches, MAX_TAGS, prettyDate } from "../../logic/diary.js";
+import { words, bodyText, parseTags, tagStats, tagMatches, MAX_TAGS, hasDraft, pickDraft } from "../../logic/diary.js";
 import { MOODS, isMood } from "../../logic/mood.js";
 import { face } from "../../core/face.js";
 import { confirmDelete } from "../../core/confirm.js";
-import { $, esc, today, tagKey } from "../../core/util.js";
-import { S, store, pid, person, mine, find } from "./state.js";
+import { $, esc, fmt, today, tagKey } from "../../core/util.js";
+import { canEdit } from "../../core/owner.js";
+import { S, store, pid, mine, find } from "./state.js";
 import { loadPhotos, photoCache } from "./data.js";
 import { preparePhoto, photoBox, fillPhotos, pendingDoc, sendNew, dropItems, thumbDataOf, relabel } from "./photos.js";
 import { isOneDrive, isInline, cleanLabel, labelStats, pickLabel, labelMatches, LABEL_MAX } from "../../logic/photos.js";
 import { paintAi, useCloud, wakeCloud, probe, device, aiState } from "./writer.js";
 import { render } from "./diaryui.js";
 import { ico } from "../../core/icons.js";
+import { goBack, swapTo, cameFrom } from "./trail.js";
 
 const MAX_PHOTOS = 4;
 let saveTimer = 0;
 
-export const draftKey = (id) => (id ? `journal-diary-edit-${id}` : `journal-diary-draft-${pid()}`);
-// The Calendar's "Write in Dearly" asks for a day; it's used only when a new, genuinely blank page is started
-// (a restored draft keeps its own day), never a day after today, and only once.
+export const draftKey = (id, who = pid()) => (id ? `journal-diary-edit-${id}` : `journal-diary-draft-${who}`);
+// New entries started for other days and not finished: kept beside the open one, so a new day never writes over them.
+const asideKey = () => `journal-diary-aside-${pid()}`;
+export const drafts = () => [store.get(draftKey(null), null), store.get(asideKey(), [])];
+// "Write on this day" (Journal, Memories, the Calendar, Mood): that day's unfinished entry comes back; otherwise a new page
+// takes the day (never after today) and, from Mood's Looking ahead, its first words.
+const edDay = (d) => fmt(d, { weekday: "long", day: "numeric", month: "long" });
 let seed = null;
-export function seedDiaryDate(date) {
-  seed = /^\d{4}-\d{2}-\d{2}$/.test(date || "") && date <= today() ? date : null;
-  const ed = S.ed; // a new page already open but still untouched takes the day too
-  if (seed && ed && !ed.id && !ed.title && !ed.notes && ed.body === `${OPENING}\n\n` && !store.get(draftKey(null), null)) { ed.date = seed; seed = null; }
+export function seedDiaryDate(date, text = "") {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date || "") || date > today()) return;
+  if (S.ed && !S.ed.id) leaveEditor();
+  const { current, aside } = pickDraft(...drafts(), date);
+  if (current) store.set(draftKey(null), current); else store.del(draftKey(null));
+  if (aside.length) store.set(asideKey(), aside); else store.del(asideKey());
+  seed = current ? null : { date, text };
 }
-function blank() { const d = seed || today(); seed = null; return { id: null, date: d, title: "", notes: "", body: `${OPENING}\n\n`, mood: null, tags: "", photoLabel: "", noStyle: false, ai: false, mode: "ai", photos: [], removed: [] }; }
+function blank() {
+  const { date, text } = seed || { date: today(), text: "" }; seed = null;
+  return { id: null, date, title: "", notes: "", body: text, seeded: text, mood: null, tags: "", photoLabel: "", noStyle: false, ai: false, mode: "self", photos: [], removed: [] };
+}
 function fromEntry(e) {
-  return { id: e.id, date: e.date, title: e.title || "", notes: e.notes || "", body: e.body || "", mood: isMood(e.mood) ? e.mood : null, tags: (e.tags || []).join(", "), photoLabel: e.photoLabel || "",
+  return { id: e.id, date: e.date, title: e.title || "", notes: e.notes || "", body: bodyText(e.body), mood: isMood(e.mood) ? e.mood : null, tags: (e.tags || []).join(", "), photoLabel: e.photoLabel || "",
     noStyle: !!e.noStyle, ai: !!e.ai, mode: "self", photos: [], removed: [] };
 }
+// Whether a kept draft really differs from what the page would open with.
+const KEPT = ["body", "title", "notes", "tags", "tagText", "mood", "date", "photoLabel", "noStyle"];
+const differs = (d, ed) => KEPT.some((k) => (k === "body" ? bodyText(d.body) !== bodyText(ed.body) : (d[k] || "") !== (ed[k] || "")));
 
 export function renderEditor(id) {
   const host = $("diary"), e = id ? find(id) : null;
   if (id && !e) { host.innerHTML = `<section class="panel"><p>${S.ready ? "This entry isn't here any more." : "Opening…"}</p><a class="btn" href="#diary">← All memories</a></section>`; return; }
   const saved = store.get(draftKey(id), null);
   let restored = false;
-  if (!S.ed || S.ed.id !== (id || null) || S.ed.person !== pid()) {
-    S.ed = { ...(e ? fromEntry(e) : blank()), person: pid() };
-    if (saved && (saved.body !== S.ed.body || saved.notes !== S.ed.notes || saved.title !== S.ed.title)) { Object.assign(S.ed, saved, { photos: [], removed: [] }); restored = true; }
-    if (e && (e.photos || []).length) loadPhotos(e).then((ph) => { const ed = S.ed; if (ed && ed.id === e.id && !ed.photos.length) { ed.photos = ph.map((p) => ({ ...p, old: true })); paintPhotos(); } });
+  const opening = !S.ed || S.ed.id !== (id || null) || S.ed.person !== pid();
+  if (opening) {
+    S.ed = { ...(e ? fromEntry(e) : blank()), person: pid(), photosIn: !(e?.photos || []).length };
+    if (saved && (e || hasDraft(saved)) && differs(saved, S.ed)) { Object.assign(S.ed, saved, { body: bodyText(saved.body), person: pid(), photos: [], removed: [], photosIn: S.ed.photosIn, dirty: true }); restored = true; }
+    if (!S.ed.photosIn) loadOld(e);
   }
-  const ed = S.ed, pd = prettyDate(ed.date), p = person();
-  host.innerHTML = `<div class="fdtop"><a class="btn" href="${id ? `#diary/read/${esc(id)}` : "#diary"}">← ${id ? "Back to the entry" : "Back"}</a><span class="note dy-saved" id="dySaved" role="status">${restored ? "Your unsaved draft is back." : ""}</span></div>
-    <section class="panel paper dy-editor" aria-labelledby="dyEdDate" data-title="Write">
-      <header class="dy-edhead">
-        <div><p class="dy-day" id="dyEdDay">${esc(pd.day)}</p><h2 class="dy-date" id="dyEdDate">${esc(pd.date)}</h2></div>
-        <label class="dy-datepick">Change day<input type="date" id="dyDate" value="${esc(ed.date)}" max="${today()}"></label>
-      </header>
-      <p class="note">${id ? "Editing" : "Writing as"} <b>${esc(p.name)}</b>${restored ? ` · <button type="button" class="linkbtn" data-dy="fresh">Start fresh instead</button>` : ""}</p>
-      <div class="chips dy-modes" role="tablist" aria-label="How to write">
-        <button type="button" class="chip" role="tab" data-mode="ai" aria-selected="${ed.mode === "ai"}" aria-pressed="${ed.mode === "ai"}">${ico("sparkle")} Help me write</button>
-        <button type="button" class="chip" role="tab" data-mode="self" aria-selected="${ed.mode === "self"}" aria-pressed="${ed.mode === "self"}">${ico("pen")} Write it myself</button>
-      </div>
-      <div class="dy-notes" id="dyNotesBox"${ed.mode === "ai" ? "" : " hidden"}>
+  const ed = S.ed, help = ed.mode === "ai";
+  host.innerHTML = `<div class="dy-top dy-sticky"><a class="dy-back" href="${id ? `#diary/read/${esc(id)}` : "#diary"}" data-dy="leave"><span aria-hidden="true">←</span> Back</a>
+      <button type="button" class="primary" data-dy="save" id="dySave">${id ? "Save changes" : "Save entry"}</button></div>
+    <p class="dy-err" id="dyEdMsg" role="alert"></p>
+    <section class="dy-editor" aria-label="${id ? "Edit entry" : "New entry"}">
+      <label class="dy-datepick"><span id="dyEdDate">${esc(edDay(ed.date))}</span><span class="sr">Change day</span><input type="date" id="dyDate" value="${esc(ed.date)}" max="${today()}"></label>
+      ${restored ? `<p class="note">Your unsaved draft is back. <button type="button" class="dy-link" data-dy="fresh">Start fresh instead</button></p>` : ""}
+      <input type="text" id="dyTitle" class="dy-bigtitle" maxlength="80" value="${esc(ed.title)}" placeholder="Give this day a title" aria-label="Title, optional" autocomplete="off" enterkeyhint="next">
+      <div class="dy-two"><button type="button" data-dy="photo" id="dyAddPhoto">${ico("camera")} Photo</button>
+        <button type="button" data-dy="help" id="dyHelp" aria-expanded="${help}" aria-controls="dyNotesBox">${ico("sparkle")} Help me write</button></div>
+      <input type="file" id="dyPhotoIn" accept="image/*" multiple hidden>
+      <div class="dy-notes" id="dyNotesBox"${help ? "" : " hidden"}>
         <label for="dyNotes">Jot down your day <small>Keywords, half sentences, slang, any language. One thing per line.</small></label>
-        <textarea id="dyNotes" rows="5" maxlength="2000" placeholder="went mamak with friends&#10;discussed career&#10;risau pasal duit&#10;laughed until 2AM">${esc(ed.notes)}</textarea>
-        <div class="actions"><button type="button" class="primary" id="dyWrite" data-dy="write">${ico("sparkle")} Write it for me</button><button type="button" id="dyStop" data-dy="stop" hidden>Stop</button></div>
+        <textarea id="dyNotes" rows="4" maxlength="2000" placeholder="went mamak with friends&#10;discussed career&#10;laughed until 2AM">${esc(ed.notes)}</textarea>
+        <div class="actions"><button type="button" class="primary" id="dyWrite" data-dy="write">${ico("sparkle")} Suggest a draft</button><button type="button" id="dyStop" data-dy="stop" hidden>Stop</button></div>
         <div id="dyAi" class="dy-ai" aria-live="polite"></div>
+        <div id="dyOut"></div>
       </div>
-      <label for="dyBody" class="sr">Your diary entry</label>
-      <textarea id="dyBody" class="dy-page" rows="12" maxlength="20000">${esc(ed.body)}</textarea>
+      <textarea id="dyBody" class="dy-page" rows="9" maxlength="20000" aria-label="Your entry" placeholder="Dear diary…">${esc(ed.body)}</textarea>
       <div class="dy-under"><span class="note" id="dyCount"></span><span id="dyUndo"></span></div>
-      <label for="dyTitle">Title <small>Optional. Otherwise the first sentence is used.</small><input type="text" id="dyTitle" maxlength="80" value="${esc(ed.title)}" autocomplete="off"></label>
-      <div class="lbl"><span>How was the day? <small>Optional. Sets your mood for the day; several entries are averaged.</small></span><div class="mfaces" role="group" aria-label="Mood">${[1, 2, 3, 4, 5].map((v) =>
-        `<button type="button" class="mface" data-mood="${v}" aria-pressed="${ed.mood === v}" aria-label="${MOODS[v].label}">${face(v, 32)}</button>`).join("")}</div></div>
-      <div class="lbl dy-tagfield"><label for="dyTags">Tags <small>Optional. Tap one you've used, or type a new one and press Enter. Spaces are fine: part time.</small></label>
+      <div class="dy-edphotos" id="dyEdPhotos"></div>
+      <div class="dy-field"><h3>Mood</h3><div class="mfaces dy-faces" role="group" aria-label="Mood, optional">${[1, 2, 3, 4, 5].map((v) =>
+        `<button type="button" class="mface" data-mood="${v}" aria-pressed="${ed.mood === v}" aria-label="${MOODS[v].label}">${face(v, 36)}<small aria-hidden="true">${MOODS[v].word}</small></button>`).join("")}</div>
+        <p class="note">Optional. Several moods in a day are averaged.</p></div>
+      <div class="dy-field dy-tagfield"><h3><label for="dyTags">Tags</label></h3>
         <div class="dy-tagbox" id="dyTagBox"><span class="dy-chips" id="dyChips"></span><input type="text" id="dyTags" maxlength="40" value="${esc(ed.tagText || "")}" placeholder="Add a tag" autocomplete="off" autocapitalize="off" enterkeyhint="done" aria-describedby="dyTagSug"></div>
         <div class="dy-tagsug" id="dyTagSug" aria-live="polite"></div></div>
-      <div class="lbl"><span>Photos <small>Optional, up to ${MAX_PHOTOS}. Made smaller before saving.</small></span>
-        <div class="dy-edphotos" id="dyEdPhotos"></div>
-        <input type="file" id="dyPhotoIn" accept="image/*" multiple hidden>
-        <label for="dyLabel" class="dy-labelfield">Photo label <small>Optional. Goes into the photos' file names, so you can find them by searching OneDrive: zayn growth.</small>
+      <div class="dy-field" id="dyLabelBox" hidden><label for="dyLabel" class="dy-labelfield">Photo label <small>Optional. Goes into the photos' file names, so you can find them by searching OneDrive: zayn growth.</small>
           <input type="text" id="dyLabel" maxlength="${LABEL_MAX}" value="${esc(ed.photoLabel || "")}" placeholder="e.g. zayn growth" autocomplete="off" autocapitalize="off" enterkeyhint="done" aria-describedby="dyLabelSug"></label>
         <div class="dy-tagsug" id="dyLabelSug" aria-live="polite"></div></div>
       <label class="inline dy-nostyle"><input type="checkbox" id="dyNoStyle"${ed.noStyle ? " checked" : ""}> Don't use this entry to learn my writing style</label>
-      <div class="actions"><button type="button" class="primary" data-dy="save" id="dySave">${id ? "Save changes" : "Save entry"}</button>
-        ${!id ? `<button type="button" data-dy="discard">Discard draft</button>` : ""}</div>
-      <p class="note" id="dyEdMsg" role="status"></p>
+      <div class="dy-edfoot"><span class="note dy-saved" id="dySaved" role="status"></span>
+        ${!id ? `<button type="button" class="mini" data-dy="discard">Discard draft</button>` : ""}</div>
     </section>`;
+  grow();
   count(); paintPhotos(); paintTags(); paintLabel(); paintAi();
-  if (ed.mode === "ai") { if (useCloud()) wakeCloud(); else if (!device) probe(); }
+  paintOut();
+  if (help) wakeWriter();
+  if (opening && !id) { const b = $("dyBody"); b.focus({ preventScroll: true }); b.setSelectionRange(b.value.length, b.value.length); } // ready to type
+}
+const wakeWriter = () => { if (useCloud()) wakeCloud(); else if (!device) probe(); };
+// The page grows with the words, so the whole entry scrolls as one instead of inside a box.
+function grow() { const b = $("dyBody"); if (!b) return; b.style.height = "auto"; b.style.height = `${b.scrollHeight + 4}px`; }
+
+// An entry's saved photos. Until they've been read (offline, a failed read) they're kept as they are on saving.
+async function loadOld(e) {
+  const ph = await loadPhotos(e), ed = S.ed;
+  if (!ed || ed.id !== e.id || ed.photosIn) return;
+  if (!ph.length) { ed.photosFailed = true; paintPhotos(); return; }
+  ed.photosIn = true; ed.photos = [...ph.map((p) => ({ ...p, old: true })), ...ed.photos]; paintPhotos();
+}
+
+// ---------- the writer's suggestion: shown on its own, and only put on the page when they say so ----------
+export function paintOut() {
+  const host = $("dyOut"), ed = S.ed; if (!host || !ed) return;
+  const text = aiState.busy ? aiState.live || "" : ed.out || "", has = !!words(ed.body);
+  host.innerHTML = text ? `<div class="dy-out" role="group" aria-label="Suggested draft"><p class="dy-eyebrow">${aiState.busy ? "Writing…" : "Suggested draft"}</p>
+    <div class="dy-text">${text.split(/\n\s*\n/).map((p) => `<p>${esc(p)}</p>`).join("")}</div>
+    ${aiState.busy ? "" : `<div class="actions"><button type="button" class="primary" data-dy="outadd">${has ? "Add below my words" : "Add to entry"}</button>${has ? `<button type="button" data-dy="outswap">Replace my words</button>` : ""}<button type="button" data-dy="outdrop">No thanks</button></div>`}</div>` : "";
+}
+function useOut(replace) {
+  const ed = S.ed; if (!ed?.out) return;
+  const before = ed.body;
+  ed.body = replace || !words(before) ? ed.out : `${before.trimEnd()}\n\n${ed.out}`;
+  ed.wasAi = ed.ai; ed.ai = true; ed.out = "";
+  $("dyBody").value = ed.body; grow(); count(); offerUndo(before); paintOut(); saveDraft(); $("dyBody").focus();
 }
 
 export function count() {
@@ -89,10 +131,10 @@ export function count() {
   if (el) el.textContent = `${n} ${n === 1 ? "word" : "words"}`;
 }
 
-// "Undo, bring back what I had" under the page after the writer replaced it.
-export function offerUndo(before) {
+// "Undo" under the page after the suggestion was put on it.
+function offerUndo(before) {
   const el = $("dyUndo"); if (!el) return;
-  el.innerHTML = before && words(bodyText(before)) ? `<button type="button" class="linkbtn" data-dy="undo">Undo, bring back what I had</button>` : "";
+  el.innerHTML = `<button type="button" class="dy-link" data-dy="undo">Undo, back to what I had</button>`;
   el.dataset.before = before;
 }
 
@@ -141,8 +183,11 @@ function paintLabel() {
 // ---------- photos ----------
 function paintPhotos() {
   const host = $("dyEdPhotos"), ed = S.ed; if (!host || !ed) return;
-  host.innerHTML = ed.photos.map((p, i) => `<span class="dy-thumb">${p.old ? photoBox(p, "thumb", "is-thumb") : `<img src="${esc(p.url)}" alt="Photo ${i + 1}">`}<button type="button" class="mini" data-dy="unphoto" data-i="${i}" aria-label="Remove photo ${i + 1}">✕</button></span>`).join("")
-    + (ed.photos.length < MAX_PHOTOS ? `<button type="button" class="dy-addphoto" data-dy="photo">${ico("camera")} Add photo</button>` : "");
+  host.innerHTML = ed.photos.map((p, i) => `<span class="dy-thumb">${p.old ? photoBox(p, "thumb", "is-thumb") : `<img src="${esc(p.url)}" alt="Photo ${i + 1}">`}<button type="button" class="mini" data-dy="unphoto" data-i="${i}" aria-label="Remove photo ${i + 1}">Remove</button></span>`).join("")
+    + (ed.photosIn ? "" : `<p class="note">${ed.photosFailed ? "This entry's photos couldn't be opened just now. They stay on it." : "Opening this entry's photos…"}</p>`)
+    + (ed.photos.length >= MAX_PHOTOS ? `<p class="note">${MAX_PHOTOS} photos is the most for one entry.</p>` : "");
+  $("dyAddPhoto").disabled = ed.photos.length >= MAX_PHOTOS || !ed.photosIn;
+  $("dyLabelBox").hidden = !ed.photos.length && !ed.photoLabel;
   fillPhotos(host);
 }
 // Photos are shrunk on the phone (photos.js): with OneDrive the bytes go there after the entry saves; otherwise (the
@@ -150,40 +195,53 @@ function paintPhotos() {
 const readPhoto = preparePhoto;
 
 // ---------- drafts and saving ----------
+const draftOf = ({ photos, removed, person: who, photosIn, photosFailed, dirty, ...rest }) => rest;
+const newPhotos = (ed) => ed.photos.some((p) => !p.old);
 export function saveDraft() {
+  if (S.ed) S.ed.dirty = true;
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
     if (!S.ed) return;
-    const { photos, removed, ...rest } = S.ed;
-    store.set(draftKey(S.ed.id), rest);
-    const el = $("dySaved"); if (el) el.textContent = `Draft saved on this device${photos.some((p) => !p.old) ? " (photos are kept only until you leave)" : ""}.`;
+    store.set(draftKey(S.ed.id, S.ed.person), draftOf(S.ed));
+    const el = $("dySaved"); if (el) el.textContent = `Draft kept on this device${newPhotos(S.ed) ? ". New photos are kept only until you leave this page" : ""}.`;
   }, 600);
 }
-// Leaving the editor keeps the draft; the dashboard then offers "Continue your draft".
+// Leaving the editor keeps the draft (its writer's); Journal then offers "Continue your draft".
 export function leaveEditor() {
   const ed = S.ed; if (!ed) return;
   clearTimeout(saveTimer);
-  const { photos, removed, ...rest } = ed;
-  if (words(bodyText(rest.body)) + words(rest.notes)) store.set(draftKey(ed.id), rest);
+  const untouched = !ed.dirty || (!ed.id && (!hasDraft(ed) || (ed.seeded && ed.body === ed.seeded && !hasDraft({ ...ed, body: "" }))));
+  if (!untouched) store.set(draftKey(ed.id, ed.person), draftOf(ed));
   S.ed = null; aiState.flags = [];
 }
 function edMsg(t) { const el = $("dyEdMsg"); if (el) el.textContent = t; }
 
+let saving = false;
 async function saveEntry() {
+  if (saving || !S.ed) return; // a double tap saves once
   const ed = S.ed, body = ed.body.trim();
-  if (words(bodyText(body)) < 1) { edMsg("Write a little first, even one line."); return; }
+  if (words(bodyText(body)) < 1) { edMsg("Write a little first, even one line."); $("dyBody").focus(); return; }
   if (!ed.date || ed.date > today()) { edMsg("Pick a day that isn't in the future."); return; }
-  const old = ed.id ? find(ed.id) : null, ref = ed.id ? doc(S.diaryCol, ed.id) : doc(S.diaryCol), now = Date.now();
+  if (!canEdit(ed.person)) return;
+  saving = true; $("dySave").disabled = true; edMsg("");
+  try { await writeEntry(ed, body); }
+  catch (_) { edMsg("Not saved. Your words and photos are still here: try Save again."); $("dyEdMsg")?.scrollIntoView({ block: "center" }); }
+  finally { saving = false; const b = $("dySave"); if (b) b.disabled = false; }
+}
+async function writeEntry(ed, body) {
+  // The ids are made once per page, so trying again after a failed save writes the same docs, never a second entry.
+  const old = ed.id ? find(ed.id) : null, ref = ed.id ? doc(S.diaryCol, ed.id) : ed.newId ? doc(S.diaryCol, ed.newId) : doc(S.diaryCol), now = Date.now();
+  if (!ed.id) ed.newId = ref.id;
   const batch = writeBatch(S.db);
-  const kept = [], fresh = [];
+  const kept = ed.photosIn ? [] : [...(old?.photos || [])], fresh = [];
   for (const p of ed.photos) {
     if (p.old) { kept.push(p.id); continue; }
-    const pref = doc(S.photosCol);
+    const pref = p.newId ? doc(S.photosCol, p.newId) : doc(S.photosCol); p.newId = pref.id;
     batch.set(pref, p.big ? pendingDoc(ref.id, p, now) : { entry: ref.id, person: pid(), data: p.data, w: p.w, h: p.h, created: now });
     kept.push(pref.id);
     if (p.big) fresh.push({ id: pref.id, p });
   }
-  const cover = await coverOf(ed.photos[0], kept[0], old);
+  const cover = ed.photosIn ? await coverOf(ed.photos[0], kept[0], old) : Object.fromEntries(["cover", "coverPhoto", "coverItem", "coverBlur"].filter((k) => old?.[k]).map((k) => [k, old[k]]));
   const entry = {
     person: pid(), date: ed.date, body, tags: parseTags(`${ed.tags},${ed.tagText || ""}`, tagStats(mine()).map((s) => s.tag)), fav: !!old?.fav,
     created: old?.created || now, updated: now,
@@ -197,24 +255,22 @@ async function saveEntry() {
   if (old?.hideHol?.length) entry.hideHol = old.hideHol; // holiday tags taken off in the reading view stay off
   if (kept.length) { entry.photos = kept; Object.assign(entry, cover); }
   batch.set(ref, entry);
-  $("dySave").disabled = true;
-  edMsg("Saving…");
   const gone = [...ed.removed];
-  try {
-    await S.commit(() => batch.commit(), old ? "Changes saved." : "Saved to your diary.");
-    if (gone.length) {
-      await S.commit(() => Promise.all(gone.map((g) => deleteDoc(doc(S.photosCol, g.id)))));
-      dropItems(gone.filter((g) => g.item).map((g) => g.item)); // and their OneDrive files (or later, once connected)
-    }
-  } finally { const b = $("dySave"); if (b) b.disabled = false; }
+  await S.commit(() => batch.commit(), old ? "Changes saved." : "Saved to your diary.");
+  if (gone.length) {
+    S.commit(() => Promise.all(gone.map((g) => deleteDoc(doc(S.photosCol, g.id))))).catch(() => {});
+    dropItems(gone.filter((g) => g.item).map((g) => g.item)); // and their OneDrive files (or later, once connected)
+  }
   // A changed label or day renames the photos already in OneDrive (pending ones take it when they go up).
   if (old && ((old.photoLabel || "") !== label || old.date !== ed.date)) relabel(ref.id, ed.photos.filter((p) => p.old && isOneDrive(p)).map((p) => p.id));
   sendNew(fresh, ref.id, ed.date, label); // the new photos go up to OneDrive (or wait on this phone) without holding up the page
   photoCache.delete(ref.id);
-  store.del(draftKey(ed.id));
+  clearTimeout(saveTimer);
+  store.del(draftKey(ed.id, ed.person));
+  if (S.ed !== ed) return; // they moved on while it was saving
   S.ed = null;
-  S.flash = { id: ref.id, text: old ? "Changes saved." : "Saved to your diary." };
-  location.hash = `#diary/read/${ref.id}`;
+  const to = `#diary/read/${ref.id}`;
+  if (cameFrom() === to) goBack(to); else swapTo(to); // Back from the entry never returns to an empty page
 }
 
 // The entry's cover fields, from its first photo: a OneDrive photo gives its id, link and blur; an older inline one
@@ -231,15 +287,6 @@ async function coverOf(p, id, old) {
 // ---------- events (dispatched from diaryui.js) ----------
 export function click(ev) {
   const ed = S.ed, host = $("diary");
-  const modeBtn = ev.target.closest("[data-mode]");
-  if (modeBtn && ed) {
-    ed.mode = modeBtn.dataset.mode;
-    host.querySelectorAll("[data-mode]").forEach((b) => { b.setAttribute("aria-pressed", b === modeBtn); b.setAttribute("aria-selected", b === modeBtn); });
-    $("dyNotesBox").hidden = ed.mode !== "ai";
-    if (ed.mode === "ai") { if (useCloud()) wakeCloud(); else if (!device) probe(); }
-    if (ed.mode === "self") $("dyBody").focus();
-    saveDraft(); return true;
-  }
   const moodBtn = ev.target.closest("[data-mood]");
   if (moodBtn && ed) {
     const v = +moodBtn.dataset.mood; ed.mood = ed.mood === v ? null : v;
@@ -252,7 +299,16 @@ export function click(ev) {
 }
 
 export const actions = {
-  undo() { const el = $("dyUndo"), ed = S.ed; ed.body = el.dataset.before || `${OPENING}\n\n`; ed.ai = false; aiState.flags = []; $("dyBody").value = ed.body; el.innerHTML = ""; count(); saveDraft(); paintAi(); },
+  leave(b, ev) { ev.preventDefault(); goBack(b.getAttribute("href")); },
+  help(b) {
+    const ed = S.ed, on = ed.mode !== "ai"; ed.mode = on ? "ai" : "self";
+    b.setAttribute("aria-expanded", on); $("dyNotesBox").hidden = !on; if (ed.dirty) saveDraft();
+    if (on) { wakeWriter(); $("dyNotes").focus(); }
+  },
+  outadd() { useOut(false); },
+  outswap() { useOut(true); },
+  outdrop() { S.ed.out = ""; aiState.flags = []; aiState.lost = []; paintOut(); paintAi(); saveDraft(); $("dyNotes").focus(); },
+  undo() { const el = $("dyUndo"), ed = S.ed; ed.body = el.dataset.before || ""; ed.ai = !!ed.wasAi; aiState.flags = []; aiState.lost = []; $("dyBody").value = ed.body; el.innerHTML = ""; grow(); count(); saveDraft(); paintAi(); paintOut(); $("dyBody").focus(); },
   addtag(b) { const typed = !!(S.ed.tagText || "").trim(); addTag(b.dataset.tag); S.ed.tagText = ""; $("dyTags").value = ""; paintTags(); saveDraft(); if (typed) $("dyTags").focus(); },
   untag(b) { const have = chosenTags(); have.splice(+b.dataset.i, 1); S.ed.tags = have.join(", "); paintTags(); saveDraft(); },
   photo() { $("dyPhotoIn").click(); },
@@ -262,12 +318,12 @@ export const actions = {
     const ok = await confirmDelete({ title: `Remove photo ${i + 1}?`, yes: "Remove photo", note: ph.old ? "It goes when you save the entry. Cancel the edit to keep it." : "To get it back you'd add it again.",
       body: ph.url || isInline(ph) ? `<p><img src="${esc(ph.url || ph.data)}" alt="" style="max-width:120px;max-height:120px;border-radius:10px"></p>` : "" });
     if (!ok || S.ed?.photos[i] !== ph) return;
-    S.ed.photos.splice(i, 1); if (ph.old) S.ed.removed.push({ id: ph.id, item: isOneDrive(ph) ? ph.item : null }); paintPhotos();
+    S.ed.photos.splice(i, 1); if (ph.old) S.ed.removed.push({ id: ph.id, item: isOneDrive(ph) ? ph.item : null }); paintPhotos(); saveDraft();
   },
   save() { saveEntry(); },
   async discard() {
     const ok = await confirmDelete({ title: "Throw this draft away?", yes: "Discard draft", body: "<p>What you've written here, and any photos added to it, are gone.</p>" });
-    if (ok) { store.del(draftKey(null)); S.ed = null; aiState.flags = []; S.painted = ""; location.hash = "#diary"; }
+    if (ok) { store.del(draftKey(null)); S.ed = null; aiState.flags = []; S.painted = ""; goBack("#diary"); }
   },
   async fresh() {
     const ok = await confirmDelete({ title: "Start fresh?", yes: "Throw draft away",
@@ -280,7 +336,7 @@ export const actions = {
 export function input(t) {
   const ed = S.ed; if (!ed) return;
   if (t.id === "dyNotes") { ed.notes = t.value; if (aiState.msg) { aiState.msg = ""; paintAi(); } }
-  if (t.id === "dyBody") { ed.body = t.value; count(); }
+  if (t.id === "dyBody") { ed.body = t.value; grow(); count(); if ($("dyEdMsg").textContent) edMsg(""); }
   if (t.id === "dyTitle") ed.title = t.value;
   if (t.id === "dyLabel") { ed.photoLabel = t.value; labelOpen = true; paintLabel(); }
   if (t.id === "dyTags") {
@@ -294,6 +350,7 @@ export function input(t) {
 
 export function keydown(ev) {
   const t = ev.target, ed = S.ed;
+  if (t.id === "dyTitle" && ev.key === "Enter" && !ev.isComposing) { ev.preventDefault(); $("dyBody").focus(); return; }
   if (t.id === "dyLabel" && ev.key === "Enter" && !ev.isComposing) { ev.preventDefault(); labelOpen = false; paintLabel(); t.blur(); return; }
   if (t.id !== "dyTags" || !ed) return;
   if (ev.key === "Enter" && !ev.isComposing) { ev.preventDefault(); if (t.value.trim()) { addTag(t.value); t.value = ""; ed.tagText = ""; paintTags(); saveDraft(); } }
@@ -304,7 +361,7 @@ export async function change(t) {
   const ed = S.ed; if (!ed) return;
   if (t.id === "dyDate") {
     ed.date = t.value && t.value <= today() ? t.value : today(); t.value = ed.date;
-    const pd = prettyDate(ed.date); $("dyEdDay").textContent = pd.day; $("dyEdDate").textContent = pd.date; saveDraft();
+    $("dyEdDate").textContent = edDay(ed.date); saveDraft();
   }
   if (t.id === "dyNoStyle") { ed.noStyle = t.checked; saveDraft(); }
   if (t.id === "dyPhotoIn") {
@@ -313,5 +370,7 @@ export async function change(t) {
       try { ed.photos.push(await readPhoto(f)); } catch (_) { edMsg("One photo couldn't be added. Try a different picture."); }
       paintPhotos();
     }
+    saveDraft();
+    $("dyEdPhotos").scrollIntoView({ block: "nearest" });
   }
 }

@@ -7,7 +7,7 @@ import * as ai from "./localai.js";
 import * as cloud from "./cloudai.js";
 import { $, esc } from "../../core/util.js";
 import { S, store, pid, person, styleOf } from "./state.js";
-import { count, saveDraft, offerUndo } from "./editor.js";
+import { saveDraft, paintOut } from "./editor.js";
 import { renderSettings, paintAiPage } from "./settings.js";
 import { ico } from "../../core/icons.js";
 
@@ -53,7 +53,7 @@ export function paintAi() {
   if (S.modelUi === "cloud-ask") html = cloudAskHtml();
   else if (useCloud()) html = whereHtml() + cloudLineHtml();
   else if (!device || device.checking) html = whereHtml() + `<p class="note">Checking whether this device can run the writer…</p>`;
-  else if (!device.ok) html = whereHtml() + `<div class="dy-box"><p><b>The writer can't run on this device.</b> ${esc(ai.whyText(device.why))}</p><p class="note">Everything else works. Tap "Write it myself" and your notes stay in the box above to help you.</p>${cloudOffer()}</div>`;
+  else if (!device.ok) html = whereHtml() + `<div class="dy-box"><p><b>The writer can't run on this device.</b> ${esc(ai.whyText(device.why))}</p><p class="note">Everything else works. You can always write it yourself, and your notes stay in the box above to help you.</p>${cloudOffer()}</div>`;
   else if (aiState.phase === "download" || aiState.phase === "open") {
     html = `<div class="dy-box">${barHtml()}
       <p class="note">${aiState.phase === "download" ? "One time only. Stay on this page and keep writing if you like. If it stops, tap Download again: finished parts are kept." : "This takes a few seconds each time the app opens."}</p></div>`;
@@ -87,7 +87,7 @@ export function paintAi() {
     <p class="note">The writer is small and makes slips. Change anything that didn't happen, isn't how you felt, or isn't how you'd say it.</p></div>`;
   host.innerHTML = html;
   const ed = S.ed;
-  if (btn) { btn.disabled = aiState.busy || (!useCloud() && device && !device.checking && !device.ok); btn.innerHTML = aiState.busy && aiState.phase === "write" ? "Writing…" : `${ico("sparkle")} ${ed && ed.ai && bodyText(ed.body) ? "Write it again" : "Write it for me"}`; }
+  if (btn) { btn.disabled = aiState.busy || (!useCloud() && device && !device.checking && !device.ok); btn.innerHTML = aiState.busy && aiState.phase === "write" ? "Writing…" : `${ico("sparkle")} ${ed?.out ? "Suggest another" : "Suggest a draft"}`; }
   if (stop) stop.hidden = !(aiState.busy && aiState.phase === "write");
 }
 const repaint = () => { paintAi(); paintAiPage(); };
@@ -146,6 +146,9 @@ export function styleHtml() {
 // Story (default) or Close to my notes, per device ("journal-ai-style"), for both writers.
 const storyOn = () => store.get("journal-ai-style", "story") === "story";
 
+// What the writer has so far, shown beside the page and never on it.
+function preview(text) { aiState.live = bodyText(text); paintOut(); }
+
 async function writeInCloud(notes) {
   const ed = S.ed, st = styleOf(), src = st.on ? styleSource(S.list, pid(), st.since || "") : [];
   const profile = st.on ? styleProfile(src.map((e) => e.body)) : null, about = st.about || "";
@@ -154,7 +157,6 @@ async function writeInCloud(notes) {
   // Family: the full prompt, built here. Demo: only the notes; the server builds a fixed prompt.
   const story = storyOn();
   const messages = tok ? buildMessages({ notes, profile, samples: profile ? samplesFor(src, 2) : [], name: person().name, about, story }) : null;
-  const before = ed.body, page = $("dyBody");
   aiState = { busy: true, phase: "write", progress: 0, msg: "", note: "Waking the cloud writer… the first write after a quiet spell can take up to a minute.", detail: "", flags: [], lost: [], story };
   paintAi();
   abort = new AbortController();
@@ -162,18 +164,15 @@ async function writeInCloud(notes) {
   try {
     const out = await cloud.cloudWrite({ token: tok, messages, notes, story, signal: abort.signal }, (t) => {
       if (first && t.trim()) { first = false; aiState.note = ""; paintAi(); }
-      const c = cleanOutput(t, notes, false, story); if (c && page) page.value = c;
+      preview(cleanOutput(t, notes, false, story));
     });
     if (looksGarbled(out, notes)) throw new Error("jumbled");
     const clean = cleanOutput(out, notes, true, story);
     if (!clean || words(bodyText(clean)) < 3) throw new Error("empty");
-    ed.body = clean; ed.ai = true;
-    if (page) page.value = clean;
+    ed.out = bodyText(clean); // a suggestion only: the editor asks before it goes on the page (paintOut)
     aiState.flags = unsupported(notes, clean, about);
     aiState.lost = dropped(notes, clean);
-    offerUndo(before);
   } catch (e) {
-    if (page) page.value = ed.body;
     const stopped = abort?.signal.aborted;
     aiState.msg = stopped ? "" : e.message === "empty" ? "The writer came back empty. Try again, or add a little more to your notes."
       : e.message === "jumbled" ? "The cloud writer's reply came out jumbled. Nothing was saved. Try again." : cloud.cloudErrorText(e, S.demo);
@@ -181,8 +180,8 @@ async function writeInCloud(notes) {
     if (!stopped && (!e.status || e.status >= 500) && !["empty", "jumbled"].includes(e.message)) aiState.detail = `Cloud writer: ${e.status ? `HTTP ${e.status} ${e.detail || ""}` : String(e.message || e)}\nBrowser: ${navigator.userAgent}`;
   } finally {
     aiState.busy = false; aiState.phase = ""; aiState.note = ""; abort = null;
-    if (S.ed) { count(); saveDraft(); }
-    paintAi();
+    if (S.ed) saveDraft();
+    paintAi(); paintOut();
     if (S.demo) wakeCloud();
   }
 }
@@ -277,10 +276,8 @@ async function writeForMe() {
   // Phones get shorter instructions: a long first step can trip the phone GPU's watchdog, which drops the job.
   const compact = !!device.mobile, story = storyOn();
   const messages = buildMessages({ notes, profile, samples: profile && !compact ? samplesFor(src, 2) : [], name: person().name, about, compact, story });
-  const before = ed.body;
   aiState = { busy: true, phase: "write", progress: 0, msg: "", flags: [], lost: [], story };
   paintAi();
-  const page = $("dyBody");
   let garbled = false, sample = "";
   // One go at writing. The scramble guard stops it the moment the text turns to junk.
   const run = async () => {
@@ -288,8 +285,8 @@ async function writeForMe() {
     garbled = false;
     const out = await ai.write(messages, (t) => {
       if (garbled) return;
-      if (looksGarbled(t, notes)) { garbled = true; sample = bodyText(t).slice(0, 120); abort.abort(); if (page) page.value = before; return; }
-      const c = cleanOutput(t, notes, false, story); if (c && page) page.value = c;
+      if (looksGarbled(t, notes)) { garbled = true; sample = bodyText(t).slice(0, 120); abort.abort(); preview(""); return; }
+      preview(cleanOutput(t, notes, false, story));
     }, abort.signal, { story });
     if (garbled || looksGarbled(out, notes)) { sample ||= bodyText(out).slice(0, 120); throw new Error("garbled"); }
     return out;
@@ -300,7 +297,7 @@ async function writeForMe() {
     catch (e) {
       // The GPU dropped the job (not our guard, not the Stop button): start the writer fresh and try once more.
       if (garbled || e.message !== "gpu-lost") throw e;
-      if (page) page.value = before;
+      preview("");
       aiState.phase = ""; aiState.note = "The phone's graphics chip stopped the writer partway. Starting it fresh and trying once more…"; paintAi();
       if (!(await startModel())) throw e;
       aiState = { ...aiState, busy: true, phase: "write", note: "" }; paintAi();
@@ -308,16 +305,13 @@ async function writeForMe() {
     }
     const clean = cleanOutput(out, notes, true, story);
     if (!clean || words(bodyText(clean)) < 3) throw new Error("empty");
-    ed.body = clean; ed.ai = true;
-    if (page) page.value = clean;
+    ed.out = bodyText(clean); // a suggestion only: the editor asks before it goes on the page (paintOut)
     aiState.flags = unsupported(notes, clean, about);
     aiState.lost = dropped(notes, clean);
     aiState.note = "";
-    offerUndo(before);
   } catch (e0) {
     // Our own guard stopping a scrambled run can surface as a GPU error; it's still "scrambled".
     const e = garbled ? new Error("garbled") : e0, stopped = abort?.signal.aborted && !garbled;
-    if (page) page.value = ed.body;
     aiState.note = "";
     aiState.msg = e.message === "garbled" ? await switchToSafe()
       : e.message === "empty" ? "The writer came back empty. Try again, or add a little more to your notes." : stopped ? "" : ai.errorText(e0);
@@ -329,8 +323,8 @@ GPU: ${device.gpu || "?"}
 Browser: ${navigator.userAgent}`;
   } finally {
     aiState.busy = false; aiState.phase = ""; abort = null;
-    if (S.ed) { count(); saveDraft(); }
-    paintAi();
+    if (S.ed) saveDraft();
+    paintAi(); paintOut();
   }
 }
 
@@ -359,7 +353,7 @@ export const actions = {
     store.set("journal-ai-build", fast ? "f16" : ""); store.set("journal-ai-f32", !fast);
     device.f16 = fast; clearProblem();
     device.downloaded = await ai.isDownloaded(aiKey(), device.f16);
-    aiState.note = `Switched to the ${fast ? "faster" : "safe"} build. ${device.downloaded ? "Tap Write it for me." : "Download it below, then try again."}`;
+    aiState.note = `Switched to the ${fast ? "faster" : "safe"} build. ${device.downloaded ? "Tap Suggest a draft." : "Download it below, then try again."}`;
     paintAi();
   },
   async "copy-detail"() {
