@@ -4,8 +4,9 @@
 // For now: the next 12 months (income less bills) and the debt-free countdown. Maths in logic/moneyplan.js.
 import { $, esc } from "../../core/util.js";
 import { rm } from "../../logic/ledger.js";
-import { outlook, countdown, planView, monthName, addMonths } from "../../logic/moneyplan.js";
-import { planState, realIncome } from "./plan.js";
+import { outlook, countdown, monthName, addMonths } from "../../logic/moneyplan.js";
+import { planState, realIncome, monthView } from "./plan.js";
+import { moneyState, moneyKnown, waitingHtml } from "./reads.js";
 import { ANALYTICS_PAGE } from "../../logic/fuel.js";
 
 export const ANALYTICS = ANALYTICS_PAGE;
@@ -21,14 +22,15 @@ export function renderAnalytics() {
   const on = location.hash === ANALYTICS, host = $("ledgerAnalytics");
   $("ledger").classList.toggle("anpage", on);
   if (!on || !host || !ctx.people().length) return;
-  const { plan, commitments, paid } = planState();
+  const { plan, commitments } = planState();
   const head = `<div class="lhead"><a class="btn mini" href="#ledger/plan">← Plan</a></div><h2 id="laTitle">The year ahead</h2>`;
+  if (!moneyKnown()) { host.innerHTML = `${head}${waitingHtml(moneyState(), "Your plan and bills")}`; return; }
   if (!plan || !commitments.length) {
     host.innerHTML = `${head}<p class="note">Nothing to show yet. Set up your money plan and add your bills on the Plan tab, and the next 12 months shows up here.</p>`;
     return;
   }
-  const inc = realIncome(), v = planView({ plan, commitments, paid, txns: ctx.txns(), day: ctx.today(), incomeSen: inc.totalSen });
-  host.innerHTML = `${head}${ahead(v, commitments, inc.regularSen)}`;
+  const inc = realIncome(), v = monthView();
+  host.innerHTML = `${head}${v.estimate ? `<p class="note">${esc(v.estimate)}</p>` : ""}${ahead(v, commitments, inc.regularSen)}`;
 }
 
 // The next 12 months: income less bills each month, with a "+N" over each month where an instalment ends.

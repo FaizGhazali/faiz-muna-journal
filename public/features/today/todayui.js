@@ -211,7 +211,7 @@ function favLine(k, g) {
   if (k === "habits") { const h = g.acts.habits; return !h ? "Open Habits" : !h.due ? "No habits due today" : `${h.done} of ${h.due} done today`; }
   if (k === "stocky") return g.toBuy == null ? "Open the list" : g.toBuy ? `${g.toBuy} to buy` : "Nothing on the list";
   if (k === "meals") { const s = H.meals(g.self); return s == null ? "Open Meals" : s.length ? `${list(s.map((x) => SLOT_NAMES[x] || x))} logged` : "Nothing logged yet today"; }
-  if (k === "ledger") { const l = H.spendLeft(); return !l ? "Open Ledger" : l.freeSen < 0 ? `${rm(-l.freeSen, { whole: true })} over this pay month` : `${rm(l.freeSen, { whole: true })} left this pay month`; }
+  if (k === "ledger") { const l = H.spendLeft(); return !l ? "Open Ledger" : l.freeSen < 0 ? `${rm(-l.freeSen, { whole: true })} over this pay month` : `${rm(l.freeSen, { whole: true })} left this pay month${l.estimate ? " (estimate)" : ""}`; }
   return "";
 }
 

@@ -4177,6 +4177,10 @@ a.mo-wday:hover { background: var(--accent-soft) } .mo-wday.is-today b { text-de
 .lgdone > .actions { width: 100%; justify-content: center }
 .lgdone h2 { margin: 0; outline: 0 }
 .lgtick { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; background: var(--good-soft); color: var(--good); font-size: 24px }
+.lgtick.wait { background: var(--chapter-soft); color: var(--ink) }
+.lpba small.note { font-weight: 400 }
+.lgdone > .actions .mini { margin-inline: 0 }
+.lwarn > .actions { margin-top: 10px }
 @media (max-width: 360px) { #ledgerTabs a { font-size: 12px; padding-inline: 2px } }
 @media (min-width: 860px) {
   #ledgerMonth, #ledger[data-page="plan"] .lplan { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start }

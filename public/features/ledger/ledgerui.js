@@ -2,31 +2,35 @@
 // logic/ledgertabs.js): This month (month.js), Spending (spending.js + trends.js), Cards (renderCards here, import.js,
 // rules.js) and Plan (plan.js + income.js). This file loads the data, paints the tabs and owns what they share: the Add
 // spending sheet, the list of items with fixing in place, and the cards. All maths lives in logic/ (pure).
-import { collection, doc, setDoc, deleteDoc, onSnapshot, query, where, writeBatch } from "../../core/fs.js";
+import { collection, doc, setDoc, getDoc, deleteDoc, onSnapshot, query, where, writeBatch } from "../../core/fs.js";
 import { $, esc, today, addDays } from "../../core/util.js";
 import { confirmDelete } from "../../core/confirm.js";
-import { toast } from "../../core/toast.js";
-import { canEdit, viewOnly } from "../../core/owner.js";
+import { toast, hide as hideToast } from "../../core/toast.js";
+import { canEdit, viewOnly, selfId } from "../../core/owner.js";
+import { failText } from "../../core/outcome.js";
+import { backAction } from "../../core/returnto.js";
 import { viewNow } from "../../core/journal.js";
 import {
-  SYSTEM_CATEGORIES, PRESETS, toSen, rm, shortDate, norm, categorise, cycleOf, lastStatement, cycleView, computeRebate,
+  SYSTEM_CATEGORIES, PRESETS, toSen, rm, shortDate, norm, categorise, lastStatement, cycleView, computeRebate,
   manualTxn, payWarning, warningText, tierLabel, ruleMatches, topUpToCap, setelFeeBps, SETEL_FEE_BPS,
 } from "../../logic/ledger.js";
 import { suggestPattern } from "../../logic/ledgerimport.js";
 import { shopKey, byNick, usualCat } from "../../logic/bucketspend.js";
 import { ledgerShopNames, whereChoices, whereMatches } from "../../logic/shops.js";
-import { LEDGER_TABS, ledgerRoute, sameSpending, lastPaidWith, payForecast, rebateHistory } from "../../logic/ledgertabs.js";
+import { LEDGER_TABS, ledgerRoute, sameSpending, lastPaidWith, payForecast, afterSpending, rebateHistory } from "../../logic/ledgertabs.js";
+import { createOutbox } from "../../logic/outbox.js";
 import { recentMerchants } from "../../logic/daily.js";
-import { initMonth, renderMonth, rebateWord } from "./month.js";
+import { initMonth, renderMonth, rebateWord, rebateSen } from "./month.js";
 import { initSpending, renderSpending, spendingItems, spendWho, showAllItems } from "./spending.js";
 import { initImport, startImport, renderImport } from "./import.js";
 import { initTrends, renderTrends } from "./trends.js";
 import { initRules, startRules, renderRules } from "./rules.js";
-import { ensureSeeds, addAccount, saveCycle } from "./seeds.js";
-import { initPlan, planSubs, renderPlan, planState, billEntry, monthView, stopPlanReads } from "./plan.js";
+import { ensureSeeds, addAccount, saveItem } from "./seeds.js";
+import { beginReads, readState, isKnown, moneyState, follow, waitingHtml, RETRY } from "./reads.js";
+import { initPlan, planSubs, renderPlan, planState, billEntry, monthView, noPlanYet, stopPlanReads } from "./plan.js";
 // Today (decision 02, through app.js): bills due or overdue and how sure that is, the shared ticks, and opening a bill here.
 export { todayBills, billFacts, reviewBill, spendLeft, paydayFacts } from "./plan.js";
-import { bucketsOf, txnBucket, ownBucket, inBuckets } from "../../logic/moneyplan.js";
+import { bucketsOf, txnBucket, ownBucket } from "../../logic/moneyplan.js";
 import { initSpend, renderSpend, shopHtml } from "./spend.js";
 export { allSpending, loadSpending, editShop } from "./spend.js";
 import { initAnalytics, renderAnalytics } from "./analytics.js";
@@ -50,7 +54,7 @@ const CATS = SYSTEM_CATEGORIES.filter((c) => !c.hidden);
 const cat = (id) => SYSTEM_CATEGORIES.find((c) => c.id === id) ?? SYSTEM_CATEGORIES.find((c) => c.id === "other");
 
 let db, commit, people, me, unsubs = [], seeded = false;
-let accounts = [], programs = [], aliases = [], cycles = {}, txns = [], rebates = {}, shopNames = [], incomes = [], taxRecords = [];
+let accounts = [], programs = [], aliases = [], cycles = {}, txns = [], credits = [], rebates = {}, shopNames = [], incomes = [], taxRecords = [];
 // "Always categorise" offer after a category is changed by hand: { raw, cat, pattern, host, msg }.
 let offer = null, openRow = null;
 // The add form. catAuto: the category came from a merchant rule (it follows the shop until picked by hand).
@@ -95,8 +99,7 @@ export const receiptLedger = {
     const raw = String(shop || "Shop").trim(), r = categorise(raw, aliases);
     const t = { ...manualTxn(a, { spentBy: me(), date, amount: (amountSen / 100).toFixed(2), type: "purchase", raw, cat: r.rule && r.cat !== "payment" ? r.cat : "groceries", merchant: r.merchant || raw }, Date.now()), receipt: receiptId };
     store.set(ACCT_KEY, a.id);
-    await commit(() => Promise.all([setDoc(doc(db, "ledgerTxns", id), t), a.type === "credit_card" ? saveCycle(db, cycleOf(a, t.posted)) : Promise.resolve()]),
-      `Saved ${rm(amountSen)} at ${raw} in Ledger for ${personName(me())}.`);
+    await commit(() => saveItem(db, id, t, a), `Saved ${rm(amountSen)} at ${raw} in Ledger for ${personName(me())}.`, { waiting: `${rm(amountSen)} at ${raw} is kept on this phone and still waiting to reach Ledger.` });
   },
 };
 // Stocky's side of the one shop list (from app.js): its shop names, what it bought at a shop, renaming its rows.
@@ -119,12 +122,12 @@ export function initLedger(opts) {
     db: () => db, commit, people, me, today, accounts: () => accounts, programs: () => programs, aliases: () => aliases, txns: () => txns,
     refresh: () => refreshLedger(), offer: makeOffer, paintOffer,
   });
-  const shared = { db: () => db, commit, people, today, accounts: () => live(), programs: () => programs, cycles: () => cycles, txns: () => txns, incomes: () => incomes, refresh: () => refreshLedger(), rebates: () => rebates, shops: () => shopNames, loadedFrom: () => addDays(today(), -LOAD_DAYS), spendWho, openStore: opts.openStore ?? (() => {}) };
-  initMonth({ ...shared, openAdd });
+  const shared = { db: () => db, commit, people, today, accounts: () => live(), programs: () => programs, cycles: () => cycles, txns: () => txns, incomes: () => incomes, refresh: () => refreshLedger(), rebates: () => rebates, shops: () => shopNames, loadedFrom: () => loadedFrom || addDays(today(), -LOAD_DAYS), spendWho, openStore: opts.openStore ?? (() => {}) };
+  initMonth({ ...shared, openAdd, outbox: outboxHtml, rebateFacts });
   initSpending({ ...shared, itemsChanged: () => { extra = 0; } });
   initTrends(shared);
   initRules(shared);
-  initPlan({ ...shared, me, monthChanged: () => renderMonth(), planChanged: () => { renderAnalytics(); renderSpending(); paintSum(); }, billsChanged: opts.billsChanged, readsChanged: opts.readsChanged });
+  initPlan({ ...shared, me, monthChanged: () => renderMonth(), planChanged: () => { renderAnalytics(); renderSpending(); renderIncome(); paintSum(); paintSaved(); }, billsChanged: opts.billsChanged, readsChanged: opts.readsChanged });
   initAnalytics(shared);
   initFuel(shared);
   initDocs({ db: () => db, commit, me });
@@ -147,33 +150,59 @@ function paintTabs() {
   refreshLedger();
 }
 export function startLedger() {
+  beginReads();
+  if (signedIn !== selfId()) { accounts = []; programs = []; aliases = []; shopNames = []; }
+  takeOver();
+  const changedRead = () => { refreshLedger(); txnReads(); };
   const sub = (name, fn) => unsubs.push(onSnapshot(collection(db, name), (s) => { fn(s.docs.map((d) => ({ id: d.id, ...d.data() }))); refreshLedger(); }));
-  sub("ledgerAccounts", (x) => { accounts = x; accountsIn = true; });
+  unsubs.push(follow(collection(db, "ledgerAccounts"), "accounts", (x) => { accounts = x; accountsIn = readState("accounts") === "ready"; }, () => refreshLedger()));
   sub("ledgerPrograms", (x) => { programs = x; });
   sub("ledgerAliases", (x) => { aliases = x; });
-  sub("ledgerCycles", (x) => { cycles = Object.fromEntries(x.map((c) => [c.id, c])); });
-  sub("ledgerRebates", (x) => { rebates = Object.fromEntries(x.map((r) => [r.id, r])); });
+  unsubs.push(follow(collection(db, "ledgerCycles"), "cycles", (x) => { cycles = Object.fromEntries(x.map((c) => [c.id, c])); }, changedRead));
+  unsubs.push(follow(collection(db, "ledgerRebates"), "rebates", (x) => { rebates = Object.fromEntries(x.map((r) => [r.id, r])); }, changedRead));
   sub("ledgerShops", (x) => { shopNames = x; checkShops(); });
-  sub("ledgerIncome", (x) => {
+  unsubs.push(follow(collection(db, "ledgerIncome"), "income", (x) => {
     incomes = x.filter((i) => !i.taxType && /^\d{4}-\d{2}-\d{2}$/.test(i.date || "") && Number.isInteger(i.amountSen));
     taxRecords = x.filter((i) => ["ea", "relief"].includes(i.taxType) && /^\d{4}$/.test(i.year || ""));
-  });
-  unsubs.push(onSnapshot(query(collection(db, "ledgerTxns"), where("date", ">=", addDays(today(), -LOAD_DAYS))), (s) => {
-    txns = s.docs.map((d) => ({ id: d.id, ...d.data() })).filter((t) => /^\d{4}-\d{2}-\d{2}$/.test(t.date || "") && Number.isInteger(t.amountSen));
-    txnState = s.metadata?.fromCache ? "cached" : "ready";
-    refreshLedger(); txnReads();
-    checkShops();
-  }, () => { txnState = "failed"; txnReads(); }));
+  }, changedRead));
+  const valid = (x) => x.filter((t) => /^\d{4}-\d{2}-\d{2}$/.test(t.date || "") && Number.isInteger(t.amountSen));
+  loadedFrom = addDays(today(), -LOAD_DAYS);
+  unsubs.push(follow(query(collection(db, "ledgerTxns"), where("date", ">=", loadedFrom)), "txns", (x, pending) => { txns = valid(x); sending = pending; settleOld(); }, () => { changedRead(); checkShops(); }));
+  // Every rebate the bank ever credited (a handful), so an old statement's isn't called missing just because spending
+  // is only loaded LOAD_DAYS back.
+  unsubs.push(follow(query(collection(db, "ledgerTxns"), where("type", "==", "rebate_credit")), "credits", (x) => { credits = valid(x); }, changedRead));
   unsubs.push(...planSubs(db));
   if (!seeded) { seeded = true; ensureSeeds(db).catch(() => { seeded = false; }); }
 }
-export function stopLedger() { unsubs.forEach((u) => u()); unsubs = []; stopPlanReads(); txnState = "loading"; accountsIn = false; }
+// Money from before is dropped, never shown as if it were fresh; a form being typed stays (startLedger clears it only for
+// someone else).
+export function stopLedger() {
+  unsubs.forEach((u) => u()); unsubs = []; beginReads(); stopPlanReads();
+  txns = []; credits = []; incomes = []; taxRecords = []; cycles = {}; rebates = {}; sending = new Set(); accountsIn = false;
+}
+let signedIn = null, loadedFrom = "", sending = new Set(); // sending: items this phone wrote that the database hasn't answered
 // For Day Review (decision 03): whether spending has arrived ("loading" | "ready" | "cached" | "failed").
-let txnState = "loading", txnReads = () => {};
-export const txnsState = () => txnState;
+let txnReads = () => {};
+export const txnsState = () => ({ pending: "loading", cache: "cached" })[readState("txns")] ?? readState("txns");
+// What rebateHistory() may be sure about: the full list of credits once the database has confirmed it, else the loaded
+// spending, which only goes back to loadedFrom.
+function rebateFacts() {
+  const rest = { cycles, rebates }, settled = readState("cycles", "rebates") === "ready";
+  if (readState("credits") === "ready") return { ...rest, txns: credits, sure: settled };
+  const seen = new Set(txns.map((t) => t.id));
+  return { ...rest, txns: [...txns, ...credits.filter((t) => !seen.has(t.id))], sure: settled && readState("txns") === "ready", from: loadedFrom };
+}
 
+// Someone (else) signed in: nothing typed or waiting carries over, and what this phone still has of theirs is picked up.
+// Also from refreshLedger(), as the demo only knows who's playing once the people have loaded.
+function takeOver() {
+  if (signedIn === selfId()) return;
+  signedIn = selfId(); edit = null; offer = null; openRow = null; draftId = null; saved = null;
+  clearForm(); outbox.open(); settleOld();
+}
 export function refreshLedger() {
   if (!$("ledgerAdd") || !people().length) return;
+  takeOver();
   renderPlan(); // draws This month too (monthChanged)
   renderSpending();
   renderSpend();
@@ -197,7 +226,17 @@ export function refreshLedger() {
 let savingSpending = false, moreOpen = false;
 let draftId = null;  // the doc id kept through a refused save, so trying again writes the same item
 let dupSeen = "";    // "Add it again" said for exactly this spending
-let saved = null;    // what was just saved: { id, form, what, receipt: { shop, date } | null }
+let saved = null;    // what the Saved panel is about: { id, form, what, receipt: { shop, date } | null }
+// What was sent and not yet answered, or refused (logic/outbox.js), kept on this phone for the person who typed it.
+const BOX_KEY = "journal-ledger-unsent-";
+const outbox = createOutbox({
+  load: () => { try { return JSON.parse(store.get(BOX_KEY + signedIn, "[]")) || []; } catch (_) { return []; } },
+  store: (list) => { if (signedIn) store.set(BOX_KEY + signedIn, JSON.stringify(list)); },
+  changed: outboxChanged,
+});
+function clearForm() { Object.assign(f, { amount: "", raw: "", cat: "other", catAuto: true, bucket: null, bucketPicked: false, account: null, type: "purchase" }); formKey = ""; }
+// The fields someone typed or picked: has the form changed since Save was tapped?
+const typing = () => JSON.stringify([f.type, f.amount, f.raw, f.cat, f.account, f.date, f.who, f.bucketPicked && f.bucket]);
 const sheetOpen = () => $("lgSheet").open;
 const typed = () => !!(f.amount.trim() || f.raw.trim());
 
@@ -241,22 +280,22 @@ function renderForm() {
       <div class="actions"><button type="button" class="primary" id="lgSave">Save</button></div>
     </div>`;
   }
-  $("lgSave").disabled = savingSpending;
   paintSug(); paintWhy(); paintSum();
   $("lgMsg").textContent = msg;
 }
 // Everything the form works out from what's typed: what's left, what this leaves, the payday forecast, warnings, Save.
 function paintSum() {
   if (!sheetOpen() || !$("lgAmt")) return;
-  const v = monthView(), sen = toSen(f.amount), pay = f.type === "payment", ok = sen > 0;
-  const left = $("lgLeft"); left.hidden = !v || pay;
-  if (v) left.innerHTML = v.freeSen < 0 ? `<b class="over">${rm(-v.freeSen)}</b> over` : `<b>${rm(v.freeSen)}</b> left`;
-  // Only spending that counts in this pay month changes what's left (a PayLater instalment is a bill in the plan).
-  const counts = v && ok && !pay && f.date >= v.from && f.date <= v.to && inBuckets({ type: f.type, cat: f.cat });
-  const by = f.type === "refund" ? sen : -sen, fc = counts ? payForecast(v, today()) : null, box = $("lgAfter");
+  // Without the item being sent from this very form: this phone's list already has it while the database hasn't answered.
+  const v = monthView(today(), { without: draftId }), sen = toSen(f.amount), pay = f.type === "payment";
+  const left = $("lgLeft"); left.hidden = pay || noPlanYet();
+  left.innerHTML = !v ? (moneyState() === "failed" ? "What's left couldn't be loaded" : "Loading what's left…") : `${v.freeSen < 0 ? `<b class="over">${rm(-v.freeSen)}</b> over` : `<b>${rm(v.freeSen)}</b> left`}${v.estimate ? ", estimate" : ""}`;
+  // The month as it will be with this in it, by the same sums as after saving (null when it doesn't change this month).
+  const after = v && sen > 0 ? afterSpending(v, { type: f.type, cat: f.cat, date: f.date, amountSen: f.type === "refund" ? -sen : sen }) : null;
+  const fc = after ? payForecast(after, today()) : null, box = $("lgAfter");
   const money = (n) => `<dd class="${n < 0 ? "over" : ""}">${n < 0 ? `${rm(-n)} over` : rm(n)}</dd>`;
-  box.hidden = !counts;
-  box.innerHTML = counts ? `<div class="big"><dt>Left after this</dt>${money(v.freeSen + by)}</div>${fc ? `<div><dt>Payday forecast<small>if you keep spending ${rm(fc.paceSen, { whole: true })} a day</small></dt>${money(fc.leftSen + by)}</div>` : ""}` : "";
+  box.hidden = !after;
+  box.innerHTML = after ? `<div class="big"><dt>Left after this</dt>${money(after.freeSen)}</div>${fc ? `<div><dt>Payday forecast<small>if you keep spending ${rm(fc.paceSen, { whole: true })} a day</small></dt>${money(fc.leftSen)}</div>` : ""}` : "";
   const day = f.date === today() ? "Today" : f.date ? shortDate(f.date) : "No day";
   $("lgQuick").textContent = [personName(who()), day, f.type === "purchase" ? "" : KINDS[f.type]].filter(Boolean).join(" · ");
   if ($("lgAcct") && !f.account) { const a = acct(); if (a) $("lgAcct").value = a.id; }
@@ -275,7 +314,7 @@ function askDup(same) {
 function openAdd() {
   if (!live().length) { if (route().page !== "month") location.hash = "#ledger"; setTimeout(() => { $("ledgerAdd").scrollIntoView({ block: "nearest" }); $("lcName")?.focus(); }, 80); return; }
   if (!typed()) f.date = today(); // a day left from last time (or a phone left open overnight) isn't carried over
-  saved = null; msg = ""; formKey = "";
+  leaveSaved(); msg = ""; formKey = "";
   const d = $("lgSheet"); if (!d.open) d.showModal();
   renderForm();
   $("lgAmt").focus();
@@ -289,8 +328,9 @@ export function openSpending({ where = "" } = {}) {
     openAdd();
     if (kept && where) say("You had already typed something, so it's kept as it was.");
   };
-  if (viewNow() === "ledger") go(); else { addEventListener("hashchange", () => setTimeout(go, 80), { once: true }); location.hash = "#ledger"; }
+  atLedger(go);
 }
+function atLedger(go) { if (viewNow() === "ledger") go(); else { addEventListener("hashchange", () => setTimeout(go, 80), { once: true }); location.hash = "#ledger"; } }
 function openReceiptItem() {
   if (!saved?.receipt) return;
   const receipt = saved.receipt, back = location.hash || "#ledger";
@@ -303,37 +343,102 @@ function openReceiptItem() {
     },
   });
 }
+// Leaving the Saved panel: a finished item needs no more watching; one still on its way is kept in the outbox.
+function leaveSaved() { if (saved && outbox.get(saved.id)?.state === "saved") outbox.drop(saved.id); saved = null; }
 function closeSheet() {
   const d = $("lgSheet");
-  saved = null; formKey = ""; moreOpen = false;
+  leaveSaved(); formKey = ""; moreOpen = false;
   if (d.open) d.close();
   d.innerHTML = "";
 }
-// The sheet once it's saved: what went in, and what to do next.
+// The sheet once it's sent: "Saved" only when the database has it, otherwise that it's still waiting; and what's next.
+const SENT = {
+  saved: { icon: "check", title: "Saved", text: "" },
+  waiting: { icon: "clock", title: "Kept on this phone", text: "It isn't in the journal yet. It goes in by itself once the connection is back, and you'll be told if it doesn't." },
+  undoing: { icon: "clock", title: "Taking it back out", text: "It's off the list on this phone, but the journal hasn't answered yet. You'll be told if it has to stay." },
+};
 function renderSaved(note = "") {
+  const state = outbox.get(saved.id)?.state ?? "saved", s = SENT[state] ?? SENT.saved;
   $("lgSheet").innerHTML = `<div class="gsin ladd lgdone">
-    <span class="lgtick" aria-hidden="true">${ico("check")}</span>
-    <h2 id="lgSheetTitle" tabindex="-1">Saved</h2>
-    <p role="status">${esc(saved.what)}.</p>
+    <span class="lgtick${state === "saved" ? "" : " wait"}" aria-hidden="true">${ico(s.icon)}</span>
+    <h2 id="lgSheetTitle" tabindex="-1">${s.title}</h2>
+    <p role="status">${esc(saved.what)}.${s.text ? ` ${s.text}` : ""}</p>
     <p class="note" id="lgSavedLeft"></p>
     <p class="msg" id="lgMsg" aria-live="polite">${esc(note)}</p>
     <div class="actions"><button type="button" class="primary" id="lgDone">Done</button><button type="button" id="lgNextReceipt">Add another</button></div>
-    <div class="actions"><button type="button" class="mini" id="lgUndo">Undo</button>${saved.receipt && stocky.addFromLedger ? `<button type="button" class="mini" id="lgStocky">${ico("cart")} Add item in Stocky</button>` : ""}</div>
+    <div class="actions">${state === "undoing" ? "" : `<button type="button" class="mini" id="lgUndo">Undo</button>`}${state === "saved" && saved.receipt && stocky.addFromLedger ? `<button type="button" class="mini" id="lgStocky">${ico("cart")} Add item in Stocky</button>` : ""}</div>
   </div>`;
   paintSaved();
 }
 // What's left now (again when the live update brings the new item in).
 function paintSaved() {
   const v = monthView(), el = $("lgSavedLeft"); if (!el) return;
-  el.textContent = !v ? "" : v.freeSen < 0 ? `${rm(-v.freeSen)} over this month` : `${rm(v.freeSen)} left · ${rm(v.perDaySen)} a day`;
+  el.textContent = !v ? "" : `${v.freeSen < 0 ? `${rm(-v.freeSen)} over this month` : `${rm(v.freeSen)} left · ${rm(v.perDaySen)} a day`}${v.estimate ? ". An estimate from this phone's copy." : ""}`;
 }
-// Undo takes that one item back out and puts the form back as it was typed.
+// Undo takes that one item back out. Its form comes back only once it's really out: saving it again while the journal
+// might still keep the first one could log it twice.
 async function undoSaved() {
   const s0 = saved; if (!s0) return;
   $("lgUndo").disabled = true;
-  try { await commit(() => deleteDoc(doc(db, "ledgerTxns", s0.id)), "Taken back out."); } catch (_) { if (saved === s0) renderSaved("That didn't work, so it's still saved. Try again."); return; }
-  Object.assign(f, s0.form);
-  if (sheetOpen()) { openAdd(); say("Taken back out. Change it and save again, or close."); }
+  const word = await outbox.undo(s0.id, () => deleteDoc(doc(db, "ledgerTxns", s0.id)));
+  if (word === "undoing") { if (saved === s0) renderSaved(); return; }
+  undoAnswered(s0, word);
+}
+function undoAnswered(x, word) {
+  const open = sheetOpen() && saved?.id === x.id;
+  if (word === "kept") {
+    if (open) renderSaved("Undo didn't work, so it's still in Ledger. Try again.");
+    else { toast(`${x.what} couldn't be taken back out, so it's still in Ledger. You can delete it in the list.`, { kind: "error" }); if (outbox.get(x.id)?.state === "saved") outbox.drop(x.id); }
+  } else {
+    toast(`Taken back out: ${x.what}.`);
+    if (open && !typed()) { Object.assign(f, x.form); saved = null; openAdd(); say("Taken back out. Change it and save again, or close."); }
+  }
+  refreshLedger();
+}
+// An answer that came after the form had stopped waiting for it.
+function outboxChanged(x, word, error) {
+  if (error) console.error("Spending not saved", error);
+  if (word === "failed") { toast(failText(error), { kind: "error" }); return; } // the form is still there and says so
+  if (word === "undone" || word === "kept") return undoAnswered(x, word);
+  const open = sheetOpen() && saved?.id === x.id;
+  if (word === "saved") {
+    if (open) renderSaved(); else outbox.drop(x.id);
+    toast(`Saved ${x.what}.`);
+  } else if (open && !typed()) { reopen(x); toast(failText(error), { kind: "error" }); }
+  else toast(`${x.what} didn't save.`, { kind: "error", action: { label: "Open it", run: () => reopen(x) } });
+  refreshLedger();
+}
+// Puts a refused item back in the form under the same id, so saving it again can't make a second one.
+function reopen(x) {
+  if (!outbox.get(x.id)) return;
+  hideToast();
+  atLedger(() => {
+    if (typed() && draftId !== x.id) { openAdd(); say(`Save or clear this one first. ${x.what} is waiting on This month.`); return; }
+    if (draftId !== x.id) { Object.assign(f, x.form); draftId = x.id; }
+    saved = null; openAdd(); say("This didn't save. Check it and tap Save again.");
+  });
+}
+async function discard(x) {
+  const ok = await confirmDelete({ title: `Discard ${x.what}?`, body: "<p>It was never saved, so it goes from this phone only.</p>", yes: "Discard it" });
+  if (!ok) return;
+  hideToast();
+  outbox.drop(x.id); if (draftId === x.id) { draftId = null; clearForm(); }
+  refreshLedger();
+}
+/** For the top of This month: what didn't save, and what's still on its way. */
+function outboxHtml() {
+  const bad = outbox.list("refused"), out = outbox.list("waiting"), back = outbox.list("undoing"), names = (l) => l.map((x) => esc(x.what)).join(", ");
+  return `${bad.map((x) => `<div class="lwarn" role="alert"><b>${esc(x.what)} didn't save</b> It isn't in Ledger.<div class="actions"><button type="button" data-lbox="open" data-id="${esc(x.id)}">Open it</button><button type="button" data-lbox="drop" data-id="${esc(x.id)}">Discard</button></div></div>`).join("")}
+    ${out.length ? `<p class="note" role="status">${ico("clock")} Waiting to sync: ${names(out)}.</p>` : ""}${back.length ? `<p class="note" role="status">${ico("clock")} Still being taken out: ${names(back)}.</p>` : ""}`;
+}
+// Items sent before the app was last closed: look them up once the database's own list is in.
+function settleOld() {
+  if (readState("txns") !== "ready") return;
+  outbox.settleOld(async (id) => {
+    if (sending.has(id)) return null;
+    if (txns.some((t) => t.id === id)) return true;
+    try { const s = await getDoc(doc(db, "ledgerTxns", id)); return s.metadata?.fromCache || s.metadata?.hasPendingWrites ? null : s.exists(); } catch (_) { return null; }
+  });
 }
 // The "Where" suggestions under the field while it's focused: whereMatches() over whereChoices() (your
 // shop names, every shop with spending, saved shops, then Stocky's). Tapping one fills Where.
@@ -392,7 +497,8 @@ function paintWarn() {
   el.classList.toggle("calm", !!w?.calm);
   el.innerHTML = w ? (w.calm ? esc(w.text) : `<b>Wait, don't pay yet?</b> ${esc(w.text)}`) : "";
   const sen = toSen(f.amount);
-  if (save) save.textContent = w && !w.calm ? "Save anyway" : sen > 0 ? `Save ${rm(sen)}` : "Save";
+  if (save) save.disabled = savingSpending;
+  if (save) save.textContent = savingSpending ? "Saving…" : w && !w.calm ? "Save anyway" : sen > 0 ? `Save ${rm(sen)}` : "Save";
 }
 function warning() {
   const a = acct(), sen = toSen(f.amount);
@@ -420,25 +526,23 @@ async function save() {
   const own = f.bucketPicked ? ownBucket(t, planState().plan, f.bucket) : null;
   if (own) t.bucket = own; // only when the shop or category wouldn't put it there anyway
   store.set(ACCT_KEY, a.id);
-  const cyc = cycleOf(a, t.posted);
   const what = f.type === "payment" ? `${rm(sen)} paid to ${a.name}` : `${f.type === "refund" ? "Refund of " : ""}${rm(sen)} at ${f.raw.trim()}`;
   const receipt = t.type === "purchase" && stocky.addFromLedger ? { shop: raw.trim(), date: t.date } : null;
-  const id = draftId ??= doc(collection(db, "ledgerTxns")).id, form = { ...f }, whom = personName(who());
-  savingSpending = true; msg = "";
-  $("lgSave").disabled = true; $("lgSave").textContent = "Saving…";
-  try {
-    await commit(() => Promise.all([setDoc(doc(db, "ledgerTxns", id), t), a.type === "credit_card" ? saveCycle(db, cyc) : Promise.resolve()]), `Saved ${what} for ${whom}.`);
-  } catch (_) {
-    savingSpending = false;
-    if ($("lgSave")) { $("lgSave").disabled = false; paintWarn(); }
-    return say("Not saved yet. Your numbers are still here: try again.");
-  }
-  savingSpending = false; draftId = null; dupSeen = "";
-  Object.assign(f, { amount: "", raw: "", cat: "other", catAuto: true, bucket: null, bucketPicked: false, account: null, type: "purchase" });
-  formKey = ""; moreOpen = false;
-  if (sheetOpen()) saved = { id, form, what: `${what} · ${a.name}`, receipt };
+  const id = draftId ??= doc(collection(db, "ledgerTxns")).id, form = { ...f }, whom = personName(who()), asTyped = typing();
+  savingSpending = true; say(""); paintWarn();
+  const state = await outbox.send({ id, form, what }, () => saveItem(db, id, t, a));
+  savingSpending = false;
+  if (state === "failed") { paintWarn(); return say("Not saved yet. Your numbers are still here: try again."); }
+  draftId = null; dupSeen = "";
+  const newer = typing() !== asTyped; // the form was changed while this one was being sent: that's the next one now
+  if (!newer) { clearForm(); moreOpen = false; if (sheetOpen()) saved = { id, form, what: `${what} · ${a.name}`, receipt }; }
+  const back = backAction();
+  if (state === "saved") toast(`Saved ${what} for ${whom}.`, back ? { action: back } : undefined);
+  else if (!saved) toast(`${what} is kept on this phone and still waiting to reach Ledger.`, { kind: "info" });
+  if (!saved && state === "saved") outbox.drop(id);
   refreshLedger();
   if (saved) { renderSaved(); $("lgSheetTitle").focus({ preventScroll: true }); }
+  else if (newer && sheetOpen()) say(`${what} was sent as you first typed it. This is a new one.`);
 }
 function say(text) { msg = text; const el = $("lgMsg"); if (el) el.textContent = text; }
 
@@ -502,6 +606,7 @@ function renderCards() {
   const host = $("ledgerCards"), day = today();
   const cards = live().filter((a) => a.type === "credit_card"), rest = live().filter((a) => a.type !== "credit_card");
   if (!live().length) { host.innerHTML = ""; return; }
+  if (!isKnown("txns", "cycles")) { host.innerHTML = `<section class="lhero" aria-labelledby="lcaTitle"><h2 id="lcaTitle">Your cards</h2>${waitingHtml(readState("txns", "cycles"), "Your statements and spending")}</section>`; return; }
   host.innerHTML = cardsTop(cards, rest, day) + cards.map((a) => {
     const v = cycleView(a, { programs, cycles, txns, day });
     const last = Object.values(cycles).filter((c) => c.account === a.id && c.status === "closed").sort((x, y) => y.statement.localeCompare(x.statement))[0];
@@ -563,6 +668,7 @@ function cardsTop(cards, rest, day) {
     <h2 id="lcaTitle">${cards.length ? "On your credit cards now" : "No credit card yet"}</h2>
     ${cards.length ? `<p class="lh-big">${rm(Math.abs(total))}${total < 0 ? " CR" : ""}</p>
     <p class="lh-sub">${due.length ? due.map(({ a, v }) => `<b>${rm(v.owedSen)}</b> to pay by ${shortDate(v.prevDue)}${cards.length > 1 ? ` (${esc(a.name)})` : ""}`).join(" · ") : "Nothing from the last statement left to pay."}</p>` : `<p class="lh-sub">Add one to follow its statement and rebate.</p>`}
+    ${cards.length && readState("txns", "cycles") === "cache" ? `<p class="lh-sub" role="status">An estimate from this phone's copy, until the journal answers.</p>` : ""}
     ${rest.length ? `<p class="lh-sub">You also pay with ${rest.map((a) => esc(a.name)).join(", ")}.</p>` : ""}
     ${cardForm ? "" : `<div class="actions"><button type="button" data-laddcard>${ico("plus")} Card or wallet</button></div>`}
   </section>`;
@@ -570,11 +676,11 @@ function cardsTop(cards, rest, day) {
 // Every closed statement: the rebate it earned and whether the bank really paid it.
 const openHistory = new Set();
 function historyHtml(a) {
-  const rows = rebateHistory(a, { cycles, rebates, txns }).filter((r) => r.expectedSen != null || r.creditedSen);
+  const rows = rebateHistory(a, rebateFacts()).filter((r) => r.expectedSen != null || r.creditedSen);
   if (!rows.length) return "";
   const ok = (r) => ["credited", "more"].includes(r.status);
   return `<details class="lhist" data-lhist="${a.id}"${openHistory.has(a.id) ? " open" : ""}><summary><span>Rebate history</span><span class="note">${rows.length} ${rows.length === 1 ? "statement" : "statements"}</span></summary>
-    <div class="lpbl">${rows.map((r) => `<div class="lm-reb"><span class="lpbn"><b>${shortDate(r.statement)}</b><small class="${ok(r) ? "ok" : r.status === "short" || r.status === "missing" ? "over" : ""}">${rebateWord(r)}${r.creditedSen && r.expectedSen != null && r.creditedSen !== r.expectedSen ? ` · expected ${rm(r.expectedSen)}` : ""}</small></span><b class="lpba">${rm(r.creditedSen || r.expectedSen || 0)}</b></div>`).join("")}</div></details>`;
+    <div class="lpbl">${rows.map((r) => `<div class="lm-reb"><span class="lpbn"><b>${shortDate(r.statement)}${r.statement.slice(0, 4) === today().slice(0, 4) ? "" : ` ${r.statement.slice(0, 4)}`}</b><small class="${ok(r) ? "ok" : r.status === "short" || r.status === "missing" ? "over" : ""}">${rebateWord(r)}${r.creditedSen && r.expectedSen != null && r.creditedSen !== r.expectedSen ? ` · expected ${rm(r.expectedSen)}` : ""}</small></span><b class="lpba">${rebateSen(r)}</b></div>`).join("")}</div>${readState("credits") === "failed" ? `<p class="note">The bank's credits couldn't all be loaded.</p><div class="actions">${RETRY}</div>` : ""}</details>`;
 }
 // "Top up RM… in Setel to fill the PETRONAS cap": the card is charged the top-up plus Setel's fee (SST in it),
 // all of it PETRONAS spending. Fee rate from the newest imported top-up, else Setel's 1%.
@@ -601,7 +707,7 @@ function renderList() {
   if (host.hidden) { listKey = ""; host.innerHTML = ""; return; } // a fix that was being typed waits in `edit`
   const same = listKey === page; listKey = page;
   // A row being fixed keeps what's typed: no redraw until it's saved or cancelled (unless it was deleted elsewhere).
-  if (same && edit && $("leForm")) { if (txns.some((x) => x.id === edit.id)) return; edit = null; }
+  if (same && edit && $("leForm")) { if (!isKnown("txns") || txns.some((x) => x.id === edit.id)) return; edit = null; }
   const list = [...(month ? txns : picked.items)].sort((a, b) => b.date.localeCompare(a.date) || (b.at ?? 0) - (a.at ?? 0));
   const names = Object.fromEntries(accounts.map((a) => [a.id, a.name])), shopDocs = Object.fromEntries(shopNames.filter((x) => x.key).map((x) => [x.key, x]));
   const shown = month ? LATEST : PAGE + extra;
@@ -725,7 +831,7 @@ async function saveEdit() {
   const what = pay ? `${rm(sen)} paid to ${a.name}` : `${rm(sen)} at ${e.raw.trim()}`;
   const btn = $("leSave"); if (btn) btn.disabled = true;
   try {
-    await commit(() => Promise.all([setDoc(doc(db, "ledgerTxns", old.id), body), a.type === "credit_card" ? saveCycle(db, cycleOf(a, body.posted)) : Promise.resolve()]), `Updated: ${what}.`);
+    await commit(() => saveItem(db, old.id, body, a), `Updated: ${what}.`, { waiting: `Your change to ${what} is kept on this phone and still waiting to reach Ledger.` });
   } catch (_) {
     if (btn) btn.disabled = false;
     return tell("Not saved yet. Your changes are still here: try again.");
@@ -758,7 +864,8 @@ async function removeTxn(id) {
   });
   if (!ok) return;
   openRow = null; if (edit?.id === id) edit = null;
-  await commit(() => deleteDoc(doc(db, "ledgerTxns", id)), `Deleted ${name}.`);
+  outbox.drop(id); // if it was still on its way, there's nothing more to say about saving it
+  await commit(() => deleteDoc(doc(db, "ledgerTxns", id)), `Deleted ${name}.`, { waiting: `${name} is off the list on this phone, but the journal hasn't confirmed it yet.` });
 }
 
 // ---------- "always categorise" ----------
@@ -840,7 +947,7 @@ function wireAdd(add) {
     if (b.id === "lgClose" || b.id === "lgDone") closeSheet();
     if (b.id === "lgUndo") undoSaved();
     if (b.id === "lgDupYes") { dupSeen = dupKey(); save(); }
-    if (b.id === "lgDupNo") { Object.assign(f, { amount: "", raw: "", cat: "other", catAuto: true, bucket: null, bucketPicked: false }); closeSheet(); toast("Nothing added. It was already in Ledger."); }
+    if (b.id === "lgDupNo") { clearForm(); closeSheet(); toast("Nothing added. It was already in Ledger."); }
     if (b.id === "lgCard") { closeSheet(); backToAdd = true; openCardForm(); }
     if (b.id === "lcSave") saveCard();
     if (b.id === "lcCancel") { cardForm = false; $("ledgerAdd").innerHTML = ""; refreshLedger(); if (backToAdd) { backToAdd = false; if (typed()) openAdd(); } }
@@ -879,6 +986,8 @@ function wireRest() {
     if (ev.target.closest("[data-lgall]")) { extra = 0; showAllItems(); }
     const b = ev.target.closest("button"); if (!b) return;
     if (b.dataset.lgadd != null) openAdd();
+    if (b.dataset.lretry != null) { stopLedger(); startLedger(); refreshLedger(); }
+    if (b.dataset.lbox) { const x = outbox.get(b.dataset.id); if (x) (b.dataset.lbox === "open" ? reopen : discard)(x); }
     if (b.dataset.laddcard != null) openCardForm();
     if (b.dataset.limport) startImport(b.dataset.limport);
     if (b.dataset.lrules) startRules(b.dataset.lrules);

@@ -12,6 +12,7 @@ import "./core/icons.js"; // adds the icon sprite every page uses
 import { collection, doc, getDoc, onSnapshot, useMemory } from "./core/fs.js";
 import { initAccount, signIn, personOf, mustChoosePassword, choosePassword } from "./shell/account.js";
 import { signInError } from "./logic/account.js";
+import { settle, failText, WAIT_MS } from "./core/outcome.js";
 import { openMemory } from "./core/memdb.js";
 import { sampleData } from "./shell/sample.js";
 import { DEMO, initDemo, exitDemo } from "./shell/demo.js";
@@ -121,16 +122,25 @@ const entriesCol = collection(db, "entries");
 // Every save goes through here. Offline, Firestore keeps a write and sends it later, so its promise waits:
 // don't hold the form for that. `ok` (optional) is the "it worked" toast. A failed write shows the error
 // toast and rejects, so the caller stops (keeps the form as typed) instead of carrying on as if saved.
-const FAILED = "That didn't save. Check your connection and try again.";
-// Refused by the rules (not a connection problem): usually a change that isn't yours to make, or an app that needs reloading.
-const REFUSED = "That wasn't allowed, so it didn't save. Reload the app and try again.";
-const failText = (e) => (e?.code === "permission-denied" ? REFUSED : FAILED);
-async function commit(write, ok) {
+// With `waiting` (Ledger's money), `ok` is only said once the database has really taken it: a slow write says `waiting`
+// first, and `ok` or the error when the answer comes.
+async function commit(write, ok, { waiting = "" } = {}) {
+  const say = (text, kind) => { const back = backAction(); toast(text, { ...(kind ? { kind } : {}), ...(back ? { action: back } : {}) }); }; // a page that sent them here offers the way back, never jumps
+  if (waiting) {
+    const { first, final } = settle(write);
+    final.then((r) => { if (r.state === "failed") { console.error("Save failed", r.error); toast(failText(r.error), { kind: "error" }); } });
+    const r = await first;
+    if (r.state === "failed") throw r.error;
+    if (r.state === "saved") { if (ok) say(ok); return; }
+    say(waiting, "info");
+    final.then((x) => { if (x.state === "saved" && ok) say(ok); });
+    return;
+  }
   let done;
   try { done = Promise.resolve(write()); } catch (e) { done = Promise.reject(e); } // a bad field throws at once
   done.catch((e) => { console.error("Save failed", e); toast(failText(e), { kind: "error" }); });
-  await Promise.race([done, new Promise((res) => setTimeout(res, 2500))]);
-  if (ok) { const back = backAction(); toast(navigator.onLine ? ok : `${ok} It'll sync when you're back online.`, back ? { action: back } : undefined); } // a page that sent them here offers the way back, never jumps
+  await Promise.race([done, new Promise((res) => setTimeout(res, WAIT_MS))]);
+  if (ok) say(navigator.onLine ? ok : `${ok} It'll sync when you're back online.`);
 }
 function render() { renderPeople(); renderFeed(); refreshFitDetail(); refreshMood(); refreshCalories(); refreshGrow(); refreshCalendar(); baselineChanged(); refreshToday(); refreshInsights(); }
 

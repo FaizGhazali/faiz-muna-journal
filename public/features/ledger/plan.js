@@ -2,7 +2,7 @@
 // tick off (the next 12 months are a page of their own, analytics.js). This month (month.js) shows the same numbers and
 // the next few bills from here. Bills are ticked by hand ("Typed"); a statement import can later mark them checked.
 // All maths is in logic/moneyplan.js.
-import { collection, doc, setDoc, deleteDoc, onSnapshot, writeBatch } from "../../core/fs.js";
+import { collection, doc, setDoc, deleteDoc, writeBatch } from "../../core/fs.js";
 import { $, esc, lastUsed, today as todayIso } from "../../core/util.js";
 import { billCandidates } from "../../logic/today.js";
 import { confirmDelete } from "../../core/confirm.js";
@@ -10,6 +10,7 @@ import { toast } from "../../core/toast.js";
 import { backAction } from "../../core/returnto.js";
 import { unfold } from "../../core/collapse.js";
 import { openDocs, docsOn } from "./docsui.js";
+import { follow, readState, isKnown, moneyState, moneyKnown, estimateNote, waitingHtml } from "./reads.js";
 import { monthIncome } from "../../logic/income.js";
 import { rm, toSen, shortDate } from "../../logic/ledger.js";
 import { ico } from "../../core/icons.js";
@@ -24,9 +25,6 @@ const SPARE = [2, 5, 6];
 
 const PLAN = "#ledger/plan";
 let ctx, plan = null, commitments = [], paid = {};
-// What Today needs to know before it may say "nothing needs you" (decision 02): each listener's state, pending (not
-// heard), cache (only this phone's copy so far), ready (the server's answer) or failed.
-let reads = { plan: "pending", bills: "pending", paid: "pending" };
 const paying = new Set(); // Paid tapped and not yet answered by the database: one tap, one write
 let review = null; // Today's "Review in Ledger": { bill, month, at } until the row has been shown
 // What's open: "plan" (editing the plan), "bill:<id>" / "bill:new" (a bill form), manage (all bills listed).
@@ -64,36 +62,24 @@ export function initPlan(c) {
 }
 // Live data: returns the unsubscribe functions for ledgerui's list.
 // With metadata changes, so Today can tell this phone's copy from the server's answer, and a paid tick still on its way
-// (pending) from a confirmed one. A change in metadata only tells Today; the Ledger page redraws for real changes.
+// (pending) from a confirmed one, and what's left is only an estimate until all of it is confirmed (reads.js).
 export function planSubs(db) {
-  reads = { plan: "pending", bills: "pending", paid: "pending" };
-  const meta = { includeMetadataChanges: true };
-  const stateOf = (s) => (s.metadata?.fromCache ? "cache" : "ready");
-  let sig = { plan: "", bills: "", paid: "" };
-  const take = (k, s, data) => {
-    const was = reads[k], next = stateOf(s), key = JSON.stringify(data);
-    reads[k] = next;
-    if (key !== sig[k] || was === "pending" || was === "failed") { sig[k] = key; renderPlan(); ctx.planChanged?.(); ctx.billsChanged?.(); showReview(); }
-    else if (was !== next) ctx.readsChanged?.();
-  };
-  const fail = (k) => () => { reads[k] = "failed"; ctx.readsChanged?.(); };
+  const changed = ({ data }) => { renderPlan(); ctx.planChanged?.(); if (data) ctx.billsChanged?.(); else ctx.readsChanged?.(); showReview(); };
   return [
-    onSnapshot(doc(db, "ledgerPlan", "main"), meta, (s) => { plan = s.exists() ? s.data() : null; take("plan", s, plan); }, fail("plan")),
-    onSnapshot(collection(db, "ledgerCommitments"), meta, (s) => { commitments = s.docs.map((d) => ({ id: d.id, ...d.data() })); take("bills", s, commitments); }, fail("bills")),
-    onSnapshot(collection(db, "ledgerPaid"), meta, (s) => {
-      // pending = written on this phone and not yet confirmed by the database (never saved; only for showing)
-      paid = Object.fromEntries(s.docs.map((d) => [d.id, { id: d.id, ...d.data(), ...(d.metadata?.hasPendingWrites ? { pending: true } : {}) }]));
-      take("paid", s, paid);
-    }, fail("paid")),
+    follow(doc(db, "ledgerPlan", "main"), "plan", (x) => { plan = x; }, changed),
+    follow(collection(db, "ledgerCommitments"), "bills", (x) => { commitments = x; }, changed),
+    // pending = written on this phone and not yet confirmed by the database (never saved; only for showing)
+    follow(collection(db, "ledgerPaid"), "paid", (x, pending) => { paid = Object.fromEntries(x.map((p) => [p.id, { ...p, ...(pending.has(p.id) ? { pending: true } : {}) }])); }, changed, { pendingCounts: true }),
   ];
 }
-export const stopPlanReads = () => { reads = { plan: "pending", bills: "pending", paid: "pending" }; paying.clear(); review = null; };
+// Nothing from before carries over to a retry or to whoever signs in next.
+export const stopPlanReads = () => { plan = null; commitments = []; paid = {}; paying.clear(); review = null; };
+const billsState = () => readState("plan", "bills", "paid");
 
 // For Today (through app.js): this pay month's unpaid bills that are overdue or due today, every bucket, plus how sure
 // that is. A tick still on its way keeps its bill (marked pending), so nothing says "paid" before the database does.
 export function todayBills(day = todayIso()) {
-  const states = Object.values(reads);
-  const state = states.includes("failed") ? "failed" : states.includes("pending") ? "pending" : states.includes("cache") ? "cache" : "ready";
+  const state = billsState();
   if (!ctx || state === "pending" || state === "failed") return { state, candidates: [], plan: !!plan };
   if (!plan) return { state, candidates: [], plan: false }; // no plan after the reads: no bills
   const confirmed = Object.fromEntries(Object.entries(paid).filter(([, p]) => !p.pending));
@@ -104,9 +90,7 @@ export function todayBills(day = todayIso()) {
 export const billFacts = () => ({ paid: Object.fromEntries(Object.entries(paid).filter(([, p]) => !p.pending)), commitments });
 // For Insights' Before payday (through app.js): the plan, bills and confirmed ticks, and how sure all three reads are.
 export function paydayFacts() {
-  const v = Object.values(reads);
-  const state = v.includes("failed") ? "failed" : v.includes("pending") ? "pending" : v.includes("cache") ? "cache" : "ready";
-  return { state, plan, commitments, paid: Object.fromEntries(Object.entries(paid).filter(([, p]) => !p.pending)) };
+  return { state: billsState(), plan, commitments, paid: Object.fromEntries(Object.entries(paid).filter(([, p]) => !p.pending)) };
 }
 
 // Today's "Review in Ledger": open the Plan tab on that bill's row, without writing anything. The person then taps
@@ -137,27 +121,35 @@ function showReview() {
   });
 }
 
-/** This pay month's numbers (planView with the real income), or null until there's a plan. */
-export function monthView(day = ctx?.today()) {
-  return ctx && plan ? planView({ plan, commitments, paid, txns: ctx.txns(), day, incomeSen: realIncome(day).totalSen }) : null;
+/** This pay month's numbers (planView with the real income). Null until there's a plan and all of plan, bills, income and
+ *  spending have arrived: a missing one would make what's left look bigger than it is. v.estimate = the note to show with
+ *  it while some of it is only this phone's copy. without: an item to leave out (one still being sent from the form). */
+export function monthView(day = ctx?.today(), { without = null } = {}) {
+  if (!ctx || !plan || !moneyKnown()) return null;
+  const txns = without ? ctx.txns().filter((t) => t.id !== without) : ctx.txns();
+  return { ...planView({ plan, commitments, paid, txns, day, incomeSen: realIncome(day).totalSen }), estimate: estimateNote() };
 }
+/** This month's bills alone, which don't wait for income or spending: planView's bills and toPaySen, or null. */
+export const billsView = (day = ctx?.today()) => (ctx && plan && isKnown("plan", "bills", "paid") ? planView({ plan, commitments, paid, day }) : null);
+/** Is there really no plan yet (the database said so), or do we just not know? */
+export const noPlanYet = () => !plan && readState("plan") === "ready";
 
 export function renderPlan() {
   ctx.monthChanged?.(); // This month shows the same bills and numbers
   const host = $("ledgerPlan"); if (!host || !ctx.people().length) return;
   // A form someone has started typing in isn't redrawn by the other phone's changes.
   if (host.querySelector("[data-form][data-dirty]")) return;
-  const v = monthView(), sumForm = !plan || editing === "plan";
+  const v = monthView(), b = billsView(), sumForm = noPlanYet() || editing === "plan";
   host.innerHTML = `
-    <section class="panel lpsum" data-card="sum" data-title="Money plan" aria-labelledby="lpTitle">${sumForm ? planForm() : summary(v)}</section>
-    ${plan ? `<section class="panel lpbills" data-card="bills" data-title="Bills this month" aria-labelledby="lpbTitle">${bills(v)}</section>` : ""}`;
+    <section class="panel lpsum" data-card="sum" data-title="Money plan" aria-labelledby="lpTitle">${sumForm ? planForm() : v ? summary(v) : `<h2 id="lpTitle">Where it goes</h2>${waitingHtml(plan ? moneyState() : readState("plan"), "Your plan and spending")}`}</section>
+    ${plan ? `<section class="panel lpbills" data-card="bills" data-title="Bills this month" aria-labelledby="lpbTitle">${b ? bills(b) : `<h2 id="lpbTitle">Bills this month</h2>${waitingHtml(billsState(), "Your bills")}`}</section>` : ""}`;
 }
 
-// What's left to spend this pay month and per day (the money plan's own numbers), for the Add spending card. Null
-// until there's a plan.
+// What's left to spend this pay month and per day (the money plan's own numbers), for Today. Null until it's known;
+// estimate = worked out from this phone's copy only.
 export function spendLeft(day = ctx?.today()) {
   const v = monthView(day);
-  return v && { freeSen: v.freeSen, perDaySen: v.perDaySen, to: v.to };
+  return v && { freeSen: v.freeSen, perDaySen: v.perDaySen, to: v.to, estimate: !!v.estimate };
 }
 
 // The month's real income (logged salaries and extras; the plan's until a salary is logged), logic/income.js.
@@ -182,6 +174,7 @@ function summary(v) {
       <div><small>${over ? "Over your income by" : "Can still spend"}</small><b class="${over ? "over" : ""}">${rm(Math.abs(v.freeSen), { whole: true })}</b></div>
       ${over ? "" : `<div><small>a day, to ${end}</small><b class="sm">${rm(v.perDaySen, { whole: true })}</b></div>`}
     </div>
+    ${v.estimate ? `<p class="note" role="status">${esc(v.estimate)}</p>` : ""}
     <p class="note">${realIncome().fromPlan ? `Income from your plan until a salary is logged in Income.` : `Income is what you logged this month${realIncome().salaries.some((s) => s.expected) ? " (last month's salary until this month's is in)" : ""}.`} Bills ${rm(v.committedSen, { whole: true })} (${v.sharePct}% of income) · spent day to day ${rm(v.spentSen, { whole: true })}</p>
     <h3 class="lph">Your plan <span class="note">tap one to see what it went on</span></h3>
     <div class="lprows">${v.buckets.map((b) => `<a class="lprow" href="#ledger/spend/${b.id}" aria-label="${esc(b.name)}: see what it went on">

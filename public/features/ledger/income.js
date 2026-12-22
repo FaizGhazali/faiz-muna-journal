@@ -17,6 +17,7 @@ import { openLocalPdf } from "./pdf.js";
 import { PAYROLL, inputAmount, payslipPayroll, periodValid, readAmounts, scannedPayroll } from "../../logic/tax.js";
 import { readerReady, readPayslipPdf } from "../stocky/receiptread.js";
 import { planState } from "./plan.js";
+import { readState, isKnown, waitingHtml } from "./reads.js";
 import { ico } from "../../core/icons.js";
 
 const PDF_FIELDS = { amount: "lnAmt", date: "lnDate", from: "lnFrom" };
@@ -65,6 +66,7 @@ export function renderIncome() {
     <span class="lbtnrow">${form ? "" : `<a class="btn mini" href="${ctx.taxRoute}">Income Tax</a><button type="button" class="mini" data-ln="new">＋ Add income</button>`}</span></div>`;
   const total = `<div class="lpleft"><div><small>came in${inc.fromPlan ? " (your plan, until a salary is logged)" : ""}</small><b>${rm(inc.totalSen, { whole: true })}</b></div>
     ${inc.extrasSen ? `<div><small>extra this month</small><b class="sm">+${rm(inc.extrasSen, { whole: true })}</b></div>` : ""}</div>`;
+  if (!isKnown("plan", "income")) { host.innerHTML = `${head}${form ? incomeForm() : ""}${waitingHtml(readState("plan", "income"), "Your income")}`; return; }
   const last = monthIncome(ctx.incomes(), 0, addMonths(m, -1), pay).items;
   host.innerHTML = `${head}
     ${form ? incomeForm() : ""}

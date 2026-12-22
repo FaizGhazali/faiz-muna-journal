@@ -9,6 +9,7 @@ import { ALL, bucketItems, byShop, byCat } from "../../logic/bucketspend.js";
 import { inBuckets, monthOf, monthRange, addMonths, payOf, payLabel } from "../../logic/moneyplan.js";
 import { likeForLike, splitByPerson, inside, sumOf, monthsLoaded } from "../../logic/ledgertabs.js";
 import { planState } from "./plan.js";
+import { readState, isKnown, waitingHtml } from "./reads.js";
 import { shopHtml } from "./spend.js";
 import { catColour } from "./trends.js";
 
@@ -48,6 +49,7 @@ export function spendingItems() {
 
 export function renderSpending() {
   const host = $("ledgerSpending"); if (!host || !ctx.people().length) return;
+  if (!isKnown("txns")) { host.innerHTML = `<section class="lhero"><h2 id="lspTitle">Spending</h2>${waitingHtml(readState("txns"), "Your spending")}</section>`; $("ledgerBreak").innerHTML = `<p class="note">Categories, shops and items show here once it's loaded.</p>`; return; }
   const p = pick(), total = sumOf(p.items), people = ctx.people(), name = people.find((x) => x.id === st.who)?.name;
   const prev = addMonths(p.month, -1), known = monthRange(prev, p.pay).from >= ctx.loadedFrom();
   const beforeItems = known ? inside(p.mine(prev), p.span.before) : [], before = sumOf(beforeItems), diff = total - before;

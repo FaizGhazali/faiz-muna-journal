@@ -173,6 +173,9 @@ export function shopBucketsWith(plan, key, bucket, cat) {
   return out;
 }
 
+// What's left, shared over the days left (today included).
+export const perDay = (freeSen, daysLeft) => (freeSen > 0 ? Math.floor(freeSen / daysLeft) : 0);
+
 // Everything the plan dashboard shows for the month of `day`. incomeSen: the month's real income
 // (logic/income.js monthIncome); missing = the plan's.
 export function planView({ plan, commitments = [], paid = {}, txns = [], day, incomeSen = plan?.incomeSen ?? 0 }) {
@@ -191,7 +194,7 @@ export function planView({ plan, commitments = [], paid = {}, txns = [], day, in
   const daysLeft = dayNum(range.to) - dayNum(day) + 1; // today counts
   return {
     month: m, pay, from: range.from, to: range.to, label: payLabel(m, pay), incomeSen, buckets, bills, committedSen, spentSen, paidSen, toPaySen: committedSen - paidSen, freeSen, daysLeft,
-    perDaySen: freeSen > 0 ? Math.floor(freeSen / daysLeft) : 0,
+    perDaySen: perDay(freeSen, daysLeft),
     sharePct: incomeSen ? Math.round((committedSen / incomeSen) * 1000) / 10 : 0,
     owedSen: owedOnInstalments(commitments, paid, m, pay),
   };

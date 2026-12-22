@@ -1,7 +1,7 @@
 // Ledger: first-run seeds and the few writes that touch several collections at once.
 // The maths lives in ledger.js (pure); this file only talks to Firestore through fs.js.
-import { collection, doc, getDocs, setDoc, writeBatch } from "../../core/fs.js";
-import { SEED_ALIASES, PRESETS } from "../../logic/ledger.js";
+import { collection, doc, getDocs, writeBatch } from "../../core/fs.js";
+import { SEED_ALIASES, PRESETS, cycleForTxn } from "../../logic/ledger.js";
 
 // Bump when SEED_ALIASES gains rules; only rules the family doesn't already have are added.
 export const SEED_VERSION = 2;
@@ -41,5 +41,12 @@ export async function addAccount(db, account, preset) {
   return ref.id;
 }
 
-// Saves a cycle's dates the first time a transaction lands in it (balance stays empty until a statement is imported).
-export const saveCycle = (db, c) => setDoc(doc(db, "ledgerCycles", c.id), { account: c.account, start: c.start, statement: c.statement, due: c.due, updated: Date.now() }, { merge: true });
+// Saves one item together with its card's cycle: both or neither, so an item never lands without its statement dates.
+// Only the cycle's dates are written (merged), so an imported statement keeps its balance and closed state; the balance
+// stays empty until a statement is imported.
+export function saveItem(db, id, body, account) {
+  const b = writeBatch(db), c = account.type === "credit_card" ? cycleForTxn(account, body) : null;
+  b.set(doc(db, "ledgerTxns", id), body);
+  if (c) b.set(doc(db, "ledgerCycles", c.id), { account: c.account, start: c.start, statement: c.statement, due: c.due, updated: Date.now() }, { merge: true });
+  return b.commit();
+}

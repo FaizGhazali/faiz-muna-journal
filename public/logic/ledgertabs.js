@@ -2,7 +2,7 @@
 // tabs add on top of the money plan. Pure: no Firebase, no DOM. Tests: tests/ledgertabs.test.mjs.
 import { addDays, dayNum } from "../core/util.js";
 import { cycleOf, cycleForTxn } from "./ledger.js";
-import { monthOf, monthRange, addMonths, shopKey } from "./moneyplan.js";
+import { monthOf, monthRange, addMonths, shopKey, inBuckets, perDay } from "./moneyplan.js";
 
 export const LEDGER_TABS = [
   { id: "month", label: "This month", href: "#ledger" },
@@ -30,6 +30,15 @@ export function payForecast(v, day) {
   if (days < FORECAST_MIN_DAYS) return null;
   const paceSen = Math.max(0, Math.round(v.spentSen / days)), ahead = Math.max(0, v.daysLeft - 1);
   return { paceSen, days, ahead, leftSen: v.freeSen - paceSen * ahead };
+}
+
+/** The month as it will be once `t` ({ type, cat, date, amountSen signed }) is saved: v (planView()) with that one item
+ *  counted, so the forecast before saving is the one shown after it (its pace moves too). Null when the item doesn't
+ *  change this pay month: another month's, a card payment, or PayLater (a bill in the plan). v must not hold t already. */
+export function afterSpending(v, t) {
+  if (!v || !inBuckets(t) || t.date < v.from || t.date > v.to) return null;
+  const freeSen = v.freeSen - t.amountSen;
+  return { ...v, freeSen, spentSen: v.spentSen + t.amountSen, perDaySen: perDay(freeSen, v.daysLeft) };
 }
 
 // ---------- this pay month against the last one ----------
@@ -66,11 +75,15 @@ export function lastPaidWith(txns, shop, person, accountIds) {
 }
 
 // ---------- rebates that came in ----------
+const POST_LAG = 7; // days a line may post after its own date: a list goes by date, a statement by posting date
 /** A card's closed statements, newest first, each with the rebate it earned (worked out when it closed) and what the bank
  *  credited in the cycle after it. status: credited | short | more | missing (the next statement is in and has none) |
- *  waiting (the next statement isn't in yet) | none (nothing was due). expectedSen null = no rebate rules then.
- *  A rebate that came in for a statement nobody imported is listed too (credited, nothing to compare it with). */
-export function rebateHistory(account, { cycles = {}, rebates = {}, txns = [] }) {
+ *  waiting (the next statement isn't in yet, so more may still come) | none (nothing was due) | unknown (see below). expectedSen null = no rebate rules then.
+ *  A rebate that came in for a statement nobody imported is listed too (credited, nothing to compare it with).
+ *  Saying a rebate is short or missing needs every credit of that next statement: `sure` = the list is confirmed by the
+ *  database, `from` = the first day (by transaction date) it goes back to, "" = all of it. A statement it can't speak for
+ *  is "unknown", with whatever credit was found. */
+export function rebateHistory(account, { cycles = {}, rebates = {}, txns = [], sure = true, from = "" }) {
   const credits = txns.filter((t) => t.account === account.id && t.type === "rebate_credit");
   const closed = Object.values(cycles).filter((c) => c.account === account.id && c.status === "closed"), known = new Set(closed.map((c) => c.id));
   const others = new Map(credits.map((t) => cycleOf(account, addDays(cycleForTxn(account, t).start, -1))).filter((c) => !known.has(c.id)).map((c) => [c.id, c]));
@@ -79,8 +92,12 @@ export function rebateHistory(account, { cycles = {}, rebates = {}, txns = [] })
     .map((c) => {
       const next = cycleOf(account, addDays(c.statement, 1)), got = credits.filter((t) => cycleForTxn(account, t).id === next.id);
       const expectedSen = rebates[c.id]?.totalSen ?? null, creditedSen = Math.abs(sumOf(got)), at = got.map((t) => t.posted || t.date).sort().at(-1) ?? null;
-      const status = got.length ? (expectedSen == null || creditedSen === expectedSen ? "credited" : creditedSen < expectedSen ? "short" : "more")
-        : !expectedSen ? "none" : cycles[next.id]?.status === "closed" ? "missing" : "waiting";
+      const all = sure && (!from || addDays(next.start, -POST_LAG) >= from), closedNext = cycles[next.id]?.status === "closed";
+      const status = got.length && (expectedSen == null || creditedSen === expectedSen) ? "credited"
+        : got.length && creditedSen > expectedSen ? "more"
+        : !expectedSen ? "none"
+        : !all && (got.length || closedNext) ? "unknown"
+        : !closedNext ? "waiting" : got.length ? "short" : "missing";
       return { id: c.id, statement: c.statement, expectedSen, creditedSen, at, status, diffSen: got.length && expectedSen != null ? creditedSen - expectedSen : 0 };
     });
 }

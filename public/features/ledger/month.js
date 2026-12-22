@@ -6,7 +6,8 @@ import { $, esc } from "../../core/util.js";
 import { ico } from "../../core/icons.js";
 import { rm, shortDate, cycleView } from "../../logic/ledger.js";
 import { payForecast, rebateHistory, FORECAST_MIN_DAYS } from "../../logic/ledgertabs.js";
-import { monthView, realIncome, billRow, planClick, paydayFacts } from "./plan.js";
+import { monthView, billsView, noPlanYet, realIncome, billRow, planClick, planState } from "./plan.js";
+import { moneyState, readState, isKnown, waitingHtml } from "./reads.js";
 
 const BILLS = 3;     // unpaid bills shown before "All bills"
 const HOLD_DAYS = 3; // "hold big payments" shows this close to the statement date
@@ -25,16 +26,16 @@ export function initMonth(c) {
 export function renderMonth() {
   const host = $("ledgerMonth"); if (!host || !ctx.people().length) return;
   const v = monthView(), add = ctx.accounts().length ? `<button type="button" class="primary lm-add" data-lgadd aria-haspopup="dialog">${ico("plus")} Add spending</button>` : "";
-  host.innerHTML = `<div class="lm-lead">${v ? hero(v) : noPlan()}${add}</div>${v ? bills(v) : ""}${rebates()}`;
+  host.innerHTML = `${ctx.outbox()}<div class="lm-lead">${v ? hero(v) : noPlan()}${add}</div>${bills(billsView())}${rebates()}`;
 }
 
 function hero(v) {
   const over = v.freeSen < 0, days = `${v.daysLeft} ${v.daysLeft === 1 ? "day" : "days"} left`;
   return `<section class="lhero" aria-labelledby="lmTitle">
     <p class="lh-top"><span>${esc(v.label)}</span><span>${days}</span></p>
-    <h2 id="lmTitle">${over ? "Over your income by" : "Can still spend"}</h2>
+    <h2 id="lmTitle">${over ? "Over your income by" : "Can still spend"}${v.estimate ? ", estimate" : ""}</h2>
     <p class="lh-big${over ? " over" : ""}">${rm(Math.abs(v.freeSen))}</p>
-    <p class="lh-sub">${over ? "" : `<b>${rm(v.perDaySen)}</b> a day. `}${v.bills.length ? "This month's bills are already taken out." : `<a href="#ledger/plan">Add your bills</a> so they're taken out too.`}</p>
+    <p class="lh-sub">${over ? "" : `<b>${rm(v.perDaySen)}</b> a day. `}${v.estimate ? esc(v.estimate) : v.bills.length ? "This month's bills are already taken out." : `<a href="#ledger/plan">Add your bills</a> so they're taken out too.`}</p>
     ${forecast(v)}
   </section>`;
 }
@@ -50,14 +51,16 @@ function forecast(v) {
   </details>`;
 }
 function noPlan() {
-  const state = paydayFacts().state;
-  if (state === "pending") return `<section class="lhero" aria-busy="true"><h2 id="lmTitle">This month</h2><p class="lh-sub">Loading your plan…</p></section>`;
-  if (state === "failed") return `<section class="lhero"><h2 id="lmTitle">This month</h2><p class="lh-sub">Your plan couldn't be loaded. Check your connection and open Ledger again.</p></section>`;
+  if (!noPlanYet()) { // the plan is only "not there" once the database says so
+    const state = planState().plan ? moneyState() : readState("plan");
+    return `<section class="lhero"${state === "failed" ? "" : ` aria-busy="true"`}><h2 id="lmTitle">Can still spend</h2>${waitingHtml(state, "Your plan, bills and spending")}</section>`;
+  }
   return `<section class="lhero"><h2 id="lmTitle">What can we still spend?</h2><p class="lh-sub">Tell Ledger your income and bills once, and it works out what's left each month.</p><div class="actions"><a class="btn" href="#ledger/plan">Set up your plan</a></div></section>`;
 }
 
 function bills(v) {
-  if (!v.bills.length) return "";
+  if (!v && planState().plan && readState("bills", "paid") === "failed") return `<section class="panel lm-card" id="lmBills" aria-labelledby="lmbTitle" data-title="Next bills"><h2 id="lmbTitle">Next bills</h2>${waitingHtml("failed", "Your bills")}</section>`;
+  if (!v?.bills.length) return "";
   const due = v.bills.filter((r) => !r.paid);
   return `<section class="panel lm-card" id="lmBills" aria-labelledby="lmbTitle" data-title="Next bills">
     <div class="lhead"><h2 id="lmbTitle">Next bills</h2><span class="note">${due.length ? `${rm(v.toPaySen)} still to pay` : ""}</span></div>
@@ -69,23 +72,28 @@ function bills(v) {
 // What each rebate card is giving: this statement's estimate, and what came in for the last one.
 function rebates() {
   const day = ctx.today(), rows = [];
+  if (!isKnown("txns", "cycles")) return ""; // the estimate needs the statement's own spending; what's left says why it waits
   for (const a of ctx.accounts().filter((x) => x.type === "credit_card")) {
     const v = cycleView(a, { programs: ctx.programs(), cycles: ctx.cycles(), txns: ctx.txns(), day });
     if (!v.program) continue;
-    const last = rebateHistory(a, { cycles: ctx.cycles(), rebates: ctx.rebates(), txns: ctx.txns() })[0];
+    const last = rebateHistory(a, ctx.rebateFacts())[0];
     const hold = v.rebate.tier > 0 && v.daysLeft >= 0 && v.daysLeft <= HOLD_DAYS && v.balanceSen + v.owedSen > v.safeSen;
-    rows.push(`<div class="lm-reb"><span class="lpbn"><b>${esc(a.name)}</b><small>Estimated · statement ${shortDate(v.cycle.statement)}</small></span><b class="lpba">${rm(v.rebate.totalSen, { whole: true })}</b></div>
-      ${last && last.status !== "none" ? `<div class="lm-reb"><span class="lpbn"><b>${shortDate(last.statement)} statement</b><small class="${last.status === "credited" || last.status === "more" ? "ok" : last.status === "waiting" ? "" : "over"}">${rebateWord(last)}</small></span><b class="lpba">${rm(last.creditedSen || last.expectedSen || 0, { whole: true })}</b></div>` : ""}
+    rows.push(`<div class="lm-reb"><span class="lpbn"><b>${esc(a.name)}</b><small>Estimated${readState("txns", "cycles") === "cache" ? " from this phone's copy" : ""} · statement ${shortDate(v.cycle.statement)}</small></span><b class="lpba">${rm(v.rebate.totalSen, { whole: true })}</b></div>
+      ${last && last.status !== "none" ? `<div class="lm-reb"><span class="lpbn"><b>${shortDate(last.statement)} statement</b><small class="${last.status === "credited" || last.status === "more" ? "ok" : ["waiting", "unknown"].includes(last.status) ? "" : "over"}">${rebateWord(last)}</small></span><b class="lpba">${rebateSen(last, { whole: true })}</b></div>` : ""}
       ${hold ? `<p class="lwarn">Paying more than <b class="in">${rm(v.safeSen)}</b> before ${shortDate(v.cycle.statement)} lowers your rebate tier. Pay the rest after it, by ${shortDate(v.cycle.due)}.</p>` : ""}`);
   }
   return rows.length ? `<section class="panel lm-card" aria-labelledby="lmrTitle" data-title="Card rebates">
     <div class="lhead"><h2 id="lmrTitle">Card rebates</h2></div>${rows.join("")}<a class="lgo" href="#ledger/cards">Cards and rebate history →</a></section>` : "";
 }
+/** The amount beside it: what really came in, or what's expected, said so. */
+export const rebateSen = (r, opts) => (r.creditedSen || !r.expectedSen ? rm(r.creditedSen, opts) : `<small class="note">expected</small> ${rm(r.expectedSen, opts)}`);
 /** "Credited 23 Nov", "RM6 short · 23 Sep"… for one row of rebateHistory(). */
 export function rebateWord(r) {
   if (r.status === "credited") return `Credited ${shortDate(r.at)}`;
   if (r.status === "more") return `Credited ${shortDate(r.at)} · ${rm(r.diffSen)} more than expected`;
   if (r.status === "short") return `${rm(-r.diffSen)} short · ${shortDate(r.at)}`;
   if (r.status === "missing") return "Not on the next statement";
-  return r.status === "waiting" ? "Expected on the next statement" : "No rebate due";
+  const sofar = r.creditedSen ? `${rm(r.creditedSen)} came in so far` : "";
+  if (r.status === "unknown") return `${sofar ? `${sofar} · ` : ""}${readState("credits") === "pending" ? "Checking what the bank credited" : "Can't check yet: not every credit is loaded"}`;
+  return r.status === "waiting" ? sofar || "Expected on the next statement" : "No rebate due";
 }
