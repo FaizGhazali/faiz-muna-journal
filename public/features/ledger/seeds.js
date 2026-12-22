@@ -4,7 +4,7 @@ import { collection, doc, getDocs, setDoc, writeBatch } from "../../core/fs.js";
 import { SEED_ALIASES, PRESETS } from "../../logic/ledger.js";
 
 // Bump when SEED_ALIASES gains rules; only rules the family doesn't already have are added.
-export const SEED_VERSION = 1;
+export const SEED_VERSION = 2;
 
 // Adds the seed merchant rules once. Never overwrites or brings back a rule someone edited or deleted:
 // a seed id that was ever written is remembered in config/ledger.seeded.

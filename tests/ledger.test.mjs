@@ -133,7 +133,7 @@ test("PETRONAS has its own cap, separate from the lifestyle group", () => {
   assert.deepEqual(r.groups.map((g) => [g.id, g.finalSen]), [["petronas", 5000], ["lifestyle", 200]]);
 });
 
-test("flooring is per group and never rounds up across a ringgit", () => {
+test("flooring never rounds up across a ringgit", () => {
   // RM749.80 × 2% = RM14.996: rounding to sen first would give RM15.00; the bank gives RM14.
   const r = computeRebate(P, { balanceSen: 300000, txns: [buy("groceries", "749.80")] });
   assert.equal(r.groups.find((g) => g.id === "lifestyle").finalSen, 1400);
@@ -164,6 +164,20 @@ test("cycle_retail_spend programs ignore payments", () => {
   assert.equal(payWarning({ program: prog, cycle: cycleOf(CARD, "2026-11-01"), prevSen: 0, txns, payment: { date: "2026-11-01", amountSen: 60000 } }), null);
 });
 
+test("each category is floored on its own: the 20 Dec 2026 rebate the bank paid (RM50 + RM17)", () => {
+  const r = computeRebate(P, { balanceSen: 347513, txns: [buy("fuel-petronas", "625.51"), buy("groceries", "488.60"), buy("dining", "440.93")] });
+  assert.deepEqual(r.groups.map((g) => [g.id, g.rawSen, g.finalSen]), [["petronas", 5004, 5000], ["lifestyle", 1859, 1700]]);
+  assert.equal(r.totalSen, 6700);
+});
+
+test("December 2026 shop names: plain SETEL and the added shops", () => {
+  const cat = (d) => categorise(d, SEED_ALIASES).cat;
+  assert.equal(cat("SETEL                    Kuala Lumpur MY"), "fuel-petronas");
+  for (const d of ["STRM (KLANG) KLANG MY", "GIANT HYPER TOWN A MY", "VILLAGE GROCER-TOWN A MY"]) assert.equal(cat(d), "groceries", d);
+  for (const d of ["MIXUE-TOWN A MY", "LOOB INTEGRATED SDN BHD TOWN A MY", "SECRET RECIPE-TOWN A MY", "SUBWAY - TOWN A MY", "RESTORAN A MY"]) assert.equal(cat(d), "dining", d);
+  assert.equal(new Set(SEED_ALIASES.map((r) => r.id)).size, SEED_ALIASES.length);
+});
+
 // ---------- the 20 Nov 2026 statement ----------
 
 test("fixture: charges, categories and the statement balance match the statement", () => {
@@ -183,7 +197,7 @@ test("fixture: RM132.42 is the 0% tier, so the rebate is RM0", () => {
   assert.equal(r.totalSen, 0);
 });
 
-test("fixture: without the early payments it would have been RM65", () => {
+test("fixture: without the early payments it would have been RM64", () => {
   const early = new Set([352047, 30792]);
   const kept = TXNS.filter((t) => !(t.type === "payment" && early.has(-t.amountSen)));
   const balanceSen = projectedBalance(3450, kept);
@@ -194,8 +208,8 @@ test("fixture: without the early payments it would have been RM65", () => {
   assert.equal(pet.rawSen, 5806);   // RM58.06 …
   assert.equal(pet.finalSen, 5000); // … capped at RM50
   assert.equal(life.rawSen, 1521);  // RM15.21 …
-  assert.equal(life.finalSen, 1500); // … floored to RM15
-  assert.equal(r.totalSen, 6500);
+  assert.equal(life.finalSen, 1400); // … RM6.24 + RM8.96, each floored: RM6 + RM8
+  assert.equal(r.totalSen, 6400);
 });
 
 test("fixture: the 11 Nov payment sets off the 'don't pay yet' warning", () => {
@@ -208,10 +222,10 @@ test("fixture: the 11 Nov payment sets off the 'don't pay yet' warning", () => {
   assert.equal(w.afterSen, 26836);    // RM268.36 left
   assert.equal(w.tierBefore, "8% / 2%");
   assert.equal(w.tierAfter, "0%");
-  assert.equal(w.lossSen, 6300);      // RM50 PETRONAS (RM53.59, capped) + RM13 lifestyle (RM13.06) on spend so far
+  assert.equal(w.lossSen, 6200);      // RM50 PETRONAS (RM53.59, capped) + RM12 lifestyle (RM13.06, each category floored) on spend so far
   assert.equal(w.safeSen, 178883);    // could have paid RM1,788.83 and stayed at 8% / 2%
   assert.equal(warningText(w),
-    "Paying RM3,520.47 now drops your statement balance to RM268 (0% tier). You'd lose about RM63 rebate. Pay after 20 Nov, before 10 Dec — no profit charge if paid in full. Safe to pay now: RM1,788.83.");
+    "Paying RM3,520.47 now drops your statement balance to RM268 (0% tier). You'd lose about RM62 rebate. Pay after 20 Nov, before 10 Dec — no profit charge if paid in full. Safe to pay now: RM1,788.83.");
 });
 
 test("payWarning stays quiet after the statement date, or when the tier holds", () => {

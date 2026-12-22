@@ -40,10 +40,11 @@ const FUEL_CATS = ["fuel-petronas", "fuel-other"];
 // A Setel Wallet top-up is spending on the card but not a fill. On the CIMB statement a pump payment through
 // Setel CardTerus is "ECS* SETEL…" too, so such a line is a top-up only while it has no fill facts: once the
 // Setel import has matched it to a fill (litres or station), it's a fill (decided 15 Dec 2026: November's
-// fills, imported from the statement first, were all hidden as top-ups).
+// fills, imported from the statement first, were all hidden as top-ups). From December 2026 the statement writes
+// plain "SETEL KUALA LUMPUR MY" for the same payments.
 const hasFill = (t) => t.litres > 0 || !!t.place;
 const isTopup = (t) => /^setel top-?up$/i.test(String(t.raw ?? "")) || t.merchant === "Setel top-up"
-  || (/^ecs\*?\s*setel/i.test(String(t.raw ?? "")) && !hasFill(t));
+  || (/^(ecs\*?\s*setel|setel\s+kuala)/i.test(String(t.raw ?? "")) && !hasFill(t));
 
 // Is this Ledger item a fuel fill?
 export const isFuel = (t) => t.type === "purchase" && t.amountSen > 0 && FUEL_CATS.includes(t.cat) && !isTopup(t);

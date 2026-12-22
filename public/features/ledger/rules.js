@@ -46,7 +46,7 @@ function render() {
     <label>Name<input type="text" id="lrName" autocomplete="off" value="${esc(p.name)}"></label>
     <label>Tiers depend on<select id="lrQual">${Object.entries(QUAL).map(([k, v]) => `<option value="${k}"${k === p.qualifier ? " selected" : ""}>${v}</option>`).join("")}</select></label>
     <div class="two">
-      <label>Rebate is<select id="lrRound"><option value="floor_rm"${p.rounding === "floor_rm" ? " selected" : ""}>Rounded down to whole RM</option><option value="none"${p.rounding !== "floor_rm" ? " selected" : ""}>Kept to the sen</option></select></label>
+      <label>Rebate is<select id="lrRound"><option value="floor_rm"${p.rounding === "floor_rm" ? " selected" : ""}>Rounded down to whole RM, each category</option><option value="none"${p.rounding !== "floor_rm" ? " selected" : ""}>Kept to the sen</option></select></label>
       <label>Paid on<select id="lrCred"><option value="next_statement"${p.credited !== "same_statement" ? " selected" : ""}>The next statement</option><option value="same_statement"${p.credited === "same_statement" ? " selected" : ""}>The same statement</option></select></label>
     </div>
     <label class="inline"><input type="checkbox" id="lrMin"${p.needsMinPay ? " checked" : ""}> Only if the minimum payment is made on time</label>

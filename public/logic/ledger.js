@@ -96,6 +96,8 @@ export const norm = (s) => String(s ?? "").toUpperCase().replace(/\s+/g, " ").tr
 // match: prefix | contains | regex. Higher priority wins; on a tie, the longer pattern.
 export const SEED_ALIASES = [
   { id: "seed-setel", pattern: "ECS* SETEL", match: "prefix", merchant: "Setel", cat: "fuel-petronas", priority: 50 },
+  // From December 2026 CIMB writes the same Setel payments as plain "SETEL".
+  { id: "seed-setel-plain", pattern: "SETEL", match: "prefix", merchant: "Setel", cat: "fuel-petronas", priority: 50 },
   { id: "seed-pss", pattern: "PSS-", match: "prefix", merchant: "PETRONAS", cat: "fuel-petronas", priority: 50 },
   { id: "seed-petronas", pattern: "PETRONAS ", match: "prefix", merchant: "PETRONAS", cat: "fuel-petronas", priority: 50 },
   { id: "seed-petron", pattern: "PETRON ", match: "prefix", merchant: "Petron", cat: "fuel-other", priority: 50 },
@@ -135,6 +137,23 @@ export const SEED_ALIASES = [
   { id: "seed-parking", pattern: "PARKING", match: "contains", cat: "parking", priority: 30 },
   { id: "seed-tnb", pattern: "TNB", match: "prefix", merchant: "TNB", cat: "utilities", priority: 40 },
   { id: "seed-unifi", pattern: "UNIFI", match: "contains", merchant: "unifi", cat: "utilities", priority: 40 },
+  // Added 22 Dec 2026 (SEED_VERSION 2), from a statement cycle whose rebate the bank had paid.
+  { id: "seed-strm", pattern: "STRM ", match: "prefix", merchant: "ST Rosyam Mart", cat: "groceries", priority: 40 },
+  { id: "seed-rosyam", pattern: "ST ROSYAM", match: "prefix", merchant: "ST Rosyam Mart", cat: "groceries", priority: 40 },
+  { id: "seed-giant", pattern: "GIANT ", match: "prefix", merchant: "Giant", cat: "groceries", priority: 40 },
+  { id: "seed-villagegrocer", pattern: "VILLAGE GROCER", match: "prefix", merchant: "Village Grocer", cat: "groceries", priority: 40 },
+  { id: "seed-mixue", pattern: "MIXUE", match: "prefix", merchant: "Mixue", cat: "dining", priority: 40 },
+  { id: "seed-loob", pattern: "LOOB INTEGRATED", match: "prefix", merchant: "Tealive", cat: "dining", priority: 40 },
+  { id: "seed-secretrecipe", pattern: "SECRET RECIPE", match: "prefix", merchant: "Secret Recipe", cat: "dining", priority: 40 },
+  { id: "seed-subway", pattern: "SUBWAY", match: "prefix", merchant: "Subway", cat: "dining", priority: 40 },
+  { id: "seed-gongcha", pattern: "GONG CHA", match: "prefix", merchant: "Gong Cha", cat: "dining", priority: 40 },
+  { id: "seed-dubuyo", pattern: "DUBUYO", match: "prefix", merchant: "DubuYo", cat: "dining", priority: 40 },
+  { id: "seed-bbro", pattern: "BBRO-", match: "prefix", cat: "dining", priority: 40 },
+  { id: "seed-ayamgepuk", pattern: "AYAM GEPUK", match: "prefix", cat: "dining", priority: 40 },
+  { id: "seed-nasilemak", pattern: "NASI LEMAK", match: "contains", cat: "dining", priority: 30 },
+  { id: "seed-restoran", pattern: "RESTORAN", match: "contains", cat: "dining", priority: 30 },
+  { id: "seed-daiso", pattern: "DAISO", match: "prefix", merchant: "Daiso", cat: "shopping", priority: 40 },
+  { id: "seed-mph", pattern: "MPH-", match: "prefix", merchant: "MPH", cat: "shopping", priority: 40 },
 ].map((r) => ({ ...r, from: "seed" }));
 
 export function ruleMatches(rule, desc) {
@@ -267,7 +286,7 @@ export const spendTotal = (rows) => rows.reduce((s, r) => s + r.sen, 0);
 // ---------- rebate programs ----------
 
 // CIMB PETRONAS Visa Platinum-i: tier by statement balance; 8% / 4% PETRONAS (RM50 cap) and
-// 2% / 1% on groceries, dining and cashless parking sharing one RM50 cap. Rebate floored to whole RM per group,
+// 2% / 1% on groceries, dining and cashless parking sharing one RM50 cap. Rebate floored to whole RM per category,
 // credited on the next statement, only if the minimum payment was made on time.
 export const CIMB_PETRONAS = {
   name: "CIMB PETRONAS Visa Platinum-i",
@@ -339,7 +358,9 @@ export function qualifierOf(program, { balanceSen, txns }) {
 }
 
 // The rebate for one cycle. txns = the cycle's transactions; balanceSen = (projected or real) statement balance.
-// Each cap group's rebate is capped, then floored to whole ringgit (CIMB floors per group).
+// floor_rm: each category is floored to whole ringgit on its own, then its cap group is added up and capped.
+// The terms only say "rounded down"; per category is what fits the 20 Dec 2026 statement (RM9.77 groceries +
+// RM8.82 dining was paid as RM17, not RM18).
 // Maths is done in 1/10000 sen so nothing rounds up across a ringgit by accident.
 export function computeRebate(program, { txns, balanceSen }) {
   const qualifierSen = qualifierOf(program, { balanceSen, txns });
@@ -349,14 +370,14 @@ export function computeRebate(program, { txns, balanceSen }) {
   for (const r of rates) {
     const eligibleSen = Math.max(0, elig[r.cat] ?? 0), exact = eligibleSen * r.bps; // sen × bps
     cats.push({ cat: r.cat, eligibleSen, bps: r.bps, rawSen: Math.round(exact / 1e4), group: r.capGroup ?? r.cat });
-    const key = r.capGroup ?? r.cat, g = groups.get(key) ?? { id: key, cats: [], exact: 0, capSen: null };
-    g.cats.push(r.cat); g.exact += exact;
+    const key = r.capGroup ?? r.cat, g = groups.get(key) ?? { id: key, cats: [], exact: 0, floored: 0, capSen: null };
+    g.cats.push(r.cat); g.exact += exact; g.floored += Math.floor(exact / 1e6) * 100;
     if (r.capSen != null) g.capSen = g.capSen == null ? r.capSen : Math.min(g.capSen, r.capSen);
     groups.set(key, g);
   }
   const out = [...groups.values()].map((g) => {
     const capped = g.capSen == null ? g.exact : Math.min(g.exact, g.capSen * 1e4);
-    const finalSen = program.rounding === "floor_rm" ? Math.floor(capped / 1e6) * 100 : Math.floor(capped / 1e4);
+    const finalSen = program.rounding === "floor_rm" ? Math.min(g.floored, g.capSen == null ? Infinity : Math.floor(g.capSen / 100) * 100) : Math.floor(capped / 1e4);
     return { id: g.id, cats: g.cats, rawSen: Math.round(g.exact / 1e4), capSen: g.capSen, cappedSen: Math.round(capped / 1e4), finalSen, capUse: g.capSen ? Math.min(1, g.exact / (g.capSen * 1e4)) : null };
   });
   return { tier, tierLabel: tierLabel(program.tiers[tier]), qualifierSen, cats, groups: out, totalSen: out.reduce((s, g) => s + g.finalSen, 0) };
