@@ -2,7 +2,7 @@
 // One catalogue for "Show me how" (shell/tour.js) and the header Search (shell/discovery.js): each feature has a
 // stable id, what it's for, English and Malay words people might type, where it lives, its guide, and who can use it.
 // Pure: no DOM, no Firestore. Walkthrough steps and button handlers stay in the shell; here they are only plain keys
-// (`open`: "go" = the destination hash, "shops" = the Shops pop-up, "widget" = the widget sheet, null = guide only).
+// (`open`: "go" = a hash, "page" = a standalone page, "shops" or "widget" = a sheet, null = guide only).
 // It only ever searches these static words, never anyone's records, and a query is never treated as an address.
 import { searchKey, findByName } from "./search.js";
 import { FUEL_PAGE } from "./fuel.js";
@@ -95,6 +95,11 @@ export const FEATURES = [
     need: "Your own habits, with For on you. The other person's show view only.",
     aliases: ["habits", "habit tracker", "tabiat", "rutin harian", "rutin", "kebiasaan"],
     words: "habit habits tracker wheel ring tick streak daily routine month part of me", open: "go", destination: "#habits", access: "self" },
+  { id: "chess", icon: "chess", journal: "weight", title: "Chess Replay",
+    blurb: "Paste a PGN, step through the moves and flip the board. Tap Full screen for a screenshot or Share to send a replay.",
+    need: "Anyone with the link can view the game without signing in.",
+    aliases: ["chess", "catur", "pgn"], words: "chess game replay board flip moves papan catur",
+    open: "page", destination: "/chess.html", access: "signedIn" },
   { id: "fold", icon: "fold", journal: "app", title: "Fold a card", blurb: "Hold the knob on a card's top edge to tuck it away. Tap it to open again.",
     aliases: ["lipat", "sembunyi"], words: "hide collapse tidy close card", open: null, destination: null, access: "signedIn" },
   { id: "shops", icon: "bag", journal: "app", title: "See a shop: what you buy there and what you spend", blurb: "Round button, ⋯, then Shops (or Shops in Stocky and Ledger). Pick a shop to see the items you buy there, which are cheaper elsewhere, and its spending. A petrol station shows its fuel.",

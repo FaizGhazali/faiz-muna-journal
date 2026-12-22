@@ -108,6 +108,7 @@ export function openFeature(id, origin = location.hash) {
   if (!f || !canUse(f, ctx())) { toast("That isn't available right now.", { kind: "error", ms: 4000 }); return false; }
   if (f.open === "shops") hooks.shops();
   else if (f.open === "widget") offerWidget();
+  else if (f.open === "page") location.assign(f.destination);
   else if (f.open === "go") {
     if (location.hash !== f.destination) {
       if (!hasReturn() && origin && origin !== f.destination) handOff(origin);
@@ -139,7 +140,7 @@ let sheetFrom = null; // the button that opened the guide, for focus on close
 export function openGuide(id, origin = location.hash, opener = document.activeElement) {
   const g = guideOf(id);
   if (!g || !canUse(g, ctx())) { toast("That isn't available right now.", { kind: "error", ms: 4000 }); return; }
-  const sheet = $("guideSheet"), canOpen = g.open === "go" || g.open === "shops";
+  const sheet = $("guideSheet"), canOpen = ["go", "shops", "page"].includes(g.open);
   sheetFrom = opener;
   sheet.innerHTML = `<form method="dialog" class="gsin">
     <div class="gshead"><span class="gico big" aria-hidden="true">${ico(g.icon)}</span>

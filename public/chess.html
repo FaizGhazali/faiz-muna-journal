@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#242522">
+  <meta name="robots" content="noindex">
+  <title>Chess Replay · Our Journal</title>
+  <link rel="icon" href="/favicon.svg">
+  <link rel="stylesheet" href="/features/chess/chess.css">
+  <script type="module" src="/features/chess/chessui.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <a href="/#activities" aria-label="Back to Pursuits"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></a>
+      <h1>Chess Replay</h1><span id="sample">Sample</span>
+      <button id="share"><svg viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 10.5 6.8-4m-6.8 7 6.8 4"/></svg>Share</button>
+    </header>
+    <section id="stage" aria-label="Replay">
+      <div class="player" id="top"></div>
+      <button id="board" aria-label="Chessboard, tap to hide controls"></button>
+      <div class="player" id="bottom"></div>
+    </section>
+    <div id="controls">
+      <nav id="moves" aria-label="Moves"></nav>
+      <nav class="playback" aria-label="Playback">
+        <button id="first" aria-label="Starting position"><svg viewBox="0 0 24 24"><path d="M5 5v14M19 5l-8 7 8 7"/></svg></button>
+        <button id="prev" aria-label="Previous move"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
+        <button id="play" aria-label="Play"><svg viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></svg></button>
+        <button id="next" aria-label="Next move"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
+        <button id="last" aria-label="Final position"><svg viewBox="0 0 24 24"><path d="M19 5v14M5 5l8 7-8 7"/></svg></button>
+      </nav>
+      <nav class="actions" aria-label="Game tools">
+        <button id="paste" class="primary"><svg viewBox="0 0 24 24"><rect x="8" y="3" width="8" height="4" rx="1.5"/><path d="M8 5H6q-2 0-2 2v12q0 2 2 2h12q2 0 2-2V7q0-2-2-2h-2M9 12h6m-6 4h4"/></svg>Paste PGN</button>
+        <button id="flip" aria-label="Flip board"><svg viewBox="0 0 24 24"><path d="M4 10a8 8 0 0 1 14-3l2 3m0-6v6h-6M20 14a8 8 0 0 1-14 3l-2-3m0 6v-6h6"/></svg>Flip</button>
+        <button id="full"><svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg>Full screen</button>
+      </nav>
+    </div>
+  </main>
+  <div id="hint" role="status"></div>
+  <dialog id="importDialog" aria-labelledby="importTitle">
+    <form id="importForm">
+      <div class="heading"><h2 id="importTitle">Paste PGN</h2><button type="button" aria-label="Close" data-close>×</button></div>
+      <textarea id="pgn" aria-label="PGN or moves" rows="7" placeholder="1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 …" autocapitalize="off" autocorrect="off" spellcheck="false" autofocus></textarea>
+      <p>Paste one game with or without headers. The board opens on the last move.</p>
+      <p class="error" role="alert" id="error"></p>
+      <button class="primary">Load game</button>
+    </form>
+  </dialog>
+  <dialog id="shareDialog" aria-labelledby="shareTitle">
+    <div class="heading"><h2 id="shareTitle">Share game</h2><button aria-label="Close" data-close>×</button></div>
+    <p>Anyone with the link can replay the game. It opens full screen on this move, with the same side at the bottom.</p>
+    <label><input type="checkbox" id="names" checked> Include player names and ratings</label>
+    <input type="text" aria-label="Game link" id="link" readonly>
+    <p class="error" id="copyError" role="alert"></p>
+    <div class="buttons"><button id="copy" class="primary">Copy link</button><button id="send">Share…</button></div>
+  </dialog>
+</body>
+</html>

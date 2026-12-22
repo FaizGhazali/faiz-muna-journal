@@ -5,6 +5,7 @@
 // `ico()` also takes an old emoji (EMOJI) so older saved values still draw an icon. Country flags stay emoji: they're content.
 
 const P = {
+  chess: '<path d="M8 18c0-4 4-4 5-8l-4 2-2 2-4-3 4-6 3-1V2l4 2c6 2 6 9 5 14M7 18h12l2 4H5zM9 8h.2"/>',
   eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
   sparkle: '<path d="M11 3l1.9 5.1L18 10l-5.1 1.9L11 17l-1.9-5.1L4 10l5.1-1.9z"/><path d="M19 15v5M16.5 17.5h5"/>',
   pen: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',

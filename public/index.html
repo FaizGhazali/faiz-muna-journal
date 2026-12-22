@@ -66,7 +66,7 @@ try {
 <button type="button" class="theme corner"></button>
 <div class="gate" id="loading"><p class="note">Opening your journal…</p></div>
 
-<!-- Sign in: the words and stickers, then the password, then the two other ways in. Same look on loreng.html. -->
+<!-- Sign in and guest tools. Same look on loreng.html. -->
 <div class="gate signin" id="login" hidden>
   <div class="si">
     <div class="si-hello">
@@ -92,6 +92,7 @@ try {
       <div class="si-ways">
         <button type="button" class="si-way" style="--t:var(--butter)" data-demo><span class="si-art"><svg class="ico" viewBox="0 0 24 24"><use href="#i-sparkle"/></svg></span><b>Try the demo</b><span>Sample data, nothing saved</span></button>
         <a class="si-way" style="--t:var(--sage)" href="/loreng.html"><span class="si-art" id="guestArt" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><use href="#i-yarn"/></svg></span><b>Crochet guest</b><span>Loreng Soldier, with a guest password</span></a>
+        <a class="si-way si-chess" style="--t:var(--surface)" href="/chess.html"><svg class="ico" aria-hidden="true"><use href="#i-chess"/></svg><b>Chess Replay</b><span>Paste PGN and share</span></a>
       </div>
     </div>
   </div>
@@ -892,7 +893,7 @@ try {
   </div>
   <div class="view" id="activities" hidden>
     <div id="pursuitLead"></div>
-    <nav class="chips sk-nav" aria-label="Pursuits pages"><a class="chip" href="#activities" aria-pressed="true"><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg> My list</a><a class="chip" href="#crochet" aria-pressed="false"><svg class="ico" aria-hidden="true"><use href="#i-yarn"/></svg> Crochet</a><a class="chip" href="#mastery" aria-pressed="false"><svg class="ico" aria-hidden="true"><use href="#i-star"/></svg> Mastery</a></nav>
+    <nav class="chips sk-nav" aria-label="Pursuits pages"><a class="chip" href="#activities" aria-pressed="true"><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg> My list</a><a class="chip" href="#crochet" aria-pressed="false"><svg class="ico" aria-hidden="true"><use href="#i-yarn"/></svg> Crochet</a><a class="chip" href="#mastery" aria-pressed="false"><svg class="ico" aria-hidden="true"><use href="#i-star"/></svg> Mastery</a><a class="chip" href="/chess.html"><svg class="ico" aria-hidden="true"><use href="#i-chess"/></svg> Chess</a></nav>
     <form class="panel add" id="addForm" novalidate>
       <h2><label for="addTitle">What do you want to add?</label></h2>
       <div class="addrow">

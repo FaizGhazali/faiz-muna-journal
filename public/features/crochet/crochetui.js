@@ -106,7 +106,7 @@ export function restCrochet(id, on = true, quiet = false) {
 }
 
 // ---------- the designs ----------
-const NAV = `<nav class="chips sk-nav" aria-label="Pursuits pages"><a class="chip" href="#activities" aria-pressed="false">${ico("check")} My list</a><a class="chip" href="#crochet" aria-pressed="true">${ico("yarn")} Crochet</a><a class="chip" href="#mastery" aria-pressed="false">${ico("star")} Mastery</a></nav>`; // Pursuits' own pages (the Grow tabs are above)
+const NAV = `<nav class="chips sk-nav" aria-label="Pursuits pages"><a class="chip" href="#activities" aria-pressed="false">${ico("check")} My list</a><a class="chip" href="#crochet" aria-pressed="true">${ico("yarn")} Crochet</a><a class="chip" href="#mastery" aria-pressed="false">${ico("star")} Mastery</a><a class="chip" href="/chess.html">${ico("chess")} Chess</a></nav>`; // Pursuits' own pages (the Grow tabs are above)
 
 function cardHtml(d) {
   const p = progress(d, versionId(d), mine(d).done), v = versionOf(d, versionId(d));

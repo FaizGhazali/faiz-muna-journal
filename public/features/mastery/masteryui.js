@@ -84,7 +84,7 @@ const artOf = (u) => u.art?.() || `<svg viewBox="0 0 120 120" class="ms-emblem">
 const stepArt = (u, t) => u.trackArt?.[t.id]?.() || `<svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="20" class="ms-fill"/><text x="32" y="33" class="ms-initial ms-num" text-anchor="middle" dominant-baseline="central">${u.tracks.findIndex((x) => x.id === t.id) + 1}</text></svg>`;
 
 // ---------- the list ----------
-const NAV = `<nav class="chips sk-nav" aria-label="Pursuits pages"><a class="chip" href="#activities" aria-pressed="false">${ico("check")} My list</a><a class="chip" href="#crochet" aria-pressed="false">${ico("yarn")} Crochet</a><a class="chip" href="#mastery" aria-pressed="true">${ico("star")} Mastery</a></nav>`;
+const NAV = `<nav class="chips sk-nav" aria-label="Pursuits pages"><a class="chip" href="#activities" aria-pressed="false">${ico("check")} My list</a><a class="chip" href="#crochet" aria-pressed="false">${ico("yarn")} Crochet</a><a class="chip" href="#mastery" aria-pressed="true">${ico("star")} Mastery</a><a class="chip" href="/chess.html">${ico("chess")} Chess</a></nav>`;
 const tint = (u) => `--u: var(${u.tint || "--accent"})`;
 
 function cardHtml(u) {

@@ -425,6 +425,9 @@ body:has(#loading:not([hidden])) #landing, body:has(#newpass:not([hidden])) #lan
   border: 1px solid var(--line); border-radius: var(--r); font: 400 13px/1.35 var(--body); transition: translate .25s var(--ease), border-color .2s }
 .si-way:hover { translate: 0 -2px; border-color: color-mix(in srgb, var(--ink) 30%, var(--line)) }
 .si-way b { font-size: 16px }
+.si-chess { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; flex-wrap: wrap }
+.si-chess .ico { width: 22px; height: 22px }
+.si-chess span { margin-left: auto; color: var(--muted) }
 .si-art { display: grid; place-items: center; height: 46px; margin-bottom: 4px }
 .si-art, .si-dolls { --cr-line: color-mix(in oklab, var(--ink) 55%, transparent) }
 .si-art > svg { width: auto; height: 46px; max-width: 64px }
@@ -1312,6 +1315,11 @@ a.btn.mini { font-size: 13px; font-weight: 400; padding: 4px 10px; color: var(--
 #app .view.sk-still .panel { animation: none }
 .sk-nav a.chip { flex: none; text-decoration: none; color: var(--ink); border: 1px solid var(--line) }
 .sk-nav a.chip[aria-pressed="true"] { color: var(--on-accent) }
+@media (max-width: 460px) {
+  .sk-nav[aria-label="Pursuits pages"] { gap: 5px }
+  .sk-nav[aria-label="Pursuits pages"] a.chip { flex: 1 0 auto; padding-inline: 7px }
+  .sk-nav[aria-label="Pursuits pages"] .ico { display: none }
+}
 .sk-history { margin: 1rem 0 }
 .sk-history figcaption { color: var(--muted); font-size: .9rem }
 .sk-history svg { display: block; width: 100%; max-width: 42rem }
