@@ -27,8 +27,8 @@ export function watchBedroom(db, changed) {
 export function bedroomHtml() {
   const last = [...days.values()].map(d => d.latest).filter(Boolean).sort((a, b) => b.at - a.at)[0];
   const age = last && Math.floor((Date.now() - last.at) / 60000);
-  const when = !last ? "" : age < 1 ? "just now" : age < 60 ? `${age} min ago` : new Date(last.at).toLocaleString();
-  return `<section class="room"><div><b>Bedroom</b><small>${status || (last ? age < 10 ? "Live" : "Last reading" : "Waiting for SHT31")}</small></div>
+  const when = !last ? "" : age < 1 ? "just now" : age < 60 ? `${age} min ago` : age < 24 * 60 ? `${Math.floor(age / 60)} h ago` : `${new Date(last.at).toLocaleDateString(undefined, { day: "numeric", month: "short" })}, ${new Date(last.at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}`;
+  return `<section class="room"><div><b>Bedroom</b><small>${status || (last ? age < 10 ? "Live" : "Last reading" : "No readings from the sensor yet")}</small></div>
     ${last ? `<div><strong>${last.rh.toFixed(1)}% RH · ${last.c.toFixed(1)}°C</strong><small>${esc(when)}</small></div>` : ""}</section>`;
 }
 
@@ -61,7 +61,7 @@ export function patternsHtml(ids, nameOf) {
   const table = `<table><thead><tr><th>Humidity</th>${ids.map(id => `<th>${esc(nameOf(id))}</th>`).join("")}</tr></thead>
     <tbody>${bands.map((band, i) => `<tr><th>${esc(band)}</th>${results.map(r => {
       const { mean, n } = r.groups[i];
-      return `<td>${mean == null ? "—" : `<b>${mean.toFixed(1)}/5</b><small>${n} ${n === 1 ? "night" : "nights"}</small>`}</td>`;
+      return `<td>${mean == null ? "–" : `<b>${mean.toFixed(1)}/5</b><small>${n} ${n === 1 ? "night" : "nights"}</small>`}</td>`;
     }).join("")}</tr>`).join("")}</tbody></table>`;
   return `<section class="room"><h3>Sleep &amp; environment</h3><small>Last 90 days · 10 pm – 7 am MYT</small>
     ${health === "failed" ? "Couldn’t load sleep ratings." : health === "loading" ? "Loading ratings…" : `

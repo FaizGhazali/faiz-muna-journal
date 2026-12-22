@@ -28,18 +28,22 @@ export function readCm(text) {
   return { cm: v };
 }
 
-// The fields a profile may set on a person, each checked. `born: null` is an explicit "cleared", so an old birth date
-// in config/people can't come back; anything else invalid is simply left out (never a fake 0).
+// The fields a profile may set on a person, each checked. `null` on born / cm / age / sex is an explicit "cleared"
+// (Settings → My profile, 22 Dec 2026), so an old value in config/people can't come back; anything else invalid is
+// simply left out (never a fake 0).
 function overlay(doc, id) {
   if (!isObj(doc) || doc.person !== id || !isObj(doc.profile)) return {};
   const p = doc.profile, out = {};
   const name = typeof p.name === "string" ? cleanName(p.name) : "";
   if (name) out.name = name;
-  if (Number.isInteger(p.cm) && p.cm >= CM_MIN && p.cm <= CM_MAX) out.cm = p.cm;
+  if (p.cm === null) out.cm = null;
+  else if (Number.isInteger(p.cm) && p.cm >= CM_MIN && p.cm <= CM_MAX) out.cm = p.cm;
   if (p.born === null) out.born = null;
   else if (realDay(p.born)) out.born = p.born;
-  if (Number.isInteger(p.age) && p.age >= 1 && p.age <= 120) out.age = p.age;
-  if (p.sex === "Male" || p.sex === "Female") out.sex = p.sex;
+  if (p.age === null) out.age = null;
+  else if (Number.isInteger(p.age) && p.age >= 1 && p.age <= 120) out.age = p.age;
+  if (p.sex === null) out.sex = null;
+  else if (p.sex === "Male" || p.sex === "Female") out.sex = p.sex;
   return out;
 }
 

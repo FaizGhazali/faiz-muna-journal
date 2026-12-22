@@ -92,8 +92,8 @@ export const SHORTCUTS = ["ledger", "stocky", "meals", "diary", "weight"];
 export const FAVOURITES = ["habits", "stocky", "meals", "ledger"];
 export const FAV_MAX = 3;
 export const DEFAULTS = { opening: "resume", shortcuts: ["ledger", "stocky"], favourites: ["habits", "stocky", "meals"] };
-export const OPENING_NAMES = { resume: "Where I left off", today: "Today", calendar: "Calendar", weight: "Grow Today", meals: "Meals", diary: "Dearly", stocky: "Stocky", ledger: "Ledger" };
-export const SHORTCUT_NAMES = { ledger: "Spending", stocky: "Shopping list", meals: "Meals", diary: "Dearly", weight: "Grow Today" };
+export const OPENING_NAMES = { resume: "Where I left off", today: "Today", calendar: "Calendar", weight: "Grow · My day", meals: "Meals", diary: "Dearly", stocky: "Stocky", ledger: "Ledger" };
+export const SHORTCUT_NAMES = { ledger: "Spending", stocky: "Shopping list", meals: "Meals", diary: "Dearly", weight: "Grow · My day" };
 export const FAVOURITE_NAMES = { habits: "Habits", stocky: "Shopping list", meals: "Meals", ledger: "Ledger" };
 
 const uniq = (list, allowed) => { const out = []; for (const v of Array.isArray(list) ? list : []) if (allowed.includes(v) && !out.includes(v)) out.push(v); return out; };

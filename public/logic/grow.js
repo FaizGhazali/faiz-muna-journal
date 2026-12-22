@@ -21,7 +21,7 @@ export const growTab = (view) => TAB_OF[view] || null;
 export function viewOf(hash, home) {
   const h = hash || "";
   if (h === "#today") return "today"; // the app-wide Today (decision 02), not Grow's
-  if (h === "#grow") return "grow";
+  if (h === "#grow" || h === "#next") return "grow"; // #next = the home-screen shortcut "What's next?": My day's next move card (id "next")
   if (h === "#health") return "home";
   if (h === "#baseline") return "baseline"; // Health's Baseline page (exact: no sub-pages)
   if (h === "#activities" || h === "#pursuits") return "activities";

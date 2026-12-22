@@ -11,7 +11,7 @@ export const STARTS = [
 // `intro` is the one line shown on arrival there (a toast, never a tour).
   { id: "ledger", name: "Ledger", line: "Spending, bills and cards", intro: "Add your card or a cash wallet first, then what you spent." },
   { id: "meals", name: "Meals", line: "What you eat", intro: "Pick a meal and add what was on the plate." },
-  { id: "weight", name: "Grow", line: "Weight, habits and running", intro: "Today shows your next step; Health is where weight and BMI go." },
+  { id: "weight", name: "Grow", line: "Weight, habits and running", intro: "My day shows your next step; Health is where weight and BMI go." },
   { id: "diary", name: "Dearly", line: "Your diary", intro: "Write a few lines about today. Both of you can read it; only you can change it." },
   { id: "stocky", name: "Stocky", line: "Groceries at home", intro: "Add what's at home, and what to buy goes on the list." },
 ];

@@ -100,7 +100,7 @@ async function onClick(ev) {
   if (a === "go") { sheet.close(); location.hash = b.dataset.to; }
   if (a === "install") { sheet.close(); $("install").click(); }
   if (a === "widget") { sheet.close(); offerWidget(); }
-  if (a === "tips") { try { localStorage.setItem("journal-tip-more", "0"); localStorage.removeItem("journal-foldhint"); } catch (_) {} toast("The tips will show again."); }
+  if (a === "tips") { try { localStorage.setItem("journal-tip-more", "0"); localStorage.removeItem("journal-foldhint"); localStorage.setItem("journal-foldhint-days", JSON.stringify(["asked", "asked"])); } catch (_) {} toast("The tips will show again."); }
   if (a === "signout") { sheet.close(); $("signOut").click(); }
   if (a === "exitdemo") exitDemo();
 }
@@ -112,11 +112,14 @@ async function saveProf() {
   if (!name) { profMsg = "Type the name you'd like the journal to use."; paint(); $("stName")?.focus(); return; }
   const fields = {}, profile = {};
   if (name !== was.name) profile.name = name;
-  // Optional numbers for BMI and calorie estimates: blank = leave as it is (never saved as 0).
+  // Optional numbers for BMI and calorie estimates (never saved as 0). Emptying a box, or tapping the picked sex again,
+  // clears it (null = cleared, so an older value can't come back; 22 Dec 2026).
   const cmText = String(prof.cm ?? "").trim(), ageText = String(prof.age ?? "").trim();
   if (cmText) { const c = readCm(cmText); if (c.error) { profMsg = c.error; paint(); $("stCm")?.focus(); return; } if (c.cm !== was.cm) profile.cm = c.cm; }
+  else if (was.cm != null) profile.cm = null;
   if (ageText) { const n = Number(ageText); if (!Number.isInteger(n) || n < 1 || n > 120) { profMsg = "Age is a whole number of years, 1 to 120."; paint(); $("stAge")?.focus(); return; } if (n !== was.age) profile.age = n; }
-  if (prof.sex && prof.sex !== was.sex) profile.sex = prof.sex;
+  else if (was.age != null) profile.age = null;
+  if ((prof.sex ?? null) !== (was.sex ?? null)) profile.sex = prof.sex ?? null;
   if (Object.keys(profile).length) fields.profile = profile;
   if (cleanInterest(prof.interest) !== (was.interest ?? null)) fields.interest = prof.interest;
   if (!Object.keys(fields).length) { prof = null; paint(); toast("Nothing changed."); return; }
@@ -127,14 +130,14 @@ async function saveProf() {
 function profileHtml() {
   if (!h.profile || !selfId()) return "";
   const p = h.profile.get(), start = STARTS.find((s) => s.id === p.interest);
-  if (!prof) return `<div class="st-row"><div><b>${esc(p.name || "No name yet")}</b><small>${start ? `Likes to start in ${esc(start.name)}` : "No favourite journal"} · only you can change this</small></div>
+  if (!prof) return `<div class="st-row"><div><b>${esc(p.name || "No name yet")}</b><small>${start ? `Favourite journal: ${esc(start.name)}` : "No favourite journal"} · only you can change this</small></div>
     <button type="button" class="mini" data-st="profile">Change</button></div>`;
   const busy = profBusy ? " disabled" : "";
   return `<form id="stProfile" class="st-prof" novalidate>
     <label for="stName">Your name<input id="stName" type="text" maxlength="${NAME_MAX}" autocomplete="given-name" value="${esc(prof.name)}"></label>
-    <p class="note">Where you like to start (optional)</p>
-    <div class="st-picks" role="group" aria-label="Where you like to start">${STARTS.map((s) => `<button type="button" class="chip" data-st="pint" data-k="${s.id}" aria-pressed="${prof.interest === s.id}"${busy}>${esc(s.name)}</button>`).join("")}</div>
-    <p class="note">For BMI and calorie estimates, only if you want them. ${esc(h.profile.other?.() || "The other person")} can see these too.</p>
+    <p class="note">Your favourite journal (optional). Where the app opens is under My Today.</p>
+    <div class="st-picks" role="group" aria-label="Your favourite journal">${STARTS.map((s) => `<button type="button" class="chip" data-st="pint" data-k="${s.id}" aria-pressed="${prof.interest === s.id}"${busy}>${esc(s.name)}</button>`).join("")}</div>
+    <p class="note">For BMI and calorie estimates, only if you want them; empty a box to clear it. ${esc(h.profile.other?.() || "The other person")} can see these too.</p>
     <div class="two"><label for="stCm">Height, cm<input id="stCm" type="number" inputmode="numeric" min="100" max="250" step="1" value="${esc(prof.cm)}"></label>
       <label for="stAge">Age<input id="stAge" type="number" inputmode="numeric" min="1" max="120" step="1" value="${esc(prof.age)}"></label></div>
     <div class="st-picks" role="group" aria-label="Sex, for calorie estimates">${["Female", "Male"].map((k) => `<button type="button" class="chip" data-st="psex" data-k="${k}" aria-pressed="${prof.sex === k}"${busy}>${k}</button>`).join("")}</div>

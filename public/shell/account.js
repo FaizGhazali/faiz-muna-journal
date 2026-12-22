@@ -44,16 +44,19 @@ export function choosePassword({ auth, db, pid, name, show }) {
   $("npMsg").textContent = "";
   show("newpass");
   $("np1").focus();
+  let changed = false; // the password itself is saved; only the "done" note may still need saving (22 Dec 2026)
   return new Promise((done) => {
     const form = $("newPassForm");
     form.onsubmit = async (ev) => {
       ev.preventDefault();
       const pw = $("np1").value, msg = $("npMsg");
-      msg.textContent = checkNewPassword(pw, $("np2").value, typed);
-      if (msg.textContent) return;
+      if (!changed) msg.textContent = checkNewPassword(pw, $("np2").value, typed);
+      if (msg.textContent && !changed) return;
+      if (changed) msg.textContent = "";
       $("npSave").disabled = true;
-      try {
+      if (!changed) try {
         await updatePassword(auth.currentUser, pw);
+        changed = true;
       } catch (e) {
         $("npSave").disabled = false;
         if (e.code === "auth/requires-recent-login") {
@@ -68,7 +71,18 @@ export function choosePassword({ auth, db, pid, name, show }) {
       }
       typed = "";
       const now = Date.now();
-      setDoc(doc(db, "accounts", pid), { person: pid, changed: now, updated: now }, { merge: true }).catch((e) => console.error(e));
+      // Wait for the note that the password was chosen, so a refusal doesn't bring this screen back next time unnoticed.
+      // Offline, the write waits in the local queue and never answers: after a short wait it's left to sync by itself.
+      const saved = setDoc(doc(db, "accounts", pid), { person: pid, changed: now, updated: now }, { merge: true });
+      saved.catch((e) => console.error(e)); // a late refusal after the wait: logged, the screen just shows again next time
+      try {
+        await Promise.race([saved, new Promise((r) => setTimeout(r, 4000))]);
+      } catch (e) {
+        console.error(e);
+        $("npSave").disabled = false;
+        msg.textContent = "Your new password is saved, but we couldn't note it down. Tap Save again (no need to retype).";
+        return;
+      }
       $("npSave").disabled = false;
       $("np1").value = $("np2").value = "";
       toast("Password saved. Only you know it now.");

@@ -6,9 +6,8 @@ import { $ } from "./util.js";
 export function initPassFields() {
   document.querySelectorAll("[data-eye]").forEach((b) => {
     const input = $(b.dataset.eye);
-    const set = (on) => { input.type = on ? "text" : "password"; b.setAttribute("aria-pressed", on); };
+    const set = (on) => { input.type = on ? "text" : "password"; b.setAttribute("aria-pressed", on); b.setAttribute("aria-label", on ? "Hide password" : "Show password"); };
     b.innerHTML = ico("eye");
-    b.setAttribute("aria-label", "Show password");
     b.addEventListener("pointerdown", (ev) => ev.preventDefault()); // keep the phone keyboard up
     b.addEventListener("click", () => set(input.type === "password"));
     input.form.addEventListener("submit", () => set(false));

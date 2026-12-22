@@ -206,3 +206,15 @@ test("every walkthrough in the catalogue has real steps in shell/tour.js, and on
   assert.deepEqual(steps, ["baseline", "fuel", "habits", "weigh"]);
   for (const id of ["habits", "baseline"]) assert.match(src, new RegExp(`${id}: \\["`), `${id} has a finish card`);
 });
+
+test("22 Dec 2026 entries: English and Malay find them, destinations are real, older answers unchanged", () => {
+  const cases = { tax: ["income tax", "cukai", "LHDN"], statement: ["import statement", "penyata kad"], review: ["review my day", "semak hari"],
+    weekly: ["weekly reflection", "refleksi mingguan"], chapters: ["year in review", "imbas kembali"], backup: ["backup", "sandaran"] };
+  for (const [id, qs] of Object.entries(cases)) for (const q of qs) assert.equal(searchFeatures(q, ME).hits[0]?.id, id, q);
+  assert.equal(viewOf(featureById("tax").destination, "meals"), "ledger");
+  assert.equal(viewOf(featureById("chapters").destination, "meals"), "diary");
+  for (const q of ["semak hari", "refleksi mingguan"]) assert.deepEqual(searchFeatures(q, PARTNER).hits, [], q); // personal: own view only
+  assert.equal(searchFeatures("cukai", PARTNER).hits[0]?.id, "tax"); // shared page: still found
+  const older = { card: "fold", hide: "fold", save: searchFeatures("save", ME).hits[0]?.id, find: "shops", chart: "zoom" };
+  for (const [q, id] of Object.entries(older)) assert.equal(searchFeatures(q, ME).hits[0]?.id, id, q);
+});

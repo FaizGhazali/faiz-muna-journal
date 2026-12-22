@@ -127,3 +127,12 @@ test("no profile = no calorie estimate, and a missing sex is never Male", () => 
   assert.equal(intakeRange(partial, 60, 2200), null);
   assert.equal(intakeRange({ ...partial, sex: "Female" }, 60, 2200).goal, "keep");
 });
+
+test("a cleared height, age or sex (null) hides the legacy value; a later value shows again", () => {
+  const rows = [{ id: "p1", name: "Amir", cm: 170, age: 34, sex: "Male" }];
+  const p = resolvePeople(rows, { p1: { person: "p1", profile: { cm: null, age: null, sex: null } } }).people[0];
+  assert.equal("cm" in p || "age" in p || "sex" in p, false);
+  assert.equal(p.name, "Amir");
+  const q = resolvePeople(rows, { p1: { person: "p1", profile: { cm: 168, age: null, sex: "Male" } } }).people[0];
+  assert.deepEqual([q.cm, "age" in q, q.sex], [168, false, "Male"]);
+});

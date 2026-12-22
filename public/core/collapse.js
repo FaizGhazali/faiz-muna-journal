@@ -3,7 +3,7 @@
 // Which cards are folded is kept per device in localStorage "journal-folded". A tutorial card explains it
 // until the person ticks "Got it" ("journal-foldhint").
 // Cards are often redrawn with innerHTML, so a MutationObserver puts the button and the folded state back.
-import { $ } from "./util.js";
+import { $, today } from "./util.js";
 
 const CARDS = "#app .view .panel, #app .person";
 const HOLD_MS = 550;
@@ -154,10 +154,17 @@ export function initCollapse() {
 }
 
 // ---------- the tutorial card ----------
+// Not on the first visits (decided 22 Dec 2026: on day one it pushed every journal's own content below the fold):
+// it waits until the app has been opened on HINT_DAY different days on this device ("journal-foldhint-days").
+const HINT_DAY = 3;
 function initHint() {
   const h = $("foldHint");
   if (!h) return;
   if (store.get("journal-foldhint", false)) { h.remove(); return; }
+  const seen = store.get("journal-foldhint-days", []), now = today();
+  const days = seen.includes(now) ? seen : [...seen, now].slice(-HINT_DAY);
+  if (days !== seen) store.set("journal-foldhint-days", days);
+  if (days.length < HINT_DAY) return;
   h.hidden = false;
   $("foldGot").addEventListener("change", (ev) => {
     if (!ev.target.checked) return;

@@ -140,3 +140,15 @@ test("trendScale: whole-kg lines, never squashed to a small wobble", () => {
   const big = trendScale([60, 75]); assert.equal(big.ticks.every((t) => t % 2 === 0), true); // every 2 kg past 6 kg
   assert.ok(big.lo <= 60 && big.hi >= 75);
 });
+
+test("every home-screen shortcut opens a real page, not the saved home (22 Dec 2026: #next fell through)", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const m = JSON.parse(await readFile(new URL("../public/manifest.webmanifest", import.meta.url), "utf8"));
+  const OVER_LAST_PAGE = new Set(["#idea"]); // opens the brain-dump sheet over whatever page was last open, by design
+  for (const s of m.shortcuts) {
+    const hash = new URL(s.url, "https://x").hash;
+    if (OVER_LAST_PAGE.has(hash)) continue;
+    assert.notEqual(viewOf(hash, "__home__"), "__home__", `${s.name} (${hash}) has no page`);
+  }
+  assert.equal(viewOf("#next", "meals"), "grow");
+});
