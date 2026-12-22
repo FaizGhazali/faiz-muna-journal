@@ -105,3 +105,32 @@ test("importing again after deleting the meal reuses the saved set and foods", a
   // A really different plate is still its own set.
   assert.equal(presetsFrom(file(row("Grilled chicken"), row("Papaya")), foods, sets, id).sets.length, 1);
 });
+
+test("a deleted meal imported again with reworded foods offers its old set", async () => {
+  const { presetsFrom, presetWrites } = await import("../public/logic/mealcsv.js");
+  const file = (name, time = "13:00", type = "lunch") => parse(`${header}\n2026-12-20,${time},${type},${name},100,150,10,10,5`);
+  let n = 0;
+  const id = () => "n" + n++;
+  const first = presetsFrom(file("Ayam goreng"), [], [], id, 1);
+  const foods = first.foods.map(f => ({ id: f.id, ...f.body })), sets = first.sets.map(s => ({ id: s.id, ...s.body, serves: 2 }));
+  const again = (entries, saved = sets, ids = []) => presetsFrom(entries, foods, saved, id, 9, ids);
+
+  const plan = again(file("Fried chicken", "13:30")); // another time, same meal
+  assert.equal(plan.sets[0].was.id, sets[0].id);
+  const up = presetWrites(plan);
+  assert.deepEqual([up.sets.length, up.added, up.updated, up.sets[0].id], [1, 0, 1, sets[0].id]);
+  const { name, created, updated, serves, items } = up.sets[0].body;
+  assert.deepEqual([name, created, updated, serves, items[0].food], ["Fried chicken", 1, 9, 2, plan.foods[0].id]);
+  assert.equal("id" in up.sets[0].body, false);
+  const key = plan.sets[0].id;
+  assert.equal(presetWrites(plan, { [key]: "keep" }).sets.length, 0);
+  assert.equal(presetWrites(plan, { [key]: "new" }).sets[0].id, key);
+  // The family's own name for the set stays.
+  assert.equal(again(file("Fried chicken"), [{ ...sets[0], name: "My lunch" }]).sets[0].was.body.name, "My lunch");
+  // Not offered: the first meal is still in the log, another meal type, or a set with no link.
+  assert.equal(again(file("Fried chicken", "13:30"), sets, [sets[0].csvMeal]).sets[0].was, undefined);
+  assert.equal(again(file("Fried chicken", "19:00", "dinner")).sets[0].was, undefined);
+  assert.equal(again(file("Fried chicken"), sets.map(({ csvMeal, ...s }) => s)).sets[0].was, undefined);
+  // Not offered while another meal in the file still uses that set.
+  assert.equal(again([...file("Fried chicken"), ...file("Ayam goreng", "20:00", "dinner")]).sets[0].was, undefined);
+});

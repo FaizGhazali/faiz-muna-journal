@@ -110,7 +110,10 @@ const SET_NAME_MAX = 60, FOOD_NAME_MAX = 60; // FOOD_NAME_MAX = where readFood()
 // One set per distinct plate, offered at that meal. A set already saved with the same foods (any order or grams) or
 // the same name is reused, never saved again. newId() gives a doc id, called once per new doc, so the caller can keep
 // the plan for a retry. Returns { foods, sets, reused (names of saved sets), foodOf (name key → id), bad (names) }.
-export function presetsFrom(entries, library, savedSets, newId, now = Date.now()) {
+// A set remembers the meal it came from (csvMeal). When that meal was deleted and one comes in for the same person,
+// day and meal with other foods (an AI reworded them), the new set carries `was` = { id, name, body }: the saved set and
+// what it becomes if the person says "update that set". mealIds = every meal id already in the log.
+export function presetsFrom(entries, library, savedSets, newId, now = Date.now(), mealIds = []) {
   const foodOf = new Map();
   const know = (name, id) => { const k = nameKey(name); if (k && !foodOf.has(k)) foodOf.set(k, id); };
   for (const f of library) know(f.name, f.id);
@@ -118,11 +121,12 @@ export function presetsFrom(entries, library, savedSets, newId, now = Date.now()
   // Two library foods with one name count as the same food when plates are compared.
   const same = new Map(library.map(f => [f.id, foodOf.get(nameKey(f.name)) || f.id]));
   const plateKey = items => [...new Set(items.map(x => same.get(x.food) || x.food))].sort().join("|");
-  const foods = [], sets = [], bad = [], reused = new Set();
-  const plates = new Map(), names = new Map(); // key → the saved set's name, or null for one this file adds
+  const foods = [], sets = [], bad = [], reused = new Map();
+  const logged = new Set(mealIds), claimed = new Set();
+  const plates = new Map(), names = new Map(); // key → the saved set, or null for one this file adds
   for (const s of savedSets) {
-    if (s.items?.length) plates.set(plateKey(s.items), s.name);
-    names.set(nameKey(s.name), s.name);
+    if (s.items?.length) plates.set(plateKey(s.items), s);
+    names.set(nameKey(s.name), s);
   }
   for (const { body } of entries) for (const it of body.items) {
     const k = nameKey(it.name);
@@ -136,20 +140,45 @@ export function presetsFrom(entries, library, savedSets, newId, now = Date.now()
     foods.push({ id, body: { ...food, from: "csv", csvName: it.name, created: now, updated: now } });
     foodOf.set(k, id);
   }
-  for (const { body } of entries) {
+  for (const { id: mealId, body } of entries) {
     const items = body.items.map(it => ({ food: foodOf.get(nameKey(it.name)), g: it.g }));
     if (items.some(x => !x.food)) continue;
     const name = (body.items.length === 1 ? body.items[0].name : body.name).slice(0, SET_NAME_MAX).trim();
     const pk = plateKey(items), nk = nameKey(name);
     if (plates.has(pk) || names.has(nk)) {
       const old = plates.get(pk) || names.get(nk);
-      if (old) reused.add(old);
+      if (old) reused.set(old.id, old.name);
       continue;
     }
     plates.set(pk, null); names.set(nk, null);
-    sets.push({ id: newId(), body: { name, items, slots: [body.slot], from: "csv", created: now, updated: now } });
+    const set = { id: newId(), body: { name, items, slots: [body.slot], from: "csv", csvMeal: mealId, csvName: name, created: now, updated: now } };
+    const old = !logged.has(mealId) && savedSets.filter(s => s.csvMeal && !claimed.has(s.id) && !logged.has(s.csvMeal) && slotKey(s.csvMeal) === slotKey(mealId))
+      .sort((a, b) => (b.csvMeal === mealId) - (a.csvMeal === mealId))[0];
+    if (old) {
+      claimed.add(old.id);
+      const { id, ...rest } = old;
+      // A name the family gave the set stays; the CSV's own name follows the new foods.
+      set.was = { id, name: old.name, body: { ...rest, name: old.name === old.csvName ? name : old.name, items, csvMeal: mealId, csvName: name, updated: now } };
+    }
+    sets.push(set);
   }
-  return { foods, sets, reused: [...reused], foodOf, bad };
+  // A saved set another meal in this file still uses as it is isn't offered for updating.
+  for (const s of sets) if (s.was && reused.has(s.was.id)) delete s.was;
+  return { foods, sets, reused: [...reused.values()], foodOf, bad };
+}
+
+const slotKey = id => id.slice(0, id.lastIndexOf("-")); // a CSV meal id without its time
+
+// The library docs to write. choices[set id] = "update" (default) | "keep" | "new", for the sets that carry `was`.
+export function presetWrites(plan, choices = {}) {
+  const sets = [];
+  let added = 0, updated = 0;
+  for (const s of plan.sets) {
+    const pick = s.was ? choices[s.id] || "update" : "new";
+    if (pick === "new") { sets.push({ id: s.id, body: s.body }); added++; }
+    else if (pick === "update") { sets.push({ id: s.was.id, body: s.was.body }); updated++; }
+  }
+  return { foods: plan.foods, sets, added, updated };
 }
 
 // The meals pointing at the library foods, so usual grams are learned from imports too.
@@ -158,7 +187,7 @@ export const linkFoods = (entries, foodOf) => entries.map(e => ({ ...e, body: { 
   items: e.body.items.map(it => ({ ...it, food: foodOf.get(nameKey(it.name)) || it.food })) } }));
 
 // Firestore requires all reads before writes, including on a transaction retry.
-// extra = [{ ref, body }] new library docs (fresh ids) written in the same transaction.
+// extra = [{ ref, body }] library docs (new, or a set being updated) written in the same transaction.
 export async function saveNewMeals(tx, entries, ref, extra = []) {
   const refs = entries.map(e => ref(e.id));
   const snapshots = await Promise.all(refs.map(r => tx.get(r)));

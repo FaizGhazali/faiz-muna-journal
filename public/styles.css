@@ -3838,6 +3838,11 @@ details > summary, .dy-fail summary, .sk-part summary, .sh-fold summary, .cal-mo
 .mp-keep input { flex: none; width: 22px; height: 22px; margin: 0 }
 .mp-keep span { min-width: 0; overflow-wrap: anywhere }
 .mp-keep small { display: block; margin-top: 4px }
+.mp-same { min-width: 0; margin: 0; padding: 10px 14px 6px; border: 1px solid var(--line); border-radius: var(--r-ctl) }
+.mp-same legend { float: left; width: 100%; padding: 0; font-weight: 700; font-size: 14px; overflow-wrap: anywhere }
+.mp-same .mp-keep { clear: both; padding: 6px 0 }
+.mp-same small { color: var(--muted) }
+.mp-same:disabled { opacity: .55 }
 .mp-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr)); gap: 10px }
 .mp-actions button { min-height: 48px }
 .mp-days { display: grid; gap: 8px }

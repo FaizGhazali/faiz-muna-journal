@@ -313,9 +313,9 @@ async function save() {
   const out = e.kind === "food" ? readFoodDraft(e.d, data().foods, e.ref.id) : readSetDraft(e.d, data().sets, e.ref.id, e.pregnancyDish);
   if (out.error) { say(out.error); return; }
   const { fields } = out, now = Date.now();
-  // The name a CSV gave this food, so importing it again still finds it after a rename.
-  const csvName = e.kind === "food" && listOf("food").find((x) => x.id === e.id)?.csvName;
-  if (csvName) fields.csvName = csvName;
+  // The name a CSV gave it (and the meal a set came from), so importing again still finds it after an edit.
+  const was = e.id && listOf(e.kind).find((x) => x.id === e.id);
+  for (const k of ["csvName", "csvMeal"]) if (was?.[k]) fields[k] = was[k];
   e.created = e.created || listOf(e.kind).find((x) => x.id === e.id)?.created || now;
   e.saving = true; say("Saving…"); showState();
   const ok = e.kind === "set" ? `Saved "${fields.name}".` : e.id ? `Saved ${fields.name}.` : `Added ${fields.name}.`;

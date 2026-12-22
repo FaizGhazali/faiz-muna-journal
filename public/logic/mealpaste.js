@@ -18,12 +18,13 @@ export function reviewOf(entries, existingIds) {
 
 export const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-/** kcal 0 = not known (leave it out). sets / foods = library docs saved for next time. */
-export function receiptText({ saved = 0, skipped = 0, kcal = 0, sets = 0, foods = 0 } = {}) {
+/** kcal 0 = not known (leave it out). sets / foods = library docs saved for next time; updated = saved sets changed. */
+export function receiptText({ saved = 0, skipped = 0, kcal = 0, sets = 0, foods = 0, updated = 0 } = {}) {
   const parts = saved
     ? [`${plural(saved, "meal")} saved`, kcal && `${Math.round(kcal).toLocaleString("en-US")} kcal`, skipped && `${skipped} already in your log`]
     : ["No new meals: already in your log"];
   const extra = [sets && plural(sets, "meal set"), foods && plural(foods, "food")].filter(Boolean).join(" and ");
   if (extra) parts.push(`${extra} saved for next time`);
+  if (updated) parts.push(`${plural(updated, "meal set")} updated`);
   return parts.filter(Boolean).join(" · ");
 }

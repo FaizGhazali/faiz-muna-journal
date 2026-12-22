@@ -7,7 +7,7 @@ import { backAction } from "../../core/returnto.js";
 import { selfId } from "../../core/owner.js";
 import { $, esc, parse, today } from "../../core/util.js";
 import { SLOTS, total } from "../../logic/meals.js";
-import { parseMeals, pastedCsv, presetsFrom, linkFoods, saveNewMeals } from "../../logic/mealcsv.js";
+import { parseMeals, pastedCsv, presetsFrom, presetWrites, linkFoods, saveNewMeals } from "../../logic/mealcsv.js";
 import { reviewOf, receiptText, plural } from "../../logic/mealpaste.js";
 
 const FILE_MAX = 256 * 1024;
@@ -95,7 +95,9 @@ function build() {
   });
   box.addEventListener("change", ev => {
     if (ev.target.id === "mpFile") readFile(ev.target);
+    else if (ev.target.dataset.mpSet) review.choices[ev.target.dataset.mpSet] = ev.target.value;
     else if (ev.target.id === "mpKeep") {
+      box.querySelectorAll(".mp-same").forEach(f => { f.disabled = !ev.target.checked; });
       review.keep = ev.target.checked;
       const only = box.querySelector('[data-mp="save"]');
       if (only && !review.fresh.length) only.disabled = !review.keep;
@@ -145,6 +147,9 @@ function pasteHtml() {
     </details>`;
 }
 
+// The foods of a set as the pasted file names them, in the set's order.
+const setFoods = s => review.entries.find(e => e.id === s.body.csvMeal).body.items.map(it => `${it.name} ${it.g} g`);
+
 function reviewHtml() {
   const { entries, fresh, skipped, plan } = review;
   const isNew = new Set(fresh.map(e => e.id));
@@ -158,15 +163,27 @@ function reviewHtml() {
       ${body.items.length > 1 ? `<p class="mp-sum">Total ${t.kcal} kcal · ${t.carb} g carbs · ${t.protein} g protein · ${t.fat} g fat</p>` : ""}
     </li>`;
   }).join("");
-  const counted = [plan.sets.length && plural(plan.sets.length, "meal set"), plan.foods.length && plural(plan.foods.length, "new food")].filter(Boolean).join(" and ");
-  const names = [...plan.sets, ...plan.foods].map(x => esc(x.body.name));
+  const brandNew = plan.sets.filter(s => !s.was);
+  const counted = [brandNew.length && plural(brandNew.length, "meal set"), plan.foods.length && plural(plan.foods.length, "new food")].filter(Boolean).join(" and ");
+  const names = [...brandNew, ...plan.foods].map(x => esc(x.body.name));
   const keep = nPre ? `<label class="mp-keep"><input type="checkbox" id="mpKeep"${review.keep ? " checked" : ""}${saving ? " disabled" : ""}>
-      <span>Save for next time: ${counted}<small>${[...new Set(names)].join(" · ")}</small></span></label>` : "";
+      <span>Save for next time${counted ? ": " + counted : ""}<small>${[...new Set(names)].join(" · ")}</small></span></label>` : "";
+  const same = plan.sets.filter(s => s.was).map(s => {
+    const now = review.choices[s.id] || "update";
+    const opt = (v, title, sub) => `<label class="mp-keep"><input type="radio" name="mpSet-${s.id}" data-mp-set="${s.id}" value="${v}"${now === v ? " checked" : ""}>
+      <span>${title}<small>${sub}</small></span></label>`;
+    return `<fieldset class="mp-same"${saving || !review.keep ? " disabled" : ""}>
+      <legend>You saved a set from this meal before: ${esc(s.was.name)}</legend>
+      ${opt("update", "Update that set", "It gets these foods: " + setFoods(s).map(esc).join(", "))}
+      ${opt("keep", "Keep it as it is", "Your meal is logged, the set doesn't change")}
+      ${opt("new", "Save as a new set", "For when it's a different meal")}</fieldset>`;
+  }).join("");
   const label = saving ? "Saving…" : fresh.length ? `Save ${plural(fresh.length, "meal")}` : "Save meal sets";
   return `${head("Review meals")}
     <p class="mp-for">For ${esc(nameOf(pid))} · ${fresh.length} new · ${skipped.length} already in your log</p>
     <ul class="mp-meals">${meals}</ul>
     ${keep}
+    ${same}
     ${plan.reused.length ? `<p class="mp-note">Already in your meal sets, so not saved again: ${plan.reused.map(esc).join(" · ")}.</p>` : ""}
     ${plan.bad.length ? `<p class="mp-note">Not saved as foods (numbers too high per 100 g): ${plan.bad.map(esc).join(", ")}.</p>` : ""}
     ${!fresh.length && !nPre ? '<p class="mp-note">Nothing to save: these meals are already in your log.</p>' : ""}
@@ -198,8 +215,8 @@ function check() {
   catch (e) { return refuse(e.message); }
   const { fresh, skipped, days } = reviewOf(entries, data.meals.map(m => m.id));
   // Preset ids are made once, here, so a retry writes the same docs.
-  const plan = presetsFrom(entries, data.foods, data.sets, () => doc(ctx.foodsCol).id);
-  review = { entries, fresh, skipped, days, plan, keep: true };
+  const plan = presetsFrom(entries, data.foods, data.sets, () => doc(ctx.foodsCol).id, Date.now(), data.meals.map(m => m.id));
+  review = { entries, fresh, skipped, days, plan, keep: true, choices: {} };
   step = "review";
   error = "";
   draw();
@@ -232,7 +249,7 @@ async function readFile(input) {
 
 async function save() {
   if (saving || step !== "review") return;
-  const { entries, fresh, plan, days, keep } = review;
+  const { entries, fresh, plan, days, keep } = review, lib = presetWrites(plan, review.choices);
   if (selfId() !== pid || ctx.who() !== pid) {
     step = "paste";
     shut();
@@ -252,7 +269,7 @@ async function save() {
   let n;
   try {
     const extra = keep ? [...plan.foods.map(f => ({ ref: doc(ctx.foodsCol, f.id), body: f.body })),
-      ...plan.sets.map(s => ({ ref: doc(ctx.setsCol, s.id), body: s.body }))] : [];
+      ...lib.sets.map(s => ({ ref: doc(ctx.setsCol, s.id), body: s.body }))] : [];
     const meals = keep ? linkFoods(fresh, plan.foodOf) : fresh;
     n = await runTransaction(ctx.db, tx => saveNewMeals(tx, meals, id => doc(ctx.mealsCol, id), extra));
   } catch (e) {
@@ -269,7 +286,7 @@ async function save() {
   saving = false;
   const message = receiptText({ saved: n, skipped: entries.length - n,
     kcal: n === fresh.length ? days.reduce((sum, d) => sum + d.kcal, 0) : 0, // another phone got in first: the total is unknown
-    sets: keep ? plan.sets.length : 0, foods: keep ? plan.foods.length : 0 });
+    sets: keep ? lib.added : 0, updated: keep ? lib.updated : 0, foods: keep ? plan.foods.length : 0 });
   // Closed meanwhile, or now showing someone else: say what happened, don't move the page.
   const stay = mine !== session || ctx.who() !== owner;
   if (!stay && n && days.length > 1) {
