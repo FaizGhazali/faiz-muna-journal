@@ -9,6 +9,7 @@ import { toast } from "../../core/toast.js";
 import { SYSTEM_CATEGORIES, rm, shortDate, cycleOf, cycleForTxn, lastStatement, toSen, computeRebate, rebateSnapshot, programFor } from "../../logic/ledger.js";
 import { pageLines, parseStatement, parsePasted, checkTotals, reconcile, tally, candidates, suggestPattern, parseSheet, sheetDupes, txnOrigin, copyOf } from "../../logic/ledgerimport.js";
 import { parseCimbCsv, csvCandidates, csvMissing } from "../../logic/cimbcsv.js";
+import { parsePbbCsv } from "../../logic/pbbcsv.js";
 import { importAccounts, importTypes, importTarget, statementProblem } from "../../logic/importtargets.js";
 import { ico } from "../../core/icons.js";
 
@@ -36,7 +37,14 @@ const sources = {
       pdf: { format: "PDF", icon: "file", label: "Statement PDF", hint: "Check the monthly statement and close this card's cycle with its rebate.",
         accept: "application/pdf,.pdf", matches: (f) => /\.pdf$/i.test(f.name) || f.type === "application/pdf", read: () => openPdf("") },
       csv: { format: "CSV", icon: "note", label: "Clicks history CSV", hint: "Fill in payments and purchases so far. Nothing is closed.",
-        accept: ".csv,text/csv", matches: (f) => /\.csv$/i.test(f.name) || /csv/i.test(f.type), read: () => openCsv() },
+        accept: ".csv,text/csv", matches: (f) => /\.csv$/i.test(f.name) || /csv/i.test(f.type), read: () => openCsv(CSV_KINDS.clicks) },
+    },
+  },
+  pbb: {
+    name: "Public Bank", icon: "card", about: "Transaction CSV from PBe", keywords: "public bank pbb pbe mastercard visa credit card csv statement",
+    readers: {
+      csv: { format: "CSV", icon: "note", label: "Transaction CSV", hint: "Fill in payments and purchases from PBe's Statement.csv. Nothing is closed.",
+        accept: ".csv,text/csv", matches: (f) => /\.csv$/i.test(f.name) || /csv/i.test(f.type), read: () => openCsv(CSV_KINDS.pbb) },
     },
   },
   setel: {
@@ -46,6 +54,17 @@ const sources = {
         accept: "application/zip,.zip", matches: isZip, read: () => openZip("") },
     },
   },
+};
+// The CSVs that fill in spending without closing a statement: how each is read and named.
+const CSV_KINDS = {
+  clicks: { parse: parseCimbCsv, label: "Clicks history", via: "clicks_csv",
+    notIt: "This isn't a CIMB Clicks history CSV. In Clicks, open the card's transactions and download them as CSV.",
+    about: "Clicks CSVs don't name the card",
+    note: "This only fills in spending. The statement PDF still closes the month and works out the rebate, and it matches these instead of adding them twice." },
+  pbb: { parse: parsePbbCsv, label: "Public Bank CSV", via: "pbb_csv",
+    notIt: "This isn't a Public Bank transaction CSV. In PBe, open the card's transactions and download them as CSV.",
+    about: "Checked against the card's last four digits",
+    note: "This only fills in spending: no statement is closed and no rebate is worked out. Importing the same file again matches these instead of adding them twice." },
 };
 const STEPS = ["Merchant", "Account", "File type"];
 const KIND = { credit_card: "Credit card", debit: "Debit card" };
@@ -74,7 +93,7 @@ function directory() {
         <span>${source.name}<small>${source.about}</small></span>
         ${ico("next")}
       </button>`).join("")}
-    <p id="liEmpty" role="status" hidden>No matching provider. Try CIMB, Setel, PDF, CSV or ZIP.</p>`;
+    <p id="liEmpty" role="status" hidden>No matching provider. Try CIMB, Public Bank, Setel, PDF, CSV or ZIP.</p>`;
 }
 
 const ownerName = (a) => ctx.people().find((p) => p.id === a.owner)?.name ?? "Household";
@@ -88,8 +107,9 @@ function accountList(source) {
   if (st === "pending" && !ctx.accounts().length) return `<div class="li-empty" role="status"><p>Loading your cards…</p></div>`;
   if (st === "failed" && !ctx.accounts().length) return `<div class="li-empty" role="status"><p>Your cards couldn't be loaded.</p><div class="actions"><button type="button" data-lretry>Try again</button></div></div>`;
   const rows = importAccounts(imp.source, ctx.accounts(), ctx.programs(), imp.hint);
+  const bank = sources[imp.source]?.name ?? "";
   if (!rows.length) {
-    const need = imp.source === "setel" ? "Setel needs the card you paid with, with its last four digits saved." : "CIMB needs an active credit card issued by CIMB.";
+    const need = imp.source === "setel" ? "Setel needs the card you paid with, with its last four digits saved." : `${bank} needs an active credit card issued by ${bank}.`;
     return `<div class="li-empty" role="status"><p>No card fits this import. ${need}</p><p><a href="#ledger/accounts">Add or fix a card on Accounts</a></p></div>`;
   }
   const seen = new Map();
@@ -101,12 +121,12 @@ function accountList(source) {
   const sure = rows.filter((x) => !x.unverified), other = rows.filter((x) => x.unverified);
   return `<h3>Which account is it for?</h3>
     ${sure.map(row).join("")}
-    ${other.length ? `<h4 class="li-group">Other cards · choose only if issued by CIMB</h4>${other.map(row).join("")}` : ""}
+    ${other.length ? `<h4 class="li-group">Other cards · choose only if issued by ${esc(bank)}</h4>${other.map(row).join("")}` : ""}
     ${[...seen.values()].some((n) => n > 1) ? `<p class="note">Two cards have the same name. Give them different nicknames on Accounts to tell them apart.</p>` : ""}`;
 }
 
 function fileOptions(a) {
-  const types = importTypes(imp.source, a), files = Object.entries(sources[imp.source].readers).filter(([k]) => types.includes(k));
+  const types = importTypes(imp.source, a, ctx.programs()), files = Object.entries(sources[imp.source].readers).filter(([k]) => types.includes(k));
   return `<h3>Which file?</h3>
     <div class="li-files">${files.map(([key, file]) => `
       <label class="lway lfile"><b>${ico(file.icon)} ${file.label}</b><span>${file.hint}</span>
@@ -161,8 +181,8 @@ const picked = () => ctx.accounts().find((a) => a.id === imp?.account) ?? null;
 // Never another card.
 function account() {
   if (!imp?.account) return null;
-  const a = imp.reader ? importTarget(imp, ctx.accounts()) : picked();
-  return a && importTypes(imp.source, a).length && sig(a) === imp.sig ? a : null;
+  const a = imp.reader ? importTarget(imp, ctx.accounts(), ctx.programs()) : picked();
+  return a && importTypes(imp.source, a, ctx.programs()).length && sig(a) === imp.sig ? a : null;
 }
 function lost() {
   setup({ source: imp.source }, "That card changed or was archived, so nothing was saved. Choose the account again.");
@@ -201,7 +221,7 @@ function render() {
       ${n === 0 ? directory() : n === 1 ? accountList() : fileOptions(a)}
       <p class="msg" id="liMsg" aria-live="polite">${esc(imp.msg)}</p>
       ${n === 2 && imp.source === "setel" && selfId() ? `<div class="lsetelpw">${passHtml(selfId(), { editing: imp.pwEdit })}</div>` : ""}
-      ${n === 2 && importTypes(imp.source, a).includes("paste") ? `
+      ${n === 2 && importTypes(imp.source, a, ctx.programs()).includes("paste") ? `
       <details class="lpaste"${imp.paste ? " open" : ""}><summary>No PDF, or it won't read? Paste the lines</summary>
         <p class="note">One item per line: posted date, date, shop, amount. For example <code>21/10/2026, 18/10/2026, ECONSAVE SETIA ALAM, 111.20</code>. Write credits as <code>34.50 CR</code>.</p>
         <div class="two">
@@ -212,7 +232,7 @@ function render() {
         <label>Lines<textarea id="liPaste" rows="6" spellcheck="false">${esc(imp.pText ?? "")}</textarea></label>
         <div class="actions"><button type="button" id="liPasteGo">Check these lines</button></div>
       </details>` : ""}
-      ${n === 2 && importTypes(imp.source, a).includes("sheet") ? `
+      ${n === 2 && importTypes(imp.source, a, ctx.programs()).includes("sheet") ? `
       <details class="lpaste"${imp.sheet ? " open" : ""}><summary>Bring in history from a spreadsheet (one-time)</summary>
         <p class="note">In Google Sheets, open your tracker tab, select everything (Ctrl + A, or ⌘ + A), copy it and paste it here. Ledger finds the table with Date, Merchant and Amount (Posted date, Category and Notes are used if they're there), skips anything it already has, and adds the rest to ${esc(cardLabel(a))}.</p>
         <div class="lbl mwho"><span>Spent by</span><div class="seg">${ctx.people().map((q) => `<input type="radio" name="liSheetWho" id="lsw-${q.id}" value="${q.id}"${q.id === (imp.sheetWho ?? ctx.me()) ? " checked" : ""}><label for="lsw-${q.id}">${esc(q.name)}</label>`).join("")}</div></div>
@@ -228,7 +248,7 @@ function render() {
     host.innerHTML = `${top}<div class="lwarn li-blocked" role="alert">
       <p>${imp.problem === "mixed"
         ? `This statement has lines for more than one card (${ends.map((x) => `··${esc(x)}`).join(", ")}). One closing balance can't be split between cards, so nothing from it is saved.`
-        : `This statement is for card ··${esc(ends[0] ?? "")}, not ${esc(cardLabel(a))}. Nothing was saved.`}</p>
+        : `${p.csv ? "This file" : "This statement"} is for card ··${esc(ends[0] ?? "")}, not ${esc(cardLabel(a))}. Nothing was saved.`}</p>
       <div class="actions"><button type="button" class="primary" id="liChoose">Choose another account</button><button type="button" id="liCancel">Close</button></div></div>`;
     return;
   }
@@ -302,25 +322,28 @@ function readPasted() {
   review(parsed);
 }
 
-// ---------- CIMB Clicks CSV (logic/cimbcsv.js) ----------
-async function openCsv() {
+// ---------- CSVs that fill in spending: CIMB Clicks (logic/cimbcsv.js), Public Bank (logic/pbbcsv.js) ----------
+async function openCsv(kind) {
   const run = imp, file = run?.file; if (!file) return;
   if (!account()) return lost();
   imp.step = "reading"; imp.msg = ""; render();
   let parsed;
-  try { parsed = parseCimbCsv(await file.text(), ctx.aliases()); } catch (_) { parsed = { found: false, rows: [] }; }
+  try { parsed = kind.parse(await file.text(), ctx.aliases()); } catch (_) { parsed = { found: false, rows: [] }; }
   if (imp !== run) return;
   if (!parsed.rows.length) {
     imp.step = "pick";
-    imp.msg = parsed.found ? "This CSV has no lines in it." : "This isn't a CIMB Clicks history CSV. In Clicks, open the card's transactions and download them as CSV.";
+    imp.msg = parsed.found ? "This CSV has no lines in it." : kind.notIt;
     return render();
   }
   const a = account(); if (!a) return lost();
+  // A CSV that names its card (Public Bank) is refused whole when it's another card's.
+  const problem = statementProblem(a, parsed);
+  if (problem) { Object.assign(imp, { step: "blocked", problem, parsed: { ...parsed, csv: kind }, msg: "" }); return render(); }
   const logged = csvCandidates(ctx.txns(), a.id, parsed);
   const res = csvMissing(reconcile(parsed.rows, logged, { rules: ctx.aliases(), start: parsed.from }), parsed);
   const pick = res.map((x) => ({ on: x.kind !== "missing", cat: x.kind === "category" ? (x.txn.cat === "other" ? x.suggest : x.txn.cat) : x.cat ?? x.txn?.cat ?? "other" }));
   const owner = ctx.people().some((p) => p.id === a.owner) ? a.owner : ctx.me();
-  Object.assign(imp, { step: "review", parsed: { ...parsed, csv: true }, res, pick, ids: [], cycle: null, spentBy: owner, again: false, msg: "" });
+  Object.assign(imp, { step: "review", parsed: { ...parsed, csv: kind }, res, pick, ids: [], cycle: null, spentBy: owner, again: false, msg: "" });
   render();
 }
 
@@ -379,7 +402,7 @@ function renderReview(top) {
 function originText(t) {
   const who = ctx.people().find((p) => p.id === t.spentBy)?.name;
   return {
-    typed: who ? `typed by ${who}` : "typed", setel: "from the Setel import", clicks: "from a Clicks CSV",
+    typed: who ? `typed by ${who}` : "typed", setel: "from the Setel import", clicks: "from a Clicks CSV", pbb: "from a Public Bank CSV",
     statement: "from a statement", sheet: "from a spreadsheet",
   }[txnOrigin(t)];
 }
@@ -417,13 +440,13 @@ function renderCsvReview(top) {
   const spent = p.rows.reduce((s, r) => s + (r.amountSen > 0 ? r.amountSen : 0), 0), paid = p.rows.reduce((s, r) => s + (r.amountSen < 0 ? -r.amountSen : 0), 0);
   const fresh = imp.res.some((x) => x.kind !== "matched");
   $("ledgerImport").innerHTML = `${top}
-    <p class="lcycle">Clicks history · ${shortDate(p.from)} – ${shortDate(p.to)}</p>
+    <p class="lcycle">${esc(p.csv.label)} · ${shortDate(p.from)} – ${shortDate(p.to)}</p>
     <dl class="dy-stats lsum">
       <div><dt>Spent</dt><dd>${rm(spent)}</dd></div>
       <div><dt>Paid in</dt><dd>${rm(paid)}</dd></div>
       <div><dt>Lines</dt><dd>${p.rows.length}</dd></div>
     </dl>
-    <p class="note">Clicks CSVs don't name the card: everything here goes to ${esc(cardLabel(account()))}. This only fills in spending. The statement PDF still closes the month and works out the rebate, and it matches these instead of adding them twice.${p.bad?.length ? ` Lines ${p.bad.join(", ")} couldn't be read.` : ""}</p>
+    <p class="note">${esc(p.csv.about)}: everything here goes to ${esc(cardLabel(account()))}. ${esc(p.csv.note)}${p.bad?.length ? ` Lines ${p.bad.join(", ")} couldn't be read.` : ""}</p>
     ${fresh ? `<div class="lbl mwho"><span>New items spent by</span><div class="seg">${ctx.people().map((q) => `<input type="radio" name="liWho" id="liw-${q.id}" value="${q.id}"${q.id === imp.spentBy ? " checked" : ""}><label for="liw-${q.id}">${esc(q.name)}</label>`).join("")}</div></div>` : `<p class="ok">Everything on this list is already in Ledger.</p>`}
     <div id="liOffer"></div>
     <div class="lrev" id="liList">${groupsHtml(CSV_HEAD, "Tick one to remove it from your log. Left alone, it stays and is checked again by the statement.")}</div>
@@ -541,7 +564,7 @@ async function save() {
 // The CSV fills in spending without closing anything: new lines are saved unreconciled (so the statement PDF
 // matches them later), logged ones get the bank's posting date and text, and amount / category fixes as ticked.
 // New lines are saved as a statement import (source) so they may be added for the card's owner (firestore.rules),
-// with via: "clicks_csv" saying where they came from.
+// with via ("clicks_csv" / "pbb_csv") saying where they came from.
 async function saveCsv() {
   const go = await begin("this list"); if (!go) return;
   const { run, a, btn } = go;
@@ -555,7 +578,7 @@ async function saveCsv() {
     if (x.kind === "new") {
       if (!pk.on) return;
       ops.push([doc(col, rowId(col, i)), { account: a.id, spentBy: imp.spentBy, date: r.date, posted: r.posted, postedGuess: false, raw: r.raw, cycle: cyc, batch: batchId,
-        merchant: x.merchant || suggestPattern(r.raw), cat: r.type === "payment" ? "payment" : pk.cat, amountSen: r.amountSen, type: r.type, source: "statement_import", via: "clicks_csv", at }, false]);
+        merchant: x.merchant || suggestPattern(r.raw), cat: r.type === "payment" ? "payment" : pk.cat, amountSen: r.amountSen, type: r.type, source: "statement_import", via: imp.parsed.csv.via, at }, false]);
       added++;
       return;
     }
@@ -571,8 +594,8 @@ async function saveCsv() {
   run.saving = false;
   if (imp !== run) return;
   imp.step = "done";
-  toast(`Clicks history saved.`);
-  imp.done = `Clicks history ${shortDate(imp.parsed.from)} – ${shortDate(imp.parsed.to)} saved: ${added} added, ${fixed} fixed${removed ? `, ${removed} removed` : ""}.`;
+  toast(`${imp.parsed.csv.label} saved.`);
+  imp.done = `${imp.parsed.csv.label} ${shortDate(imp.parsed.from)} – ${shortDate(imp.parsed.to)} saved: ${added} added, ${fixed} fixed${removed ? `, ${removed} removed` : ""}.`;
   render();
   ctx.refresh();
 }
@@ -713,7 +736,7 @@ function onChange(ev) {
   const el = ev.target;
   if (el.classList.contains("lipick") && el.files[0]) {
     const key = el.dataset.reader, reader = sources[imp.source]?.readers[key];
-    if (!reader || !importTypes(imp.source, account()).includes(key)) return lost();
+    if (!reader || !importTypes(imp.source, account(), ctx.programs()).includes(key)) return lost();
     if (!reader.matches(el.files[0])) {
       $("liMsg").textContent = `Choose a ${reader.format} file for this option.`;
       el.value = "";

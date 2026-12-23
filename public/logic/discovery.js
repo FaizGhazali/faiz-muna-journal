@@ -118,7 +118,7 @@ export const FEATURES = [
   { id: "statement", icon: "file", journal: "ledger", title: "Import a card statement", blurb: "Ledger, then Cards: tap Import statement, choose the provider (CIMB or Setel), then the card, then the file: a statement PDF, a Clicks history CSV or a Setel ZIP. You check every line before anything is saved.",
     need: "A credit card added in Ledger. The file is read on this phone and never kept.",
     aliases: ["penyata", "penyata kad", "statement", "import statement", "setel zip", "upload statement"],
-    words: "statement import pdf csv clicks cimb zip card reconcile rebate cycle bank", open: null, destination: null, access: "signedIn" },
+    words: "statement import pdf csv clicks cimb public bank pbb pbe zip card reconcile rebate cycle bank", open: null, destination: null, access: "signedIn" },
   { id: "review", icon: "check", journal: "diary", title: "Review your day", blurb: "Dearly: Review your day, above the daily check-in (or the row on Today). Your meals, weight, exercise and spending for the day, with Edit beside each. Finishing saves nothing.",
     need: "Your own day, with For on you.",
     aliases: ["semak hari", "review my day", "day review"],

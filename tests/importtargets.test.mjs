@@ -137,3 +137,18 @@ test("Setel: a reviewed row that was saved or typed meanwhile no longer passes t
   assert.equal(setelChanged(x, again([{ id: "typed", account: A.id, date: fuel.date, amountSen: fuel.amountSen }])), true);
   assert.equal(setelChanged(x, again([{ id: setelId(fuel), account: B.id, amountSen: 1, date: fuel.date }])), true);
 });
+
+test("Public Bank: CSV only, on credit cards that aren't another bank's or on CIMB's preset", () => {
+  const card = { id: "p1", type: "credit_card", name: "PB card", last4: "9876", program: "prog" };
+  assert.deepEqual(importTypes("pbb", card), ["csv"]);
+  assert.deepEqual(importTypes("pbb", { ...card, issuer: "Public Bank" }), ["csv"]);
+  assert.deepEqual(importTypes("pbb", { ...card, issuer: "cimb" }), []);
+  assert.deepEqual(importTypes("cimb", { ...card, issuer: "pbb" }), []);
+  assert.deepEqual(importTypes("pbb", { ...card, type: "debit" }), []);
+  const programs = [{ id: "prog", account: "p1", preset: "cimb-petronas" }];
+  assert.deepEqual(importTypes("pbb", card, programs), []);
+  const rows = importAccounts("pbb", [card, { ...card, id: "p2", issuer: "pbb" }]);
+  assert.deepEqual(rows.map((r) => [r.account.id, r.unverified]), [["p2", false], ["p1", true]]);
+  assert.equal(importTarget({ source: "pbb", account: "p1", reader: "csv" }, [card]), card);
+  assert.equal(importTarget({ source: "pbb", account: "p1", reader: "csv" }, [card], programs), null);
+});

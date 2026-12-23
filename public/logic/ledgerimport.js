@@ -302,6 +302,7 @@ export function sheetDupes(rows, existing) {
 export function txnOrigin(t) {
   if (t.setel || t.source === "setel_import") return "setel";
   if (t.via === "clicks_csv") return "clicks";
+  if (t.via === "pbb_csv") return "pbb";
   if (t.source === "statement_import") return "statement";
   if (t.source === "sheet_import") return "sheet";
   return "typed";
