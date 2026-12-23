@@ -2,7 +2,7 @@
 // logic/ledgertabs.js): This month (month.js), Spending (spending.js + trends.js), Cards (renderCards here, import.js,
 // rules.js) and Plan (plan.js + income.js). This file loads the data, paints the tabs and owns what they share: the Add
 // spending sheet, the list of items with fixing in place, and the cards. All maths lives in logic/ (pure).
-import { cashbackDetails, cashbackProgress } from "./cashback.js";
+import { cashbackDetails } from "./cashback.js";
 import { collection, doc, setDoc, getDoc, getDocs, deleteDoc, onSnapshot, query, where, writeBatch } from "../../core/fs.js";
 import { $, esc, today, addDays } from "../../core/util.js";
 import { confirmDelete } from "../../core/confirm.js";
@@ -25,7 +25,7 @@ import { initMonth, renderMonth, rebateWord, rebateSen } from "./month.js";
 import { initSpending, renderSpending, spendingItems, spendWho, showAllItems } from "./spending.js";
 import { initImport, startImport, renderImport, stopImport, importing } from "./import.js";
 import { initTrends, renderTrends } from "./trends.js";
-import { initRules, startRules, renderRules } from "./rules.js";
+import { initRules, startRules, renderRules, closeRules } from "./rules.js";
 import { ensureSeeds, addAccount, saveItem } from "./seeds.js";
 import { beginReads, readState, isKnown, moneyState, follow, waitingHtml, RETRY } from "./reads.js";
 import { initPlan, planSubs, renderPlan, planState, billEntry, monthView, billsView, noPlanYet, stopPlanReads, planClick } from "./plan.js";
@@ -43,12 +43,14 @@ import { ico } from "../../core/icons.js";
 // Accounts, recovery, savings, allocations and the guide (Dec 2026, Ledger-Complete).
 import { initSheet } from "./sheet.js";
 import * as Money from "./money.js";
-import { initAccounts, statementSummary, renderAccounts, accountsChanged, openFix, openCheck, openAddAccount, openCardReview } from "./accounts.js";
+import { initAccounts, renderAccounts, accountsChanged, openFix, openCheck, openAddAccount, openCardReview } from "./accounts.js";
 import { initInbox, renderInbox, renderReview, inboxChanged, openResolve, reviewCounts } from "./inbox.js";
 import { initGoals, renderGoals, goalsChanged, openLink, fundingGoals } from "./goals.js";
 import { initAlloc, renderAlloc, renderMonthReview } from "./alloc.js";
 import { initGuide, renderGuide, startCard, startCardClick, sheetHint } from "./guide.js";
 import { canPayWith, cardDebt } from "../../logic/accounts.js";
+import { heroState, pickCard, walletSummary } from "../../logic/cardview.js";
+import { walletHtml, detailHtml } from "./cardsview.js";
 import { checkMove as checkMoveFn } from "../../logic/savings.js";
 import { instalment } from "../../logic/allocation.js";
 import { payOf, monthOf } from "../../logic/moneyplan.js";
@@ -208,31 +210,16 @@ function paintTabs() {
   $("ledger").dataset.page = page;
   refreshLedger();
 }
-// Cards' side stack: Import statement (one launcher for every card; the import itself is the #liDialog modal, never
-// redrawn from here) and the dates coming up on each card.
+// Cards' wallet (cardsview.js walletHtml): the picker, and the all-cards menu with the subtotal, what it leaves out and
+// the dates coming up. Beside the picked card from 931 px, a row of buttons above it under that.
 function renderCardsSide() {
   const host = $("ledgerCardsSide"); if (!host) return;
   const cards = live().filter((a) => a.type === "credit_card");
-  if (!live().length) { host.innerHTML = ""; delete host.dataset.html; return; }
-  const launcher = `<section class="panel lc-launch" aria-labelledby="lclTitle" data-title="Import statement">
-    <div class="lhead"><h2 id="lclTitle">Import statement</h2></div>
-    <p class="note">${ico("lock")} Your file is read on this device.</p>
-    <button type="button" class="primary" data-limport="">${ico("upload")} Start import</button></section>`;
-  let dates = "";
-  if (cards.length && isKnown("txns", "cycles")) {
-    const data = Money.moneyData(), day = today();
-    const rows = upcomingDates(cards.map((a) => ({ id: a.id, name: a.name, debt: cardDebt(a, data) })), day);
-    const event = (r) => r.kind === "due" ? `${rm(r.sen)} ${r.overdue ? "overdue" : "due"}` : r.kind === "statement" ? "Statement closes" : "Next payment due";
-    dates = `<section class="panel lc-dates" aria-labelledby="lcdTitle" data-title="Upcoming dates"><div class="lhead"><h2 id="lcdTitle">Upcoming dates</h2></div>
-      ${rows.length ? `<ul class="lc-dlist">${rows.map((r) => {
-        const d = new Date(`${r.date}T00:00:00`);
-        return `<li class="${r.overdue ? "over" : ""}"><time class="lc-day" datetime="${r.date}"><b>${d.getDate()}</b> <small>${d.toLocaleDateString("en-GB", { month: "short" })}</small></time>
-          <span><b>${event(r)}</b>${r.who ? `<small>${esc(r.who)}</small>` : ""}</span></li>`;
-      }).join("")}</ul>` : `<p class="note">No dates coming up.</p>`}</section>`;
-  }
-  // Unchanged markup isn't rewritten, so the button the import returns focus to is still there.
-  const html = launcher + dates;
-  if (host.dataset.html !== html) { host.dataset.html = html; host.innerHTML = html; }
+  if (!cards.length || !isKnown("txns", "cycles")) { paintCards(host, ""); return; }
+  const day = today(), list = cardList(cards, day);
+  const dates = upcomingDates(list.map(({ a, debt }) => ({ id: a.id, name: a.name, debt })), day);
+  paintCards(host, walletHtml({ list, sel: selCard, day, sum: walletSummary(list.map(({ a, debt }) => ({ id: a.id, name: a.name, debt })), day),
+    futureSen: futureDebt(day), cache: readState("txns", "cycles") === "cache", dates, menuOpen: cardsMenu, adding: cardForm }));
 }
 export function startLedger() {
   beginReads();
@@ -732,81 +719,78 @@ async function saveCard() {
 }
 
 // ---------- card rebates ----------
-const GROUP_NAMES = { petronas: "PETRONAS", lifestyle: "Groceries, dining, parking" };
+const GROUP_NAMES = { petronas: "PETRONAS", lifestyle: "Groceries, dining & parking" };
 const groupName = (g) => GROUP_NAMES[g.id] ?? g.cats.map((c) => cat(c).name).join(", ");
-const tierColor = (prog, i) => (i === 0 ? "var(--muted)" : i === prog.tiers.length - 1 ? "var(--good)" : "var(--over)");
 
+// One card at a time (cards-revamp handoff): the wallet picks (renderCardsSide), this draws the picked card. The pick is
+// by account id: a link to #ledger/cards/<id> wins, then the one already picked, then the earliest unpaid due date.
+let selCard = "", cardsMenu = false;
+const keptOpen = new Set(); // the breakdown / "How cashback works" left open, by "bd:<id>" / "how:<id>", through redraws
+const linkedCard = () => decodeURIComponent((location.hash.split("?")[0].split("/")[1] === "cards" && location.hash.split("?")[0].split("/")[2]) || "");
+const subOf = (a) => [a.last4 ? `··${a.last4}` : "", a.owner === "both" || !a.owner ? "Shared" : personName(a.owner)].filter(Boolean).join(" · ");
+function cardList(cards, day) {
+  const data = Money.moneyData(), debts = cards.map((a) => ({ a, debt: cardDebt(a, data) }));
+  selCard = pickCard(debts.map(({ a, debt }) => ({ id: a.id, debt })), day, { wanted: linkedCard(), keep: selCard });
+  return debts.map(({ a, debt }) => ({ a, debt, state: heroState(debt, day), sub: subOf(a), mainName: debt.shares ? accounts.find((x) => x.id === debt.shares)?.name ?? "" : "" }));
+}
+// Redraw only what changed, keeping the picker's sideways scroll and the focused button (a live update from the other
+// phone never moves anyone).
+function paintCards(host, html) {
+  if (host.dataset.html === html) { const p = host.querySelector(".lcv-picker"); if (p) showPicked(p); return; }
+  const pick = host.querySelector(".lcv-picker"), left = pick?.scrollLeft ?? 0, f = document.activeElement;
+  const focus = f && host.contains(f) ? ["data-lsel", "data-limport", "data-lcheck", "data-lrules", "data-lreview", "id"].map((k) => [k, f.getAttribute(k)]).find(([, v]) => v != null) : null;
+  host.dataset.html = html; host.innerHTML = html;
+  const again = host.querySelector(".lcv-picker"); if (again) { again.scrollLeft = left; showPicked(again); }
+  if (focus) host.querySelector(`[${focus[0]}="${CSS.escape(focus[1])}"]`)?.focus({ preventScroll: true });
+}
+// The picked card is in sight in the sideways picker (only the picker scrolls, never the page): on the first drawing and
+// whenever the pick changes, not on every live update.
+let shownSel = "";
+function showPicked(pick) {
+  const b = pick.querySelector('[aria-pressed="true"]');
+  if (!b || shownSel === selCard || pick.scrollWidth <= pick.clientWidth) return;
+  shownSel = selCard;
+  const l = b.offsetLeft - pick.offsetLeft, r = l + b.offsetWidth;
+  if (l < pick.scrollLeft) pick.scrollLeft = l - 8;
+  else if (r > pick.scrollLeft + pick.clientWidth) pick.scrollLeft = r - pick.clientWidth + 8;
+}
 function renderCards() {
   const host = $("ledgerCards"), day = today();
   const cards = live().filter((a) => a.type === "credit_card");
-  if (!live().length) { host.innerHTML = ""; return; }
-  if (!isKnown("txns", "cycles")) { host.innerHTML = `<section class="lhero" aria-labelledby="lcaTitle"><h2 id="lcaTitle">Your cards</h2>${waitingHtml(readState("txns", "cycles"), "Your statements and spending")}</section>`; return; }
-  host.innerHTML = cardsTop(cards, day) + cards.map((a) => {
-    const v = cycleView(a, { programs, cycles, txns, day });
-    const last = Object.values(cycles).filter((c) => c.account === a.id && c.status === "closed").sort((x, y) => y.statement.localeCompare(x.statement))[0];
-    const lastReb = last && rebates[last.id];
-    const open = `<section class="panel lcard" id="lcard-${a.id}" data-card="card:${a.id}" data-title="${esc(a.name)}${v.program ? " rebate" : ""}">`;
-    const head = `<div class="lhead"><h2>${esc(a.name)}</h2>${a.last4 ? `<span class="note">··${esc(a.last4)}</span>` : ""}<span class="lbtnrow"><button type="button" class="mini" data-lrules="${a.id}">${ico("sliders")} Rules</button><button type="button" class="mini" data-limport="${a.id}">${ico("file")} Import statement</button><button type="button" class="mini" data-lcheck="${a.id}">${ico("check")} Check balance</button></span></div>
-      <p class="lcycle">${shortDate(v.cycle.start)} – ${shortDate(v.cycle.statement)}</p>
-      ${last?.statement === v.last.statement ? `<p class="note llast">Last statement ${shortDate(last.statement)}: <b>${last.balanceSen == null ? "–" : rm(last.balanceSen)}</b>${lastReb ? ` · rebate <b>${rm(lastReb.totalSen)}</b> (${esc(lastReb.tierLabel)} tier)` : ""} ✓</p>` : ""}
-      <button type="button" class="mini" data-lreview="${esc(a.id)}">View transactions &amp; cashback eligibility</button>
-      ${statementSummary(cardDebt(a, Money.moneyData()))}<h3 class="lnexth">${v.program ? "Cashback progress" : "Next statement"} · ${shortDate(v.cycle.statement)}</h3>
-      <p class="note">New cycle assuming the previous statement is settled after credits · Next payment due ${shortDate(v.cycle.due)}</p>`;
-    if (!v.program) return `${open}${head}
-      <div class="stats"><div class="stat"><small>${v.balanceSen < 0 ? "In credit" : "Balance"}</small><b>${rm(Math.abs(v.balanceSen))}</b></div></div>
-      <p class="note">To track cashback, open Rules and add this card’s rates and caps.</p>${historyHtml(a)}</section>`;
-    const p = v.program, r = v.rebate, top = p.tiers.at(-1).minSen;
-    const basis = p.qualifier === "statement_balance" ? "Statement balance" : "Cycle spending";
-    const max = Math.max(top * 1.25, r.qualifierSen * 1.05, 1), at = (sen) => Math.max(0, Math.min(100, (sen / max) * 100));
-    // At the 0% tier, show what the first paying tier would give, so the gap is real money.
-    const preview = !p.tiers[r.tier].rates.length && v.next && p.qualifier === "statement_balance";
-    const gs = withEligible(preview ? computeRebate(p, { txns: v.txns, balanceSen: p.tiers[v.next.tier].minSen }) : r);
-    return `${open}${head}
-      <div class="stats">
-        <div class="stat"><small>${v.balanceSen < 0 ? "In credit" : "Balance"}</small><b>${rm(Math.abs(v.balanceSen), { whole: true })}</b><i>.${String(Math.abs(v.balanceSen) % 100).padStart(2, "0")}</i></div>
-        <div class="stat"><small>Estimated cashback</small><b>${rm(r.totalSen)}</b></div>
-        <span class="pill" style="--c:${tierColor(p, r.tier)}">${r.tierLabel} tier</span>
-      </div>
-      ${p.qualifier !== "none" && p.tiers.length > 1 ? `<div class="lgauge" role="img" aria-label="${basis} ${rm(r.qualifierSen)}. Tiers start at ${p.tiers.slice(1).map((t) => rm(t.minSen, { whole: true })).join(" and ")}.">
-        <div class="lbarbg"><i style="width:${at(r.qualifierSen)}%;--c:${tierColor(p, r.tier)}"></i></div>
-        ${p.tiers.slice(1).map((t, i) => `<span class="ltick" style="left:${at(t.minSen)}%"><em>${rm(t.minSen, { whole: true })}</em><small>${tierLabel(p.tiers[i + 1])}</small></span>`).join("")}
-      </div>` : ""}
-      <p class="lnext"><b>${esc(cashbackProgress(v))}</b>${preview && v.txns.some((t) => t.type === "payment" && t.date <= v.cycle.statement) ? ` Paying before ${shortDate(v.cycle.statement)} lowers the statement balance.` : ""}</p>
-      <div class="lgroups">${gs.groups.map((g) => `<div class="lgroup">
-        <div class="lgline"><span>${esc(groupName(g))}</span><b>${!preview ? `${rm(g.finalSen)}` : `<small>at ${v.next.label}:</small> ${rm(g.finalSen)}`}</b></div>
-        <div class="lbarbg thin"><i style="width:${Math.round((g.capUse ?? 0) * 100)}%;--c:${!preview ? "var(--accent)" : "var(--line)"}"></i></div>
-        <small class="note">${rm(g.eligible)} spent${g.capSen != null ? ` · ${rm(g.cappedSen)} of ${rm(g.capSen, { whole: true })} cap` : ""}</small>
-        ${g.id === "petronas" ? topUpHtml(v) : ""}
-      </div>`).join("")}</div>
-      ${p.qualifier === "statement_balance" && r.tier > 0 && v.daysLeft >= 0 ? `<p class="note">Payment limit to keep this tier before ${shortDate(v.cycle.statement)}: <b>${rm(v.safeSen)}</b>. Always meet the bank’s statement due date.</p>` : ""}
-      ${v.risky.length ? `<p class="note">${ico("alert")} ${v.risky.length} ${v.risky.length === 1 ? "swipe" : "swipes"} near the cut-off may post in the next cycle.</p>` : ""}
-      ${p.needsMinPay ? `<p class="note">The bank pays the rebate on the next statement, if at least the minimum is paid on time.</p>` : ""}
-      ${historyHtml(a)}
-    </section>`;
-  }).join("");
+  if (!live().length) { paintCards(host, ""); return; }
+  if (!isKnown("txns", "cycles")) { paintCards(host, `<section class="lhero" aria-labelledby="lcaTitle"><h2 id="lcaTitle">Your cards</h2>${waitingHtml(readState("txns", "cycles"), "Your statements and spending")}</section>`); return; }
+  if (!cards.length) { paintCards(host, noCardsHtml()); return; }
+  const list = cardList(cards, day), c = list.find((x) => x.a.id === selCard), a = c.a;
+  const v = cycleView(a, { programs, cycles, txns, day });
+  const last = Object.values(cycles).filter((x) => x.account === a.id && x.status === "closed").sort((x, y) => y.statement.localeCompare(x.statement))[0];
+  const lastReb = last && rebates[last.id];
+  const lastLine = last?.statement === v.last.statement ? `<p class="note">Last statement ${shortDate(last.statement)}: <b>${last.balanceSen == null ? "–" : rm(last.balanceSen)}</b>${lastReb ? ` · cashback <b>${rm(lastReb.totalSen)}</b> (${esc(lastReb.tierLabel)} tier)` : ""} ✓</p>` : "";
+  paintCards(host, detailHtml({ ...c, v, lastLine, history: historyHtml(a), topUp: topUpHtml, eligible: withEligible, groupName, open: keptOpen }));
 }
-// What's owed on every credit card together (last statement still to pay + everything since), and adding another one.
-function cardsTop(cards, day) {
-  // What each card owes: from its starting balance on Accounts when it has one, else from its statements (cardDebt does both,
-  // the second exactly as before). A supplementary card shares its main card's balance, so it's never added twice.
-  const data = Money.moneyData(), debts = cards.map((a) => cardDebt(a, data));
-  const total = debts.reduce((n, d) => n + (d.known ? d.totalSen : 0), 0), due = debts.filter((d) => d.known && d.stmtLeftSen > 0);
-  const unknown = debts.filter((d) => !d.known).length, unbilled = debts.reduce((n, d) => n + (d.known ? d.unbilledSen : 0), 0);
+// Pick a card: the address names it (replaceState, so Back still leaves Cards), and the picked button stays in view.
+function selectCard(id, from) {
+  if (!accounts.some((a) => a.id === id)) return;
+  const was = selCard; selCard = id;
+  const menu = from?.closest(".lcv-menu");
+  if (menu) cardsMenu = false;
+  if (was !== id) history.replaceState(history.state, "", `#ledger/cards/${encodeURIComponent(id)}`);
+  closeRules(id); // a Rules form for another card never stays above this one
+  renderCards(); renderCardsSide();
+  const btn = document.querySelector(`#ledgerCardsSide .lcv-picker [data-lsel="${CSS.escape(id)}"]`);
+  (menu ? $("lcvAll") : btn)?.focus({ preventScroll: true });
+}
+// Instalments and PayLater on Plan still to come, apart from what's owed now. One tied to a loan account on Accounts is
+// that loan's balance already, so it's left out here.
+function futureDebt(day) {
   const plan = planState(), m = plan.plan ? monthOf(day, payOf(plan.plan)) : null;
-  // Instalments and PayLater on Plan still to come, apart from what's owed now. One tied to a loan account on Accounts is
-  // that loan's balance already, so it's left out here.
+  if (!m) return 0;
   const asLoan = new Set(accounts.filter((a) => a.commitment && a.type !== "credit_card").map((a) => a.commitment));
-  const future = m ? plan.commitments.filter((c) => c.bucket === "debt" && !asLoan.has(c.id)).map((c) => instalment(c, m, payOf(plan.plan), plan.paid)).filter((x) => x && !x.done).reduce((n, x) => n + x.futureSen, 0) : 0;
-  const incomplete = debts.some(d => !d.shares && !d.last);
-  const left = due.reduce((n, d) => n + d.stmtLeftSen, 0);
-  return `<section class="lhero${cards.length ? " lart" : ""}" data-art="cards" aria-labelledby="lcaTitle">
-    <h2 id="lcaTitle">${cards.length ? `${ico("card")} Total card balance` : "No credit card yet"}</h2>
-    ${cards.length ? `<p class="lh-big">${rm(Math.abs(total))}${total < 0 ? " CR" : ""}</p>
-    <dl class="lh-stats"><div><dt>Estimated left to pay</dt><dd>${incomplete ? "Check statements" : rm(left)}</dd></div><div><dt>Net unbilled</dt><dd>${rm(unbilled)}</dd></div></dl>
-    ${debts.some(d => d.estimate) ? `<p class="lh-sub">Estimated from logged activity. Check your bank’s statement before paying.</p>` : ""}
-    ${future ? `<p class="lh-sub lc-future">Future instalments &amp; PayLater<br><b>${rm(future)}</b> excluded from total</p>` : ""}
-    ${unknown ? `<p class="lh-sub">Missing ${unknown} card balance${unknown === 1 ? "" : "s"}. Check Accounts.</p>` : ""}` : `<p class="lh-sub">Add a card to track payments and rebates.</p>`}
-    ${cards.length && readState("txns", "cycles") === "cache" ? `<p class="lh-sub" role="status">Estimated from saved data.</p>` : ""}
+  return plan.commitments.filter((c) => c.bucket === "debt" && !asLoan.has(c.id)).map((c) => instalment(c, m, payOf(plan.plan), plan.paid)).filter((x) => x && !x.done).reduce((n, x) => n + x.futureSen, 0);
+}
+function noCardsHtml() {
+  return `<section class="lhero lc-none" aria-labelledby="lcaTitle">
+    <h2 id="lcaTitle">No credit card yet</h2>
+    <p class="lh-sub">Add a card to track payments and rebates.</p>
     <div class="actions"><button type="button" class="primary" data-limport="">${ico("upload")} Import statement</button>${cardForm ? "" : `<button type="button" data-laddcard>${ico("plus")} Card or wallet</button>`}</div>
   </section>`;
 }
@@ -1111,7 +1095,22 @@ function openCardForm() {
   setTimeout(() => { $("ledgerAdd").scrollIntoView({ block: "nearest" }); $("lcName")?.focus({ preventScroll: true }); }, 80);
 }
 function wireRest() {
-  $("ledgerCards").addEventListener("toggle", (ev) => { const id = ev.target.dataset.lhist; if (id) openHistory[ev.target.open ? "add" : "delete"](id); }, true);
+  $("ledgerCards").addEventListener("toggle", (ev) => {
+    const id = ev.target.dataset.lhist, keep = ev.target.dataset.lkeep;
+    if (id) openHistory[ev.target.open ? "add" : "delete"](id);
+    if (keep) keptOpen[ev.target.open ? "add" : "delete"](keep);
+    $("ledgerCards").dataset.html = ""; // what's open is part of the next drawing, so the next one isn't skipped as unchanged
+  }, true);
+  // The wallet: pick a card, open the all-cards menu (phones and tablets), Escape shuts it and goes back to its button.
+  const side = $("ledgerCardsSide");
+  side.addEventListener("click", (ev) => {
+    const b = ev.target.closest("button"); if (!b) return;
+    if (b.dataset.lsel) selectCard(b.dataset.lsel, b);
+    if (b.id === "lcvAll") { cardsMenu = !cardsMenu; renderCardsSide(); $("lcvAll")?.focus({ preventScroll: true }); if (cardsMenu) $("lcvMenu")?.querySelector("button")?.focus({ preventScroll: true }); }
+  });
+  side.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape" && cardsMenu) { ev.stopPropagation(); cardsMenu = false; renderCardsSide(); $("lcvAll")?.focus({ preventScroll: true }); }
+  });
   // The in-row fix form: every field goes straight into `edit`.
   const list = $("ledgerList");
   const readEdit = (el) => {

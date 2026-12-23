@@ -26,6 +26,12 @@ export function startRules(accountId) {
   render();
   $("ledgerRules").scrollIntoView({ behavior: "smooth", block: "start" });
 }
+// Picking another card on Cards closes a Rules form left open for a different card (like Cancel: nothing is saved).
+export function closeRules(keepAccount) {
+  if (!ed || ed.account === keepAccount) return false;
+  ed = null; renderRules();
+  return true;
+}
 export function renderRules() {
   const host = $("ledgerRules");
   if (!ed || !ctx.accounts().some((a) => a.id === ed.account)) { ed = null; host.hidden = true; host.innerHTML = ""; return; }
