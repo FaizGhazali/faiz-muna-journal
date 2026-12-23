@@ -351,7 +351,16 @@ export async function openCardReview(id, fromAccount = false) {
 }
 
 function updateReviewTotal() {
-  const amounts = [...$("lrReview").querySelectorAll("[data-lr-pick]:checked")].map(box => Number(box.value));
+  const host = $("lrReview");
+  const selected = [...host.querySelectorAll("[data-lr-pick]:checked")];
+  const amounts = selected.map(box => Number(box.value));
+  const eligible = [...host.querySelectorAll("[data-lr-cat]")];
+  for (const button of host.querySelectorAll("[data-lr-select]")) {
+    const cat = button.dataset.lrSelect;
+    const active = selected.length > 0 && selected.every(box => box.dataset.lrCat === cat)
+      && eligible.every(box => box.dataset.lrCat !== cat || box.checked);
+    button.setAttribute("aria-pressed", String(active));
+  }
   $("lrTotal").innerHTML = selectedTotal(amounts);
   $("lrClear").disabled = !amounts.length;
 }
@@ -588,8 +597,9 @@ async function sheetClick(ev) {
   if (sheetOwner() !== "accounts") return;
   const b = ev.target.closest("button"); if (!b) return;
   if (form?.kind === "check" && checkClick(b)) return;
-  if (b.id === "lrClear") {
-    for (const box of $("lrReview").querySelectorAll("[data-lr-pick]:checked")) box.checked = false;
+  if (b.id === "lrClear" || b.dataset.lrSelect) {
+    const cat = b.getAttribute("aria-pressed") === "true" ? null : b.dataset.lrSelect;
+    for (const box of $("lrReview").querySelectorAll("[data-lr-pick]")) box.checked = !!cat && box.dataset.lrCat === cat;
     updateReviewTotal();
     return;
   }

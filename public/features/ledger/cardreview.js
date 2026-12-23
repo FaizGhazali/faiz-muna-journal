@@ -18,11 +18,13 @@ function explanation(row) {
   }
 }
 
-function transaction(row) {
+function transaction(row, totals) {
   const { t } = row, name = t.merchant || t.raw || kinds[t.type] || "Transaction";
   const posted = t.posted && t.posted !== t.date ? " · Posted " + stamp(t.posted) : "";
   const description = t.raw && t.raw !== name ? `<small>${esc(t.raw)}</small>` : "";
-  return `<li><label class="lm-reb"><input type="checkbox" data-lr-pick="${esc(t.id)}" value="${t.amountSen}">
+  const counted = row.status === "eligible" || row.status === "refund";
+  if (counted) totals.set(t.cat, (totals.get(t.cat) ?? 0) + t.amountSen);
+  return `<li><label class="lm-reb"><input type="checkbox" data-lr-pick="${esc(t.id)}" value="${t.amountSen}"${counted ? ` data-lr-cat="${esc(t.cat)}"` : ""}>
     <span class="lpbn"><b>${esc(name)}</b>${description}
     <small>${stamp(t.date)}${posted}${t.postedGuess ? " · Posting estimated" : ""}</small>
     <small>${category(t.cat)}${t.type === "refund" && row.status !== "refund" ? " · Refund" : ""}</small>
@@ -66,15 +68,22 @@ export function cardReviewHtml(card, data, selected) {
   const statements = [...dates].sort().reverse();
   const choice = selected === "all" || dates.has(selected) ? selected : initial;
   const options = statements.map(d => `<option value="${esc(d)}"${choice === d ? " selected" : ""}>${stamp(d)}${d === current ? " · Current" : ""}</option>`).join("");
+  const totals = new Map();
   const sections = (choice === "all" ? statements : [choice]).map(d => {
     const review = reviewStatement(card, { ...data, txns: mine }, d);
     const { rows, cycle } = review;
     const count = rows.filter(r => r.status === "eligible").length;
     return `<section><h3>${stamp(cycle.start)} – ${stamp(d)}</h3>
       <p class="note">${rows.length} transaction${rows.length === 1 ? "" : "s"}${review.program ? " · " + count + " eligible purchase" + (count === 1 ? "" : "s") : ""}</p>
-      ${rows.length ? calculation(review, history.find(h => h.id === cycle.id)) + `<ul>${rows.map(transaction).join("")}</ul>` : '<p class="note">No transactions recorded for this period.</p>'}
+      ${rows.length ? calculation(review, history.find(h => h.id === cycle.id)) + `<ul>${rows.map(row => transaction(row, totals)).join("")}</ul>` : '<p class="note">No transactions recorded for this period.</p>'}
     </section>`;
   }).join("");
+  const picks = totals.size ? `<div role="group" aria-label="Select eligible transactions by category">
+    <h3>Select all eligible by category</h3>
+    <p class="note">Choose one category to replace your selection. Refunds reduce the total.</p>
+    <div class="lr-cats">${[...totals].sort(([a], [b]) => a.localeCompare(b)).map(([id, total]) =>
+      `<button type="button" data-lr-select="${esc(id)}" aria-pressed="false"><span>${id === "fuel-petronas" ? "PETRONAS" : category(id)}</span><b>${rm(total)}</b></button>`).join("")}</div>
+    </div>` : "";
   return `<label>Statement ending<select id="lrStatement">${options}<option value="all"${choice === "all" ? " selected" : ""}>All statements</option></select></label>
-    <p class="note">Grouped by ${card.cycleBasis === "txn" ? "transaction" : "posting"} date. ✓ means eligible under Ledger’s rules before caps and rounding. The bank may classify purchases differently.</p>${sections}`;
+    <p class="note">Grouped by ${card.cycleBasis === "txn" ? "transaction" : "posting"} date. ✓ means eligible under Ledger’s rules before caps and rounding. The bank may classify purchases differently.</p>${picks}${sections}`;
 }

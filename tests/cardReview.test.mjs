@@ -43,6 +43,17 @@ test("review follows statement balance, posting cut-off, exclusions, refunds, ca
   assert.match(cardReviewHtml(card, data, "all"), /CASH REBATE/);
 });
 
+test("category shortcuts include matching refunds and skip excluded rows and other cards", () => {
+  const html = cardReviewHtml(card, data, "all");
+  assert.equal(html.match(/data-lr-select=/g).length, 3);
+  assert.equal(html.match(/data-lr-cat="groceries"/g).length, 2);
+  assert.match(html, /Groceries<\/span><b>RM488\.50/);
+  assert.match(html, /Dining<\/span><b>RM441\.00/);
+  assert.match(html, /PETRONAS<\/span><b>RM700\.00/);
+  assert.doesNotMatch(html, /value="2500" data-lr-cat/);
+  assert.doesNotMatch(cardReviewHtml({ ...card, id: "pb" }, data, "all"), /data-lr-select/);
+});
+
 test("any transaction can be selected and credits reduce the signed total in sen", () => {
   const html = cardReviewHtml(card, data, "all");
   assert.equal(html.match(/data-lr-pick=/g).length, 10);

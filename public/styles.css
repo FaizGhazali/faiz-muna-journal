@@ -4249,6 +4249,11 @@ a.mo-wday:hover { background: var(--accent-soft) } .mo-wday.is-today b { text-de
 .lx:has(.lr-review) { grid-template-columns: minmax(0, 1fr) }
 .lr-review { display: grid; gap: 10px; min-width: 0; grid-template-columns: minmax(0, 1fr) }
 .lr-review select { width: 100%; min-width: 0 }
+.lr-cats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 116px), 1fr)); gap: 7px; margin-top: 8px }
+.lr-cats button { display: grid; gap: 3px; justify-items: start; justify-content: stretch; text-align: left; padding: 9px; font-size: 13px; overflow-wrap: anywhere }
+.lr-cats button b { font-size: 15px; font-variant-numeric: tabular-nums }
+.lr-cats button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); border-color: var(--accent) }
+.lr-cats button[aria-pressed="true"] span::before { content: "✓ " }
 .lr-review ul { list-style: none; padding: 0; margin: 0 }
 .lr-review label.lm-reb { grid-template-columns: 21px minmax(0, 1fr) auto; cursor: pointer; font-weight: 400 }
 .lr-review [data-lr-pick] { width: 19px; height: 19px; margin: 0; accent-color: var(--accent) }
