@@ -233,7 +233,7 @@ export const projectedBalance = (prevSen, txns) => txns.reduce((s, t) => s + t.a
 // cycles: { "<account>_<statement>": { balanceSen? } }. txns: all of this account's transactions.
 export function openingBalance(account, cycles, txns, statement) {
   const prev = prevStatement(account, statement);
-  if (!account.openingDate || prev < account.openingDate) return 0;
+  if (!account.openingDate || prev < account.openingDate) return cycles[`${account.id}_${prev}`]?.balanceSen ?? 0;
   if (prev === account.openingDate) return cycles[`${account.id}_${prev}`]?.balanceSen ?? account.openingSen ?? 0;
   const known = cycles[`${account.id}_${prev}`]?.balanceSen;
   if (known != null) return known;
@@ -260,7 +260,7 @@ export function cycleView(account, { programs = [], cycles = {}, txns = [], day 
   const rebate = program ? computeRebate(program, { txns: inCycle, balanceSen }) : null;
   return {
     cycle, prevSen, owedSen, prevDue, last, balanceSen, txns: inCycle, program, rebate,
-    daysLeft: daysBetween(day, cycle.statement), next: program ? toNextTier(program, balanceSen) : null,
+    daysLeft: daysBetween(day, cycle.statement), next: program ? toNextTier(program, rebate.qualifierSen) : null,
     safeSen: program ? owedSen + safeToPay(program, balanceSen) : null,
     risky: inCycle.filter((t) => nearCutoff(account, t)),
   };
@@ -466,14 +466,10 @@ export function safeToPay(program, balanceSen) {
   return t.minSen === 0 ? balanceSen : Math.max(0, balanceSen - t.minSen);
 }
 
-// What's still unpaid from the last statement. It falls due inside this cycle (CIMB: due 10th, statement 20th),
-// so paying it is never "early": the projection assumes it's paid in full by its due date. A rebate credited since
-// comes off it, and so do refunds bigger than what's been bought since: money the bank gave back lowers what you owe
-// now, never the next statement below zero while this one is unpaid (Faiz, 22 Dec 2026).
+// Full-statement payment target. Later cashback and refunds reduce the account
+// balance and flow into the next cycle. Only repayments reduce this target.
 export function owedPrev(prevSen, txns) {
-  const off = (t) => t.type === "payment" || t.type === "rebate_credit";
-  const sum = (list) => list.reduce((s, t) => s + t.amountSen, 0);
-  return Math.max(0, prevSen + sum(txns.filter(off)) + Math.min(0, sum(txns.filter((t) => !off(t)))));
+  return Math.max(0, txns.reduce((left, t) => t.type === "payment" && t.amountSen < 0 ? left + t.amountSen : left, prevSen));
 }
 
 // The statement balance to expect: what's posted so far, with the last statement paid off on time.
@@ -504,8 +500,8 @@ export function payWarning({ program, cycle, prevSen, txns, payment }) {
 export function warningText(w) {
   const owed = w.owedSen > 0 ? ` (${rm(w.owedSen)} of it pays your last statement — that part is fine now.)` : "";
   const loss = w.lossSen > 0 ? ` You'd lose about ${rm(w.lossSen, { whole: true })} rebate.` : "";
-  const safe = w.safeSen > 0 ? ` Safe to pay now: ${rm(w.safeSen)}.` : "";
-  return `Paying ${rm(w.paySen)} now drops your statement balance to ${rm(w.afterSen, { whole: true })} (${w.tierAfter} tier).${owed}${loss} Pay ${w.owedSen > 0 ? "the rest " : ""}after ${shortDate(w.payAfter)}, before ${shortDate(w.payBy)} — no profit charge if paid in full.${safe}`;
+  const safe = w.safeSen > 0 ? ` Payment limit to keep this tier: ${rm(w.safeSen)}.` : "";
+  return `Paying ${rm(w.paySen)} now drops your statement balance to ${rm(w.afterSen, { whole: true })} (${w.tierAfter} tier).${owed}${loss} Always meet the bank’s statement due date.${safe}`;
 }
 
 // The snapshot saved to ledgerRebates/{cycle} when a cycle is closed with its real balance.

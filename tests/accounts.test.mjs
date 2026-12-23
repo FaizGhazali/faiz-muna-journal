@@ -57,7 +57,8 @@ test("card edits reject bad setup and keep supplementary cards linked", () => {
   for (const fields of [{ last4: "222" }, { name: " " }, { statementDay: 1.5 }, { dueDay: 32 }, { openingSen: NaN }])
     assert.equal(edit(legacy, fields).ok, false);
   const a = { ...legacy, balance: snap(30000) };
-  assert.equal(edit(a, { date: DAY, sen: 1000, stmtLeftSen: 2000 }).ok, false);
+  assert.equal(edit(a, { date: DAY, sen: 1000, stmtLeftSen: 2000 }).ok, true); // A posted credit can lower outstanding below the full payment target.
+  assert.equal(edit(a, { date: DAY, sen: 1000, stmtLeftSen: -1 }).ok, false);
   assert.equal(edit(a, { date: "2026-12-24", sen: 0 }).ok, false);
   const sub = { ...legacy, id: "sub", name: "Supplementary", supplementaryOf: "cc" };
   const r = checkCardEdit(sub, { name: "Spare", owner: "both", statementDay: 20, dueDay: 10, openingSen: 50000 }, { accounts: [sub, legacy], day: DAY });
@@ -240,7 +241,7 @@ test("adding an account: nickname, owner, balance or check later, no account num
   assert.equal(checkAccount({ type: "debit", name: "Maybank debit", owner: "p1", linkedTo: "nope" }, { accounts, day: DAY }).ok, false);
   assert.equal(checkAccount({ type: "debit", name: "Maybank debit", owner: "p1", linkedTo: "A" }, { accounts, day: DAY }).account.balance, undefined, "a debit card has no balance of its own");
   assert.equal(checkAccount({ type: "bank", name: "X", owner: "p1", sen: 1000, reservedSen: 2000, date: DAY }, { accounts, day: DAY }).ok, false);
-  assert.equal(checkAccount({ type: "credit_card", name: "Y", owner: "p1", sen: 68100, stmtLeftSen: 70000, date: DAY }, { accounts, day: DAY }).ok, false);
+  assert.equal(checkAccount({ type: "credit_card", name: "Y", owner: "p1", sen: 68100, stmtLeftSen: 70000, date: DAY }, { accounts, day: DAY }).ok, true);
   assert.equal(sameAccount(accounts, { type: "bank", name: " a ", owner: "p1" })?.id, "A");
   assert.equal(countCash({ 5000: 1, 1000: 2, 100: 3 }, 45), 7345);
   assert.equal(canPayWith({ type: "loan" }), false); assert.equal(canPayWith({ type: "debit" }), true); assert.equal(canPayWith({ type: "investment" }), false);

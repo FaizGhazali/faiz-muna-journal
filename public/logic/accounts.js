@@ -180,7 +180,7 @@ export function cardDebt(a, { programs = [], cycles = {}, txns = [], transfers =
     const credits = originalCredits(creditIds);
     const sen = actual ? imported.balanceSen : reconstruct ? imported.balanceSen + sum(moves.filter(m => m.date > imported.statement && m.date <= prev.statement))
       : rolling ? totalSen - sum(since) : snap.stmtLeftSen;
-    const stmtLeftSen = Math.max(0, Math.min(totalSen, (sen ?? 0) - paidSen - rebateSen));
+    const stmtLeftSen = Math.max(0, (sen ?? 0) - paidSen);
     const due = actual ? imported.due || prev.due : rolling ? prev.due : snap.stmtDue || prev.due;
     const last = sen == null ? null : { statement: prev.statement, sen, paidSen, rebateSen, credits, due, fromDate: !actual && !rolling && !reconstruct ? start : null };
     return { ...dates, due, known: true, totalSen, stmtLeftSen, unbilledSen: totalSen - stmtLeftSen,
@@ -242,7 +242,7 @@ export function checkAccount(f, { accounts = [], day } = {}) {
   if (!shares && f.sen != null && (!Number.isInteger(f.sen) || f.sen < 0)) return { ok: false, error: k.role === "debt" ? "Type what's owed today, like 681.00, or tick I'll check later." : "Type the balance, like 2350.00 (0 is fine), or tick I'll check later." };
   if (!shares && (!f.date || (day && f.date > day))) return { ok: false, error: "Pick the day this balance is from, up to today." };
   if (f.reservedSen != null && (!Number.isInteger(f.reservedSen) || f.reservedSen < 0 || (f.sen != null && f.reservedSen > f.sen))) return { ok: false, error: "What's set aside can't be more than the balance." };
-  if (f.type === "credit_card" && f.stmtLeftSen != null && (!Number.isInteger(f.stmtLeftSen) || f.stmtLeftSen < 0 || (f.sen != null && f.stmtLeftSen > f.sen))) return { ok: false, error: "What's left of the last statement is part of what's owed today, so it can't be more." };
+  if (f.type === "credit_card" && f.stmtLeftSen != null && (!Number.isInteger(f.stmtLeftSen) || f.stmtLeftSen < 0)) return { ok: false, error: "Enter a non-negative statement amount." };
   if (["loan", "bnpl", "debt"].includes(f.type)) {
     if (f.instalmentSen != null && (!Number.isInteger(f.instalmentSen) || f.instalmentSen <= 0)) return { ok: false, error: "Type the monthly instalment, like 300.00, or leave it empty." };
     if (f.remaining != null && (!Number.isInteger(f.remaining) || f.remaining < 0 || f.remaining > 600)) return { ok: false, error: "Instalments left: a whole number." };

@@ -1,6 +1,13 @@
 import { esc } from "../../core/util.js";
 import { rm, shortDate } from "../../logic/ledger.js";
 
+export function cashbackProgress({ program, rebate, next }) {
+  if (program.qualifier === "none" || program.tiers.length === 1) return rebate.tierLabel + " rate";
+  const basis = program.qualifier === "statement_balance" ? "statement balance" : "cycle spending";
+  const gap = next ? rm(next.needSen) + " more in " + basis + " to reach " + next.label : "Top tier reached";
+  return rebate.tierLabel + " tier · " + gap;
+}
+
 // Use the exact credits behind the displayed total. Expected rebates have no bank entries.
 export function cashbackDetails(credits, label, row = false) {
   const cls = row ? "lm-reb" : "note";

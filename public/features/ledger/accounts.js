@@ -102,7 +102,7 @@ function cashCard(p) {
   const line = (l) => `<div><dt>${esc(l.label)}${l.date ? ` <small>(by ${shortDate(l.date)})</small>` : ""}${l.id === "liquid" ? `<small>${l.known} known${l.unknown ? `, ${l.unknown} not known yet and left out` : ""}</small>` : ""}${l.id === "cards" && l.ofSen ? `<small>of ${rm(l.ofSen)} owed on cards in all</small>` : ""}</dt><dd>${l.sen < 0 ? `−${rm(-l.sen)}` : rm(l.sen)}</dd></div>`;
   return `<section class="panel lac-cash" id="lacMath" aria-labelledby="lacmTitle" data-title="Cash through payday"><h2 id="lacmTitle">Cash through payday</h2>
     <dl class="lm-cashdl">${p.lines.map(line).join("")}<div class="tot"><dt>Cash after what's due</dt><dd class="${p.cashAfterSen < 0 ? "over" : ""}">${rm(p.cashAfterSen)}</dd></div></dl>
-    <p class="note">Each figure once, from saved records. A credit limit, a future salary, a rebate not yet credited and investments are never counted as cash. What's left of a card's last statement is part of what the card owes, so it's taken off once. Your monthly plan's "can still spend" is a separate measure: it's on This month.</p>
+    <p class="note">Each figure once, from saved records. A credit limit, a future salary, a rebate not yet credited and investments are never counted as cash. A full statement payment can exceed today’s outstanding balance after a credit. Your monthly plan's "can still spend" is a separate measure: it's on This month.</p>
   </section>`;
 }
 function otherCard(p) {
@@ -171,7 +171,7 @@ export function openAddAccount(kind = "bank", { after = null } = {}) {
     </div>
     <label ${k("bank")}>Set aside inside this account, RM <small>optional, e.g. money for bills or savings kept here</small><input type="text" id="laReserved" inputmode="decimal" autocomplete="off" placeholder="0.00"></label>
     <label class="check" ${k("ewallet")}><input type="checkbox" id="laPrefunded"> Its top-ups already count as spending <small>(topped up by card, like Setel: spending from it then doesn't count again)</small></label>
-    <div ${k("credit_card")} class="lac-stmt"><p class="note">What's owed today includes what's left of the last statement. Only the part still to pay from that statement goes here, never added on top.</p>
+    <div ${k("credit_card")} class="lac-stmt"><p class="note">Enter the last statement less payments made since. Later credits can make today’s outstanding balance lower.</p>
       <div class="two"><label>Left to pay from last statement, RM<input type="text" id="laStmtLeft" inputmode="decimal" autocomplete="off" placeholder="0.00"></label><label>Due on<input type="date" id="laStmtDue"></label></div></div>
     <div ${k("loan bnpl debt")} class="lac-loan">
       <div class="two"><label>Monthly instalment, RM<input type="text" id="laInst" inputmode="decimal" autocomplete="off"></label><label>Instalments left<input type="number" id="laLeft" min="0" max="600" inputmode="numeric"></label></div>
@@ -213,7 +213,7 @@ function paintPreview() {
   if (f.type === "debit") { el.hidden = !f.linkedTo; el.innerHTML = `Saves <b>${esc(name)}</b>, a debit card on ${esc(byId(f.linkedTo)?.name ?? "")}. It adds nothing to the totals.`; return; }
   const ok = f.sen === null || Number.isInteger(f.sen);
   el.hidden = !ok || (!f.name && f.sen == null);
-  el.innerHTML = `Saves <b>${esc(name)}</b> for ${esc(ownerName(f.owner))}: ${f.sen == null ? "balance not known yet, left out of totals" : `<b>${rm(f.sen)}</b> ${isDebt({ type: f.type }) ? "owed" : ""} on ${shortDate(f.date || day())}`}${f.reservedSen ? `, of which ${rm(f.reservedSen)} set aside` : ""}${f.type === "credit_card" && f.stmtLeftSen ? `, including ${rm(f.stmtLeftSen)} left from the last statement` : ""}.`;
+  el.innerHTML = `Saves <b>${esc(name)}</b> for ${esc(ownerName(f.owner))}: ${f.sen == null ? "balance not known yet, left out of totals" : `<b>${rm(f.sen)}</b> ${isDebt({ type: f.type }) ? "owed" : ""} on ${shortDate(f.date || day())}`}${f.reservedSen ? `, of which ${rm(f.reservedSen)} set aside` : ""}${f.type === "credit_card" && f.stmtLeftSen ? ` · ${rm(f.stmtLeftSen)} left from the last statement` : ""}.`;
 }
 async function saveAccountForm(allowSame = false) {
   const f = { ...accountForm(), allowSame };
@@ -304,7 +304,7 @@ function paintCardEdit() {
   if (card.balance?.date < ctx.loadedFrom() && card.balance.date < a.balance.date) { el.hidden = true; return; }
   const d = cardDebt(card, data);
   el.textContent = !d.known ? "Balance unknown and left out of totals." : d.totalSen < 0 ? `After saving, ${rm(-d.totalSen)} in credit.`
-    : `After saving, ${rm(d.totalSen)} owed${d.stmtLeftSen ? `, including ${rm(d.stmtLeftSen)} due ${shortDate(d.due)}` : ""}.`;
+    : `After saving, ${rm(d.totalSen)} owed${d.stmtLeftSen ? ` · ${rm(d.stmtLeftSen)} due ${shortDate(d.due)}` : ""}.`;
   if (!card.balance?.date && data.cycles[`${card.id}_${card.openingDate}`]?.balanceSen != null)
     el.textContent += " The imported statement takes priority over the opening amount.";
 }
@@ -521,11 +521,13 @@ export function statementSummary(card, uploadId = "") {
   if (!l) return `<p class="note">Import a statement to see how much is left to pay.</p>${upload}`;
   const row = (r) => `<div class="lm-reb"><span>${r.label}</span><b>${rm(r.sen)}</b></div>`;
   const paid = `${rm(l.paidSen)} paid${l.fromDate ? " since " + shortDate(l.fromDate) : ""}`;
-  const status = card.stmtLeftSen ? `Due ${shortDate(card.due)}` : card.estimate ? "Nothing due" : "✓ Statement settled";
+  const status = card.stmtLeftSen ? `Full payment by ${shortDate(card.due)}` : card.estimate ? "Nothing due" : "✓ Statement settled";
   return `<section class="lbill" aria-label="Statement payments">
     <p class="lbill-top"><small>${status}${card.estimate ? " · Estimated" : ""}</small>${card.stmtLeftSen ? `<b>${rm(card.stmtLeftSen)}</b>` : ""}</p>
     ${card.stmtLeftSen && l.paidSen ? `<p class="note">${paid}</p>` : ""}
     ${l.rebateSen ? cashbackDetails(l.credits, rm(l.rebateSen) + " cashback") : ""}
+    <p class="note">Only recorded payments reduce the full statement target. Cashback and refunds reduce the outstanding balance. Check your bank’s statement and posted payments before paying.</p>
+    ${card.stmtLeftSen > Math.max(0, card.totalSen) ? `<p class="lwarn">This target exceeds today’s outstanding balance. Confirm the remaining payment with your bank to avoid overpaying.</p>` : ""}
     ${card.lastImport ? `<small class="note">Imported ${lastImportDate(card)}</small>` : ""}
     ${upload}
     <details class="lac-breakdown"><summary>View breakdown</summary>
@@ -540,14 +542,15 @@ export const lastImportDate = (card) => new Date(card.lastImport).toLocaleDateSt
  *  `sum` marks the two totals. Empty without a statement. */
 export function statementLines(card) {
   const l = card?.last; if (!l) return [];
-  const credits = Math.max(0, Math.min(l.sen, l.sen - l.paidSen - l.rebateSen - card.stmtLeftSen));
+  const excess = card.stmtLeftSen - (l.sen - l.paidSen);
   return [
     { label: l.fromDate ? `Left on ${shortDate(l.fromDate)}` : `${shortDate(l.statement)} statement`, sen: l.sen },
     { label: l.fromDate ? "Paid since then" : "Payments", sen: -l.paidSen },
-    l.rebateSen ? { label: "Cash rebates", sen: -l.rebateSen } : null,
-    credits ? { label: "Other credits", sen: -credits } : null,
-    { label: "Left to pay", sen: card.stmtLeftSen, sum: true },
-    { label: card.unbilledSen < 0 ? "Credit balance" : "Unbilled", sen: card.unbilledSen },
+    excess ? { label: "Credit carried forward", sen: excess } : null,
+    { label: "Full payment remaining", sen: card.stmtLeftSen, sum: true },
+    excess ? { label: "Opening credit and excess payments", sen: -excess } : null,
+    { label: "Other activity", sen: card.unbilledSen + l.rebateSen + excess },
+    l.rebateSen ? { label: "Cashback credited", sen: -l.rebateSen } : null,
     { label: "Total outstanding", sen: card.totalSen, sum: true },
   ].filter(Boolean);
 }

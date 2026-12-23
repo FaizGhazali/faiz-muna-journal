@@ -112,8 +112,9 @@ function cardBody(a, data) {
     : `<p class="lcb-settled">${c.estimate ? "Nothing left to pay" : `${ico("ok")} Statement settled`}</p>`;
   const lines = h.statementLines(c).map((r) => `<div${r.sum ? ' class="lcb-sum"' : ""}><dt>${r.label}</dt><dd>${rm(r.sen)}</dd></div>`).join("");
   return `${identity(a, true)}
-    <div class="lcb-summary"><div><p class="lcb-cap">Left to pay ${badge}</p>${figure}</div>
+    <div class="lcb-summary"><div><p class="lcb-cap">Full payment remaining ${badge}</p>${figure}</div>
       ${left ? `<div class="lcb-due"><p class="lcb-cap">Due date</p><p class="lcb-dueday">${ico("calendar")}${shortDate(c.due)}</p></div>` : ""}</div>
+    <p class="lcb-hint">Check the statement and posted payments with your bank. Cashback and refunds reduce outstanding separately.</p>
     <div class="lcb-acts"><details data-row="${esc(a.id)}"${st.open.has(a.id) ? " open" : ""}><summary>Breakdown ${ico("down")}</summary>
       <div class="lcb-lines"><dl>${lines}</dl>${c.estimate ? `<p class="lcb-hint">${h.ESTIMATE_NOTE}</p>` : ""}${c.lastImport ? `<p class="lcb-hint">Last import ${h.lastImportDate(c)}</p>` : ""}</div></details>
       ${goBtn(a, "Compare with bank")}</div>`;

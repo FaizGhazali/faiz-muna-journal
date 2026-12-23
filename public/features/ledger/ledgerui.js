@@ -2,7 +2,7 @@
 // logic/ledgertabs.js): This month (month.js), Spending (spending.js + trends.js), Cards (renderCards here, import.js,
 // rules.js) and Plan (plan.js + income.js). This file loads the data, paints the tabs and owns what they share: the Add
 // spending sheet, the list of items with fixing in place, and the cards. All maths lives in logic/ (pure).
-import { cashbackDetails } from "./cashback.js";
+import { cashbackDetails, cashbackProgress } from "./cashback.js";
 import { collection, doc, setDoc, getDoc, getDocs, deleteDoc, onSnapshot, query, where, writeBatch } from "../../core/fs.js";
 import { $, esc, today, addDays } from "../../core/util.js";
 import { confirmDelete } from "../../core/confirm.js";
@@ -631,7 +631,7 @@ function warning() {
   if (!v.program) return null;
   const w = payWarning({ program: v.program, cycle: v.cycle, prevSen: v.prevSen, txns: v.txns, payment: { date: f.date, amountSen: sen } });
   if (w) return { text: warningText(w) };
-  if (f.date <= v.cycle.statement && v.rebate.tier > 0) return { calm: true, text: `This keeps you in the ${v.rebate.tierLabel} tier. Safe to pay before ${shortDate(v.cycle.statement)}: ${rm(v.safeSen)}.` };
+  if (v.program.qualifier === "statement_balance" && f.date <= v.cycle.statement && v.rebate.tier > 0) return { calm: true, text: `This keeps you in the ${v.rebate.tierLabel} tier. Payment limit to keep this tier before ${shortDate(v.cycle.statement)}: ${rm(v.safeSen)}.` };
   return null;
 }
 
@@ -750,33 +750,35 @@ function renderCards() {
       <p class="lcycle">${shortDate(v.cycle.start)} – ${shortDate(v.cycle.statement)}</p>
       ${last?.statement === v.last.statement ? `<p class="note llast">Last statement ${shortDate(last.statement)}: <b>${last.balanceSen == null ? "–" : rm(last.balanceSen)}</b>${lastReb ? ` · rebate <b>${rm(lastReb.totalSen)}</b> (${esc(lastReb.tierLabel)} tier)` : ""} ✓</p>` : ""}
       <button type="button" class="mini" data-lreview="${esc(a.id)}">View transactions &amp; cashback eligibility</button>
-      ${statementSummary(cardDebt(a, Money.moneyData()))}<h3 class="lnexth">Next statement · ${shortDate(v.cycle.statement)}</h3>
-      <p class="note">Payment due ${shortDate(v.cycle.due)}</p>`;
+      ${statementSummary(cardDebt(a, Money.moneyData()))}<h3 class="lnexth">${v.program ? "Cashback progress" : "Next statement"} · ${shortDate(v.cycle.statement)}</h3>
+      <p class="note">Forecast after full payment of the previous statement · Next payment due ${shortDate(v.cycle.due)}</p>`;
     if (!v.program) return `${open}${head}
       <div class="stats"><div class="stat"><small>${v.balanceSen < 0 ? "In credit" : "Balance"}</small><b>${rm(Math.abs(v.balanceSen))}</b></div></div>
-      <p class="note">No rebate rules for this card yet. Tap Rules to add them.</p>${historyHtml(a)}</section>`;
+      <p class="note">To track cashback, open Rules and add this card’s rates and caps.</p>${historyHtml(a)}</section>`;
     const p = v.program, r = v.rebate, top = p.tiers.at(-1).minSen;
-    const max = Math.max(top * 1.25, v.balanceSen * 1.05, 1), at = (sen) => Math.max(0, Math.min(100, (sen / max) * 100));
+    const basis = p.qualifier === "statement_balance" ? "Statement balance" : "Cycle spending";
+    const max = Math.max(top * 1.25, r.qualifierSen * 1.05, 1), at = (sen) => Math.max(0, Math.min(100, (sen / max) * 100));
     // At the 0% tier, show what the first paying tier would give, so the gap is real money.
-    const gs = withEligible(r.tier > 0 || !p.tiers[1] ? r : computeRebate(p, { txns: v.txns, balanceSen: p.tiers[1].minSen }));
+    const preview = !p.tiers[r.tier].rates.length && v.next && p.qualifier === "statement_balance";
+    const gs = withEligible(preview ? computeRebate(p, { txns: v.txns, balanceSen: p.tiers[v.next.tier].minSen }) : r);
     return `${open}${head}
       <div class="stats">
         <div class="stat"><small>${v.balanceSen < 0 ? "In credit" : "Balance"}</small><b>${rm(Math.abs(v.balanceSen), { whole: true })}</b><i>.${String(Math.abs(v.balanceSen) % 100).padStart(2, "0")}</i></div>
-        <div class="stat"><small>Estimated rebate</small><b>${rm(r.totalSen, { whole: true })}</b></div>
+        <div class="stat"><small>Estimated cashback</small><b>${rm(r.totalSen)}</b></div>
         <span class="pill" style="--c:${tierColor(p, r.tier)}">${r.tierLabel} tier</span>
       </div>
-      <div class="lgauge" role="img" aria-label="Statement balance ${rm(v.balanceSen)}. Tiers start at ${p.tiers.slice(1).map((t) => rm(t.minSen, { whole: true })).join(" and ")}.">
-        <div class="lbarbg"><i style="width:${at(v.balanceSen)}%;--c:${tierColor(p, r.tier)}"></i></div>
+      ${p.qualifier !== "none" && p.tiers.length > 1 ? `<div class="lgauge" role="img" aria-label="${basis} ${rm(r.qualifierSen)}. Tiers start at ${p.tiers.slice(1).map((t) => rm(t.minSen, { whole: true })).join(" and ")}.">
+        <div class="lbarbg"><i style="width:${at(r.qualifierSen)}%;--c:${tierColor(p, r.tier)}"></i></div>
         ${p.tiers.slice(1).map((t, i) => `<span class="ltick" style="left:${at(t.minSen)}%"><em>${rm(t.minSen, { whole: true })}</em><small>${tierLabel(p.tiers[i + 1])}</small></span>`).join("")}
-      </div>
-      ${v.next ? `<p class="lnext"><b>${rm(v.next.needSen)}</b> more on the statement to reach ${v.next.label}.${r.tier === 0 && v.txns.some((t) => t.type === "payment" && t.date <= v.cycle.statement) ? ` Paying before ${shortDate(v.cycle.statement)} lowers it.` : ""}</p>` : `<p class="lnext">Top tier. Nice.</p>`}
+      </div>` : ""}
+      <p class="lnext"><b>${esc(cashbackProgress(v))}</b>${preview && v.txns.some((t) => t.type === "payment" && t.date <= v.cycle.statement) ? ` Paying before ${shortDate(v.cycle.statement)} lowers the statement balance.` : ""}</p>
       <div class="lgroups">${gs.groups.map((g) => `<div class="lgroup">
-        <div class="lgline"><span>${esc(groupName(g))}</span><b>${r.tier > 0 ? `${rm(g.finalSen)}` : `<small>at ${tierLabel(p.tiers[1])}:</small> ${rm(g.finalSen)}`}</b></div>
-        <div class="lbarbg thin"><i style="width:${Math.round((g.capUse ?? 0) * 100)}%;--c:${r.tier > 0 ? "var(--accent)" : "var(--line)"}"></i></div>
+        <div class="lgline"><span>${esc(groupName(g))}</span><b>${!preview ? `${rm(g.finalSen)}` : `<small>at ${v.next.label}:</small> ${rm(g.finalSen)}`}</b></div>
+        <div class="lbarbg thin"><i style="width:${Math.round((g.capUse ?? 0) * 100)}%;--c:${!preview ? "var(--accent)" : "var(--line)"}"></i></div>
         <small class="note">${rm(g.eligible)} spent${g.capSen != null ? ` · ${rm(g.cappedSen)} of ${rm(g.capSen, { whole: true })} cap` : ""}</small>
         ${g.id === "petronas" ? topUpHtml(v) : ""}
       </div>`).join("")}</div>
-      ${r.tier > 0 && v.daysLeft >= 0 ? `<p class="note">Safe to pay before ${shortDate(v.cycle.statement)}: <b>${rm(v.safeSen)}</b>. Pay the rest after, by ${shortDate(v.cycle.due)}.</p>` : ""}
+      ${p.qualifier === "statement_balance" && r.tier > 0 && v.daysLeft >= 0 ? `<p class="note">Payment limit to keep this tier before ${shortDate(v.cycle.statement)}: <b>${rm(v.safeSen)}</b>. Always meet the bank’s statement due date.</p>` : ""}
       ${v.risky.length ? `<p class="note">${ico("alert")} ${v.risky.length} ${v.risky.length === 1 ? "swipe" : "swipes"} near the cut-off may post in the next cycle.</p>` : ""}
       ${p.needsMinPay ? `<p class="note">The bank pays the rebate on the next statement, if at least the minimum is paid on time.</p>` : ""}
       ${historyHtml(a)}
@@ -795,11 +797,13 @@ function cardsTop(cards, day) {
   // that loan's balance already, so it's left out here.
   const asLoan = new Set(accounts.filter((a) => a.commitment && a.type !== "credit_card").map((a) => a.commitment));
   const future = m ? plan.commitments.filter((c) => c.bucket === "debt" && !asLoan.has(c.id)).map((c) => instalment(c, m, payOf(plan.plan), plan.paid)).filter((x) => x && !x.done).reduce((n, x) => n + x.futureSen, 0) : 0;
+  const incomplete = debts.some(d => !d.shares && !d.last);
   const left = due.reduce((n, d) => n + d.stmtLeftSen, 0);
   return `<section class="lhero${cards.length ? " lart" : ""}" data-art="cards" aria-labelledby="lcaTitle">
     <h2 id="lcaTitle">${cards.length ? `${ico("card")} Total card balance` : "No credit card yet"}</h2>
     ${cards.length ? `<p class="lh-big">${rm(Math.abs(total))}${total < 0 ? " CR" : ""}</p>
-    <dl class="lh-stats"><div><dt>Amount due</dt><dd>${rm(left)}</dd></div><div><dt>Unbilled</dt><dd>${rm(unbilled)}</dd></div></dl>
+    <dl class="lh-stats"><div><dt>Full payment remaining</dt><dd>${incomplete ? "Check statements" : rm(left)}</dd></div><div><dt>Net unbilled</dt><dd>${rm(unbilled)}</dd></div></dl>
+    ${debts.some(d => d.estimate) ? `<p class="lh-sub">Estimated from logged activity. Check your bank’s statement before paying.</p>` : ""}
     ${future ? `<p class="lh-sub lc-future">Future instalments &amp; PayLater<br><b>${rm(future)}</b> excluded from total</p>` : ""}
     ${unknown ? `<p class="lh-sub">Missing ${unknown} card balance${unknown === 1 ? "" : "s"}. Check Accounts.</p>` : ""}` : `<p class="lh-sub">Add a card to track payments and rebates.</p>`}
     ${cards.length && readState("txns", "cycles") === "cache" ? `<p class="lh-sub" role="status">Estimated from saved data.</p>` : ""}
@@ -812,7 +816,7 @@ function historyHtml(a) {
   const rows = rebateHistory(a, rebateFacts()).filter((r) => r.expectedSen != null || r.creditedSen);
   if (!rows.length) return "";
   const ok = (r) => ["credited", "more"].includes(r.status);
-  return `<details class="lhist" data-lhist="${a.id}"${openHistory.has(a.id) ? " open" : ""}><summary><span>Rebate history</span><span class="note">${rows.length} ${rows.length === 1 ? "statement" : "statements"}</span></summary>
+  return `<details class="lhist" data-lhist="${a.id}"${openHistory.has(a.id) ? " open" : ""}><summary><span>Cashback history</span><span class="note">${rows.length} ${rows.length === 1 ? "statement" : "statements"}</span></summary>
     <div class="lpbl">${rows.map((r) => cashbackDetails(r.credits, `<span class="lpbn"><b>${shortDate(r.statement)}${r.statement.slice(0, 4) === today().slice(0, 4) ? "" : ` ${r.statement.slice(0, 4)}`}</b><small class="${ok(r) ? "ok" : r.status === "short" || r.status === "missing" ? "over" : ""}">${rebateWord(r)}${r.creditedSen && r.expectedSen != null && r.creditedSen !== r.expectedSen ? ` · expected ${rm(r.expectedSen)}` : ""}</small></span><b class="lpba">${rebateSen(r)}</b>`, true)).join("")}</div>${readState("credits") === "failed" ? `<p class="note">The bank's credits couldn't all be loaded.</p><div class="actions">${RETRY}</div>` : ""}</details>`;
 }
 // "Top up RM… in Setel to fill the PETRONAS cap": the card is charged the top-up plus Setel's fee (SST in it),

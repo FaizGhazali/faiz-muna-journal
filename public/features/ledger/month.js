@@ -2,7 +2,7 @@
 // Add spending, the next unpaid bills and what the cards are giving back. The household's numbers only (decided by Faiz
 // 22 Dec 2026: no spending per person here; that's the Spending tab). The last few items under it are #ledgerList.
 // Sums: planView() through plan.js, and logic/ledgertabs.js.
-import { cashbackDetails } from "./cashback.js";
+import { cashbackDetails, cashbackProgress } from "./cashback.js";
 import { $, esc } from "../../core/util.js";
 import { ico } from "../../core/icons.js";
 import { rm, shortDate, cycleView } from "../../logic/ledger.js";
@@ -113,12 +113,12 @@ function rebates() {
     if (!v.program) continue;
     const last = rebateHistory(a, ctx.rebateFacts())[0];
     const hold = v.rebate.tier > 0 && v.daysLeft >= 0 && v.daysLeft <= HOLD_DAYS && v.balanceSen + v.owedSen > v.safeSen;
-    rows.push(`<div class="lm-reb"><span class="lpbn"><b>${esc(a.name)}</b><small>Estimated${readState("txns", "cycles") === "cache" ? " from this phone's copy" : ""} · statement ${shortDate(v.cycle.statement)}</small></span><b class="lpba">${rm(v.rebate.totalSen, { whole: true })}</b></div>
+    rows.push(`<div class="lm-reb"><span class="lpbn"><b>${esc(a.name)}</b><small>Estimated${readState("txns", "cycles") === "cache" ? " from this phone's copy" : ""} · statement ${shortDate(v.cycle.statement)}</small><small>${esc(cashbackProgress(v))}</small></span><b class="lpba">${rm(v.rebate.totalSen)}</b></div>
       ${last && last.status !== "none" ? cashbackDetails(last.credits, `<span class="lpbn"><b>${shortDate(last.statement)} statement</b><small class="${last.status === "credited" || last.status === "more" ? "ok" : ["waiting", "unknown"].includes(last.status) ? "" : "over"}">${rebateWord(last)}</small></span><b class="lpba">${rebateSen(last)}</b>`, true) : ""}
-      ${hold ? `<p class="lwarn">Paying more than <b class="in">${rm(v.safeSen)}</b> before ${shortDate(v.cycle.statement)} lowers your rebate tier. Pay the rest after it, by ${shortDate(v.cycle.due)}.</p>` : ""}`);
+      ${hold ? `<p class="lwarn">Paying more than <b class="in">${rm(v.safeSen)}</b> before ${shortDate(v.cycle.statement)} lowers your rebate tier. Always meet the bank’s statement due date.</p>` : ""}`);
   }
-  return rows.length ? `<section class="panel lm-card" aria-labelledby="lmrTitle" data-title="Card rebates">
-    <div class="lhead"><h2 id="lmrTitle">Card rebates</h2></div>${rows.join("")}<a class="lgo" href="#ledger/cards">Cards and rebate history →</a></section>` : "";
+  return rows.length ? `<section class="panel lm-card" aria-labelledby="lmrTitle" data-title="Cashback progress">
+    <div class="lhead"><h2 id="lmrTitle">Cashback progress</h2></div>${rows.join("")}<a class="lgo" href="#ledger/cards">View caps and cashback history →</a></section>` : "";
 }
 /** The amount beside it: what really came in, or what's expected, said so. */
 export const rebateSen = (r, opts) => (r.creditedSen || !r.expectedSen ? rm(r.creditedSen, opts) : `<small class="note">expected</small> ${rm(r.expectedSen, opts)}`);

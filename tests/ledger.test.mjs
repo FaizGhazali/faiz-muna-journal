@@ -225,7 +225,7 @@ test("fixture: the 11 Nov payment sets off the 'don't pay yet' warning", () => {
   assert.equal(w.lossSen, 6200);      // RM50 PETRONAS (RM53.59, capped) + RM12 lifestyle (RM13.06, each category floored) on spend so far
   assert.equal(w.safeSen, 178883);    // could have paid RM1,788.83 and stayed at 8% / 2%
   assert.equal(warningText(w),
-    "Paying RM3,520.47 now drops your statement balance to RM268 (0% tier). You'd lose about RM62 rebate. Pay after 20 Nov, before 10 Dec — no profit charge if paid in full. Safe to pay now: RM1,788.83.");
+    "Paying RM3,520.47 now drops your statement balance to RM268 (0% tier). You'd lose about RM62 rebate. Always meet the bank’s statement due date. Payment limit to keep this tier: RM1,788.83.");
 });
 
 test("payWarning stays quiet after the statement date, or when the tier holds", () => {
@@ -313,7 +313,7 @@ test("paying off the last statement is never 'early'; only the extra is", () => 
   assert.ok(w);
   assert.deepEqual([w.owedSen, w.beforeSen, w.afterSen, w.tierBefore, w.tierAfter, w.lossSen, w.safeSen], [198332, 50000, 20000, "4% / 1%", "0%", 2000, 198332]);
   assert.match(warningText(w), /RM1,983\.32 of it pays your last statement/);
-  assert.match(warningText(w), /Pay the rest after 20 Dec, before 10 Jan/);
+  assert.match(warningText(w), /Always meet the bank/);
   // Part-paid already: only what's left of the bill is "owed".
   assert.equal(owedPrev(198332, [...txns, { type: "payment", amountSen: -100000 }]), 98332);
   // The rebate card works from the expected balance, not one that still counts the unpaid bill.
@@ -360,22 +360,22 @@ test("setelFeeBps: the newest top-up's fee rate, else null", () => {
   assert.equal(Math.round(setelFeeBps(t)), 108);
 });
 
-test("a rebate credited after the statement lowers what's still to pay, not the next statement", () => {
+test("cashback and refunds reduce the next projection, leaving the full statement target intact", () => {
   const card = { ...CARD, openingDate: "2026-12-20", openingSen: 300000 };
   const t = (o) => ({ account: card.id, spentBy: "p1", date: "2026-12-21", posted: "2026-12-21", cat: "groceries", ...o });
   const spend = t({ type: "purchase", amountSen: 895 }), rebate = t({ type: "rebate_credit", amountSen: -6700 });
   const view = (txns) => cycleView(card, { txns, day: "2026-12-22" });
   let v = view([spend, rebate]);
-  assert.deepEqual([v.owedSen, v.balanceSen, v.last.rebateSen, v.last.rebateAt, v.last.paidSen, v.last.real], [293300, 895, 6700, "2026-12-21", 0, true]);
-  // Paid what it asks for: nothing left, and the next statement is still only the new spending.
+  assert.deepEqual([v.owedSen, v.balanceSen, v.last.rebateSen, v.last.rebateAt, v.last.paidSen, v.last.real], [300000, -5805, 6700, "2026-12-21", 0, true]);
+  // Deducting cashback from the payment leaves a gap.
   v = view([spend, rebate, t({ type: "payment", amountSen: -293300 })]);
-  assert.deepEqual([v.owedSen, v.balanceSen], [0, 895]);
+  assert.deepEqual([v.owedSen, v.balanceSen], [6700, -5805]);
   // Paid the full statement as well: now there really is credit.
   v = view([spend, rebate, t({ type: "payment", amountSen: -300000 })]);
   assert.deepEqual([v.owedSen, v.balanceSen], [0, 895 - 6700]);
-  // A refund bigger than the new spending comes off what's owed; a smaller one off the new spending.
+  // Refunds also stay in the new cycle.
   v = view([spend, t({ type: "refund", amountSen: -5000 })]);
-  assert.deepEqual([v.owedSen, v.balanceSen], [300000 - 4105, 0]);
+  assert.deepEqual([v.owedSen, v.balanceSen], [300000, -4105]);
   v = view([spend, t({ type: "refund", amountSen: -500 })]);
   assert.deepEqual([v.owedSen, v.balanceSen], [300000, 395]);
 });

@@ -41,7 +41,7 @@ function calculation({ program, result, estimated }, history) {
   const received = history?.creditedSen;
   const comparison = received ? `<p>Credited ${rm(received)} · ${!result ? "bank credit" : received === result.totalSen ? "Matches calculation" : rm(Math.abs(received - result.totalSen)) + (received > result.totalSen ? " more than calculated" : " less than calculated")}</p>` : "";
   if (!result) return `<div class="lr-math">No cashback rules for this card and statement. Eligibility is unknown.${comparison}</div>`;
-  const basis = program.qualifier === "statement_balance" ? (estimated ? "Estimated statement balance" : "Statement balance") : "Retail spend";
+  const basis = program.qualifier === "statement_balance" ? (estimated ? "Projected balance after full payment of the previous statement" : "Statement balance") : "Retail spend";
   const groups = result.groups.map(g => {
     const cats = result.cats.filter(c => c.group === g.id);
     return `<div class="lr-group">${cats.map(c => `<div><span>${category(c.cat)} · ${rm(c.eligibleSen)} × ${c.bps / 100}%</span>
