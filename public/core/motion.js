@@ -5,7 +5,7 @@
 // other phone never animate. Cards folding (core/collapse.js) have their own animation and are left alone.
 // Calm, not rushed (24 Nov 2026: 280 ms felt too quick): sizes ease over DUR, forms slide in over FORM_MS.
 const WINDOW_MS = 900, DUR = 460, FORM_MS = 420, FADE_MS = 380, EASE = "cubic-bezier(.16, 1, .3, 1)";
-const CARDS = "#app .view .panel, #app .person, dialog[open]";
+const CARDS = "#app .view .panel, #app .person, dialog[open]:not([data-no-motion])"; // data-no-motion: a dialog with its own (Ledger's import)
 const ENTER = "[data-form], form, .lpbform, .editor"; // things that open
 const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -73,7 +73,7 @@ function play() {
   for (const n of added) {
     if (!n.isConnected) continue;
     // A form that wasn't open before slides in; other new content in a card that changed size fades in.
-    const fs = [...(n.matches(ENTER) ? [n] : []), ...n.querySelectorAll(ENTER)].filter((f) => !forms.has(keyOf(f)));
+    const fs = [...(n.matches(ENTER) ? [n] : []), ...n.querySelectorAll(ENTER)].filter((f) => !forms.has(keyOf(f)) && !f.closest("[data-no-motion]"));
     fs.forEach((f) => { forms.add(keyOf(f)); f.animate([{ opacity: 0, transform: "translateY(-8px)" }, { opacity: 1, transform: "none" }], { duration: FORM_MS, easing: EASE }); });
     if (!fs.length && grown.some((c) => c !== n && c.contains(n))) n.animate([{ opacity: 0 }, { opacity: 1 }], { duration: FADE_MS, easing: "ease-out" });
   }

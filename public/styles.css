@@ -4453,7 +4453,7 @@ a.mo-wday:hover { background: var(--accent-soft) } .mo-wday.is-today b { text-de
 #ledger :is(.lcol-main, .lcol-side) > [hidden], .lgrid > [hidden] { display: none }
 #ledger[data-page="month"] #ledgerBoard :is(.lcol-main, .lcol-side) > :not([data-on~="month"]),
 #ledger[data-page="spending"] #ledgerBoard :is(.lcol-main, .lcol-side) > :not([data-on~="spending"]) { display: none }
-.lgrid > :not(.lcol-main, .lcol-side, .limport) { grid-column: 1 / -1 } /* a loading or first-run card alone spans the page */
+.lgrid > :not(.lcol-main, .lcol-side, .limodal) { grid-column: 1 / -1 } /* a loading or first-run card alone spans the page */
 /* Accounts on a phone: what you stand on, then what you can do, then the list. */
 @media (max-width: 959px) {
   #ledgerAccounts > :is(.lcol-main, .lcol-side) { display: contents }
@@ -4497,7 +4497,6 @@ a.mo-wday:hover { background: var(--accent-soft) } .mo-wday.is-today b { text-de
 .lm-fc .lh-fc summary > span { font-size: 14px; font-weight: 650 }
 .lp-vs { margin: 0; font-size: 14px; color: var(--muted) } .lp-vs b { color: var(--ink); font-variant-numeric: tabular-nums }
 .lc-launch { display: grid; gap: 10px } .lc-launch .note { margin: 0 } .lc-launch button { min-height: 48px; justify-content: center }
-#ledgerCardsBoard:has(> #ledgerImport:not([hidden])) .lc-launch { display: none }
 .lc-dates { display: grid; gap: 6px }
 .lc-dlist { list-style: none; margin: 0; padding: 0; display: grid }
 .lc-dlist li { display: grid; grid-template-columns: 48px minmax(0, 1fr); align-items: center; gap: 14px; padding: 12px 0; border-top: 1px solid var(--line) }
@@ -4520,12 +4519,6 @@ a.mo-wday:hover { background: var(--accent-soft) } .mo-wday.is-today b { text-de
   .lcol-main, .lcol-side { gap: 18px }
   #ledger .lgrid .panel { padding: 21px; border-radius: 18px }
   #ledgerAccounts { max-width: none; margin-inline: 0 }
-  /* Cards: the import sits on top of the side stack; reviewing rows takes the whole width. */
-  #ledgerCardsBoard { grid-template-rows: auto 1fr }
-  #ledgerCardsBoard > #ledgerImport { grid-column: 2; grid-row: 1 }
-  #ledgerCardsBoard:has(> #ledgerImport:not([hidden])) > .lcol-side { grid-row: 2 }
-  #ledgerCardsBoard:has(> #ledgerImport.li-wide:not([hidden])) > #ledgerImport { grid-column: 1 / -1 }
-  #ledgerCardsBoard:has(> #ledgerImport.li-wide:not([hidden])) > :is(.lcol-main, .lcol-side) { grid-row: 2 }
   /* The tab row: underlined tabs with their icons, the tab's one action at the end. Its in-page copy steps aside. */
   #ledgerTabs { max-width: none; padding: 0; gap: 26px; align-items: center; border-radius: 0; background: none }
   #ledgerTabs a { flex: none; display: inline-flex; align-items: center; gap: 8px; position: relative; min-height: 50px; padding: 0 2px; border-radius: 0; background: none; box-shadow: none; color: var(--muted); font-size: 15px; font-weight: 550 }
@@ -4547,3 +4540,128 @@ a.mo-wday:hover { background: var(--accent-soft) } .mo-wday.is-today b { text-de
   .lhero.lart::before { background: linear-gradient(90deg, var(--base) 23%, transparent 72%) }
 }
 @media (max-width: 599px) { .lhero.lart { background-position: right -60px center } }
+
+/* Ledger → Import statement (23 Dec 2026, docs/implementation-handoffs/08-ledger/import-review): one native modal
+   (#liDialog around #ledgerImport) for the whole import, so Cards never moves behind it. A header (Back, title, close,
+   where it goes, the summary strip), one scrolling body and a footer (the live summary, the message, the buttons).
+   Compact while choosing, wide for a review, full screen on a phone. Everything is scoped to the dialog. */
+html.li-lock { overflow: hidden; scrollbar-gutter: stable }
+.limodal { --pad: 28px; width: min(560px, 95vw); max-width: none; max-height: none; padding: 0; border: 0; border-radius: 22px;
+  background: var(--surface); color: var(--ink); box-shadow: var(--shadow-lg); overscroll-behavior: contain }
+.limodal.li-wide { width: min(900px, 95vw) }
+.limodal[open] { display: flex; flex-direction: column; max-height: min(88dvh, 960px) }
+.limodal::backdrop { background: var(--scrim); backdrop-filter: blur(3px) }
+.limodal > #ledgerImport { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; gap: 0 }
+.limodal > #ledgerImport[hidden] { display: none }
+#ledgerImport .li-head { flex: none; display: grid; gap: 10px; padding: 18px var(--pad) 18px; border-bottom: 1px solid var(--line) }
+#ledgerImport .li-bar { display: flex; align-items: center; gap: 8px; margin: -4px -10px 0 }
+#ledgerImport .li-bar h2 { flex: 1 1 auto; min-width: 0; margin: 0; font-size: 27px; line-height: 1.18; letter-spacing: -.03em; overflow-wrap: anywhere }
+#ledgerImport .li-bar h2:focus { outline: none }
+#ledgerImport .li-bar h2:focus-visible { outline: 2.5px solid var(--accent); outline-offset: 2px; border-radius: 6px }
+#ledgerImport .li-icon { flex: none; display: inline-grid; place-items: center; width: 44px; height: 44px; min-height: 44px; padding: 0; border: 0; border-radius: var(--r-ctl); background: none; color: var(--ink) }
+#ledgerImport .li-icon:hover { background: var(--accent-soft) }
+#ledgerImport .li-icon .ico { width: 23px; height: 23px; vertical-align: middle }
+#ledgerImport .li-x { margin-left: auto }
+.limodal[data-busy] :is(#liX, #liBack, #liCancel, #liChoose) { opacity: .45; pointer-events: none }
+#ledgerImport .li-target { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin: 0; font-size: 15px }
+#ledgerImport .li-acc { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 7px; min-width: 0; font-weight: 700; overflow-wrap: anywhere }
+#ledgerImport .li-acc b { font-weight: 700 }
+#ledgerImport .li-target span { padding: 0; border: 0; border-radius: 0; background: none; line-height: 1.35 }
+#ledgerImport .li-acc .ico { color: var(--accent); width: 19px; height: 19px }
+#ledgerImport .li-meta { margin-left: auto; color: var(--muted); font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; overflow-wrap: anywhere }
+#ledgerImport .li-stats { display: grid; grid-template-columns: 1fr 1fr .8fr; margin: 4px 0 0; padding: 15px 0; border-radius: 14px; background: var(--accent-soft) }
+#ledgerImport .li-stats > div { display: grid; gap: 4px; min-width: 0; padding: 0 21px }
+#ledgerImport .li-stats > div + div { border-left: 1px solid color-mix(in srgb, var(--accent) 18%, transparent) }
+#ledgerImport .li-stats dt { color: var(--muted); font-size: 13px; font-weight: 500 }
+#ledgerImport .li-stats dd { margin: 0; font: 550 24px/1.18 var(--display); letter-spacing: -.03em; font-variant-numeric: lining-nums tabular-nums; overflow-wrap: anywhere }
+#ledgerImport .li-body { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; display: grid; gap: 14px; align-content: start;
+  padding: 16px var(--pad) 18px; scroll-padding: 10px }
+#ledgerImport .li-body > .li-picker { width: 100% }
+#ledgerImport .li-foot { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 16px var(--pad); border-top: 1px solid var(--line) }
+#ledgerImport .li-fsum { flex: 1 1 220px; min-width: 0; display: grid; gap: 4px }
+#ledgerImport .li-fsum .note { font-size: 13px; overflow-wrap: anywhere } #ledgerImport .li-fsum .note b { color: var(--ink) }
+#ledgerImport .li-fsum .msg { font-size: 13px; min-height: 0 } #ledgerImport .li-fsum .msg:empty { display: none }
+#ledgerImport .li-fsum .msg:not(:empty) { color: var(--obese); font-weight: 600 }
+#ledgerImport .li-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-left: auto; max-width: 100% }
+#ledgerImport .li-acts button { min-height: 44px; max-width: 100%; white-space: normal; display: inline-flex; align-items: center; justify-content: center; gap: 8px }
+#ledgerImport .li-done { margin: 0; font-size: 15px; line-height: 1.5 }
+/* The body: the short information line, the check, the spender, the groups. */
+#ledgerImport .li-info summary { display: flex; align-items: center; gap: 9px; min-height: 44px; padding: 0; color: var(--muted); font-size: 13px; font-weight: 500; cursor: pointer; list-style: none }
+#ledgerImport .li-info summary::-webkit-details-marker { display: none }
+#ledgerImport .li-info summary > span { flex: 1 1 auto; min-width: 0 }
+#ledgerImport .li-info { border: 0; padding: 0 }
+#ledgerImport .li-info summary > .ico:first-child { width: 19px; height: 19px }
+#ledgerImport .li-info.is-ok summary > .ico:first-child { color: var(--good) }
+#ledgerImport .li-info summary > .ico:last-child { transition: transform .15s ease-out }
+#ledgerImport .li-info[open] summary > .ico:last-child { transform: rotate(180deg) }
+#ledgerImport .li-info p { margin: 0 0 4px 28px; color: var(--muted); font-size: 13px }
+#ledgerImport .li-check.is-ok { color: var(--good) } #ledgerImport .li-check.is-warn { color: color-mix(in oklch, var(--over) 60%, var(--ink)) }
+#ledgerImport .li-who { justify-content: flex-start; flex-wrap: wrap; gap: 8px 14px; color: var(--ink); font-size: 13px; font-weight: 600 }
+#ledgerImport .li-who .seg { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: auto; gap: 0; padding: 3px; border-radius: 11px }
+#ledgerImport .li-who .seg label { min-height: 34px; display: grid; place-items: center; padding: 4px 17px; font-size: 14px; font-weight: 600; color: var(--muted) }
+#ledgerImport .li-who .seg input:checked + label { color: var(--on-accent) }
+#ledgerImport .lrev { display: grid; gap: 18px; min-width: 0 }
+#ledgerImport .lgrp h3, #ledgerImport .lgrp summary { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font: 750 15px/1.3 var(--body) }
+#ledgerImport .lgrp summary { min-height: 44px; margin: 0 }
+#ledgerImport .lgrp h3 b, #ledgerImport .lgrp summary b { margin: 0; padding: 2px 9px; border-radius: 30px; background: var(--accent-soft); color: var(--accent); font-size: 13px; font-weight: 700 }
+#ledgerImport .lgrp > .note { margin: 0 0 8px }
+/* A row: tick, what it is, its category in one column, the amount on the right. */
+#ledgerImport .lrrow { grid-template-columns: 30px minmax(0, 1fr) 190px 146px; gap: 0; align-items: center; min-height: 62px; padding: 8px 0; font-size: 13px }
+#ledgerImport .lrrow > .lmain { grid-column: 2; display: grid; gap: 3px; min-width: 0; padding-right: 10px; overflow-wrap: anywhere }
+#ledgerImport .lrrow:not(:has(> .li-cat)) > .lmain { grid-column: 2 / 4 }
+#ledgerImport .lrrow .lmain b { font-size: 13px; font-weight: 700 }
+#ledgerImport .lrrow .lmain small { font-size: 12px }
+#ledgerImport .lrrow .lmain select { margin-top: 4px; max-width: 100%; min-height: 40px }
+#ledgerImport .li-cat { grid-column: 3; min-width: 0; padding-right: 10px }
+#ledgerImport .li-cat select { width: 100%; min-height: 36px; margin: 0; padding: 0 8px; font-size: 14px; text-overflow: ellipsis; background: var(--surface-2) }
+#ledgerImport .lrrow > .lamt { grid-column: 4; text-align: right; font-size: 14px; white-space: normal; overflow-wrap: anywhere }
+#ledgerImport .li-tick { grid-column: 1; display: flex; align-items: center; min-height: 44px; margin-left: -10px; padding-left: 10px; color: var(--muted); cursor: pointer }
+#ledgerImport span.li-tick { cursor: default }
+#ledgerImport .li-tick input[type=checkbox] { width: 18px; height: 18px; margin: 0 }
+#ledgerImport .lrrow:has(.li-tick input:not(:checked)) .lmain b { font-weight: 500; color: var(--muted) }
+@media (pointer: coarse) { #ledgerImport .li-cat select, #ledgerImport .li-who .seg label { min-height: 44px } }
+@media (max-width: 740px) {
+  .limodal, .limodal.li-wide { --pad: 18px; width: 100%; max-width: 100%; height: 100dvh; margin: 0; border-radius: 0 }
+  .limodal[open] { max-height: 100dvh }
+  #ledgerImport .li-head { gap: 8px; padding-top: calc(10px + env(safe-area-inset-top, 0px)); padding-bottom: 14px;
+    padding-left: max(var(--pad), env(safe-area-inset-left, 0px)); padding-right: max(var(--pad), env(safe-area-inset-right, 0px)) }
+  #ledgerImport .li-bar { gap: 5px }
+  #ledgerImport .li-bar h2 { font-size: 23px }
+  #ledgerImport .li-target { font-size: 14px }
+  #ledgerImport .li-meta { width: 100%; margin: 0; font-size: 12px }
+  #ledgerImport .li-stats { margin-top: 3px; padding: 12px 0; grid-template-columns: 1.15fr 1.15fr .8fr }
+  #ledgerImport .li-stats > div { padding: 0 10px }
+  #ledgerImport .li-stats dt { font-size: 11px }
+  #ledgerImport .li-stats dd { font-size: clamp(15px, 4.6vw, 21px) }
+  #ledgerImport .li-body { padding-left: max(var(--pad), env(safe-area-inset-left, 0px)); padding-right: max(var(--pad), env(safe-area-inset-right, 0px)) }
+  #ledgerImport .li-info summary { font-size: 12px; gap: 7px }
+  #ledgerImport .li-who { justify-content: space-between }
+  #ledgerImport .li-who .seg label { min-height: 44px; padding: 4px 13px }
+  #ledgerImport .lrrow { grid-template-columns: 32px minmax(0, 1fr) auto; row-gap: 6px; align-items: start; padding: 12px 0 }
+  #ledgerImport .lrrow > .lmain, #ledgerImport .lrrow:not(:has(> .li-cat)) > .lmain { grid-column: 2; grid-row: 1 }
+  #ledgerImport .lrrow > .lamt { grid-column: 3; grid-row: 1; font-size: 13px; padding-left: 8px; max-width: 14ch }
+  #ledgerImport .li-cat { grid-column: 2 / -1; grid-row: 2; padding-right: 0 }
+  #ledgerImport .li-cat select, #ledgerImport .lrrow .lmain select { min-height: 44px; font-size: 16px }
+  #ledgerImport .li-tick { margin-top: -12px; width: 44px }
+  #ledgerImport .li-foot { gap: 8px; padding-block: 12px calc(12px + env(safe-area-inset-bottom, 0px));
+    padding-left: max(var(--pad), env(safe-area-inset-left, 0px)); padding-right: max(var(--pad), env(safe-area-inset-right, 0px)) }
+  #ledgerImport .li-fsum { flex-basis: 100% }
+  #ledgerImport .li-fsum .note { font-size: 12px }
+  #ledgerImport .li-acts { width: 100%; flex-wrap: nowrap; margin: 0 }
+  #ledgerImport .li-acts button { min-height: 48px }
+  #ledgerImport .li-acts .primary { flex: 1 1 auto; padding: 4px 10px }
+  #ledgerImport .li-body :is(input:not([type=checkbox]):not([type=radio]), textarea, select) { font-size: 16px }
+}
+@media (max-width: 360px) { #ledgerImport .li-acts { flex-wrap: wrap } #ledgerImport .li-acts button { flex: 1 1 auto } }
+/* Short screens, landscape or zoom: the whole dialog scrolls as one, with the header and footer let go before the body. */
+@media (max-height: 570px) {
+  .limodal[open] { display: block; overflow: auto }
+  .limodal > #ledgerImport { display: block }
+  #ledgerImport .li-body { overflow: visible }
+  #ledgerImport :is(.li-head, .li-foot) { position: sticky; z-index: 1; background: var(--surface) }
+  #ledgerImport .li-head { top: 0; padding-block: 6px; gap: 4px } #ledgerImport .li-foot { bottom: 0; padding-block: 6px }
+  #ledgerImport .li-stats { margin-top: 0; padding: 6px 0 }
+}
+@media (max-height: 440px) { #ledgerImport .li-head { position: static } }
+@media (max-height: 440px) and (orientation: landscape) { .limodal, .limodal.li-wide { width: 100%; max-width: 100%; height: 100dvh; margin: 0; border-radius: 0 } .limodal[open] { max-height: 100dvh } }
+@media (prefers-reduced-motion: reduce) { #ledgerImport .li-info summary > .ico:last-child { transition: none } }

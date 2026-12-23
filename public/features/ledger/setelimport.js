@@ -82,8 +82,8 @@ function chosen(s) {
 
 // ---------- drawing ----------
 
-export function zipPwHtml(top, msg) {
-  return `${top}
+export function zipPwHtml(msg) {
+  return `
     <form id="lzPwForm" class="lpw">
       <p class="note">This Setel zip is locked. Type the password Setel gave you for statements. It's opened here on this phone only.</p>
       <label for="lzPw">Zip password</label>
@@ -102,7 +102,7 @@ function addRow(s, x, i) {
   const r = x.row, pk = s.pick[i];
   const how = r.kind === "topup" && r.feeSen ? `Top-up ${rm(r.amountSen - r.feeSen)} + fee ${rm(r.feeSen)} · ` : "";
   return `<div class="lrrow k-new">
-    <input type="checkbox" class="lseon" data-i="${i}"${pk.on ? " checked" : ""} aria-label="Add ${esc(r.shop)} on ${shortDate(r.date)}">
+    <label class="li-tick"><input type="checkbox" class="lseon" data-i="${i}"${pk.on ? " checked" : ""} aria-label="Add ${esc(r.shop)} on ${shortDate(r.date)}"></label>
     <div class="lmain"><b>${esc(r.shop)}</b><small>${how}${when(r)} · ${esc(cardName(x.account))}</small></div>
     <span class="lamt">${rm(r.amountSen)}</span>
   </div>`;
@@ -113,7 +113,7 @@ function maybeRow(s, x, i, people) {
   const own = mine(t);
   const who = people.find((q) => q.id === t.spentBy)?.name ?? "the other person";
   return `<div class="lrrow k-amount">
-    <span aria-hidden="true">?</span>
+    <span class="li-tick" aria-hidden="true">?</span>
     <div class="lmain"><b>${esc(r.shop)}</b><small>${when(r)}${x.account ? ` · ${esc(cardName(x.account))}` : ""}</small>
       <small class="lnote">Maybe already logged as ${esc(t.merchant || t.raw || "an item")} ${rm(t.amountSen)} on ${shortDate(t.date)}.${own ? "" : ` It's ${esc(who)}'s, so only they can fix it.`}</small>
       <select class="lsemaybe" data-i="${i}" aria-label="What to do with ${esc(r.shop)} on ${shortDate(r.date)}">
@@ -128,31 +128,31 @@ function maybeRow(s, x, i, people) {
 // A matched item on another day than Setel's, that Save will move (your own only, as upgrades()).
 const moves = (x) => x.txn.date !== x.row.date && mine(x.txn);
 
-export function setelHtml(s, ctx, top) {
+// -> { meta (for the dialog's header), body, foot } (import.js lays them out).
+export function setelHtml(s, ctx) {
   const { parsed: p, plan } = s;
   const me = ctx.people().find((q) => q.id === selfId());
   const rows = (...acts) => plan.map((x, i) => ({ x, i })).filter(({ x }) => acts.includes(x.act));
   const toAdd = rows("add"), maybe = rows("maybe"), have = rows("have"), out = rows("ignore", "pick"); // "pick" (which card?) can't be added here
   const choose = toAdd.length + maybe.length + s.up.length;
-  const haveHtml = have.map(({ x }) => `<div class="lrrow k-matched"><span aria-hidden="true">✓</span>
+  const haveHtml = have.map(({ x }) => `<div class="lrrow k-matched"><span class="li-tick" aria-hidden="true">✓</span>
     <div class="lmain"><b>${esc(x.row.shop)}</b><small>${when(x.row)} · in Ledger as ${esc(x.txn.merchant || x.txn.raw || "")} on ${shortDate(x.txn.date)}${moves(x) ? `, <b>moves to ${shortDate(x.row.date)}</b>` : ""}</small></div>
     <span class="lamt">${rm(x.row.amountSen)}</span></div>`).join("");
-  const outHtml = out.map(({ x }) => `<div class="lrrow k-missing"><span aria-hidden="true">–</span>
+  const outHtml = out.map(({ x }) => `<div class="lrrow k-missing"><span class="li-tick" aria-hidden="true">–</span>
     <div class="lmain"><b>${esc(x.row.shop)}</b><small>${when(x.row)} · ${esc(IGNORE_WHY[x.why] ?? "")}</small></div>
     <span class="lamt">${rm(x.row.amountSen)}</span></div>`).join("");
   const card = `··${esc(s.last4)}`;
   const count = `${plan.length} ${plan.length === 1 ? "charge" : "charges"} for ${card}${s.leftOut ? ` · ${s.leftOut} of ${p.rows.length} rows left out` : ""}`;
-  const head = `${top}
-    <p class="lcycle">Setel statement${p.period ? ` · ${shortDate(p.period.from)} – ${shortDate(p.period.to)}` : ""}${me ? ` · added as ${esc(me.name)}'s spending` : ""}</p>
-    <p class="note">${count}</p>`;
+  const meta = `Setel statement${p.period ? ` · ${shortDate(p.period.from)} – ${shortDate(p.period.to)}` : ""}${me ? ` · added as ${esc(me.name)}'s spending` : ""}`;
+  const head = `<p class="note">${count}</p>`;
+  const msg = `<p class="msg" id="liMsg" aria-live="polite">${esc(s.msg)}</p>`;
   const unread = p.skipped.length ? `${p.skipped.length === 1 ? "Line" : "Lines"} ${p.skipped.map((x) => x.line).join(", ")} couldn't be read. ` : "";
-  if (s.none) return `${head}
+  if (s.none) return { meta, body: `${head}
     ${unread ? `<p class="note">${unread}</p>` : ""}
     <p><b>No charges for this card</b></p>
-    <p class="note">This ZIP has no card payments ending ${card}. Choose another account to use the same ZIP for a different card.</p>
-    <div class="actions"><button type="button" id="liChoose">Choose another account</button><button type="button" id="liCancel">Close</button></div>
-    <p class="msg" id="liMsg" aria-live="polite">${esc(s.msg)}</p>`;
-  return `${head}
+    <p class="note">This ZIP has no card payments ending ${card}. Choose another account to use the same ZIP for a different card.</p>`,
+    foot: `<div class="li-fsum">${msg}</div><div class="li-acts"><button type="button" id="liCancel">Close</button><button type="button" id="liChoose">Choose another account</button></div>` };
+  return { meta, body: `${head}
     <p class="note">${unread}Fuel and top-ups paid by card count as PETRONAS spending on that card, so the rebate is right.</p>
     <div class="lrev" id="lseList">
       ${maybe.length ? `<div class="lgrp"><h3>${ico("alert")} Maybe already logged <b>${maybe.length}</b></h3>
@@ -163,10 +163,9 @@ export function setelHtml(s, ctx, top) {
       ${s.up.length ? `<p class="note">${s.up.length} already in Ledger ${s.up.length === 1 ? "gets its" : "get their"} station, time and litres for Fuel${have.some(({ x }) => moves(x)) ? ", and any on the wrong day move to Setel's day" : ""}.</p>` : ""}
       ${have.length ? `<details class="lgrp"><summary>${ico("ok")} Already in Ledger <b>${have.length}</b></summary>${haveHtml}</details>` : ""}
       ${out.length ? `<details class="lgrp"><summary>${ico("miss")} Left out <b>${out.length}</b></summary>${outHtml}</details>` : ""}
-    </div>
-    ${choose ? `<p class="note" id="lseTotal">${totalText(s)}</p>` : ""}
-    <div class="actions">${choose ? `<button type="button" class="primary" id="lseSave">Save</button>` : ""}<button type="button" id="liCancel">${choose ? "Cancel" : "Close"}</button></div>
-    <p class="msg" id="liMsg" aria-live="polite">${esc(s.msg)}</p>`;
+    </div>`,
+    foot: `<div class="li-fsum">${choose ? `<p class="note" id="lseTotal">${totalText(s)}</p>` : ""}${msg}</div>
+    <div class="li-acts"><button type="button" id="liCancel">${choose ? "Cancel" : "Close"}</button>${choose ? `<button type="button" class="primary" id="lseSave">Save</button>` : ""}</div>` };
 }
 
 export function totalText(s) {

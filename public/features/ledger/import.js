@@ -134,8 +134,78 @@ function fileOptions(a) {
       </label>`).join("")}</div>`;
 }
 
-function targetBar(a) {
-  return a ? `<p class="li-target" aria-label="Importing into"><span>${esc(sources[imp.source]?.name ?? "")}</span><span>${esc(cardLabel(a))}</span><span>${esc(ownerName(a))}</span></p>` : "";
+// ---------- the dialog: one header (Back, title, close, where it goes), one scrolling body, one footer ----------
+// The importer is a native modal (#liDialog around #ledgerImport), so nothing on Cards moves while it's open.
+const TITLE = { review: "Review import", sheet: "Review import", setel: "Review import" };
+// meta: HTML already escaped by the caller (format · dates); stats: the summary strip, or "".
+function headHtml({ back = false, meta = "", stats = "" } = {}) {
+  const a = account();
+  return `<div class="li-head">
+    <div class="li-bar">${back ? `<button type="button" class="li-icon" id="liBack" aria-label="Back">${ico("back")}</button>` : ""}
+      <h2 id="liTitle" tabindex="-1">${TITLE[imp.step] ?? "Import statement"}</h2>
+      <button type="button" class="li-icon li-x" id="liX" aria-label="Close import">${ico("close")}</button></div>
+    ${a ? `<p class="li-target" aria-label="Importing into"><span class="li-acc">${ico(a.type === "debit" ? "bank" : "card")}<b>${esc(cardLabel(a))}</b><span aria-hidden="true">·</span><b>${esc(ownerName(a))}</b></span>
+      <span class="li-meta">${esc(sources[imp.source]?.name ?? "")}${meta ? ` · ${meta}` : ""}</span></p>` : ""}
+    ${stats}</div>`;
+}
+const statsHtml = (items) => `<dl class="li-stats">${items.map(([t, v]) => `<div><dt>${t}</dt><dd>${v}</dd></div>`).join("")}</dl>`;
+// The footer: the live summary and the save message on one side, the step's own buttons on the other.
+const footHtml = (buttons, sum = "", msg = imp.msg) => `<div class="li-fsum">${sum}<p class="msg" id="liMsg" aria-live="polite">${esc(msg ?? "")}</p></div><div class="li-acts">${buttons}</div>`;
+// Repaints the dialog. The same step keeps the body's scroll; a new step starts at the top, fades in and takes the focus.
+let shown = "", pageY = 0, closing = false, openerSel = "";
+function paint(head, body, foot = "") {
+  const host = $("ledgerImport"), key = `${imp.step}|${imp.source}|${imp.account}`, same = key === shown;
+  const keep = same ? $("liBody")?.scrollTop ?? 0 : 0, focused = same && host.contains(document.activeElement) ? document.activeElement.id : "";
+  host.hidden = false;
+  host.innerHTML = `${head}<div class="li-body" id="liBody">${body}</div>${foot ? `<div class="li-foot">${foot}</div>` : ""}`;
+  openDialog();
+  if (same) { $("liBody").scrollTop = keep; if (focused) $(focused)?.focus({ preventScroll: true }); return; }
+  shown = key;
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches && host.animate) host.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: "ease-out" });
+  $("liTitle")?.focus({ preventScroll: true });
+}
+function openDialog() {
+  const dlg = $("liDialog");
+  dlg.classList.toggle("li-wide", WIDE.includes(imp.step));
+  dlg.toggleAttribute("data-busy", !!imp.saving);
+  if (dlg.open) return;
+  pageY = scrollY;
+  document.documentElement.classList.add("li-lock");
+  dlg.showModal();
+}
+// Close, Cancel, Done and Escape: one teardown. Not while a save is being written.
+function closeImport() {
+  if (imp?.saving) return;
+  imp = null;
+  shut(true);
+}
+// back: return focus (and the page's scroll) to where the import was opened from. Leaving the page or signing out doesn't.
+function shut(back = false) {
+  const host = $("ledgerImport"), dlg = $("liDialog");
+  if (host) { host.hidden = true; host.innerHTML = ""; }
+  shown = "";
+  if (dlg?.open) { closing = true; dlg.close(); closing = false; }
+  dlg?.removeAttribute("data-busy");
+  const root = document.documentElement;
+  if (!root.classList.contains("li-lock")) return;
+  root.classList.remove("li-lock");
+  if (!back) return;
+  const visible = (el) => el?.isConnected && el.getClientRects().length > 0;
+  const to = visible(opener) ? opener : [...document.querySelectorAll(openerSel || '[data-limport=""]')].find(visible) ?? [...document.querySelectorAll('[data-limport=""]')].find(visible);
+  to?.focus({ preventScroll: true });
+  if (Math.abs(scrollY - pageY) > 1) scrollTo(0, pageY);
+}
+// Save locks the close buttons too (styles.css), so a write can't be dismissed halfway.
+function setBusy(run, on) {
+  run.saving = on;
+  if (imp === run) $("liDialog")?.toggleAttribute("data-busy", on);
+}
+// Which launcher stands in for the opener if a redraw replaced it.
+function selectorOf(el) {
+  if (!el?.closest) return "";
+  const b = el.closest("[data-limport], [data-upload-card], [data-lcheck]"); if (!b) return "";
+  const [k, v] = b.hasAttribute("data-limport") ? ["data-limport", b.dataset.limport] : b.hasAttribute("data-upload-card") ? ["data-upload-card", b.dataset.uploadCard] : ["data-lcheck", b.dataset.lcheck];
+  return `[${k}="${CSS.escape(v ?? "")}"]`;
 }
 
 let ctx, imp = null;
@@ -156,25 +226,34 @@ export function initImport(c) {
     if (ev.target.id === "lzPwForm") openZip($("lzPw").value, $("lzKeep").checked);
     if (ev.target.matches("[data-sp-form]")) passAction(ev);
   });
+  const dlg = $("liDialog");
+  // Escape: the same as Close (a confirmation on top gets its own Escape first). Taps on the backdrop do nothing.
+  dlg.addEventListener("cancel", (ev) => { ev.preventDefault(); closeImport(); });
+  // Closed some other way (a browser that won't let Escape be held off): a save in progress keeps its dialog.
+  dlg.addEventListener("close", () => {
+    if (closing || !imp) return;
+    if (imp.saving) { dlg.showModal(); return; }
+    imp = null; shut(true);
+  });
 }
 export const importing = () => !!imp;
 // From Cards (no card), a card's Import statement, account details or Check balances. Always starts at Merchant.
 export function startImport(hintId = "") {
-  opener = document.activeElement;
+  if ($("liDialog")?.open) return;
+  opener = document.activeElement; openerSel = selectorOf(opener);
   imp = { step: "pick", hint: hintId || "", source: "", account: "", reader: "", msg: "" };
   render();
-  $("ledgerImport").scrollIntoView({ behavior: "smooth", block: "start" });
-  $("liTitle")?.focus({ preventScroll: true });
 }
-export function stopImport() { imp = null; const host = $("ledgerImport"); if (host) { host.hidden = true; host.innerHTML = ""; } }
+// Leaving Cards or signing out: closes and unlocks without moving the page.
+export function stopImport() { imp = null; shut(false); }
 let opener = null;
 // A fresh setup state: changing the merchant clears the account and everything after it; changing the account clears the file,
 // password, rows, picks and totals.
 function setup(fields, msg = "") {
   const a = fields.account ? ctx.accounts().find((x) => x.id === fields.account) : null;
   imp = { step: "pick", hint: imp?.hint ?? "", source: "", account: "", reader: "", msg, ...fields, ...(a ? { sig: sig(a) } : {}) };
+  shown = ""; // always a new step: the focus goes to the title
   render();
-  $("liTitle")?.focus();
 }
 const picked = () => ctx.accounts().find((a) => a.id === imp?.account) ?? null;
 // The destination, checked again: still active, still fits the provider and reader, and unchanged since it was picked.
@@ -189,35 +268,32 @@ function lost() {
 }
 
 export function renderImport() {
-  const host = $("ledgerImport");
-  if (!imp) { host.hidden = true; host.innerHTML = ""; return; }
-  host.hidden = false;
+  if (!imp) { shut(false); return; }
   if (imp.account && imp.step !== "done" && !imp.saving && !account()) return lost();
   if (imp.step === "review" && $("liList")) return paintSummary(); // keep ticks and choices while data updates
   if (imp.step === "sheet" && $("lsList")) return;
   if (imp.step === "setel" && $("lseList")) return; // keep ticks while data updates
   if (imp.step === "pick" && $("liSearch")?.value) return; // keep a search being typed
+  // Keep a password or pasted lines being typed (and an open paste section) while data updates.
+  if (imp.step === "password" && $("liPw")) return;
+  if (imp.step === "zippw" && $("lzPw")) return;
+  if (imp.step === "pick" && [...$("ledgerImport").querySelectorAll("textarea, input:not([type=search]):not([type=file]):not([type=radio]):not([type=checkbox])")].some((el) => el.value !== el.defaultValue)) return;
   render();
 }
 
-// Reviewing rows needs the whole width on a computer: the panel spans both columns of Cards then (styles.css).
+// Reviewing rows needs the room: the dialog widens for these steps (styles.css).
 const WIDE = ["review", "sheet", "setel", "blocked"];
 function render() {
-  const host = $("ledgerImport"), a = account();
-  host.hidden = false;
-  host.classList.toggle("li-wide", WIDE.includes(imp.step));
-  const top = `<div class="lhead"><h2 id="liTitle" tabindex="-1">Import statement</h2>${imp.step === "done" ? "" : imp.step === "reading" ? `<button type="button" class="mini" id="liCancel">Cancel</button>` : `<button type="button" class="mini" id="liBack">‹ Back</button>`}</div>${targetBar(a)}`;
+  const a = account();
+  const close = (label = "Cancel") => `<button type="button" id="liCancel">${label}</button>`;
   if (imp.step === "reading") {
-    host.innerHTML = `${top}<p role="status">Reading the statement…</p><p class="note li-privacy">${ico("lock")} Files are read on this device.</p>`;
+    paint(headHtml(), `<p role="status">Reading the statement…</p><p class="note li-privacy">${ico("lock")} Files are read on this device.</p>`, footHtml(close()));
     return;
   }
   if (imp.step === "pick") {
     const n = !imp.source ? 0 : !a ? 1 : 2;
-    host.innerHTML = `<div class="li-picker">
-      <div class="lhead"><h2 id="liTitle" tabindex="-1">Import statement</h2>
-        <span class="li-btns">${n ? `<button type="button" class="mini" id="liBack">‹ Back</button>` : ""}<button type="button" class="mini" id="liCancel">Cancel</button></span></div>
+    paint(headHtml({ back: n > 0 }), `<div class="li-picker">
       ${stepsHtml(n)}
-      ${n === 2 ? targetBar(a) : ""}
       ${n === 0 ? directory() : n === 1 ? accountList() : fileOptions(a)}
       <p class="msg" id="liMsg" aria-live="polite">${esc(imp.msg)}</p>
       ${n === 2 && imp.source === "setel" && selfId() ? `<div class="lsetelpw">${passHtml(selfId(), { editing: imp.pwEdit })}</div>` : ""}
@@ -240,37 +316,41 @@ function render() {
         <div class="actions"><button type="button" id="liSheetGo">Check these rows</button></div>
       </details>` : ""}
       <p class="note li-privacy">${ico("lock")} Files are read on this device.</p>
-    </div>`;
+    </div>`);
     return;
   }
   if (imp.step === "blocked") {
     const p = imp.parsed, ends = [...new Set([p.last4, ...p.rows.map((r) => r.card)].filter(Boolean))];
-    host.innerHTML = `${top}<div class="lwarn li-blocked" role="alert">
+    paint(headHtml({ back: true }), `<div class="lwarn li-blocked" role="alert">
       <p>${imp.problem === "mixed"
         ? `This statement has lines for more than one card (${ends.map((x) => `··${esc(x)}`).join(", ")}). One closing balance can't be split between cards, so nothing from it is saved.`
-        : `${p.csv ? "This file" : "This statement"} is for card ··${esc(ends[0] ?? "")}, not ${esc(cardLabel(a))}. Nothing was saved.`}</p>
-      <div class="actions"><button type="button" class="primary" id="liChoose">Choose another account</button><button type="button" id="liCancel">Close</button></div></div>`;
+        : `${p.csv ? "This file" : "This statement"} is for card ··${esc(ends[0] ?? "")}, not ${esc(cardLabel(a))}. Nothing was saved.`}</p></div>`,
+      footHtml(`${close("Close")}<button type="button" class="primary" id="liChoose">Choose another account</button>`));
     return;
   }
-  if (imp.step === "sheet") return renderSheet(top);
-  if (imp.step === "zippw") { host.innerHTML = zipPwHtml(top, imp.msg); $("lzPw").focus(); return; }
-  if (imp.step === "setel") { host.innerHTML = setelHtml(imp.setel, ctx, top); return; }
+  if (imp.step === "sheet") return renderSheet();
+  if (imp.step === "zippw") { paint(headHtml({ back: true }), zipPwHtml(imp.msg)); $("lzPw").focus(); return; }
+  if (imp.step === "setel") {
+    const s = setelHtml(imp.setel, ctx);
+    paint(headHtml({ back: true, meta: s.meta }), s.body, s.foot);
+    return;
+  }
   if (imp.step === "password") {
-    host.innerHTML = `${top}
+    paint(headHtml({ back: true }), `
       <form id="liPwForm" class="lpw">
         <p class="note">This PDF is locked. Type the password your bank gave you for statements (often from your IC or birth date). It's used only to open the file here and isn't saved.</p>
         <label>PDF password<input type="password" id="liPw" autocomplete="off"></label>
         <div class="actions"><button type="submit" class="primary">Open</button><button type="button" id="liCancel">Cancel</button></div>
         <p class="msg" id="liMsg" aria-live="polite">${esc(imp.msg)}</p>
-      </form>`;
+      </form>`);
     $("liPw").focus();
     return;
   }
   if (imp.step === "done") {
-    host.innerHTML = `${top}<p class="ok">✓ ${esc(imp.done)}</p><div class="actions"><button type="button" id="liClose">Done</button></div>`;
+    paint(headHtml(), `<p class="ok li-done" role="status">✓ ${esc(imp.done)}</p>`, `<div class="li-fsum"></div><div class="li-acts"><button type="button" class="primary" id="liClose">Done</button></div>`);
     return;
   }
-  renderReview(top);
+  renderReview();
 }
 
 // ---------- reading ----------
@@ -367,34 +447,25 @@ function review(parsed) {
   render();
 }
 
-function renderReview(top) {
-  const { parsed: p, res, cycle } = imp, a = account();
-  if (p.csv) return renderCsvReview(top);
+// "New items spent by": the editable spender, kept apart from the card's owner in the header.
+const whoHtml = () => `<div class="lbl mwho li-who"><span>New items spent by</span><div class="seg">${ctx.people().map((q) => `<input type="radio" name="liWho" id="liw-${q.id}" value="${q.id}"${q.id === imp.spentBy ? " checked" : ""}><label for="liw-${q.id}">${esc(q.name)}</label>`).join("")}</div></div>`;
+function renderReview() {
+  const { parsed: p, cycle } = imp, a = account();
+  if (p.csv) return renderCsvReview();
   const odd = cycleOf(a, p.statement).statement !== p.statement;
-  const t = tally(res);
-  const groups = ORDER.filter((k) => t[k]).map((k) => {
-    const items = res.map((x, i) => ({ x, i })).filter(({ x }) => x.kind === k);
-    const body = items.map(({ x, i }) => rowHtml(x, i)).join("");
-    return k === "matched"
-      ? `<details class="lgrp"><summary>${MARK[k]} ${HEAD[k]} <b>${items.length}</b></summary>${body}</details>`
-      : `<div class="lgrp"><h3>${MARK[k]} ${HEAD[k]} <b>${items.length}</b></h3>${k === "missing" ? `<p class="note">Tick one to remove it from your log. Left alone, it stays and is checked again next statement.</p>` : ""}${body}</div>`;
-  }).join("");
-  $("ledgerImport").innerHTML = `${top}
-    <p class="lcycle">Statement ${shortDate(p.statement)} · ${shortDate(cycle.start)} – ${shortDate(p.statement)} · due ${shortDate(cycle.due)}</p>
+  const ok = p.check?.ok;
+  paint(headHtml({
+    back: true,
+    meta: `Statement ${shortDate(p.statement)} · ${shortDate(cycle.start)} – ${shortDate(p.statement)} · due ${shortDate(cycle.due)}`,
+    stats: statsHtml([["Statement balance", p.balanceSen == null ? "–" : rm(p.balanceSen)], ["Minimum payment", p.minPaySen == null ? "–" : rm(p.minPaySen)], ["Lines", p.rows.length]]),
+  }), `
     ${odd ? `<p class="lwarn calm">This statement's date doesn't match the card's statement day (${a.statementDay}). It's saved under ${shortDate(p.statement)} anyway.</p>` : ""}
     ${imp.again ? `<p class="lwarn calm">This statement was imported before. Items already saved match again, so nothing is added twice.</p>` : ""}
-    <dl class="dy-stats lsum">
-      <div><dt>Statement balance</dt><dd>${p.balanceSen == null ? "–" : rm(p.balanceSen)}</dd></div>
-      <div><dt>Minimum payment</dt><dd>${p.minPaySen == null ? "–" : rm(p.minPaySen)}</dd></div>
-      <div><dt>Lines</dt><dd>${p.rows.length}</dd></div>
-    </dl>
-    <p class="note" id="liCheck">${p.check == null ? "" : p.check.ok ? "✓ The lines add up to the statement balance." : `${ico("alert")} The lines add up to ${rm(p.check.sumSen)}, but the statement says ${rm(p.balanceSen)}. A line may be missing.`}${p.bad?.length ? ` Lines ${p.bad.join(", ")} couldn't be read.` : ""}</p>
-    <div class="lbl mwho"><span>New items spent by</span><div class="seg">${ctx.people().map((q) => `<input type="radio" name="liWho" id="liw-${q.id}" value="${q.id}"${q.id === imp.spentBy ? " checked" : ""}><label for="liw-${q.id}">${esc(q.name)}</label>`).join("")}</div></div>
+    <p class="note li-check${ok ? " is-ok" : p.check ? " is-warn" : ""}" id="liCheck">${p.check == null ? "" : ok ? `${ico("ok")} The lines add up to the statement balance.` : `${ico("alert")} The lines add up to ${rm(p.check.sumSen)}, but the statement says ${rm(p.balanceSen)}. A line may be missing.`}${p.bad?.length ? ` Lines ${p.bad.join(", ")} couldn't be read.` : ""}</p>
+    ${whoHtml()}
     <div id="liOffer"></div>
-    <div class="lrev" id="liList">${groups}</div>
-    <p class="note" id="liTotal"></p>
-    <div class="actions"><button type="button" class="primary" id="liSave">Save and close this statement</button><button type="button" id="liCancel">Cancel</button></div>
-    <p class="msg" id="liMsg" aria-live="polite">${esc(imp.msg)}</p>`;
+    <div class="lrev" id="liList">${groupsHtml(HEAD, "Tick one to remove it from your log. Left alone, it stays and is checked again next statement.")}</div>`,
+  footHtml(`<button type="button" id="liCancel">Cancel</button><button type="button" class="primary" id="liSave">Save and close this statement</button>`, `<p class="note" id="liTotal"></p>`));
   ctx.paintOffer("liOffer");
   paintSummary();
 }
@@ -418,10 +489,12 @@ function rowHtml(x, i) {
     ? `<select class="licat" data-i="${i}" aria-label="Category for ${esc(name)}">${CATS.map((c) => `<option value="${c.id}"${c.id === pk.cat ? " selected" : ""}>${esc(c.name)}</option>`).join("")}</select>` : "";
   // Only its owner can remove a logged item (firestore.rules), so the other person's missing ones just show.
   const theirs = x.kind === "missing" && t.spentBy && !canEdit(t.spentBy);
-  const tick = x.kind === "matched" ? "" : theirs ? `${ico("eye", { label: "Theirs" })}` : `<input type="checkbox" class="lion" data-i="${i}"${pk.on ? " checked" : ""} aria-label="${x.kind === "missing" ? "Remove from log" : "Accept"}: ${esc(name)}">`;
+  const tick = x.kind === "matched" ? `<span class="li-tick" aria-hidden="true">✓</span>` : theirs ? `<span class="li-tick">${ico("eye", { label: "Theirs" })}</span>`
+    : `<label class="li-tick"><input type="checkbox" class="lion" data-i="${i}"${pk.on ? " checked" : ""} aria-label="${x.kind === "missing" ? "Remove from log" : "Accept"}: ${esc(name)}"></label>`;
   return `<div class="lrrow k-${x.kind}">
-    ${tick || `<span aria-hidden="true">✓</span>`}
-    <div class="lmain"><b>${esc(name)}</b><small>${line}</small>${extra}${choose}${theirs ? viewOnly(t.spentBy, "spending") : ""}</div>
+    ${tick}
+    <div class="lmain"><b>${esc(name)}</b><small>${line}</small>${extra}${theirs ? viewOnly(t.spentBy, "spending") : ""}</div>
+    ${choose ? `<div class="li-cat">${choose}</div>` : ""}
     <span class="lamt${amt < 0 ? " cr" : ""}">${rm(Math.abs(amt))}${amt < 0 ? " CR" : ""}</span>
   </div>`;
 }
@@ -435,24 +508,25 @@ function groupsHtml(heads, missingNote) {
       : `<div class="lgrp"><h3>${MARK[k]} ${heads[k]} <b>${items.length}</b></h3>${k === "missing" ? `<p class="note">${missingNote}</p>` : ""}${body}</div>`;
   }).join("");
 }
-function renderCsvReview(top) {
-  const { parsed: p } = imp;
+function renderCsvReview() {
+  const { parsed: p } = imp, a = account();
   const spent = p.rows.reduce((s, r) => s + (r.amountSen > 0 ? r.amountSen : 0), 0), paid = p.rows.reduce((s, r) => s + (r.amountSen < 0 ? -r.amountSen : 0), 0);
   const fresh = imp.res.some((x) => x.kind !== "matched");
-  $("ledgerImport").innerHTML = `${top}
-    <p class="lcycle">${esc(p.csv.label)} · ${shortDate(p.from)} – ${shortDate(p.to)}</p>
-    <dl class="dy-stats lsum">
-      <div><dt>Spent</dt><dd>${rm(spent)}</dd></div>
-      <div><dt>Paid in</dt><dd>${rm(paid)}</dd></div>
-      <div><dt>Lines</dt><dd>${p.rows.length}</dd></div>
-    </dl>
-    <p class="note">${esc(p.csv.about)}: everything here goes to ${esc(cardLabel(account()))}. ${esc(p.csv.note)}${p.bad?.length ? ` Lines ${p.bad.join(", ")} couldn't be read.` : ""}</p>
-    ${fresh ? `<div class="lbl mwho"><span>New items spent by</span><div class="seg">${ctx.people().map((q) => `<input type="radio" name="liWho" id="liw-${q.id}" value="${q.id}"${q.id === imp.spentBy ? " checked" : ""}><label for="liw-${q.id}">${esc(q.name)}</label>`).join("")}</div></div>` : `<p class="ok">Everything on this list is already in Ledger.</p>`}
+  // Says the card was checked only when the file itself named it and it matched (Public Bank); Clicks never names it.
+  const checked = p.last4 && a.last4 && p.last4 === a.last4;
+  const lead = checked ? `Card ··${esc(p.last4)} matches this file` : p.csv.via === "pbb_csv" ? "This file doesn't show the card's last four digits" : esc(p.csv.about);
+  paint(headHtml({
+    back: true,
+    meta: `${esc(p.csv.label)} · ${shortDate(p.from)} – ${shortDate(p.to)}`,
+    stats: statsHtml([["Spent", rm(spent)], ["Paid in", rm(paid)], ["Lines", p.rows.length]]),
+  }), `
+    <details class="li-info${checked ? " is-ok" : ""}"><summary>${ico(checked ? "ok" : "card")}<span>${lead} · Spending only</span>${ico("down")}</summary>
+      <p>Everything here goes to ${esc(cardLabel(a))}. ${esc(p.csv.note)}</p></details>
+    ${p.bad?.length ? `<p class="note li-check is-warn">${ico("alert")} Lines ${p.bad.join(", ")} couldn't be read.</p>` : ""}
+    ${fresh ? whoHtml() : `<p class="ok">Everything on this list is already in Ledger.</p>`}
     <div id="liOffer"></div>
-    <div class="lrev" id="liList">${groupsHtml(CSV_HEAD, "Tick one to remove it from your log. Left alone, it stays and is checked again by the statement.")}</div>
-    <p class="note" id="liTotal"></p>
-    <div class="actions">${fresh ? `<button type="button" class="primary" id="liSave">Save</button>` : ""}<button type="button" id="liCancel">${fresh ? "Cancel" : "Close"}</button></div>
-    <p class="msg" id="liMsg" aria-live="polite">${esc(imp.msg)}</p>`;
+    <div class="lrev" id="liList">${groupsHtml(CSV_HEAD, "Tick one to remove it from your log. Left alone, it stays and is checked again by the statement.")}</div>`,
+  footHtml(`<button type="button" id="liCancel">${fresh ? "Cancel" : "Close"}</button>${fresh ? `<button type="button" class="primary" id="liSave">Save</button>` : ""}`, `<p class="note" id="liTotal"></p>`));
   ctx.paintOffer("liOffer");
   paintSummary();
 }
@@ -476,6 +550,14 @@ function paintSummary() {
   const o = outcome();
   const n = imp.res.reduce((s, x, i) => s + (x.kind !== "matched" && imp.pick[i].on ? 1 : 0), 0);
   el.innerHTML = `${n} ${n === 1 ? "change" : "changes"} ticked.${o ? ` Rebate for this statement: <b>${rm(o.result.totalSen)}</b> (${esc(o.result.tierLabel)} tier), paid on the next statement.` : ""}`;
+  // A CSV that only adds (no fixes, removals or posted dates to fill in) says how many; anything else stays "Save".
+  // Only the label: what Save writes is decided in saveCsv().
+  const btn = $("liSave");
+  if (btn && imp.parsed.csv) {
+    const adds = imp.res.every((x) => x.kind === "new" || (x.kind === "matched" && x.txn.reconciled));
+    const label = adds && n > 0 ? `${ico("check")} Import ${n} ${n === 1 ? "item" : "items"}` : "Save";
+    if (btn.dataset.label !== label) { btn.dataset.label = label; btn.innerHTML = label; }
+  }
 }
 
 // ---------- saving ----------
@@ -503,17 +585,17 @@ const rowId = (col, i) => (imp.ids[i] ??= doc(col).id);
 // Locks Save while asking and writing; false when it's already busy, the import moved on, or the card changed.
 async function begin(where) {
   if (imp.saving) return null;
-  const run = imp; run.saving = true;
+  const run = imp; setBusy(run, true);
   const btn = $("liSave"); if (btn) btn.disabled = true;
   const ok = await askRemove(where);
   if (imp !== run) return null;
-  if (!ok) { run.saving = false; if (btn) btn.disabled = false; return null; }
+  if (!ok) { setBusy(run, false); if (btn) btn.disabled = false; return null; }
   const a = account();
   if (!a) { lost(); return null; }
   return { run, a, btn };
 }
 function failed(run, btn) {
-  run.saving = false;
+  setBusy(run, false);
   if (imp !== run) return;
   if (btn) btn.disabled = false;
   imp.msg = "That didn't save. Check your connection and try again."; const m = $("liMsg"); if (m) m.textContent = imp.msg;
@@ -552,7 +634,7 @@ async function save() {
   }, true]);
   if (o) ops.push([doc(ctx.db(), "ledgerRebates", cycle.id), rebateSnapshot(cycle, o.prog, o.result, { at }), false]);
   try { await writeAll(ops); } catch (_) { return failed(run, btn); }
-  run.saving = false;
+  setBusy(run, false);
   if (imp !== run) return;
   imp.step = "done";
   toast(`Statement ${shortDate(p.statement)} saved.`);
@@ -591,7 +673,7 @@ async function saveCsv() {
     ops.push([doc(col, x.txn.id), patch, true]);
   });
   try { await writeAll(ops); } catch (_) { return failed(run, btn); }
-  run.saving = false;
+  setBusy(run, false);
   if (imp !== run) return;
   imp.step = "done";
   toast(`${imp.parsed.csv.label} saved.`);
@@ -632,11 +714,11 @@ async function openZip(typed, keep) {
 async function saveSetelRows() {
   if (imp.saving) return;
   const run = imp, btn = $("lseSave"), say = (t) => { if (imp !== run) return; imp.setel.msg = t; const m = $("liMsg"); if (m) m.textContent = t; };
-  run.saving = true; btn.disabled = true;
+  setBusy(run, true); btn.disabled = true;
   let r;
   try { r = await saveSetel(run.setel, ctx); }
-  catch (_) { run.saving = false; if (imp === run) btn.disabled = false; return say("That didn't save. Check your connection and try again."); }
-  run.saving = false;
+  catch (_) { setBusy(run, false); if (imp === run) btn.disabled = false; return say("That didn't save. Check your connection and try again."); }
+  setBusy(run, false);
   if (imp !== run) return;
   if (r.stale) return setup({ source: imp.source }, r.error);
   if (r.conflict) {
@@ -683,24 +765,22 @@ function readSheet() {
   Object.assign(imp, { step: "sheet", ids: [], sheetRows: fresh.map((row) => ({ row, on: true, cat: row.cat })), sheetDupes: dupes, sheetBad: parsed.bad, msg: "" });
   render();
 }
-function renderSheet(top) {
+function renderSheet() {
   const { sheetRows: rows, sheetDupes: dupes, sheetBad: bad } = imp;
   const first = rows.map((x) => x.row.date).sort()[0], last = rows.map((x) => x.row.date).sort().at(-1);
-  $("ledgerImport").innerHTML = `${top}
-    <p class="lcycle">From a spreadsheet${rows.length ? ` · ${shortDate(first)} – ${shortDate(last)}` : ""} · spent by ${esc(ctx.people().find((p) => p.id === imp.sheetWho)?.name ?? "")}</p>
+  paint(headHtml({ back: true, meta: `From a spreadsheet${rows.length ? ` · ${shortDate(first)} – ${shortDate(last)}` : ""} · spent by ${esc(ctx.people().find((p) => p.id === imp.sheetWho)?.name ?? "")}` }), `
     <p class="note">${rows.length} new ${rows.length === 1 ? "item" : "items"} to add. ${dupes.length ? `${dupes.length} already in Ledger (same amount within 3 days), so ${dupes.length === 1 ? "it's" : "they're"} skipped.` : ""}${bad.length ? ` ${bad.length === 1 ? "Row" : "Rows"} ${bad.slice(0, 8).join(", ")}${bad.length > 8 ? "…" : ""} couldn't be read.` : ""}</p>
     <div id="liOffer"></div>
     <div class="lrev" id="lsList">${rows.length ? `<div class="lgrp"><h3>${ico("plus")} To add <b>${rows.length}</b></h3>${rows.map((x, i) => {
       const r = x.row;
-      return `<div class="lrrow k-new"><input type="checkbox" class="lson" data-i="${i}"${x.on ? " checked" : ""} aria-label="Add ${esc(r.merchant)}">
-        <div class="lmain"><b>${esc(r.merchant)}</b><small>${shortDate(r.date)}${r.postedGuess ? "" : ` · posted ${shortDate(r.posted)}`}${r.notes ? ` · ${esc(r.notes)}` : ""}</small>
-        ${r.type === "payment" ? "" : `<select class="lscat" data-i="${i}" aria-label="Category for ${esc(r.merchant)}">${CATS.map((c) => `<option value="${c.id}"${c.id === x.cat ? " selected" : ""}>${esc(c.name)}</option>`).join("")}</select>`}</div>
+      return `<div class="lrrow k-new"><label class="li-tick"><input type="checkbox" class="lson" data-i="${i}"${x.on ? " checked" : ""} aria-label="Add ${esc(r.merchant)}"></label>
+        <div class="lmain"><b>${esc(r.merchant)}</b><small>${shortDate(r.date)}${r.postedGuess ? "" : ` · posted ${shortDate(r.posted)}`}${r.notes ? ` · ${esc(r.notes)}` : ""}</small></div>
+        ${r.type === "payment" ? "" : `<div class="li-cat"><select class="lscat" data-i="${i}" aria-label="Category for ${esc(r.merchant)}">${CATS.map((c) => `<option value="${c.id}"${c.id === x.cat ? " selected" : ""}>${esc(c.name)}</option>`).join("")}</select></div>`}
         <span class="lamt${r.amountSen < 0 ? " cr" : ""}">${rm(Math.abs(r.amountSen))}${r.amountSen < 0 ? " CR" : ""}</span></div>`;
     }).join("")}</div>` : ""}
-    ${dupes.length ? `<details class="lgrp"><summary>${ico("ok")} Already in Ledger <b>${dupes.length}</b></summary>${dupes.map((d) => `<div class="lrrow k-matched"><span aria-hidden="true">✓</span><div class="lmain"><b>${esc(d.row.merchant)}</b><small>${shortDate(d.row.date)} · matches ${esc(d.txn.merchant || d.txn.raw || "")} on ${shortDate(d.txn.date)}</small></div><span class="lamt">${rm(Math.abs(d.row.amountSen))}</span></div>`).join("")}</details>` : ""}
-    </div>
-    <div class="actions">${rows.length ? `<button type="button" class="primary" id="lsSave">Add ticked items</button>` : ""}<button type="button" id="liCancel">${rows.length ? "Cancel" : "Close"}</button></div>
-    <p class="msg" id="liMsg" aria-live="polite">${esc(imp.msg)}</p>`;
+    ${dupes.length ? `<details class="lgrp"><summary>${ico("ok")} Already in Ledger <b>${dupes.length}</b></summary>${dupes.map((d) => `<div class="lrrow k-matched"><span class="li-tick" aria-hidden="true">✓</span><div class="lmain"><b>${esc(d.row.merchant)}</b><small>${shortDate(d.row.date)} · matches ${esc(d.txn.merchant || d.txn.raw || "")} on ${shortDate(d.txn.date)}</small></div><span class="lamt">${rm(Math.abs(d.row.amountSen))}</span></div>`).join("")}</details>` : ""}
+    </div>`,
+  footHtml(`<button type="button" id="liCancel">${rows.length ? "Cancel" : "Close"}</button>${rows.length ? `<button type="button" class="primary" id="lsSave">Add ticked items</button>` : ""}`));
   ctx.paintOffer("liOffer");
 }
 async function saveSheet() {
@@ -708,7 +788,7 @@ async function saveSheet() {
   const a = account(); if (!a) return lost();
   const run = imp, at = Date.now(), batchId = `sheet-${at}`, col = collection(ctx.db(), "ledgerTxns");
   const pick = imp.sheetRows.map((x, i) => ({ ...x, i })).filter((x) => x.on);
-  run.saving = true; $("lsSave").disabled = true;
+  setBusy(run, true); $("lsSave").disabled = true;
   try {
     for (let s = 0; s < pick.length; s += BATCH) {
       const b = writeBatch(ctx.db());
@@ -721,8 +801,8 @@ async function saveSheet() {
       }
       await ctx.commit(() => b.commit());
     }
-  } catch (_) { run.saving = false; if (imp !== run) return; $("lsSave").disabled = false; imp.msg = "That didn't save. Check your connection and try again."; $("liMsg").textContent = imp.msg; return; }
-  run.saving = false;
+  } catch (_) { setBusy(run, false); if (imp !== run) return; $("lsSave").disabled = false; imp.msg = "That didn't save. Check your connection and try again."; $("liMsg").textContent = imp.msg; return; }
+  setBusy(run, false);
   if (imp !== run) return;
   imp.step = "done";
   toast(`Added ${pick.length} ${pick.length === 1 ? "item" : "items"} from the spreadsheet.`);
@@ -767,6 +847,7 @@ function onChange(ev) {
 }
 function onClick(ev) {
   const b = ev.target.closest("button"); if (!b) return;
+  if (imp?.saving && ["liBack", "liX", "liCancel", "liClose", "liChoose"].includes(b.id)) return; // a save is being written
   if (b.dataset.source) return setup({ source: b.dataset.source });
   if (b.dataset.account) return setup({ source: imp.source, account: b.dataset.account });
   if (b.id === "liChoose") return setup({ source: imp.source });
@@ -778,11 +859,7 @@ function onClick(ev) {
   if (b.dataset.lretry != null) return; // ledgerui re-subscribes; the list redraws when accounts arrive
   if (b.dataset.sp) { passAction(ev); return; }
   if (b.id === "lseSave") { saveSetelRows(); return; }
-  if (b.id === "liCancel" || b.id === "liClose") {
-    imp = null; renderImport();
-    if (opener?.isConnected) opener.focus({ preventScroll: true });
-    return;
-  }
+  if (b.id === "liCancel" || b.id === "liClose" || b.id === "liX") return closeImport();
   if (b.id === "liPasteGo") readPasted();
   if (b.id === "liSheetGo") readSheet();
   if (b.id === "lsSave") saveSheet();

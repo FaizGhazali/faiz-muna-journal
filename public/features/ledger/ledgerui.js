@@ -22,7 +22,7 @@ import { createOutbox } from "../../logic/outbox.js";
 import { recentMerchants } from "../../logic/daily.js";
 import { initMonth, renderMonth, rebateWord, rebateSen } from "./month.js";
 import { initSpending, renderSpending, spendingItems, spendWho, showAllItems } from "./spending.js";
-import { initImport, startImport, renderImport, stopImport } from "./import.js";
+import { initImport, startImport, renderImport, stopImport, importing } from "./import.js";
 import { initTrends, renderTrends } from "./trends.js";
 import { initRules, startRules, renderRules } from "./rules.js";
 import { ensureSeeds, addAccount, saveItem } from "./seeds.js";
@@ -200,14 +200,15 @@ function uploadCard(id) {
 }
 function paintTabs() {
   const on = viewNow() === "ledger", { tab, page } = route();
+  if (importing() && (!on || page !== "cards")) stopImport(); // the import's dialog never stays over another page
   $("ledgerTabs").hidden = !on;
   $("ledgerTabs").querySelectorAll("a").forEach((a) => (a.dataset.ltab === tab ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
   if (!on) return;
   $("ledger").dataset.page = page;
   refreshLedger();
 }
-// Cards' side stack: Import statement (one launcher for every card; the panel itself is #ledgerImport, never redrawn
-// from here) and the dates coming up on each card.
+// Cards' side stack: Import statement (one launcher for every card; the import itself is the #liDialog modal, never
+// redrawn from here) and the dates coming up on each card.
 function renderCardsSide() {
   const host = $("ledgerCardsSide"); if (!host) return;
   const cards = live().filter((a) => a.type === "credit_card");
@@ -228,8 +229,7 @@ function renderCardsSide() {
           <span><b>${event(r)}</b>${r.who ? `<small>${esc(r.who)}</small>` : ""}</span></li>`;
       }).join("")}</ul>` : `<p class="note">No dates coming up.</p>`}</section>`;
   }
-  // The launcher hides itself while the import is open (styles.css); unchanged markup isn't rewritten, so the button the
-  // import returns focus to is still there.
+  // Unchanged markup isn't rewritten, so the button the import returns focus to is still there.
   const html = launcher + dates;
   if (host.dataset.html !== html) { host.dataset.html = html; host.innerHTML = html; }
 }
