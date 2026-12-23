@@ -4,7 +4,7 @@
 // earlier starting points, edit and archive. All sums: logic/accounts.js and logic/recovery.js; writes: money.js.
 import { $, esc } from "../../core/util.js";
 import { cashbackDetails } from "./cashback.js";
-import { cardReviewHtml } from "./cardreview.js";
+import { cardReviewHtml, selectedTotal } from "./cardreview.js";
 import { collection, getDocs, query, where } from "../../core/fs.js";
 import { ico } from "../../core/icons.js";
 import { toast } from "../../core/toast.js";
@@ -334,7 +334,9 @@ export async function openCardReview(id, fromAccount = false) {
   const state = form = { kind: "review", id, fromAccount, older: [], loading: true };
   const dialog = openSheet("accounts", `${sheetHead("Card transactions")}
     <div class="actions">${fromAccount ? '<button type="button" class="mini" data-ax="backcard">← Account</button>' : ""}<b>${esc(a.name)}</b></div>
-    <div class="lr-review" id="lrReview"></div>`);
+    <div class="lr-review" id="lrReview"></div>
+    <div class="lr-total"><output id="lrTotal" aria-live="polite" aria-atomic="true">${selectedTotal([])}</output>
+      <button type="button" class="mini" id="lrClear" disabled>Clear</button></div>`);
   dialog.scrollTop = 0;
   paintReview();
   try {
@@ -348,19 +350,34 @@ export async function openCardReview(id, fromAccount = false) {
   if (form === state && sheetOwner() === "accounts") paintReview();
 }
 
+function updateReviewTotal() {
+  const amounts = [...$("lrReview").querySelectorAll("[data-lr-pick]:checked")].map(box => Number(box.value));
+  $("lrTotal").innerHTML = selectedTotal(amounts);
+  $("lrClear").disabled = !amounts.length;
+}
+
 function paintReview() {
   const host = $("lrReview"), a = byId(form.id);
   if (!host || !a) return;
   const status = readState("txns", "cycles", "programs");
   if (!isKnown("txns", "cycles", "programs")) {
     host.innerHTML = waitingHtml(status, "Card transactions");
+    updateReviewTotal();
     return;
   }
   const data = { ...ctx.rebateFacts(), programs: ctx.programs(), day: day(), txns: [...form.older, ...ctx.txns()] };
   const note = form.failed ? "Older transactions could not load. Totals may be incomplete." :
     form.loading ? "Loading older transactions…" : form.cached || status === "cache" ? "Showing cached records. Some transactions may be missing." : "";
+  // Keep checked transactions through live refreshes, dropping rows that leave the view.
+  const checked = new Set([...host.querySelectorAll("[data-lr-pick]:checked")].map(box => box.dataset.lrPick));
   const focused = document.activeElement === $("lrStatement");
+  const focusedId = document.activeElement?.dataset.lrPick;
   host.innerHTML = (note ? `<p class="note">${note}</p>` : "") + cardReviewHtml(a, data, form.statement);
+  for (const box of host.querySelectorAll("[data-lr-pick]")) {
+    box.checked = checked.has(box.dataset.lrPick);
+    if (box.dataset.lrPick === focusedId) box.focus({ preventScroll: true });
+  }
+  updateReviewTotal();
   if (focused) $("lrStatement")?.focus({ preventScroll: true });
 }
 
@@ -571,6 +588,11 @@ async function sheetClick(ev) {
   if (sheetOwner() !== "accounts") return;
   const b = ev.target.closest("button"); if (!b) return;
   if (form?.kind === "check" && checkClick(b)) return;
+  if (b.id === "lrClear") {
+    for (const box of $("lrReview").querySelectorAll("[data-lr-pick]:checked")) box.checked = false;
+    updateReviewTotal();
+    return;
+  }
   if (b.dataset.editCard) return openCardEdit(b.dataset.editCard, true);
   if (b.id === "lceSave") return saveCardEdit();
   if (b.id === "lceCancel") return finishCardEdit();
@@ -625,6 +647,7 @@ function sheetInput(ev) {
   if (sheetOwner() !== "accounts" || !form) return;
   const t = ev.target;
   if (t.id === "lrStatement" && ev.type === "change") { form.statement = t.value; paintReview(); return; }
+  if (t.hasAttribute("data-lr-pick") && ev.type === "change") return updateReviewTotal();
   if (form.kind === "cardEdit") { $("lceMsg").textContent = ""; paintCardEdit(); return; }
   if (form.kind === "account") {
     if (t.dataset.den) { const counts = Object.fromEntries([...sheetBody().querySelectorAll("[data-den]")].map((i) => [i.dataset.den, i.value])), sen = countCash(counts); $("laSen").value = sen ? (sen / 100).toFixed(2) : ""; $("laCount").textContent = sen ? `Counted ${rm(sen)}.` : ""; }

@@ -4245,11 +4245,23 @@ a.mo-wday:hover { background: var(--accent-soft) } .mo-wday.is-today b { text-de
 .lcashback > ul { list-style: none; padding: 0 0 0 12px; margin: 0 0 8px; border-left: 2px solid var(--accent) }
 .lcashback > ul .lm-reb { font-size: 14px }
 .lcashback > ul .lpba { color: var(--good); white-space: nowrap }
-.lxsheet:has(.lr-review) { width: min(580px, calc(100vw - 24px)) }
+.lxsheet:has(.lr-review) { width: min(580px, calc(100vw - 24px)); scroll-padding-bottom: 90px }
 .lx:has(.lr-review) { grid-template-columns: minmax(0, 1fr) }
 .lr-review { display: grid; gap: 10px; min-width: 0; grid-template-columns: minmax(0, 1fr) }
 .lr-review select { width: 100%; min-width: 0 }
 .lr-review ul { list-style: none; padding: 0; margin: 0 }
+.lr-review label.lm-reb { grid-template-columns: 21px minmax(0, 1fr) auto; cursor: pointer; font-weight: 400 }
+.lr-review [data-lr-pick] { width: 19px; height: 19px; margin: 0; accent-color: var(--accent) }
+.lr-review [data-lr-pick]:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px }
+.lr-review label:has([data-lr-pick]:checked) { background: var(--accent-soft); box-shadow: 6px 0 var(--accent-soft), -6px 0 var(--accent-soft) }
+.lr-total { position: sticky; bottom: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 -18px -18px; padding: 12px 18px; background: var(--surface); border-top: 1px solid var(--line); box-shadow: 0 -5px 16px #00000009 }
+.lr-total output { display: grid; gap: 2px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums }
+.lr-total strong { color: var(--ink); font-size: 22px; line-height: 1.2 }
+@media (max-width: 420px) {
+  .lr-review label.lm-reb { grid-template-columns: 20px minmax(0, 1fr); gap: 4px 9px }
+  .lr-review .lpba { grid-column: 2; text-align: left }
+  .lr-review [data-lr-pick] { align-self: start }
+}
 .lr-review .lpbn { gap: 3px; overflow-wrap: anywhere }
 .lr-review .lpba { white-space: nowrap; align-self: start; font-size: 14px }
 .lr-review small.ok { font-weight: 650; color: var(--good) }

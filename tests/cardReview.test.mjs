@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { CIMB_PETRONAS, reviewStatement, cycleView } from "../public/logic/ledger.js";
-import { cardReviewHtml } from "../public/features/ledger/cardreview.js";
+import { cardReviewHtml, selectedTotal } from "../public/features/ledger/cardreview.js";
 
 const card = { id: "cimb", statementDay: 20, dueDay: 10, cycleBasis: "posted" };
 const statement = "2026-12-20";
@@ -41,6 +41,15 @@ test("review follows statement balance, posting cut-off, exclusions, refunds, ca
   assert.match(html, /MARKET &lt;shop&gt;/);
   assert.doesNotMatch(html, /PB purchase|CASH REBATE/);
   assert.match(cardReviewHtml(card, data, "all"), /CASH REBATE/);
+});
+
+test("any transaction can be selected and credits reduce the signed total in sen", () => {
+  const html = cardReviewHtml(card, data, "all");
+  assert.equal(html.match(/data-lr-pick=/g).length, 10);
+  assert.match(html, /value="-1700"/);
+  assert.match(selectedTotal([]), /0 selected.*RM0\.00/);
+  assert.match(selectedTotal([2870, 895]), /2 selected.*RM37\.65/);
+  assert.match(selectedTotal([2870, 895, -1700, -5000]), /4 selected.*−RM29\.35/);
 });
 
 test("projected tier agrees with Cards and distinguishes a low tier from an unrated category", () => {

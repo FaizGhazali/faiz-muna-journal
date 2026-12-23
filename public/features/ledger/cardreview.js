@@ -22,11 +22,17 @@ function transaction(row) {
   const { t } = row, name = t.merchant || t.raw || kinds[t.type] || "Transaction";
   const posted = t.posted && t.posted !== t.date ? " · Posted " + stamp(t.posted) : "";
   const description = t.raw && t.raw !== name ? `<small>${esc(t.raw)}</small>` : "";
-  return `<li class="lm-reb"><span class="lpbn"><b>${esc(name)}</b>${description}
+  return `<li><label class="lm-reb"><input type="checkbox" data-lr-pick="${esc(t.id)}" value="${t.amountSen}">
+    <span class="lpbn"><b>${esc(name)}</b>${description}
     <small>${stamp(t.date)}${posted}${t.postedGuess ? " · Posting estimated" : ""}</small>
     <small>${category(t.cat)}${t.type === "refund" && row.status !== "refund" ? " · Refund" : ""}</small>
     <small class="${row.status === "eligible" ? "ok" : ""}">${explanation(row)}</small></span>
-    <b class="lpba">${rm(Math.abs(t.amountSen))}${t.amountSen < 0 ? " CR" : ""}</b></li>`;
+    <b class="lpba">${rm(Math.abs(t.amountSen))}${t.amountSen < 0 ? " CR" : ""}</b></label></li>`;
+}
+
+export function selectedTotal(amounts) {
+  const total = amounts.reduce((sum, amount) => sum + amount, 0);
+  return `<span>${amounts.length} selected · Net total</span><strong>${rm(total)}</strong>`;
 }
 
 function calculation({ program, result, estimated }, history) {
