@@ -198,7 +198,7 @@ function steps(id) {
     case "cards": return [
       openTab("Open Cards", C),
       { title: "What's owed and what's due", text: "The top is everything owed on your cards. Each card shows what's left of the last statement and when it's due, apart from new spending not on a statement yet.", at: C, spot: q("#ledgerCards .lhero"), missing: "No card yet. Add a credit card in Accounts → Add account (lesson 2), or practise with sample money.", next: "Next", lost: () => !location.hash.startsWith("#ledger"), backTo: 0 },
-      { title: "Statements", text: "Import statement reads a CIMB PDF, pasted text, CSV or a Setel ZIP, and shows matches and unsure rows before anything is saved. Other banks: check the balance on Accounts instead.", at: C, spot: q("[data-limport]"), missing: "Import statement shows on a credit card. Add one first, or practise with sample money.", next: "Next", lost: () => !location.hash.startsWith("#ledger"), backTo: 0 },
+      { title: "Statements", text: "Import statement asks the provider (CIMB or Setel), then the card, then the file: a CIMB PDF, pasted text, Clicks CSV or a Setel ZIP. Matches and unsure rows show before anything is saved. Other banks: check the balance on Accounts instead.", at: C, spot: q("[data-limport]"), missing: "Import statement is at the top of Cards. Add a card first, or practise with sample money.", next: "Next", lost: () => !location.hash.startsWith("#ledger"), backTo: 0 },
       { title: "Rebates: expected and credited", text: "Rebate history shows what each statement should earn and what the bank really credited, short or missing.", at: C, spot: q(".lhist, #ledgerCards .lcard"), next: "Next", lost: () => !location.hash.startsWith("#ledger"), backTo: 0 },
     ];
     case "save": return [

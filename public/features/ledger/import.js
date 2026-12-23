@@ -2,13 +2,14 @@
 // logged, accept in one go, then close the cycle with the real balance and save its rebate.
 // The parsing and matching are pure (ledgerimport.js); this file is the #ledgerImport panel.
 import { collection, doc, writeBatch } from "../../core/fs.js";
-import { $, esc } from "../../core/util.js";
+import { $, esc, addDays } from "../../core/util.js";
 import { confirmDelete } from "../../core/confirm.js";
 import { canEdit, viewOnly } from "../../core/owner.js";
 import { toast } from "../../core/toast.js";
 import { SYSTEM_CATEGORIES, rm, shortDate, cycleOf, cycleForTxn, lastStatement, toSen, computeRebate, rebateSnapshot, programFor } from "../../logic/ledger.js";
 import { pageLines, parseStatement, parsePasted, checkTotals, reconcile, tally, candidates, suggestPattern, parseSheet, sheetDupes, txnOrigin, copyOf } from "../../logic/ledgerimport.js";
 import { parseCimbCsv, csvCandidates, csvMissing } from "../../logic/cimbcsv.js";
+import { importAccounts, importTypes, importTarget, statementProblem } from "../../logic/importtargets.js";
 import { ico } from "../../core/icons.js";
 
 import { openLocalPdf } from "./pdf.js";
@@ -26,62 +27,102 @@ const HEAD = {
   amount: "Different amount", category: "Different category", new: "On the statement, not logged", missing: "Logged, not on this statement", matched: "Matched",
 };
 const CSV_HEAD = { ...HEAD, new: "New", missing: "Logged, not on this list", matched: "Already in Ledger" };
-// The selected source owns its readers. Different sources can accept the same extension.
+// Merchant = the statement provider. Each owns its readers, keyed by the type importTypes() allows for the account
+// (paste and sheet are the typed fallbacks below the files). Different providers can accept the same extension.
 const sources = {
   cimb: {
-    name: "CIMB PETRONAS", icon: "card", keywords: "clicks spreadsheet paste",
-    files: [
-      { format: "PDF", icon: "file", label: "Statement PDF", hint: "Check the monthly statement and close the cycle with its rebate.",
+    name: "CIMB", icon: "card", about: "Statement PDF · Clicks CSV · pasted lines", keywords: "cimb petronas bank credit card clicks spreadsheet paste pdf csv statement",
+    readers: {
+      pdf: { format: "PDF", icon: "file", label: "Statement PDF", hint: "Check the monthly statement and close this card's cycle with its rebate.",
         accept: "application/pdf,.pdf", matches: (f) => /\.pdf$/i.test(f.name) || f.type === "application/pdf", read: () => openPdf("") },
-      { format: "CSV", icon: "note", label: "Clicks history CSV", hint: "Update payments and purchases without closing the cycle.",
-        accept: ".csv,text/csv", matches: (f) => /\.csv$/i.test(f.name) || /csv/i.test(f.type), read: openCsv },
-    ],
+      csv: { format: "CSV", icon: "note", label: "Clicks history CSV", hint: "Fill in payments and purchases so far. Nothing is closed.",
+        accept: ".csv,text/csv", matches: (f) => /\.csv$/i.test(f.name) || /csv/i.test(f.type), read: () => openCsv() },
+    },
   },
   setel: {
-    name: "Setel", icon: "fuel", keywords: "petrol",
-    files: [
-      { format: "ZIP", icon: "folder", label: "Setel ZIP", hint: "Choose the original ZIP from your Setel email.",
+    name: "Setel", icon: "fuel", about: "Setel ZIP from your email", keywords: "setel petrol fuel petronas zip wallet",
+    readers: {
+      zip: { format: "ZIP", icon: "folder", label: "Setel ZIP", hint: "The original ZIP from your Setel email. Only this card's charges are reviewed.",
         accept: "application/zip,.zip", matches: isZip, read: () => openZip("") },
-    ],
+    },
   },
 };
+const STEPS = ["Merchant", "Account", "File type"];
+const KIND = { credit_card: "Credit card", debit: "Debit card" };
 
 function filterSources() {
   const query = $("liSearch").value.trim().toLowerCase();
   let count = 0;
   for (const row of $("ledgerImport").querySelectorAll("[data-source]")) {
     const source = sources[row.dataset.source];
-    row.hidden = ![source.name, source.keywords, ...source.files.map(f => f.format)].join(" ").toLowerCase().includes(query);
+    row.hidden = ![source.name, source.keywords, source.about].join(" ").toLowerCase().includes(query);
     if (!row.hidden) count++;
   }
   $("liEmpty").hidden = count > 0;
 }
 
+function stepsHtml(n) {
+  return `<ol class="li-steps" aria-label="Import setup">${STEPS.map((t, i) => `<li${i < n ? ' class="done"' : ""}${i === n ? ' aria-current="step"' : ""}>${t}</li>`).join("")}</ol>`;
+}
+
 function directory() {
-  return `<h3>Choose a source</h3>
-    <input id="liSearch" type="search" placeholder="Find a source" aria-label="Find a source" autocomplete="off">
+  return `<h3>Who is the statement from?</h3>
+    <input id="liSearch" type="search" placeholder="Find a provider or file type" aria-label="Find a provider or file type" autocomplete="off">
     ${Object.entries(sources).map(([id, source]) => `
       <button type="button" class="li-source" data-source="${id}">
         <span class="li-symbol">${ico(source.icon)}</span>
-        <span>${source.name}<small>${source.files.map(f => f.format).join(" · ")}</small></span>
+        <span>${source.name}<small>${source.about}</small></span>
         ${ico("next")}
       </button>`).join("")}
-    <p id="liEmpty" role="status" hidden>No matching source. Try another name or file type.</p>
-    <p class="note">Next, choose a file type.</p>`;
+    <p id="liEmpty" role="status" hidden>No matching provider. Try CIMB, Setel, PDF, CSV or ZIP.</p>`;
 }
 
-function fileOptions(source) {
-  return `<div class="lhead"><button type="button" class="mini" id="liBack">‹ Sources</button>
-    <h3>${source.name}</h3></div>
-    ${source.files.map((file, i) => `
+const ownerName = (a) => ctx.people().find((p) => p.id === a.owner)?.name ?? "Household";
+const kindOf = (a) => (a.supplementaryOf ? "Supplementary card" : KIND[a.type] ?? "Card");
+const cardLabel = (a) => `${a.name}${a.last4 ? ` ··${a.last4}` : ""}`;
+// What a selection depends on: if any of it changes while importing, the import asks for the account again.
+const sig = (a) => (a ? [a.type, a.last4 ?? "", a.supplementaryOf ?? "", a.issuer ?? "", a.statementDay ?? "", a.program ?? "", a.active !== false].join("|") : "");
+
+function accountList(source) {
+  const st = ctx.accountsState?.() ?? "ready";
+  if (st === "pending" && !ctx.accounts().length) return `<div class="li-empty" role="status"><p>Loading your cards…</p></div>`;
+  if (st === "failed" && !ctx.accounts().length) return `<div class="li-empty" role="status"><p>Your cards couldn't be loaded.</p><div class="actions"><button type="button" data-lretry>Try again</button></div></div>`;
+  const rows = importAccounts(imp.source, ctx.accounts(), ctx.programs(), imp.hint);
+  if (!rows.length) {
+    const need = imp.source === "setel" ? "Setel needs the card you paid with, with its last four digits saved." : "CIMB needs an active credit card issued by CIMB.";
+    return `<div class="li-empty" role="status"><p>No card fits this import. ${need}</p><p><a href="#ledger/accounts">Add or fix a card on Accounts</a></p></div>`;
+  }
+  const seen = new Map();
+  for (const { account: a } of rows) seen.set(cardLabel(a), (seen.get(cardLabel(a)) ?? 0) + 1);
+  const row = ({ account: a }) => `<button type="button" class="li-source li-acct" data-account="${esc(a.id)}">
+      <span class="li-symbol">${ico(a.type === "debit" ? "bank" : "card")}</span>
+      <span>${esc(a.name)}<small>${[a.last4 ? `··${esc(a.last4)}` : "", esc(ownerName(a)), kindOf(a), seen.get(cardLabel(a)) > 1 && a.statementDay ? `statement day ${esc(a.statementDay)}` : ""].filter(Boolean).join(" · ")}</small></span>
+      ${ico("next")}</button>`;
+  const sure = rows.filter((x) => !x.unverified), other = rows.filter((x) => x.unverified);
+  return `<h3>Which account is it for?</h3>
+    ${sure.map(row).join("")}
+    ${other.length ? `<h4 class="li-group">Other cards · choose only if issued by CIMB</h4>${other.map(row).join("")}` : ""}
+    ${[...seen.values()].some((n) => n > 1) ? `<p class="note">Two cards have the same name. Give them different nicknames on Accounts to tell them apart.</p>` : ""}`;
+}
+
+function fileOptions(a) {
+  const types = importTypes(imp.source, a), files = Object.entries(sources[imp.source].readers).filter(([k]) => types.includes(k));
+  return `<h3>Which file?</h3>
+    <div class="li-files">${files.map(([key, file]) => `
       <label class="lway lfile"><b>${ico(file.icon)} ${file.label}</b><span>${file.hint}</span>
-        <input type="file" class="lipick" data-reader="${i}" accept="${file.accept}">
-      </label>`).join("")}`;
+        <input type="file" class="lipick" data-reader="${key}" accept="${file.accept}">
+      </label>`).join("")}</div>`;
+}
+
+function targetBar(a) {
+  return a ? `<p class="li-target" aria-label="Importing into"><span>${esc(sources[imp.source]?.name ?? "")}</span><span>${esc(cardLabel(a))}</span><span>${esc(ownerName(a))}</span></p>` : "";
 }
 
 let ctx, imp = null;
-// imp: { account, step: "pick" | "password" | "reading" | "review" | "sheet" | "zippw" | "setel" | "done", file, msg, parsed, res,
-//        pick: [{ on, cat }], spentBy, cycle, done, setel (setelimport.js state), pwEdit (the saved-password form is open) }
+// imp: { step: "pick" | "password" | "reading" | "blocked" | "review" | "sheet" | "zippw" | "setel" | "done", hint (the card it was opened
+//        from: only sorts the list), source, account, reader, sig, file, msg, parsed, res, pick: [{ on, cat }], ids (one id per new row,
+//        kept through retries), spentBy, cycle, done, setel (setelimport.js state), pwEdit, saving }
+// Every async step captures `const run = imp` and drops its answer when imp has been replaced (Back, Cancel, another import, sign-out).
 
 export function initImport(c) {
   ctx = c;
@@ -97,41 +138,67 @@ export function initImport(c) {
   });
 }
 export const importing = () => !!imp;
-export function startImport(accountId, source) {
-  imp = { account: accountId, source, step: "pick", msg: "" };
+// From Cards (no card), a card's Import statement, account details or Check balances. Always starts at Merchant.
+export function startImport(hintId = "") {
+  opener = document.activeElement;
+  imp = { step: "pick", hint: hintId || "", source: "", account: "", reader: "", msg: "" };
   render();
   $("ledgerImport").scrollIntoView({ behavior: "smooth", block: "start" });
+  $("liTitle")?.focus({ preventScroll: true });
 }
-const account = () => ctx.accounts().find((a) => a.id === imp?.account);
+export function stopImport() { imp = null; const host = $("ledgerImport"); if (host) { host.hidden = true; host.innerHTML = ""; } }
+let opener = null;
+// A fresh setup state: changing the merchant clears the account and everything after it; changing the account clears the file,
+// password, rows, picks and totals.
+function setup(fields, msg = "") {
+  const a = fields.account ? ctx.accounts().find((x) => x.id === fields.account) : null;
+  imp = { step: "pick", hint: imp?.hint ?? "", source: "", account: "", reader: "", msg, ...fields, ...(a ? { sig: sig(a) } : {}) };
+  render();
+  $("liTitle")?.focus();
+}
+const picked = () => ctx.accounts().find((a) => a.id === imp?.account) ?? null;
+// The destination, checked again: still active, still fits the provider and reader, and unchanged since it was picked.
+// Never another card.
+function account() {
+  if (!imp?.account) return null;
+  const a = imp.reader ? importTarget(imp, ctx.accounts()) : picked();
+  return a && importTypes(imp.source, a).length && sig(a) === imp.sig ? a : null;
+}
+function lost() {
+  setup({ source: imp.source }, "That card changed or was archived, so nothing was saved. Choose the account again.");
+}
 
 export function renderImport() {
   const host = $("ledgerImport");
-  if (!imp || !account()) { host.hidden = true; host.innerHTML = ""; imp = null; return; }
+  if (!imp) { host.hidden = true; host.innerHTML = ""; return; }
   host.hidden = false;
+  if (imp.account && imp.step !== "done" && !imp.saving && !account()) return lost();
   if (imp.step === "review" && $("liList")) return paintSummary(); // keep ticks and choices while data updates
   if (imp.step === "sheet" && $("lsList")) return;
-  if (imp.step === "setel" && $("lseList")) return; // keep ticks and picked cards while data updates
+  if (imp.step === "setel" && $("lseList")) return; // keep ticks while data updates
+  if (imp.step === "pick" && $("liSearch")?.value) return; // keep a search being typed
   render();
 }
 
 function render() {
   const host = $("ledgerImport"), a = account();
   host.hidden = false;
-  const top = `<div class="lhead"><h2 id="liTitle">Import a statement</h2><span class="note">${esc(a.name)}${a.last4 ? ` ··${esc(a.last4)}` : ""}</span></div>`;
+  const top = `<div class="lhead"><h2 id="liTitle" tabindex="-1">Import statement</h2>${imp.step === "done" ? "" : imp.step === "reading" ? `<button type="button" class="mini" id="liCancel">Cancel</button>` : `<button type="button" class="mini" id="liBack">‹ Back</button>`}</div>${targetBar(a)}`;
   if (imp.step === "reading") {
-    host.innerHTML = `${top}<p role="status">Reading the statement…</p>`;
+    host.innerHTML = `${top}<p role="status">Reading the statement…</p><p class="note li-privacy">${ico("lock")} Files are read on this device.</p>`;
     return;
   }
   if (imp.step === "pick") {
-    const source = sources[imp.source];
+    const n = !imp.source ? 0 : !a ? 1 : 2;
     host.innerHTML = `<div class="li-picker">
       <div class="lhead"><h2 id="liTitle" tabindex="-1">Import statement</h2>
-        <button type="button" class="mini" id="liCancel">Cancel</button></div>
-      <div class="li-progress">Step ${source ? 2 : 1} of 2<progress max="2" value="${source ? 2 : 1}" aria-label="Import setup"></progress></div>
-      ${source ? fileOptions(source) : directory()}
+        <span class="li-btns">${n ? `<button type="button" class="mini" id="liBack">‹ Back</button>` : ""}<button type="button" class="mini" id="liCancel">Cancel</button></span></div>
+      ${stepsHtml(n)}
+      ${n === 2 ? targetBar(a) : ""}
+      ${n === 0 ? directory() : n === 1 ? accountList() : fileOptions(a)}
       <p class="msg" id="liMsg" aria-live="polite">${esc(imp.msg)}</p>
-      ${imp.source === "setel" && selfId() ? `<div class="lsetelpw">${passHtml(selfId(), { editing: imp.pwEdit })}</div>` : ""}
-      ${imp.source === "cimb" ? `<p class="note">Import into ${esc(a.name)}${a.last4 ? ` ··${esc(a.last4)}` : ""}</p>
+      ${n === 2 && imp.source === "setel" && selfId() ? `<div class="lsetelpw">${passHtml(selfId(), { editing: imp.pwEdit })}</div>` : ""}
+      ${n === 2 && importTypes(imp.source, a).includes("paste") ? `
       <details class="lpaste"${imp.paste ? " open" : ""}><summary>No PDF, or it won't read? Paste the lines</summary>
         <p class="note">One item per line: posted date, date, shop, amount. For example <code>21/10/2026, 18/10/2026, ECONSAVE SETIA ALAM, 111.20</code>. Write credits as <code>34.50 CR</code>.</p>
         <div class="two">
@@ -141,15 +208,25 @@ function render() {
         <label>Previous balance, RM <small>optional, to check the total</small><input type="text" id="liPrev" inputmode="decimal" autocomplete="off" value="${esc(imp.pPrev ?? "")}"></label>
         <label>Lines<textarea id="liPaste" rows="6" spellcheck="false">${esc(imp.pText ?? "")}</textarea></label>
         <div class="actions"><button type="button" id="liPasteGo">Check these lines</button></div>
-      </details>
+      </details>` : ""}
+      ${n === 2 && importTypes(imp.source, a).includes("sheet") ? `
       <details class="lpaste"${imp.sheet ? " open" : ""}><summary>Bring in history from a spreadsheet (one-time)</summary>
-        <p class="note">In Google Sheets, open your tracker tab, select everything (Ctrl + A, or ⌘ + A), copy it and paste it here. Ledger finds the table with Date, Merchant and Amount (Posted date, Category and Notes are used if they're there), skips anything it already has, and adds the rest to this card.</p>
+        <p class="note">In Google Sheets, open your tracker tab, select everything (Ctrl + A, or ⌘ + A), copy it and paste it here. Ledger finds the table with Date, Merchant and Amount (Posted date, Category and Notes are used if they're there), skips anything it already has, and adds the rest to ${esc(cardLabel(a))}.</p>
         <div class="lbl mwho"><span>Spent by</span><div class="seg">${ctx.people().map((q) => `<input type="radio" name="liSheetWho" id="lsw-${q.id}" value="${q.id}"${q.id === (imp.sheetWho ?? ctx.me()) ? " checked" : ""}><label for="lsw-${q.id}">${esc(q.name)}</label>`).join("")}</div></div>
         <label>Copied rows<textarea id="liSheet" rows="6" spellcheck="false">${esc(imp.sheetText ?? "")}</textarea></label>
         <div class="actions"><button type="button" id="liSheetGo">Check these rows</button></div>
       </details>` : ""}
-      <p class="note">${ico("lock")} Files are read on this device.</p>
+      <p class="note li-privacy">${ico("lock")} Files are read on this device.</p>
     </div>`;
+    return;
+  }
+  if (imp.step === "blocked") {
+    const p = imp.parsed, ends = [...new Set([p.last4, ...p.rows.map((r) => r.card)].filter(Boolean))];
+    host.innerHTML = `${top}<div class="lwarn li-blocked" role="alert">
+      <p>${imp.problem === "mixed"
+        ? `This statement has lines for more than one card (${ends.map((x) => `··${esc(x)}`).join(", ")}). One closing balance can't be split between cards, so nothing from it is saved.`
+        : `This statement is for card ··${esc(ends[0] ?? "")}, not ${esc(cardLabel(a))}. Nothing was saved.`}</p>
+      <div class="actions"><button type="button" class="primary" id="liChoose">Choose another account</button><button type="button" id="liCancel">Close</button></div></div>`;
     return;
   }
   if (imp.step === "sheet") return renderSheet(top);
@@ -175,7 +252,8 @@ function render() {
 
 // ---------- reading ----------
 async function openPdf(password) {
-  const file = imp?.file; if (!file) return;
+  const run = imp, file = run?.file; if (!file) return;
+  if (!account()) return lost();
   const back = imp.step;
   imp.step = "reading"; imp.msg = ""; render();
   let lines = [];
@@ -187,11 +265,13 @@ async function openPdf(password) {
       await pdf.destroy();
     }
   } catch (e) {
+    if (imp !== run) return; // closed or replaced while reading
     if (e?.name === "PasswordException") { imp.step = "password"; imp.msg = password ? "That password didn't open it. Try again." : ""; return render(); }
     imp.step = back === "password" ? "password" : "pick";
     imp.msg = navigator.onLine === false ? "Connect to the internet and try again." : "This file couldn't be read. Is it the statement PDF? You can also paste the lines below.";
     return render();
   }
+  if (imp !== run) return;
   const parsed = parseStatement(lines, ctx.aliases());
   if (parsed.error || !parsed.rows.length) {
     imp.step = "pick"; imp.paste = true;
@@ -203,7 +283,9 @@ async function openPdf(password) {
   review(parsed);
 }
 function readPasted() {
-  const a = account(), stmt = $("liStmt").value, bal = $("liBal").value.trim(), prev = $("liPrev").value.trim();
+  imp.reader = "paste";
+  const a = account(); if (!a) return lost();
+  const stmt = $("liStmt").value, bal = $("liBal").value.trim(), prev = $("liPrev").value.trim();
   Object.assign(imp, { pStmt: stmt, pBal: bal, pPrev: prev, pText: $("liPaste").value, paste: true });
   const say = (t) => { imp.msg = t; $("liMsg").textContent = t; };
   if (!stmt) return say("Pick the statement date.");
@@ -219,28 +301,32 @@ function readPasted() {
 
 // ---------- CIMB Clicks CSV (logic/cimbcsv.js) ----------
 async function openCsv() {
-  const file = imp?.file; if (!file) return;
+  const run = imp, file = run?.file; if (!file) return;
+  if (!account()) return lost();
   imp.step = "reading"; imp.msg = ""; render();
   let parsed;
   try { parsed = parseCimbCsv(await file.text(), ctx.aliases()); } catch (_) { parsed = { found: false, rows: [] }; }
-  if (!imp) return;
+  if (imp !== run) return;
   if (!parsed.rows.length) {
     imp.step = "pick";
     imp.msg = parsed.found ? "This CSV has no lines in it." : "This isn't a CIMB Clicks history CSV. In Clicks, open the card's transactions and download them as CSV.";
     return render();
   }
-  const a = account();
+  const a = account(); if (!a) return lost();
   const logged = csvCandidates(ctx.txns(), a.id, parsed);
   const res = csvMissing(reconcile(parsed.rows, logged, { rules: ctx.aliases(), start: parsed.from }), parsed);
   const pick = res.map((x) => ({ on: x.kind !== "missing", cat: x.kind === "category" ? (x.txn.cat === "other" ? x.suggest : x.txn.cat) : x.cat ?? x.txn?.cat ?? "other" }));
   const owner = ctx.people().some((p) => p.id === a.owner) ? a.owner : ctx.me();
-  Object.assign(imp, { step: "review", parsed: { ...parsed, csv: true }, res, pick, cycle: null, spentBy: owner, again: false, msg: "" });
+  Object.assign(imp, { step: "review", parsed: { ...parsed, csv: true }, res, pick, ids: [], cycle: null, spentBy: owner, again: false, msg: "" });
   render();
 }
 
 // ---------- review ----------
 function review(parsed) {
-  const a = account();
+  const a = account(); if (!a) return lost();
+  // A statement for another card, or for several, is refused as a whole: never reconciled against this card.
+  const problem = statementProblem(a, parsed);
+  if (problem) { Object.assign(imp, { step: "blocked", problem, parsed, msg: "" }); return render(); }
   const cyc = { ...cycleOf(a, parsed.statement), id: `${a.id}_${parsed.statement}`, statement: parsed.statement, due: parsed.due ?? cycleOf(a, parsed.statement).due };
   // Items saved by an earlier import of this same statement match again (so nothing is added twice).
   const again = ctx.txns().filter((t) => t.stmt === cyc.id);
@@ -251,14 +337,13 @@ function review(parsed) {
     cat: x.kind === "category" ? (x.txn.cat === "other" ? x.suggest : x.txn.cat) : x.cat ?? x.txn?.cat ?? "other",
   }));
   const owner = ctx.people().some((p) => p.id === a.owner) ? a.owner : ctx.me();
-  Object.assign(imp, { step: "review", parsed, res, pick, cycle: cyc, spentBy: owner, again: again.length > 0, msg: "" });
+  Object.assign(imp, { step: "review", parsed, res, pick, ids: [], cycle: cyc, spentBy: owner, again: again.length > 0, msg: "" });
   render();
 }
 
 function renderReview(top) {
   const { parsed: p, res, cycle } = imp, a = account();
   if (p.csv) return renderCsvReview(top);
-  const wrongCard = p.last4 && a.last4 && p.last4 !== a.last4;
   const odd = cycleOf(a, p.statement).statement !== p.statement;
   const t = tally(res);
   const groups = ORDER.filter((k) => t[k]).map((k) => {
@@ -270,7 +355,6 @@ function renderReview(top) {
   }).join("");
   $("ledgerImport").innerHTML = `${top}
     <p class="lcycle">Statement ${shortDate(p.statement)} · ${shortDate(cycle.start)} – ${shortDate(p.statement)} · due ${shortDate(cycle.due)}</p>
-    ${wrongCard ? `<p class="lwarn">This statement is for card ··${esc(p.last4)}, not ··${esc(a.last4)}. Check you picked the right card before saving.</p>` : ""}
     ${odd ? `<p class="lwarn calm">This statement's date doesn't match the card's statement day (${a.statementDay}). It's saved under ${shortDate(p.statement)} anyway.</p>` : ""}
     ${imp.again ? `<p class="lwarn calm">This statement was imported before. Items already saved match again, so nothing is added twice.</p>` : ""}
     <dl class="dy-stats lsum">
@@ -336,7 +420,7 @@ function renderCsvReview(top) {
       <div><dt>Paid in</dt><dd>${rm(paid)}</dd></div>
       <div><dt>Lines</dt><dd>${p.rows.length}</dd></div>
     </dl>
-    <p class="note">This only fills in spending. The statement PDF still closes the month and works out the rebate, and it matches these instead of adding them twice.${p.bad?.length ? ` Lines ${p.bad.join(", ")} couldn't be read.` : ""}</p>
+    <p class="note">Clicks CSVs don't name the card: everything here goes to ${esc(cardLabel(account()))}. This only fills in spending. The statement PDF still closes the month and works out the rebate, and it matches these instead of adding them twice.${p.bad?.length ? ` Lines ${p.bad.join(", ")} couldn't be read.` : ""}</p>
     ${fresh ? `<div class="lbl mwho"><span>New items spent by</span><div class="seg">${ctx.people().map((q) => `<input type="radio" name="liWho" id="liw-${q.id}" value="${q.id}"${q.id === imp.spentBy ? " checked" : ""}><label for="liw-${q.id}">${esc(q.name)}</label>`).join("")}</div></div>` : `<p class="ok">Everything on this list is already in Ledger.</p>`}
     <div id="liOffer"></div>
     <div class="lrev" id="liList">${groupsHtml(CSV_HEAD, "Tick one to remove it from your log. Left alone, it stays and is checked again by the statement.")}</div>
@@ -388,11 +472,31 @@ async function writeAll(ops) {
     await ctx.commit(() => b.commit());
   }
 }
+// One id per new row, made once per review, so a retry after a half-saved import rewrites the same docs instead of adding copies.
+const rowId = (col, i) => (imp.ids[i] ??= doc(col).id);
+// Locks Save while asking and writing; false when it's already busy, the import moved on, or the card changed.
+async function begin(where) {
+  if (imp.saving) return null;
+  const run = imp; run.saving = true;
+  const btn = $("liSave"); if (btn) btn.disabled = true;
+  const ok = await askRemove(where);
+  if (imp !== run) return null;
+  if (!ok) { run.saving = false; if (btn) btn.disabled = false; return null; }
+  const a = account();
+  if (!a) { lost(); return null; }
+  return { run, a, btn };
+}
+function failed(run, btn) {
+  run.saving = false;
+  if (imp !== run) return;
+  if (btn) btn.disabled = false;
+  imp.msg = "That didn't save. Check your connection and try again."; const m = $("liMsg"); if (m) m.textContent = imp.msg;
+}
 async function save() {
   if (imp.parsed.csv) return saveCsv();
-  const { parsed: p, res, pick, cycle } = imp, a = account(), at = Date.now(), batchId = `imp-${at}`;
-  if (!(await askRemove("this statement"))) return;
-  const btn = $("liSave"); btn.disabled = true;
+  const go = await begin("this statement"); if (!go) return;
+  const { run, a, btn } = go;
+  const { parsed: p, res, pick, cycle } = imp, at = Date.now(), batchId = `imp-${at}`;
   const ops = []; // [ref, data, merge] or [ref, null] for delete
   const col = collection(ctx.db(), "ledgerTxns");
   let added = 0, fixed = 0, removed = 0;
@@ -403,7 +507,7 @@ async function save() {
     base.cycle = cycleForTxn(a, { ...r }).id;
     if (x.kind === "new") {
       if (!pk.on) return;
-      ops.push([doc(col), { account: a.id, spentBy: imp.spentBy, date: r.date, ...base, merchant: x.merchant || suggestPattern(r.raw), cat: r.type === "payment" ? "payment" : pk.cat, amountSen: r.amountSen, type: r.type, source: "statement_import", at }, false]);
+      ops.push([doc(col, rowId(col, i)), { account: a.id, spentBy: imp.spentBy, date: r.date, ...base, merchant: x.merchant || suggestPattern(r.raw), cat: r.type === "payment" ? "payment" : pk.cat, amountSen: r.amountSen, type: r.type, source: "statement_import", at }, false]);
       added++;
       return;
     }
@@ -421,7 +525,9 @@ async function save() {
     ...(p.prevSen != null ? { prevSen: p.prevSen } : {}),
   }, true]);
   if (o) ops.push([doc(ctx.db(), "ledgerRebates", cycle.id), rebateSnapshot(cycle, o.prog, o.result, { at }), false]);
-  try { await writeAll(ops); } catch (_) { btn.disabled = false; imp.msg = "That didn't save. Check your connection and try again."; $("liMsg").textContent = imp.msg; return; }
+  try { await writeAll(ops); } catch (_) { return failed(run, btn); }
+  run.saving = false;
+  if (imp !== run) return;
   imp.step = "done";
   toast(`Statement ${shortDate(p.statement)} saved.`);
   imp.done = `Statement ${shortDate(p.statement)} saved: ${added} added, ${fixed} fixed${removed ? `, ${removed} removed` : ""}.${o ? ` Rebate ${rm(o.result.totalSen)} (${o.result.tierLabel} tier).` : ""}`;
@@ -434,9 +540,9 @@ async function save() {
 // New lines are saved as a statement import (source) so they may be added for the card's owner (firestore.rules),
 // with via: "clicks_csv" saying where they came from.
 async function saveCsv() {
-  const { res, pick } = imp, a = account(), at = Date.now(), batchId = `csv-${at}`;
-  if (!(await askRemove("this list"))) return;
-  const btn = $("liSave"); btn.disabled = true;
+  const go = await begin("this list"); if (!go) return;
+  const { run, a, btn } = go;
+  const { res, pick } = imp, at = Date.now(), batchId = `csv-${at}`;
   const ops = [], col = collection(ctx.db(), "ledgerTxns");
   let added = 0, fixed = 0, removed = 0;
   res.forEach((x, i) => {
@@ -445,7 +551,7 @@ async function saveCsv() {
     const r = x.row, cyc = cycleForTxn(a, { ...r }).id;
     if (x.kind === "new") {
       if (!pk.on) return;
-      ops.push([doc(col), { account: a.id, spentBy: imp.spentBy, date: r.date, posted: r.posted, postedGuess: false, raw: r.raw, cycle: cyc, batch: batchId,
+      ops.push([doc(col, rowId(col, i)), { account: a.id, spentBy: imp.spentBy, date: r.date, posted: r.posted, postedGuess: false, raw: r.raw, cycle: cyc, batch: batchId,
         merchant: x.merchant || suggestPattern(r.raw), cat: r.type === "payment" ? "payment" : pk.cat, amountSen: r.amountSen, type: r.type, source: "statement_import", via: "clicks_csv", at }, false]);
       added++;
       return;
@@ -458,7 +564,9 @@ async function saveCsv() {
     if (x.kind !== "matched") fixed++;
     ops.push([doc(col, x.txn.id), patch, true]);
   });
-  try { await writeAll(ops); } catch (_) { btn.disabled = false; imp.msg = "That didn't save. Check your connection and try again."; $("liMsg").textContent = imp.msg; return; }
+  try { await writeAll(ops); } catch (_) { return failed(run, btn); }
+  run.saving = false;
+  if (imp !== run) return;
   imp.step = "done";
   toast(`Clicks history saved.`);
   imp.done = `Clicks history ${shortDate(imp.parsed.from)} – ${shortDate(imp.parsed.to)} saved: ${added} added, ${fixed} fixed${removed ? `, ${removed} removed` : ""}.`;
@@ -467,31 +575,62 @@ async function saveCsv() {
 }
 
 // ---------- Setel zip (setelimport.js) ----------
+const SETEL_MARGIN = 7; // days before the statement's first row that older spending is fetched for, as matching looks back
 async function openZip(typed, keep) {
-  const file = imp?.file; if (!file) return;
+  const run = imp, file = run?.file; if (!file) return;
+  if (!account()) return lost();
   imp.step = "reading"; imp.msg = ""; render();
   const r = await readSetelZip(file, typed);
-  if (!imp) return; // closed while reading
+  if (imp !== run) return; // closed or replaced while reading
   if (r.need) { imp.step = "zippw"; imp.msg = r.msg; return render(); }
-  if (r.error) { imp.step = "pick"; imp.msg = r.error; return render(); }
+  if (r.error) { imp.step = "pick"; imp.reader = ""; imp.msg = r.error; return render(); }
   rememberTyped(typed, keep);
-  Object.assign(imp, { step: "setel", setel: setelState(r.parsed, ctx), msg: "" });
+  const a = account(); if (!a) return lost();
+  // The live list covers LOAD_DAYS; an older statement also needs what was saved before it, to find copies.
+  const first = r.parsed.period?.from ?? r.parsed.rows.map((x) => x.date).sort()[0];
+  let txns = ctx.txns();
+  try {
+    const older = first && ctx.history ? await ctx.history(addDays(first, -SETEL_MARGIN)) : [];
+    if (imp !== run) return;
+    const seen = new Set(txns.map((t) => t.id));
+    txns = [...txns, ...older.filter((t) => !seen.has(t.id))];
+  } catch (_) {
+    if (imp !== run) return;
+    imp.step = "pick"; imp.reader = ""; imp.msg = "Older spending couldn't be loaded to check for copies. Connect and try again.";
+    return render();
+  }
+  try { Object.assign(imp, { step: "setel", setel: setelState(r.parsed, ctx, a.id, txns), parsedZip: r.parsed, olderTxns: txns, msg: "" }); }
+  catch (e) { return setup({ source: imp.source }, e?.message ?? "Choose the card again."); }
   render();
 }
 async function saveSetelRows() {
-  const btn = $("lseSave"), say = (t) => { imp.setel.msg = t; $("liMsg").textContent = t; };
-  btn.disabled = true;
+  if (imp.saving) return;
+  const run = imp, btn = $("lseSave"), say = (t) => { if (imp !== run) return; imp.setel.msg = t; const m = $("liMsg"); if (m) m.textContent = t; };
+  run.saving = true; btn.disabled = true;
   let r;
-  try { r = await saveSetel(imp.setel, ctx); }
-  catch (_) { btn.disabled = false; return say("That didn't save. Check your connection and try again."); }
+  try { r = await saveSetel(run.setel, ctx); }
+  catch (_) { run.saving = false; if (imp === run) btn.disabled = false; return say("That didn't save. Check your connection and try again."); }
+  run.saving = false;
+  if (imp !== run) return;
+  if (r.stale) return setup({ source: imp.source }, r.error);
+  if (r.conflict) {
+    // Something changed meanwhile: draw the review again from what's there now.
+    try { imp.setel = setelState(run.setel.parsed, ctx, run.setel.accountId, mergeTxns(run.olderTxns)); } catch (e) { return setup({ source: imp.source }, e?.message ?? r.error); }
+    imp.setel.msg = r.error; return render();
+  }
   if (r.error) { btn.disabled = false; return say(r.error); }
   imp.step = "done";
   const items = (n) => `${n} ${n === 1 ? "item" : "items"}`;
   const said = [r.added && `added ${items(r.added)} (${rm(r.sen)})`, r.fixed && `fixed ${items(r.fixed)} you typed`, r.filled && `filled in ${items(r.filled)} for Fuel`].filter(Boolean).join(" and ");
   toast(`Setel: ${said}.`);
-  imp.done = `Setel: ${said}. Importing the same zip again adds nothing twice, and the card statement will find them already logged.`;
+  imp.done = `Setel: ${said}. Importing the same zip again adds nothing twice, and the card statement will find them already logged. The same ZIP can be imported again for another card.`;
   render();
   ctx.refresh();
+}
+// The live list plus older items fetched for this import (the live copy wins).
+function mergeTxns(older = []) {
+  const live = ctx.txns(), seen = new Set(live.map((t) => t.id));
+  return [...live, ...older.filter((t) => !seen.has(t.id))];
 }
 // The saved-password block: Change / Save / Remove, and the show-password eye in either form.
 async function passAction(ev) {
@@ -511,9 +650,11 @@ function readSheet() {
   const parsed = parseSheet(imp.sheetText, ctx.aliases());
   if (!parsed.found) return say("No table with Date, Merchant and Amount columns was found. Copy the whole tab and paste it again.");
   if (!parsed.rows.length) return say("The table was found, but no rows could be read.");
-  const a = account(), mine = ctx.txns().filter((t) => t.account === a.id);
+  imp.reader = "sheet";
+  const a = account(); if (!a) return lost();
+  const mine = ctx.txns().filter((t) => t.account === a.id);
   const { fresh, dupes } = sheetDupes(parsed.rows, mine);
-  Object.assign(imp, { step: "sheet", sheetRows: fresh.map((row) => ({ row, on: true, cat: row.cat })), sheetDupes: dupes, sheetBad: parsed.bad, msg: "" });
+  Object.assign(imp, { step: "sheet", ids: [], sheetRows: fresh.map((row) => ({ row, on: true, cat: row.cat })), sheetDupes: dupes, sheetBad: parsed.bad, msg: "" });
   render();
 }
 function renderSheet(top) {
@@ -537,22 +678,26 @@ function renderSheet(top) {
   ctx.paintOffer("liOffer");
 }
 async function saveSheet() {
-  const a = account(), at = Date.now(), batchId = `sheet-${at}`, col = collection(ctx.db(), "ledgerTxns");
-  const pick = imp.sheetRows.filter((x) => x.on);
-  $("lsSave").disabled = true;
+  if (imp.saving) return;
+  const a = account(); if (!a) return lost();
+  const run = imp, at = Date.now(), batchId = `sheet-${at}`, col = collection(ctx.db(), "ledgerTxns");
+  const pick = imp.sheetRows.map((x, i) => ({ ...x, i })).filter((x) => x.on);
+  run.saving = true; $("lsSave").disabled = true;
   try {
     for (let s = 0; s < pick.length; s += BATCH) {
       const b = writeBatch(ctx.db());
-      for (const { row: r, cat: c } of pick.slice(s, s + BATCH)) {
+      for (const { row: r, cat: c, i } of pick.slice(s, s + BATCH)) {
         const t = { account: a.id, spentBy: imp.sheetWho, date: r.date, posted: r.posted, postedGuess: r.postedGuess, merchant: r.merchant, raw: r.raw,
           cat: r.type === "payment" ? "payment" : c, amountSen: r.amountSen, type: r.type, source: "sheet_import", batch: batchId, reconciled: false, at };
         if (r.notes) t.notes = r.notes;
         t.cycle = cycleForTxn(a, t).id;
-        b.set(doc(col), t);
+        b.set(doc(col, rowId(col, i)), t);
       }
       await ctx.commit(() => b.commit());
     }
-  } catch (_) { $("lsSave").disabled = false; imp.msg = "That didn't save. Check your connection and try again."; $("liMsg").textContent = imp.msg; return; }
+  } catch (_) { run.saving = false; if (imp !== run) return; $("lsSave").disabled = false; imp.msg = "That didn't save. Check your connection and try again."; $("liMsg").textContent = imp.msg; return; }
+  run.saving = false;
+  if (imp !== run) return;
   imp.step = "done";
   toast(`Added ${pick.length} ${pick.length === 1 ? "item" : "items"} from the spreadsheet.`);
   imp.done = `Added ${pick.length} ${pick.length === 1 ? "item" : "items"} from the spreadsheet${imp.sheetDupes.length ? `; ${imp.sheetDupes.length} ${imp.sheetDupes.length === 1 ? "was" : "were"} already here` : ""}. When the statement comes, import it: these are checked against it.`;
@@ -564,13 +709,15 @@ async function saveSheet() {
 function onChange(ev) {
   const el = ev.target;
   if (el.classList.contains("lipick") && el.files[0]) {
-    const reader = sources[imp.source].files[el.dataset.reader];
+    const key = el.dataset.reader, reader = sources[imp.source]?.readers[key];
+    if (!reader || !importTypes(imp.source, account()).includes(key)) return lost();
     if (!reader.matches(el.files[0])) {
       $("liMsg").textContent = `Choose a ${reader.format} file for this option.`;
       el.value = "";
       return;
     }
-    imp.file = el.files[0];
+    imp.reader = key; imp.file = el.files[0];
+    if (!account()) return lost();
     reader.read();
     return;
   }
@@ -594,15 +741,22 @@ function onChange(ev) {
 }
 function onClick(ev) {
   const b = ev.target.closest("button"); if (!b) return;
-  if (b.dataset.source || b.id === "liBack") {
-    imp = { account: imp.account, step: "pick", source: b.dataset.source, msg: "" };
-    render();
-    $("liTitle").focus();
-    return;
+  if (b.dataset.source) return setup({ source: b.dataset.source });
+  if (b.dataset.account) return setup({ source: imp.source, account: b.dataset.account });
+  if (b.id === "liChoose") return setup({ source: imp.source });
+  if (b.id === "liBack") {
+    // One step back: from a file (or its review) to the file types, from the file types to the accounts, then to Merchant.
+    if (imp.step !== "pick" && imp.account) return setup({ source: imp.source, account: imp.account });
+    return setup(imp.account ? { source: imp.source } : {});
   }
+  if (b.dataset.lretry != null) return; // ledgerui re-subscribes; the list redraws when accounts arrive
   if (b.dataset.sp) { passAction(ev); return; }
   if (b.id === "lseSave") { saveSetelRows(); return; }
-  if (b.id === "liCancel" || b.id === "liClose") { imp = null; renderImport(); return; }
+  if (b.id === "liCancel" || b.id === "liClose") {
+    imp = null; renderImport();
+    if (opener?.isConnected) opener.focus({ preventScroll: true });
+    return;
+  }
   if (b.id === "liPasteGo") readPasted();
   if (b.id === "liSheetGo") readSheet();
   if (b.id === "lsSave") saveSheet();

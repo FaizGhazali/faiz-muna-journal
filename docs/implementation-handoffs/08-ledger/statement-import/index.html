@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Import statement · Ledger preview</title>
+<link rel="stylesheet" href="../../../../public/styles.css">
+<style>
+@font-face{font-family:Fraunces;src:local("Fraunces"),url(../cards-desktop/fonts/fraunces.woff2);font-display:swap}
+@font-face{font-family:"Plus Jakarta Sans";src:local("Plus Jakarta Sans"),url(../cards-desktop/fonts/plus-jakarta-sans.woff2);font-display:swap}
+main{max-width:920px;margin:clamp(12px,5vh,64px) auto;padding:0 14px}
+nav,.line,.row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+nav{margin:0 0 14px;font-size:14px;color:var(--muted)}
+nav b{color:var(--ink)}
+.panel{padding:clamp(16px,4vw,36px) clamp(14px,4vw,32px);box-shadow:none}
+.li-picker{gap:14px}
+button{min-height:44px}
+button small{line-height:1.45}
+svg{width:19px;height:19px;vertical-align:middle;flex:none}
+.steps{display:flex;align-items:center;gap:9px;margin:1px 0 10px}
+.steps i{height:2px;flex:1;background:var(--line)}
+.steps i.past{background:var(--accent)}
+.steps span{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:650;color:var(--muted)}
+.steps b{font-size:12px;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--surface-2)}
+.steps [aria-current]{color:var(--accent)}
+.steps [aria-current] b{background:var(--accent);color:var(--on-accent)}
+.steps .past b{color:var(--accent);background:var(--accent-soft)}
+.li-source .li-symbol.soft{color:var(--accent);background:var(--accent-soft)}
+.li-source{overflow-wrap:anywhere;padding:13px;gap:11px}
+.li-source strong{display:block;font-size:15px;font-weight:700}
+.ending{font-variant-numeric:tabular-nums;white-space:nowrap}
+.context{padding:12px 14px;border-radius:var(--r-ctl);background:var(--accent-soft);font-size:14px;overflow-wrap:anywhere}
+.context small{display:block;font-size:13px;margin-top:2px}
+.back{background:none;border:0;padding:0 6px 0 0;font-size:14px;color:var(--accent);justify-self:start}
+.foot{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--muted)}
+.foot svg{width:15px}
+footer{margin:16px auto;text-align:center;font-size:13px;color:var(--muted)}
+.row{border-bottom:1px solid var(--line);padding:10px 0;font-size:14px}
+.row b{white-space:nowrap;font-variant-numeric:tabular-nums}
+details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--accent);font-weight:600;font-size:14px}
+details summary::before{content:"＋";margin-right:6px}
+details[open] summary::before{content:"−"}
+details button{width:100%;margin-top:8px}
+h2:focus{outline:0}
+@media(max-width:420px){
+  main{padding:0 8px}.steps{gap:5px}.steps span{font-size:12px;gap:4px}.steps b{width:21px;height:21px}
+  .li-picker{gap:12px}.li-source{padding:12px 10px;gap:9px}.li-symbol{width:34px;height:34px}
+  h2{font-size:20px}#liCancel{padding-inline:8px}nav{padding:0 6px}
+}
+@media(max-width:355px){.steps span{flex-direction:column}.steps i{margin-top:-22px}}
+</style>
+<main>
+  <nav><span><b>Ledger</b> &nbsp; / &nbsp; Cards</span><button class="mini" id="theme">Night</button></nav>
+  <section class="panel limport" aria-labelledby="liTitle"><div class="li-picker" id="picker"></div></section>
+  <footer>Interactive preview · Sample cards only · No files opened or changes saved</footer>
+</main>
+<script>
+const picker = document.getElementById("picker");
+const icons = {
+  card:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/>',
+  fuel:'<path d="M3 21V5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v16M2 21h13M3 10h11M14 13h1a2 2 0 0 1 2 2v2a2 2 0 1 0 4 0V8l-4-4M18 5v4a2 2 0 0 0 3 1"/>',
+  lock:'<rect x="4" y="10" width="16" height="11" rx="2"/><path d="M7 10V7a5 5 0 1 1 10 0v3"/>',
+  next:'<path d="M5 12h14m-6-6 6 6-6 6"/>',
+  back:'<path d="M19 12H5m6 6-6-6 6-6"/>',
+  file:'<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zm0 0v6h6M8 13h8M8 17h5"/>',
+  table:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M11 10v10"/>',
+  zip:'<path d="M3 6a2 2 0 0 1 2-2h5l3 3h6a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM12 10v2m0 3v1"/>'
+};
+const icon = k => `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${icons[k]}</svg>`;
+const sources = {
+  cimb: ["CIMB","Credit card statements and Clicks history","card","petronas pdf csv paste spreadsheet"],
+  setel: ["Setel","Fuel, shop purchases and top-ups","fuel","petrol zip"]
+};
+const accounts = {
+  a: ["CIMB PETRONAS","1234","Amir","Credit card"],
+  b: ["CIMB PETRONAS","5678","Lina","Credit card"],
+  c: ["Everyday","9012","Amir","Debit card"]
+};
+const formats = {
+  pdf:["Statement PDF","Check the statement and close this card’s cycle.","file"],
+  csv:["Clicks history CSV","Update spending and payments. Keep the cycle open.","table"],
+  zip:["Setel ZIP","Choose the original ZIP from your Setel email.","zip"],
+  paste:["Paste statement lines","Enter the statement date, balance and lines.","file"],
+  sheet:["Paste spreadsheet history","Check for existing entries before adding history.","table"]
+};
+const sample = [
+  ["a","PETRONAS · 15 Dec","4.23"],["a","Kedai Mesra · 12 Dec","3.40"],["b","PETRONAS · 10 Dec","53.43"],
+  ["c","Top-up · 8 Dec","50.50"],["","Wallet"],["","Unknown card"]
+];
+let source, account, reader;
+function choice(key,id,mark,title,note) {
+  return `<button class="li-source" data-${key}="${id}"><span class="li-symbol ${key === "source" ? "" : "soft"}">${icon(mark)}</span>
+    <span><strong>${title}</strong><small>${note}</small></span>${icon("next")}</button>`;
+}
+function render(focus = true) {
+  const step = !source ? 1 : !account ? 2 : !reader ? 3 : 4;
+  const title = step === 4 ? "Review import" : "Import statement";
+  const steps = ["Merchant","Account","File type"].map((label,i) =>
+    `${i ? '<i class="' + (i < step ? "past" : "") + '"></i>' : ""}<span ${i+1===step ? 'aria-current="step"' : i+1<step ? 'class="past"' : ""}><b>${i+1<step ? "✓" : i+1}</b>${label}</span>`).join("");
+  let body = `<div class="lhead"><h2 id="liTitle" tabindex="-1">${title}</h2><button id="liCancel" class="mini">Cancel</button></div>
+    ${step<4 ? '<div class="steps" aria-label="Import setup">'+steps+'</div>' : ""}`;
+  if (step===1) {
+    body += `<h3>Choose a merchant</h3><input type="search" id="liSearch" aria-label="Find a merchant" placeholder="Find a merchant" autocomplete="off">
+      ${Object.entries(sources).map(([id,[name,hint,mark]]) => choice("source",id,mark,name,hint)).join("")}
+      <p hidden role="status" class="note" id="empty">No matches. Try a bank name or file type.</p>`;
+  } else {
+    body += `<button class="back" id="back">${icon("back")} ${["","","Merchants","Accounts","File types"][step]}</button>`;
+    if (step===2) {
+      body += `<h3>${source==="setel" ? "Which card paid through Setel?" : "Choose a CIMB account"}</h3>
+        ${source==="setel" ? '<p class="note">Only charges for the selected card will appear in review.</p>' : ""}
+        ${Object.entries(accounts).filter(([id]) => source==="setel" || id!=="c").map(([id,[name,digits,owner,kind]]) =>
+          choice("account",id,"card",name+' <span class="ending">··'+digits+'</span>',owner+" · "+kind)).join("")}`;
+    } else {
+      const [name,digits,owner] = accounts[account];
+      body += `<div class="context"><b>${name} ··${digits}</b><small>${owner} · ${sources[source][0]}${reader ? " · "+formats[reader][0] : ""}</small></div>`;
+      const file = id => choice("reader",id,formats[id][2],formats[id][0],formats[id][1]);
+      if (step===3) {
+        body += '<h3>Choose a file type</h3>' + (source==="cimb"
+          ? file("pdf")+file("csv")+'<details><summary>Paste instead</summary>'+file("paste")+file("sheet")+'</details>'
+          : file("zip")+'<p class="note">A ZIP with several cards can be used again for each one.</p>');
+      } else {
+        const setel = reader==="zip";
+        const items = setel ? sample.filter(r => r[0]===account) : [[account,"Groceries · 15 Dec","28.90"]];
+        body += `<h3>${items.length} ${items.length===1 ? "charge" : "charges"} for ··${digits}</h3>
+          <div>${items.map(r => '<div class="row"><span>'+r[1]+'</span><b>RM'+r[2]+'</b></div>').join("")}</div>
+          <p role="status" class="note">${setel ? (sample.length-items.length)+" of "+sample.length+" rows left out. To review another card, choose it and use this ZIP again." : "Check the account above before saving."}</p>
+          <button class="primary" id="done">Finish preview</button>`;
+      }
+    }
+  }
+  picker.innerHTML = body + `<p class="foot">${icon("lock")} Files are read on this device.</p>`;
+  if (focus) document.getElementById("liTitle").focus();
+}
+picker.oninput = e => {
+  if (e.target.id!=="liSearch") return;
+  const list = [...picker.querySelectorAll("[data-source]")];
+  for (const b of list) b.hidden = !sources[b.dataset.source].join(" ").toLowerCase().includes(e.target.value.trim().toLowerCase());
+  document.getElementById("empty").hidden = list.some(b => !b.hidden);
+};
+picker.onclick = e => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  if (b.id==="liCancel" || b.id==="done") {
+    source = account = reader = null;
+    picker.innerHTML = '<button class="primary" id="restart">Import statement</button>';
+    document.getElementById("restart").focus();
+    return;
+  }
+  if (b.id==="back") {
+    if (reader) reader = null;
+    else if (account) account = null;
+    else source = null;
+  } else if (b.dataset.source) source = b.dataset.source;
+  else if (b.dataset.account) account = b.dataset.account;
+  else if (b.dataset.reader) reader = b.dataset.reader;
+  render();
+};
+document.getElementById("theme").onclick = e => {
+  const dark = document.documentElement.dataset.theme==="dark";
+  document.documentElement.dataset.theme = dark ? "light" : "dark";
+  e.currentTarget.textContent = dark ? "Night" : "Day";
+};
+render(false);
+</script>
+</html>

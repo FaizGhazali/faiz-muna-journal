@@ -47,7 +47,7 @@ export function renderFuel() {
   const head = `<div class="lhead"><a class="btn mini" href="#ledger/spending">← Spending</a></div>
     <div class="fu-top"><h2 id="fuTitle">Fuel</h2>${ps.length > 1 ? `<div class="chips" role="group" aria-label="Whose fuel">${ps.map((p) => `<button type="button" class="chip" data-fu="who" data-id="${esc(p.id)}" aria-pressed="${p.id === v.who}">${esc(p.name)}</button>`).join("")}</div>` : ""}</div>`;
   if (!all.length) {
-    host.innerHTML = `${head}<p class="note">No fuel yet${v.who === selfId() ? "" : ` for ${esc(name(v.who))}`}. Import your Setel statement (a card's 📄 Import statement, then Setel zip) and each fill shows up here with its station, time and litres.</p>`;
+    host.innerHTML = `${head}<p class="note">No fuel yet${v.who === selfId() ? "" : ` for ${esc(name(v.who))}`}. Import your Setel statement (Cards → Import statement → Setel, then the card you paid with) and each fill shows up here with its station, time and litres.</p>`;
     return;
   }
   const first = all[0].date.slice(0, 7);

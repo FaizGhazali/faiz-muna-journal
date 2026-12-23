@@ -4414,3 +4414,37 @@ a.mo-wday:hover { background: var(--accent-soft) } .mo-wday.is-today b { text-de
   #lxSheet .lcb-import { padding: 0 8px } #lxSheet .lcb-missing { gap: 2px }
 }
 @media (max-width: 349px) { #lxSheet .lcb-missing > button { width: 100%; justify-content: center } #lxSheet .lcb-missing { margin: 0 0 6px } }
+
+/* Ledger import picker: Merchant → Account → File type (statement-import handoff) */
+.li-steps { list-style: none; margin: 0; padding: 0; display: flex; align-items: flex-start; gap: 6px; min-width: 0 }
+.li-steps li { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; position: relative; font-size: 12px; font-weight: 650; line-height: 1.25; color: var(--muted); text-align: center; overflow-wrap: anywhere }
+.li-steps li::before { content: ""; position: absolute; top: 11px; left: calc(-50% + 14px); right: calc(50% + 14px); height: 2px; background: var(--line) }
+.li-steps li:first-child::before { display: none }
+.li-steps li::after { content: ""; width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--line); background: var(--surface); box-sizing: border-box; order: -1 }
+.li-steps li.done::before, .li-steps li.done + li::before { background: var(--accent) }
+.li-steps li.done::after { background: var(--accent); border-color: var(--accent); box-shadow: inset 0 0 0 4px var(--surface) }
+.li-steps li[aria-current="step"] { color: var(--accent) }
+.li-steps li[aria-current="step"]::after { border-color: var(--accent); background: var(--accent); box-shadow: inset 0 0 0 5px var(--surface) }
+.li-steps li.done { color: var(--ink) }
+@media (max-width: 360px) { .li-steps { gap: 3px } .li-steps li { font-size: 12px; letter-spacing: -.01em } }
+.li-picker .li-source { min-height: 44px; min-width: 0 }
+.li-picker .li-source > span:not(.li-symbol) { min-width: 0; overflow-wrap: anywhere; font-weight: 700; font-size: 15px }
+.li-source:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+.li-acct .li-symbol { color: var(--accent); background: var(--accent-soft) }
+.li-acct small { font-weight: 500 }
+.li-group { margin: 10px 0 0; font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); overflow-wrap: anywhere }
+.li-target { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; min-width: 0 }
+.li-target span { display: inline-flex; align-items: center; max-width: 100%; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface-2); color: var(--ink); font-size: 13px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere }
+.li-empty { display: grid; gap: 10px; justify-items: start; padding: 16px; border: 1px dashed var(--line); border-radius: var(--r-ctl); color: var(--muted); font-size: 14px; line-height: 1.45; text-align: left; min-width: 0; overflow-wrap: anywhere }
+.li-empty p { margin: 0 }
+.li-empty > * { max-width: 100% }
+.li-blocked { display: grid; gap: 8px; justify-items: start; min-width: 0; overflow-wrap: anywhere }
+.li-blocked button { min-height: 44px; max-width: 100% }
+.li-files { display: grid; grid-template-columns: minmax(0,1fr); gap: 10px; min-width: 0 }
+.li-files .lway { min-width: 0; overflow-wrap: anywhere }
+.li-privacy { margin: 0; overflow-wrap: anywhere }
+@media (max-width: 360px) { .li-picker .li-source { padding: 12px 10px; gap: 9px } .li-picker .li-symbol { width: 36px; height: 36px } }
+.li-picker .lhead { flex-wrap: nowrap; gap: 8px }
+.li-picker .lhead h2 { min-width: 0 }
+.li-btns { display: flex; gap: 8px; margin-left: auto; flex: none }
+.li-btns #liCancel { margin-left: 0 }

@@ -2,7 +2,7 @@
 // logic/ledgertabs.js): This month (month.js), Spending (spending.js + trends.js), Cards (renderCards here, import.js,
 // rules.js) and Plan (plan.js + income.js). This file loads the data, paints the tabs and owns what they share: the Add
 // spending sheet, the list of items with fixing in place, and the cards. All maths lives in logic/ (pure).
-import { collection, doc, setDoc, getDoc, deleteDoc, onSnapshot, query, where, writeBatch } from "../../core/fs.js";
+import { collection, doc, setDoc, getDoc, getDocs, deleteDoc, onSnapshot, query, where, writeBatch } from "../../core/fs.js";
 import { $, esc, today, addDays } from "../../core/util.js";
 import { confirmDelete } from "../../core/confirm.js";
 import { toast, hide as hideToast } from "../../core/toast.js";
@@ -22,7 +22,7 @@ import { createOutbox } from "../../logic/outbox.js";
 import { recentMerchants } from "../../logic/daily.js";
 import { initMonth, renderMonth, rebateWord, rebateSen } from "./month.js";
 import { initSpending, renderSpending, spendingItems, spendWho, showAllItems } from "./spending.js";
-import { initImport, startImport, renderImport } from "./import.js";
+import { initImport, startImport, renderImport, stopImport } from "./import.js";
 import { initTrends, renderTrends } from "./trends.js";
 import { initRules, startRules, renderRules } from "./rules.js";
 import { ensureSeeds, addAccount, saveItem } from "./seeds.js";
@@ -134,7 +134,7 @@ export function initLedger(opts) {
   wire();
   initImport({
     db: () => db, commit, people, me, today, accounts: () => accounts, programs: () => programs, aliases: () => aliases, txns: () => txns,
-    refresh: () => refreshLedger(), offer: makeOffer, paintOffer,
+    refresh: () => refreshLedger(), offer: makeOffer, paintOffer, history: olderTxns, accountsState: () => readState("accounts"),
   });
   const shared = { db: () => db, commit, people, today, accounts: () => live(), programs: () => programs, cycles: () => cycles, txns: () => txns, incomes: () => incomes, refresh: () => refreshLedger(), rebates: () => rebates, shops: () => shopNames, loadedFrom: () => loadedFrom || addDays(today(), -LOAD_DAYS), spendWho, openStore: opts.openStore ?? (() => {}) };
   initMonth({ ...shared, openAdd, outbox: outboxHtml, rebateFacts, guideCard: () => startCard(), guideClick: startCardClick, reviewCounts: () => reviewCounts(), cash: () => cashFacts() });
@@ -162,12 +162,11 @@ export function initLedger(opts) {
 }
 // The tab on show: data-page on #ledger says which of its parts are visible (data-on, styles.css).
 const route = () => ledgerRoute(viewNow() === "ledger" ? location.hash : "");
+// From a card on Accounts or Check balances: the import opens on Cards with that card first in the list (a hint, never a pick).
 function uploadCard(id) {
-  const card = accounts.find(a => a.id === id);
-  if (!card) return;
-  const cimb = /cimb/i.test(card.name) || programs.some(p => p.id === card.program && /cimb/i.test(p.name));
+  if (!accounts.some(a => a.id === id)) return;
   const open = () => requestAnimationFrame(() => {
-    if (route().page === "cards") startImport(id, cimb ? "cimb" : undefined);
+    if (route().page === "cards") startImport(id);
   });
   if (route().page === "cards") open();
   else {
@@ -211,7 +210,15 @@ export function startLedger() {
 }
 // Money from before is dropped, never shown as if it were fresh; a form being typed stays (startLedger clears it only for
 // someone else).
+// Spending from before the live list (LOAD_DAYS), for an import whose dates reach further back. -> [txn] or throws.
+async function olderTxns(from) {
+  const until = loadedFrom || addDays(today(), -LOAD_DAYS);
+  if (!from || from >= until) return [];
+  const s = await getDocs(query(collection(db, "ledgerTxns"), where("date", ">=", from)));
+  return s.docs.map((d) => ({ id: d.id, ...d.data() })).filter((t) => t.date < until && Number.isInteger(t.amountSen));
+}
 export function stopLedger() {
+  stopImport();
   unsubs.forEach((u) => u()); unsubs = []; beginReads(); stopPlanReads(); Money.stopMoney();
   txns = []; credits = []; incomes = []; taxRecords = []; cycles = {}; rebates = {}; sending = new Set(); accountsIn = false;
 }
@@ -742,7 +749,7 @@ function cardsTop(cards, rest, day) {
     ${future ? `<p class="lh-sub">Instalments and PayLater on Plan still to come: <b>${rm(future)}</b>. Not in what's owed until each one is billed.</p>` : ""}` : `<p class="lh-sub">Add one to follow its statement and rebate.</p>`}
     ${cards.length && readState("txns", "cycles") === "cache" ? `<p class="lh-sub" role="status">An estimate from this phone's copy, until the journal answers.</p>` : ""}
     ${rest.filter(canPayWith).length ? `<p class="lh-sub">You also pay with ${rest.filter(canPayWith).map((a) => esc(a.name)).join(", ")}.</p>` : ""}
-    ${cardForm ? "" : `<div class="actions"><button type="button" data-laddcard>${ico("plus")} Card or wallet</button></div>`}
+    <div class="actions"><button type="button" class="primary" data-limport="">${ico("upload")} Import statement</button>${cardForm ? "" : `<button type="button" data-laddcard>${ico("plus")} Card or wallet</button>`}</div>
   </section>`;
 }
 // Every closed statement: the rebate it earned and whether the bank really paid it.
@@ -963,7 +970,8 @@ const movable = (o, pattern) => txns.filter((t) => t.type === "purchase" && t.ca
 function paintOffer(host) {
   const el = $(host); if (!el) return;
   if (!offer || offer.host !== host) { el.innerHTML = ""; return; }
-  const c = cat(offer.cat), n = movable(offer, offer.pattern).length;
+  // The import review's offer never moves other cards' items: the import is about one card.
+  const c = cat(offer.cat), n = host === "liOffer" ? 0 : movable(offer, offer.pattern).length;
   el.innerHTML = `<div class="loffer" role="group" aria-label="Always categorise this shop">
     <p><b>Always put this shop in ${esc(c.name)}?</b> Shop names starting with:</p>
     <input type="text" id="${host}-pat" value="${esc(offer.pattern)}" autocomplete="off" aria-label="Shop name starts with">
@@ -975,7 +983,7 @@ function paintOffer(host) {
 async function acceptOffer(host) {
   const pattern = norm($(`${host}-pat`)?.value ?? "");
   if (pattern.length < 3) { offer.msg = "Use at least 3 letters of the shop name."; return paintOffer(host); }
-  const also = $(`${host}-also`)?.checked, b = writeBatch(db), o = offer;
+  const also = host !== "liOffer" && $(`${host}-also`)?.checked, b = writeBatch(db), o = offer;
   b.set(doc(collection(db, "ledgerAliases")), { pattern, match: "prefix", cat: o.cat, priority: 70, from: "user", created: Date.now() });
   if (also) movable(o, pattern).slice(0, 400).forEach((t) => b.set(doc(db, "ledgerTxns", t.id), { cat: o.cat }, { merge: true }));
   offer = null; paintOffer(host);
@@ -1074,7 +1082,7 @@ function wireRest() {
     if (b.dataset.lretry != null) { stopLedger(); startLedger(); refreshLedger(); }
     if (b.dataset.lbox) { const x = outbox.get(b.dataset.id); if (x) (b.dataset.lbox === "open" ? reopen : discard)(x); }
     if (b.dataset.laddcard != null) openCardForm();
-    if (b.dataset.limport) startImport(b.dataset.limport);
+    if (b.dataset.limport != null) startImport(b.dataset.limport);
     if (b.dataset.lcheck) openCheck(b.dataset.lcheck); // any bank's card: type what the card app or statement says
     if (b.dataset.lrules) startRules(b.dataset.lrules);
     if (b.dataset.offer === "yes") acceptOffer(b.dataset.host);
