@@ -43,7 +43,7 @@ import { ico } from "../../core/icons.js";
 // Accounts, recovery, savings, allocations and the guide (Dec 2026, Ledger-Complete).
 import { initSheet } from "./sheet.js";
 import * as Money from "./money.js";
-import { initAccounts, statementSummary, renderAccounts, accountsChanged, openFix, openCheck, openAddAccount } from "./accounts.js";
+import { initAccounts, statementSummary, renderAccounts, accountsChanged, openFix, openCheck, openAddAccount, openCardReview } from "./accounts.js";
 import { initInbox, renderInbox, renderReview, inboxChanged, openResolve, reviewCounts } from "./inbox.js";
 import { initGoals, renderGoals, goalsChanged, openLink, fundingGoals } from "./goals.js";
 import { initAlloc, renderAlloc, renderMonthReview } from "./alloc.js";
@@ -156,7 +156,7 @@ export function initLedger(opts) {
   Money.initMoney(money);
   const more = { ...money, refresh: () => refreshLedger(), monthView, planState, commitments: () => planState().commitments, openSpending: openSpendingWith,
     openResolve: (id) => openResolve(id), openLink: (id) => openLink(id), openFix: (c) => openFix(c), openCheck: (id) => openCheck(id), refreshMonth: () => renderMonth() };
-  initAccounts({ ...more, uploadCard }); initInbox(more); initGoals(more); initAlloc(more); initGuide(more);
+  initAccounts({ ...more, uploadCard, rebateFacts }); initInbox(more); initGoals(more); initAlloc(more); initGuide(more);
   $("me").addEventListener("change", () => { f.who = null; formKey = ""; refreshLedger(); });
   $("ledgerTabs").innerHTML = LEDGER_TABS.map((t) => `<a href="${t.href}" data-ltab="${t.id}">${TAB_ICONS[t.id] ? ico(TAB_ICONS[t.id]) : ""}<span>${t.label}</span></a>`).join("") + `<span class="ltool" id="ledgerTool"></span>`;
   // The tab's one action, at the end of the tab row on a computer (on a phone it stays in the page). Each goes to the
@@ -241,7 +241,7 @@ export function startLedger() {
   const changedRead = () => { refreshLedger(); txnReads(); };
   const sub = (name, fn) => unsubs.push(onSnapshot(collection(db, name), (s) => { fn(s.docs.map((d) => ({ id: d.id, ...d.data() }))); refreshLedger(); }));
   unsubs.push(follow(collection(db, "ledgerAccounts"), "accounts", (x) => { accounts = x; accountsIn = readState("accounts") === "ready"; }, () => refreshLedger()));
-  sub("ledgerPrograms", (x) => { programs = x; });
+  unsubs.push(follow(collection(db, "ledgerPrograms"), "programs", (x) => { programs = x; }, () => refreshLedger()));
   sub("ledgerAliases", (x) => { aliases = x; });
   unsubs.push(follow(collection(db, "ledgerCycles"), "cycles", (x) => { cycles = Object.fromEntries(x.map((c) => [c.id, c])); }, changedRead));
   unsubs.push(follow(collection(db, "ledgerRebates"), "rebates", (x) => { rebates = Object.fromEntries(x.map((r) => [r.id, r])); }, changedRead));
@@ -749,6 +749,7 @@ function renderCards() {
     const head = `<div class="lhead"><h2>${esc(a.name)}</h2>${a.last4 ? `<span class="note">··${esc(a.last4)}</span>` : ""}<span class="lbtnrow"><button type="button" class="mini" data-lrules="${a.id}">${ico("sliders")} Rules</button><button type="button" class="mini" data-limport="${a.id}">${ico("file")} Import statement</button><button type="button" class="mini" data-lcheck="${a.id}">${ico("check")} Check balance</button></span></div>
       <p class="lcycle">${shortDate(v.cycle.start)} – ${shortDate(v.cycle.statement)}</p>
       ${last?.statement === v.last.statement ? `<p class="note llast">Last statement ${shortDate(last.statement)}: <b>${last.balanceSen == null ? "–" : rm(last.balanceSen)}</b>${lastReb ? ` · rebate <b>${rm(lastReb.totalSen)}</b> (${esc(lastReb.tierLabel)} tier)` : ""} ✓</p>` : ""}
+      <button type="button" class="mini" data-lreview="${esc(a.id)}">View transactions &amp; cashback eligibility</button>
       ${statementSummary(cardDebt(a, Money.moneyData()))}<h3 class="lnexth">Next statement · ${shortDate(v.cycle.statement)}</h3>
       <p class="note">Payment due ${shortDate(v.cycle.due)}</p>`;
     if (!v.program) return `${open}${head}
@@ -1138,6 +1139,7 @@ function wireRest() {
     if (b.dataset.limport != null) startImport(b.dataset.limport);
     if (b.dataset.lcheck) openCheck(b.dataset.lcheck); // any bank's card: type what the card app or statement says
     if (b.dataset.lrules) startRules(b.dataset.lrules);
+    if (b.dataset.lreview) openCardReview(b.dataset.lreview);
     if (b.dataset.offer === "yes") acceptOffer(b.dataset.host);
     if (b.dataset.offer === "no") { const h = b.dataset.host; offer = null; paintOffer(h); }
   });

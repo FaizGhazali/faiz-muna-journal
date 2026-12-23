@@ -1,0 +1,59 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { CIMB_PETRONAS, reviewStatement, cycleView } from "../public/logic/ledger.js";
+import { cardReviewHtml } from "../public/features/ledger/cardreview.js";
+
+const card = { id: "cimb", statementDay: 20, dueDay: 10, cycleBasis: "posted" };
+const statement = "2026-12-20";
+const entry = (raw, cat, amountSen, type = "purchase", patch = {}) =>
+  ({ account: card.id, date: "2026-12-19", raw, cat, amountSen, type, ...patch });
+const data = {
+  day: "2026-12-23",
+  programs: [{ ...CIMB_PETRONAS, account: card.id }],
+  cycles: { ["cimb_" + statement]: { id: "cimb_" + statement, account: "cimb", statement, status: "closed", balanceSen: 340813 } },
+  txns: [
+    entry("PETRONAS", "fuel-petronas", 70000),
+    entry("MARKET <shop>", "groceries", 50000),
+    entry("RETURN", "groceries", -1150, "refund"),
+    entry("RESTAURANT", "dining", 44100),
+    entry("JOMPAY bill", "groceries", 2500),
+    entry("Other shop", "other", 1500),
+    entry("Paid", "payment", -5000, "payment"),
+    entry("Fee", "other", 200, "fee"),
+    entry("REBATE", "other", -5000, "rebate_credit", { posted: "2026-12-21" }),
+    entry("CASH REBATE", "other", -1700, "rebate_credit", { posted: "2026-12-21" }),
+    entry("PB purchase", "groceries", 15000, "purchase", { account: "pb" }),
+  ],
+};
+
+test("review follows statement balance, posting cut-off, exclusions, refunds, caps and category flooring", () => {
+  const { result, rows, estimated } = reviewStatement(card, data, statement);
+  assert.equal(estimated, false);
+  assert.equal(result.qualifierSen, 340813);
+  assert.deepEqual(rows.map(r => r.status), ["eligible", "eligible", "refund", "eligible", "excluded", "category", "other", "other"]);
+  assert.equal(rows[0].bps, 800);
+  assert.equal(rows[4].exclusion.pattern, "JOMPAY");
+  assert.equal(result.cats.find(c => c.cat === "groceries").eligibleSen, 48850);
+  assert.deepEqual(result.groups.map(g => g.finalSen), [5000, 1700]);
+  const html = cardReviewHtml(card, data);
+  assert.match(html, /Credited RM67.00 · Matches calculation/);
+  assert.match(html, /8 transactions · 3 eligible purchases/);
+  assert.match(html, /MARKET &lt;shop&gt;/);
+  assert.doesNotMatch(html, /PB purchase|CASH REBATE/);
+  assert.match(cardReviewHtml(card, data, "all"), /CASH REBATE/);
+});
+
+test("projected tier agrees with Cards and distinguishes a low tier from an unrated category", () => {
+  const partial = { ...data, cycles: {}, txns: [entry("Small", "groceries", 1400), entry("Other", "other", 200)] };
+  const review = reviewStatement(card, partial, statement);
+  assert.equal(review.estimated, true);
+  assert.deepEqual(review.result, cycleView(card, { ...partial, day: statement }).rebate);
+  assert.deepEqual(review.rows.map(r => r.status), ["tier", "category"]);
+});
+
+test("PB transactions remain visible without rules and never get another card's ticks", () => {
+  const html = cardReviewHtml({ ...card, id: "pb" }, data, "all");
+  assert.match(html, /PB purchase/);
+  assert.match(html, /Eligibility unknown/);
+  assert.doesNotMatch(html, /✓ Eligible|MARKET|Calculated cashback/);
+});

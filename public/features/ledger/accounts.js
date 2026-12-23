@@ -4,6 +4,8 @@
 // earlier starting points, edit and archive. All sums: logic/accounts.js and logic/recovery.js; writes: money.js.
 import { $, esc } from "../../core/util.js";
 import { cashbackDetails } from "./cashback.js";
+import { cardReviewHtml } from "./cardreview.js";
+import { collection, getDocs, query, where } from "../../core/fs.js";
 import { ico } from "../../core/icons.js";
 import { toast } from "../../core/toast.js";
 import { confirmDelete } from "../../core/confirm.js";
@@ -326,6 +328,42 @@ async function saveCardEdit() {
 }
 
 // ---------- an account's own page ----------
+export async function openCardReview(id, fromAccount = false) {
+  const a = byId(id);
+  if (!a) return;
+  const state = form = { kind: "review", id, fromAccount, older: [], loading: true };
+  const dialog = openSheet("accounts", `${sheetHead("Card transactions")}
+    <div class="actions">${fromAccount ? '<button type="button" class="mini" data-ax="backcard">← Account</button>' : ""}<b>${esc(a.name)}</b></div>
+    <div class="lr-review" id="lrReview"></div>`);
+  dialog.scrollTop = 0;
+  paintReview();
+  try {
+    const from = ctx.loadedFrom();
+    const snap = await getDocs(query(collection(ctx.db(), "ledgerTxns"), where("date", "<", from)));
+    state.older = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(t =>
+      t.account === id && /^\d{4}-\d{2}-\d{2}$/.test(t.date) && Number.isInteger(t.amountSen));
+    state.cached = snap.metadata?.fromCache;
+  } catch { state.failed = true; }
+  state.loading = false;
+  if (form === state && sheetOwner() === "accounts") paintReview();
+}
+
+function paintReview() {
+  const host = $("lrReview"), a = byId(form.id);
+  if (!host || !a) return;
+  const status = readState("txns", "cycles", "programs");
+  if (!isKnown("txns", "cycles", "programs")) {
+    host.innerHTML = waitingHtml(status, "Card transactions");
+    return;
+  }
+  const data = { ...ctx.rebateFacts(), programs: ctx.programs(), day: day(), txns: [...form.older, ...ctx.txns()] };
+  const note = form.failed ? "Older transactions could not load. Totals may be incomplete." :
+    form.loading ? "Loading older transactions…" : form.cached || status === "cache" ? "Showing cached records. Some transactions may be missing." : "";
+  const focused = document.activeElement === $("lrStatement");
+  host.innerHTML = (note ? `<p class="note">${note}</p>` : "") + cardReviewHtml(a, data, form.statement);
+  if (focused) $("lrStatement")?.focus({ preventScroll: true });
+}
+
 export function openAccount(id) {
   const a = byId(id); if (!a) { toast("That account isn't in Ledger any more."); return; }
   form = { kind: "detail", id };
@@ -348,6 +386,7 @@ function paintAccount() {
     ${mine && card ? `<div class="actions"><button type="button" data-edit-card="${esc(a.id)}">${ico("pen")} Edit card</button></div>` : ""}
     ${pointer ? `<p class="lh-sub">This card holds no money of its own: its spending comes off <b>${esc(byId(b.pointer)?.name ?? "the linked account")}</b>.</p>` : `<p class="lh-big lac-big">${known ? rm(sen ?? 0) : "Not known"}</p>
     <p class="note">${b.snapshot && card?.basis !== "statements" ? `Starting balance ${b.snapshot.sen == null ? "not known yet" : rm(b.snapshot.sen)} on ${shortDate(b.snapshot.date)}${b.snapshot.by ? ` (set by ${esc(M.personName(b.snapshot.by))})` : ""}, plus ${b.after.length} ${b.after.length === 1 ? "movement" : "movements"} after it.` : card ? "Worked out from its statements, as on Cards." : "No starting balance yet."}</p>`}
+    ${card ? '<button type="button" data-ax="review">View transactions &amp; cashback eligibility</button>' : ""}
     ${statementSummary(card, mine && a.active !== false && !pointer ? a.id : "")}
     ${loan ? `<dl class="lac-tiles"><div><dt>Instalment</dt><dd>${loan.instalmentSen ? rm(loan.instalmentSen) : "–"}</dd><small>${loan.nextDue ? `next ${shortDate(loan.nextDue)}` : "no date"}</small></div><div><dt>Left</dt><dd>${loan.left ?? "–"}</dd><small>${loan.finalDate ? `final ${loan.finalSen ? rm(loan.finalSen) : ""} on ${shortDate(loan.finalDate)}` : ""}</small></div></dl>${loan.overdue ? `<p class="lwarn">The next instalment's date has passed and no payment is recorded. Record it with Transfer → Loan or PayLater payment.</p>` : ""}` : ""}
     ${mine && a.active !== false ? `<div class="actions">${pointer ? "" : `<button type="button" data-ax="check">Check balance</button>`}${isLiquid(a) ? `<button type="button" data-ax="transfer">Transfer from here</button>` : ""}${isDebt(a) && !a.supplementaryOf ? `<button type="button" data-ax="pay">Record a payment</button>` : ""}${pointer ? "" : `<button type="button" data-ax="start">New starting balance</button>`}</div>` : mine ? "" : `<p class="viewonly">${esc(M.personName(a.owner))}'s account. Only ${esc(M.personName(a.owner))} can change it.</p>`}
@@ -562,6 +601,8 @@ async function sheetClick(ev) {
   if (b.dataset.resolve) { closeSheet(); ctx.openResolve(b.dataset.resolve); return; }
   const ax = b.dataset.ax; if (!ax) return;
   const a = byId(form?.id);
+  if (ax === "review") return openCardReview(a.id, true);
+  if (ax === "backcard") return openAccount(a.id);
   if (ax === "check") return openCheck(a.id);
   if (ax === "transfer") return openTransfer({ kind: "transfer", from: a.id });
   if (ax === "pay") return openTransfer({ kind: a.type === "credit_card" ? "card_payment" : "loan_payment", to: a.id });
@@ -583,6 +624,7 @@ async function sheetClick(ev) {
 function sheetInput(ev) {
   if (sheetOwner() !== "accounts" || !form) return;
   const t = ev.target;
+  if (t.id === "lrStatement" && ev.type === "change") { form.statement = t.value; paintReview(); return; }
   if (form.kind === "cardEdit") { $("lceMsg").textContent = ""; paintCardEdit(); return; }
   if (form.kind === "account") {
     if (t.dataset.den) { const counts = Object.fromEntries([...sheetBody().querySelectorAll("[data-den]")].map((i) => [i.dataset.den, i.value])), sen = countCash(counts); $("laSen").value = sen ? (sen / 100).toFixed(2) : ""; $("laCount").textContent = sen ? `Counted ${rm(sen)}.` : ""; }
@@ -598,6 +640,7 @@ function sheetInput(ev) {
 export function accountsChanged() {
   if (sheetOwner() !== "accounts") return;
   if (form?.kind === "detail") paintAccount();
+  else if (form?.kind === "review") paintReview();
   else if (form?.kind === "check") checkChanged();
   else if (form?.kind === "cardEdit") paintCardEdit();
   else if (form?.saved && form.panel) { const el = sheetBody()?.querySelector("[data-savedtiles]"); if (el) el.innerHTML = savedTiles(); } // its listener can land after Save

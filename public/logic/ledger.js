@@ -256,7 +256,7 @@ export function cycleView(account, { programs = [], cycles = {}, txns = [], day 
   const last = { statement: prevCycle.statement, due: prevDue, sen: prevSen, paidSen: total(came("payment")), rebateSen: total(came("rebate_credit")),
     rebateAt: came("rebate_credit").map(cycleDate.bind(null, account)).sort().at(-1) ?? null,
     real: cycles[prevCycle.id]?.balanceSen != null || prevCycle.statement === account.openingDate };
-  const program = programs.find((p) => p.id === account.program) ?? programFor(programs, account.id, cycle.statement);
+  const program = programs.find((p) => p.id != null && p.id === account.program) ?? programFor(programs, account.id, cycle.statement);
   const rebate = program ? computeRebate(program, { txns: inCycle, balanceSen }) : null;
   return {
     cycle, prevSen, owedSen, prevDue, last, balanceSen, txns: inCycle, program, rebate,
@@ -343,14 +343,17 @@ export function tierLabel(tier) {
 }
 export const nextTier = (program, i) => program.tiers[i + 1] ?? null;
 
-const excluded = (program, t) => (program.exclusions ?? []).some((x) => (x.cat ? x.cat === t.cat : ruleMatches(x, t.raw)));
+// The transaction review and calculator must use the same exclusions.
+function rebateExclusion(program, t) {
+  return (program.exclusions ?? []).find(x => x.cat ? x.cat === t.cat : ruleMatches(x, t.raw));
+}
 
 // Spend that counts toward the rebate, per category: purchases less refunds, minus exclusions.
 export function eligibleByCat(program, txns) {
   const out = {};
   for (const t of txns) {
     if (t.type !== "purchase" && t.type !== "refund") continue;
-    if (excluded(program, t)) continue;
+    if (rebateExclusion(program, t)) continue;
     out[t.cat] = (out[t.cat] ?? 0) + t.amountSen;
   }
   return out;
@@ -387,6 +390,26 @@ export function computeRebate(program, { txns, balanceSen }) {
     return { id: g.id, cats: g.cats, rawSen: Math.round(g.exact / 1e4), capSen: g.capSen, cappedSen: Math.round(capped / 1e4), finalSen, capUse: g.capSen ? Math.min(1, g.exact / (g.capSen * 1e4)) : null };
   });
   return { tier, tierLabel: tierLabel(program.tiers[tier]), qualifierSen, cats, groups: out, totalSen: out.reduce((s, g) => s + g.finalSen, 0) };
+}
+
+// Recalculate a statement with the same inputs as Cards, using the bank's closing
+// balance when available. A tick means eligible spend, before rounding and caps.
+export function reviewStatement(account, data, statement) {
+  const view = cycleView(account, { ...data, day: statement });
+  const { cycle, program, txns } = view;
+  const actual = data.cycles?.[cycle.id]?.balanceSen;
+  const result = program && actual != null ? computeRebate(program, { txns, balanceSen: actual }) : view.rebate;
+  const rows = txns.map(t => {
+    if (!["purchase", "refund"].includes(t.type)) return { t, status: "other" };
+    if (!program) return { t, status: "unknown" };
+    const exclusion = rebateExclusion(program, t);
+    if (exclusion) return { t, status: "excluded", exclusion };
+    const rate = result.cats.find(r => r.cat === t.cat && r.bps > 0);
+    if (rate) return { t, status: t.type === "refund" ? "refund" : "eligible", bps: rate.bps };
+    const rated = program.tiers.some(tier => tier.rates.some(r => r.cat === t.cat && r.bps > 0));
+    return { t, status: rated ? "tier" : "category" };
+  }).sort((a, b) => cycleDate(account, b.t).localeCompare(cycleDate(account, a.t)));
+  return { cycle, program, result, rows, estimated: actual == null };
 }
 
 // Setel's card top-up fee when no top-up has been imported yet: 1% (the fee line on the statement).

@@ -4245,6 +4245,19 @@ a.mo-wday:hover { background: var(--accent-soft) } .mo-wday.is-today b { text-de
 .lcashback > ul { list-style: none; padding: 0 0 0 12px; margin: 0 0 8px; border-left: 2px solid var(--accent) }
 .lcashback > ul .lm-reb { font-size: 14px }
 .lcashback > ul .lpba { color: var(--good); white-space: nowrap }
+.lxsheet:has(.lr-review) { width: min(580px, calc(100vw - 24px)) }
+.lx:has(.lr-review) { grid-template-columns: minmax(0, 1fr) }
+.lr-review { display: grid; gap: 10px; min-width: 0; grid-template-columns: minmax(0, 1fr) }
+.lr-review select { width: 100%; min-width: 0 }
+.lr-review ul { list-style: none; padding: 0; margin: 0 }
+.lr-review .lpbn { gap: 3px; overflow-wrap: anywhere }
+.lr-review .lpba { white-space: nowrap; align-self: start; font-size: 14px }
+.lr-review small.ok { font-weight: 650; color: var(--good) }
+.lr-math { background: var(--accent-soft); border-radius: var(--r-ctl); margin: 10px 0; padding: 12px; font-size: 14px; line-height: 1.55 }
+.lr-math > strong { font-size: 16px }
+.lr-math summary { cursor: pointer; padding-top: 10px; color: var(--accent); font-weight: 600 }
+.lr-group { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 8px }
+.lr-group > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px }
 .lac-upload { width: 100%; margin: 6px 0; min-height: 44px }
 .lac-breakdown summary, .lac-compare summary { padding: 12px 0; cursor: pointer; font-weight: 600; font-size: 14px }
 .lac-compare[open] { display: grid; gap: 10px }
