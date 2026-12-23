@@ -60,7 +60,7 @@ export function renderAccounts() {
     <button type="button" data-lx="check"${live().length ? "" : " disabled"}>${ico("check")} Check balances</button>
     <a class="btn" href="#ledger/inbox">${ico("receipt")} Review transactions${reviewBadge()}</a></div>`;
   if (!live().length) { host.innerHTML = `${starting()}${actions}`; return; }
-  const p = M.positionFor(scope), waiting = !isKnown("txns", "transfers", "adjustments") || !M.olderReady();
+  const p = M.positionFor(scope), waiting = !isKnown("txns", "cycles", "transfers", "adjustments") || !M.olderReady();
   host.innerHTML = `${filter}${summary(p, waiting)}${actions}${groups(p)}`;
 }
 function reviewBadge() {
@@ -113,9 +113,10 @@ function row(r) {
   if (a.type === "bank" && a.use && a.use !== "everyday") bits.push(BANK_USES[a.use]);
   if (r.reservedSen) bits.push(`${rm(r.reservedSen)} set aside`);
   if (r.holdSen) bits.push(`${rm(r.holdSen)} pending`);
+  if (r.card?.last?.paidSen) bits.push(`${rm(r.card.last.paidSen)} paid`);
   if (r.card?.known && r.card.stmtLeftSen) bits.push(`${rm(r.card.stmtLeftSen)} due ${r.card.due ? shortDate(r.card.due) : ""}`);
   if (r.loan?.nextDue) bits.push(`next ${r.loan.instalmentSen ? rm(r.loan.instalmentSen) : ""} on ${shortDate(r.loan.nextDue)}${r.loan.left != null ? `, ${r.loan.left} left` : ""}`);
-  if (r.role !== "pointer") bits.push(r.checkedOn ? `checked ${shortDate(r.checkedOn)}` : "not checked");
+  if (r.role !== "pointer") bits.push(r.checkedOn ? `checked ${shortDate(r.checkedOn)}` : r.card?.last ? (r.card.estimate ? "estimated" : "calculated") : "not checked");
   if (a.type === "investment" && a.balance?.valuedOn) bits.push(`valued ${shortDate(a.balance.valuedOn)}`);
   return `<button type="button" class="lp-row lac-row" data-acct="${esc(a.id)}"><span class="lp-main"><span class="lp-line"><b>${esc(a.name)}</b><b class="${r.known ? "" : "muted"}">${figure}</b></span><small>${bits.map(esc).join(" · ")}</small></span><span class="lp-go" aria-hidden="true">›</span></button>`;
 }
@@ -253,8 +254,8 @@ function paintAccount() {
   openSheet("accounts", `${sheetHead(esc(a.name))}
     <p class="note">${esc(KINDS[a.type]?.name ?? "Account")} · ${esc(ownerName(a.owner))}${a.last4 ? ` · ··${esc(a.last4)}` : ""}${a.active === false ? " · archived" : ""}</p>
     ${pointer ? `<p class="lh-sub">This card holds no money of its own: its spending comes off <b>${esc(byId(b.pointer)?.name ?? "the linked account")}</b>.</p>` : `<p class="lh-big lac-big">${known ? rm(sen ?? 0) : "Not known"}</p>
-    <p class="note">${b.snapshot ? `Starting balance ${b.snapshot.sen == null ? "not known yet" : rm(b.snapshot.sen)} on ${shortDate(b.snapshot.date)}${b.snapshot.by ? ` (set by ${esc(M.personName(b.snapshot.by))})` : ""}, plus ${b.after.length} ${b.after.length === 1 ? "movement" : "movements"} after it.` : card ? "Worked out from its statements, as on Cards." : "No starting balance yet."}</p>`}
-    ${card?.known ? `<dl class="lac-tiles"><div><dt>Left from last statement</dt><dd>${rm(card.stmtLeftSen)}</dd><small>${card.due ? `due ${shortDate(card.due)}` : ""}</small></div><div><dt>Not on a statement yet</dt><dd>${rm(card.unbilledSen)}</dd><small>next statement ${shortDate(card.nextStatement)}</small></div></dl>` : ""}
+    <p class="note">${b.snapshot && card?.basis !== "statements" ? `Starting balance ${b.snapshot.sen == null ? "not known yet" : rm(b.snapshot.sen)} on ${shortDate(b.snapshot.date)}${b.snapshot.by ? ` (set by ${esc(M.personName(b.snapshot.by))})` : ""}, plus ${b.after.length} ${b.after.length === 1 ? "movement" : "movements"} after it.` : card ? "Worked out from its statements, as on Cards." : "No starting balance yet."}</p>`}
+    ${statementSummary(card)}
     ${loan ? `<dl class="lac-tiles"><div><dt>Instalment</dt><dd>${loan.instalmentSen ? rm(loan.instalmentSen) : "–"}</dd><small>${loan.nextDue ? `next ${shortDate(loan.nextDue)}` : "no date"}</small></div><div><dt>Left</dt><dd>${loan.left ?? "–"}</dd><small>${loan.finalDate ? `final ${loan.finalSen ? rm(loan.finalSen) : ""} on ${shortDate(loan.finalDate)}` : ""}</small></div></dl>${loan.overdue ? `<p class="lwarn">The next instalment's date has passed and no payment is recorded. Record it with Transfer → Loan or PayLater payment.</p>` : ""}` : ""}
     ${mine && a.active !== false ? `<div class="actions">${pointer ? "" : `<button type="button" data-ax="check">Check balance</button>`}${isLiquid(a) ? `<button type="button" data-ax="transfer">Transfer from here</button>` : ""}${isDebt(a) && !a.supplementaryOf ? `<button type="button" data-ax="pay">Record a payment</button>` : ""}${pointer ? "" : `<button type="button" data-ax="start">New starting balance</button>`}</div>` : mine ? "" : `<p class="viewonly">${esc(M.personName(a.owner))}'s account. Only ${esc(M.personName(a.owner))} can change it.</p>`}
     ${unsure.length ? `<div class="lwarn"><b>Same day as the starting balance.</b> ${unsure.length} ${unsure.length === 1 ? "item is" : "items are"} dated ${shortDate(b.snapshot.date)}. Ledger takes ${unsure.length === 1 ? "it" : "them"} as already in the balance until you say. <a href="#ledger/inbox">Review</a></div>` : ""}
@@ -353,17 +354,43 @@ async function saveTransferForm() {
   form = { kind: "transferDone", id };
 }
 
+// The same calculation drives the account, Cards and the optional bank comparison.
+export function statementSummary(card) {
+  if (!card?.known || card.shares) return "";
+  const l = card.last;
+  if (!l) return '<p class="note">Import the last statement to see how much is left to pay.</p>';
+  const row = (label, amount) => `<div class="lm-reb"><span>${label}</span><b>${rm(amount)}</b></div>`;
+  const credits = Math.max(0, Math.min(l.sen, l.sen - l.paidSen - l.rebateSen - card.stmtLeftSen));
+  const label = l.fromDate ? `Left on ${shortDate(l.fromDate)}` : `${shortDate(l.statement)} statement${card.estimate ? " (estimate)" : ""}`;
+  return `<section class="lbill" aria-label="Statement payments">
+    <p class="lbill-top"><small>${card.stmtLeftSen ? "Left to pay by " + shortDate(card.due) : "Left to pay"}</small><b>${rm(card.stmtLeftSen)}</b></p>
+    ${row(label, l.sen)}
+    ${row(l.fromDate ? "Paid since then" : "Payments", -l.paidSen)}
+    ${l.rebateSen ? row("Cash rebates", -l.rebateSen) : ""}
+    ${credits ? row("Other credits", -credits) : ""}
+    ${row(card.unbilledSen < 0 ? "Credit balance" : "Unbilled", card.unbilledSen)}
+    ${card.estimate ? '<p class="note">Estimated from logged transactions. Import the statement to confirm the balance.</p>' : ""}
+  </section>`;
+}
+
+function cardCheckSummary(a, data) {
+  if (!isKnown("txns", "cycles", "transfers", "adjustments") || !M.olderReady()) return '<p class="note">Waiting for card transactions and statements…</p>';
+  const card = cardDebt(a, data);
+  return statementSummary(card) + `<p class="note">Total outstanding today <b>${money(card.totalSen)}</b></p>`;
+}
+
 // ---------- Check balances and fixing a difference ----------
 export function openCheck(only = "") {
   const list = live().filter((a) => M.mayChange(a.owner) && accountBalance(a, M.moneyData()).basis !== "pointer" && (!only || a.id === only));
   form = { kind: "check", ids: list.map((a) => a.id), results: {} };
-  const bal = M.balances();
+  const bal = M.balances(), data = M.moneyData();
   openSheet("accounts", `${sheetHead(only ? `Check ${esc(byId(only)?.name ?? "balance")}` : "Check balances")}
-    <p class="note">Open the bank, wallet or card app and type what it shows today. Compare the same kind of balance: "available" can be lower because of holds that haven't posted yet, which are kept apart.</p>
+    <p class="note">Ledger tracks card payments from statements and CSV imports. Comparing today’s total outstanding balance is optional. For bank accounts, available balances may exclude pending holds.</p>
     <label>Day the app shows<input type="date" id="lcDay" value="${day()}" max="${day()}"></label>
     ${list.length ? list.map((a) => `<fieldset class="lac-check" data-check="${esc(a.id)}"><legend>${esc(a.name)} <small>${esc(ownerName(a.owner))}</small></legend>
-      <p class="note">Ledger: <b>${bal[a.id] == null ? "not known" : rm(bal[a.id])}</b>${isDebt(a) ? " owed" : ""}</p>
-      <div class="two"><label>${isDebt(a) ? (a.type === "credit_card" ? "The card app says owed" : "The lender says still owed") : "The app shows"}, RM<input type="text" inputmode="decimal" autocomplete="off" data-app="${esc(a.id)}"></label>
+      ${a.type === "credit_card" ? `<div data-card-summary="${esc(a.id)}">${cardCheckSummary(a, data)}</div>`
+        : `<p class="note">Ledger: <b>${money(bal[a.id])}</b>${isDebt(a) ? " owed" : ""}</p>`}
+      <div class="two"><label>${isDebt(a) ? (a.type === "credit_card" ? "Total outstanding (optional)" : "The lender says still owed") : "The app shows"}, RM<input type="text" inputmode="decimal" autocomplete="off" data-app="${esc(a.id)}"></label>
         ${isDebt(a) ? "" : `<label>Kind of balance<select data-basis="${esc(a.id)}"><option value="posted">Current / posted</option><option value="available">Available</option></select></label>`}</div>
       ${isDebt(a) ? "" : `<label data-holdbox="${esc(a.id)}" hidden>On hold, not posted yet, RM<input type="text" inputmode="decimal" autocomplete="off" data-hold="${esc(a.id)}"></label>`}
       <div class="actions"><button type="button" data-compare="${esc(a.id)}">Compare</button></div>
@@ -375,6 +402,9 @@ async function compare(id) {
   const appSen = toSen(body.querySelector(`[data-app="${CSS.escape(id)}"]`).value), basis = body.querySelector(`[data-basis="${CSS.escape(id)}"]`)?.value ?? "posted";
   const holdTxt = body.querySelector(`[data-hold="${CSS.escape(id)}"]`)?.value?.trim(), holdSen = holdTxt ? toSen(holdTxt) : 0;
   const out = body.querySelector(`[data-result="${CSS.escape(id)}"]`);
+  if (a.type === "credit_card" && (!isKnown("txns", "cycles", "transfers", "adjustments") || !M.olderReady())) {
+    out.textContent = "Wait for the card history to load before comparing."; return;
+  }
   if (date > day()) { out.textContent = "Pick a day up to today."; return; }
   const data = M.moneyData({ day: date }), bal = M.balances()[id];
   // Like for like: Ledger's balance on that day (movements after it left out).
@@ -488,5 +518,12 @@ function sheetInput(ev) {
 export function accountsChanged() {
   if (sheetOwner() !== "accounts") return;
   if (form?.kind === "detail") paintAccount();
+  else if (form?.kind === "check") {
+    const data = M.moneyData();
+    for (const el of sheetBody().querySelectorAll("[data-card-summary]")) {
+      const a = byId(el.dataset.cardSummary);
+      if (a) el.innerHTML = cardCheckSummary(a, data);
+    }
+  }
   else if (form?.saved && form.panel) { const el = sheetBody()?.querySelector("[data-savedtiles]"); if (el) el.innerHTML = savedTiles(); } // its listener can land after Save
 }

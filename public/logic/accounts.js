@@ -19,7 +19,7 @@
 // Money is whole sen. For an asset (bank, cash, wallet, investment) + means more money; for a debt (card, loan) + means
 // more owed. Spending, income and transfers are never mixed: a transfer moves money between your own accounts only.
 import { addDays, dayNum } from "../core/util.js";
-import { cycleView, cycleOf, prevStatement } from "./ledger.js";
+import { cycleView, cycleDate, cycleOf, prevStatement } from "./ledger.js";
 
 export const KINDS = {
   bank: { name: "Bank account", group: "bank", role: "liquid" },
@@ -134,19 +134,49 @@ export function accountBalance(a, data = {}) {
 export function cardDebt(a, { programs = [], cycles = {}, txns = [], transfers = [], adjustments = [], accounts = [], day }) {
   if (a.supplementaryOf) return { known: true, totalSen: 0, stmtLeftSen: 0, unbilledSen: 0, shares: a.supplementaryOf, basis: "pointer" };
   const supps = accounts.filter((x) => x.supplementaryOf === a.id).map((x) => x.id);
-  const own = txns.filter((t) => t.account === a.id || supps.includes(t.account)).map((t) => (t.account === a.id ? t : { ...t, account: a.id }));
-  const cyc = cycleOf(a, day), prev = cycleOf(a, prevStatement(a, cyc.statement));
-  if (hasSnap(a)) {
-    const b = accountBalance(a, { accounts, txns: own, transfers, adjustments });
-    if (!b.known) return { known: false, totalSen: null, stmtLeftSen: null, unbilledSen: null, basis: "unknown", due: a.balance.stmtDue ?? prev.due, nextStatement: cyc.statement, nextDue: cyc.due };
-    // Payments and credits after the starting point come off what's left of the statement first.
-    const paidSince = -b.after.filter((m) => m.sen < 0 && ["payment", "transfer_in", "rebate_credit"].includes(m.kind)).reduce((s, m) => s + m.sen, 0);
-    const stmtLeftSen = Math.max(0, Math.min(b.sen, (a.balance.stmtLeftSen ?? 0) - paidSince));
-    return { known: true, totalSen: b.sen, stmtLeftSen, unbilledSen: b.sen - stmtLeftSen, due: a.balance.stmtDue ?? prev.due, nextStatement: cyc.statement, nextDue: cyc.due, basis: "snapshot", estimate: false };
+  const own = txns.filter((t) => !t.removed && !t.adjustment && (t.account === a.id || supps.includes(t.account)))
+    .map((t) => (t.account === a.id ? t : { ...t, account: a.id }));
+  // On closing day an imported bill is already final, even before midnight.
+  const todayCycle = cycleOf(a, day);
+  const closedToday = todayCycle.statement === day && Number.isInteger(cycles[todayCycle.id]?.balanceSen);
+  const cyc = closedToday ? cycleOf(a, addDays(day, 1)) : todayCycle;
+  const prev = cycleOf(a, prevStatement(a, cyc.statement));
+  const dates = { due: prev.due, nextStatement: cyc.statement, nextDue: cyc.due };
+  const unknown = { ...dates, known: false, totalSen: null, stmtLeftSen: null, unbilledSen: null, basis: "unknown" };
+  // A statement supplies a closing balance. CSV rows supply movements only.
+  const imported = Object.values(cycles).filter(c => c.account === a.id && c.statement <= prev.statement && Number.isInteger(c.balanceSen))
+    .sort((x, y) => y.statement.localeCompare(x.statement))[0];
+  const snap = hasSnap(a) && Number.isInteger(a.balance.sen) ? a.balance : null;
+  const posted = own.map(t => ({ ...t, date: cycleDate(a, t) })).filter(t => t.date <= day);
+  if (imported || snap) {
+    // A repayment transfer with a linked payment is counted once by movements().
+    const data = { accounts, txns: posted, transfers, adjustments };
+    const moves = movements(a, data).filter(m => m.date <= day);
+    const useStatement = imported && (!snap || imported.statement >= snap.date);
+    const start = useStatement ? imported.statement : snap.date;
+    const after = moves.filter(m => useStatement ? m.date > start : !covers(snap, m).covered);
+    const sum = rows => rows.reduce((n, m) => n + m.sen, 0);
+    const totalSen = (useStatement ? imported.balanceSen : snap.sen) + sum(after);
+    const actual = imported?.statement === prev.statement;
+    const rolling = start <= prev.statement;
+    // A later balance already includes earlier payments. Show them in the
+    // statement breakdown without deducting them from the total a second time.
+    const reconstruct = !rolling && !actual && snap.stmtLeftSen == null && !!imported;
+    const since = actual || reconstruct ? moves.filter(m => m.date > prev.statement) : rolling ? after.filter(m => m.date > prev.statement) : after;
+    const paidSen = -sum(since.filter(m => m.sen < 0 && ["payment", "transfer_in"].includes(m.kind))) || 0;
+    const rebateSen = -sum(since.filter(m => m.sen < 0 && m.kind === "rebate_credit")) || 0;
+    const sen = actual ? imported.balanceSen : reconstruct ? imported.balanceSen + sum(moves.filter(m => m.date > imported.statement && m.date <= prev.statement))
+      : rolling ? totalSen - sum(since) : snap.stmtLeftSen;
+    const stmtLeftSen = Math.max(0, Math.min(totalSen, (sen ?? 0) - paidSen - rebateSen));
+    const due = actual ? imported.due || prev.due : rolling ? prev.due : snap.stmtDue || prev.due;
+    const last = sen == null ? null : { statement: prev.statement, sen, paidSen, rebateSen, due, fromDate: !actual && !rolling && !reconstruct ? start : null };
+    return { ...dates, due, known: true, totalSen, stmtLeftSen, unbilledSen: totalSen - stmtLeftSen,
+      basis: useStatement ? "statements" : "snapshot", estimate: !actual && (rolling || reconstruct), last };
   }
-  if (!a.openingDate) return { known: false, totalSen: null, stmtLeftSen: null, unbilledSen: null, basis: "unknown", due: prev.due, nextStatement: cyc.statement, nextDue: cyc.due };
-  const v = cycleView(a, { programs, cycles, txns: own, day });
-  return { known: true, totalSen: v.owedSen + v.balanceSen, stmtLeftSen: v.owedSen, unbilledSen: v.balanceSen, due: v.prevDue, nextStatement: v.cycle.statement, nextDue: v.cycle.due, basis: "statements", estimate: !v.last.real };
+  if (hasSnap(a) || !a.openingDate) return unknown;
+  const v = cycleView(a, { programs, cycles, txns: posted, day });
+  return { ...dates, known: true, totalSen: v.owedSen + v.balanceSen, stmtLeftSen: v.owedSen, unbilledSen: v.balanceSen,
+    basis: "statements", estimate: !v.last.real, last: v.last };
 }
 
 // ---------- loans, PayLater, money owed ----------

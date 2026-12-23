@@ -42,7 +42,7 @@ import { ico } from "../../core/icons.js";
 // Accounts, recovery, savings, allocations and the guide (Dec 2026, Ledger-Complete).
 import { initSheet } from "./sheet.js";
 import * as Money from "./money.js";
-import { initAccounts, renderAccounts, accountsChanged, openFix, openCheck } from "./accounts.js";
+import { initAccounts, statementSummary, renderAccounts, accountsChanged, openFix, openCheck } from "./accounts.js";
 import { initInbox, renderInbox, renderReview, inboxChanged, openResolve, reviewCounts } from "./inbox.js";
 import { initGoals, renderGoals, goalsChanged, openLink, fundingGoals } from "./goals.js";
 import { initAlloc, renderAlloc, renderMonthReview } from "./alloc.js";
@@ -677,7 +677,7 @@ function renderCards() {
     const head = `<div class="lhead"><h2>${esc(a.name)}</h2>${a.last4 ? `<span class="note">··${esc(a.last4)}</span>` : ""}<span class="lbtnrow"><button type="button" class="mini" data-lrules="${a.id}">${ico("sliders")} Rules</button><button type="button" class="mini" data-limport="${a.id}">${ico("file")} Import statement</button><button type="button" class="mini" data-lcheck="${a.id}">${ico("check")} Check balance</button></span></div>
       <p class="lcycle">${shortDate(v.cycle.start)} – ${shortDate(v.cycle.statement)} · <b>${v.daysLeft === 0 ? "statement today" : `${v.daysLeft} ${v.daysLeft === 1 ? "day" : "days"} to statement`}</b> · due ${shortDate(v.cycle.due)}</p>
       ${last?.statement === v.last.statement ? `<p class="note llast">Last statement ${shortDate(last.statement)}: <b>${last.balanceSen == null ? "–" : rm(last.balanceSen)}</b>${lastReb ? ` · rebate <b>${rm(lastReb.totalSen)}</b> (${esc(lastReb.tierLabel)} tier)` : ""} ✓</p>` : ""}
-      ${lastBill(v)}<h3 class="lnexth">Next statement, ${shortDate(v.cycle.statement)}</h3>`;
+      ${statementSummary(cardDebt(a, Money.moneyData()))}<h3 class="lnexth">Next statement, ${shortDate(v.cycle.statement)}</h3>`;
     if (!v.program) return `${open}${head}
       <div class="stats"><div class="stat"><small>${v.balanceSen < 0 ? "In credit" : "So far"}</small><b>${rm(Math.abs(v.balanceSen))}</b></div></div>
       <p class="note">No rebate rules for this card yet. Tap Rules to add them.</p></section>`;
@@ -708,19 +708,6 @@ function renderCards() {
       ${historyHtml(a)}
     </section>`;
   }).join("");
-}
-// The last statement: what it said, less what's been paid and the rebate that came in = what's still to pay.
-function lastBill(v) {
-  const l = v.last, back = l.sen - l.paidSen - l.rebateSen - v.owedSen;
-  if (l.sen <= 0 && !l.rebateSen) return "";
-  const row = (name, sen, { note = "", minus = false, cls = "" } = {}) => `<div class="lm-reb"><span class="lpbn"><b>${name}</b>${note ? `<small>${note}</small>` : ""}</span><b class="lpba ${cls}">${minus ? "−" : ""}${rm(sen)}</b></div>`;
-  return `<section class="lbill" aria-label="Last statement">
-    <p class="lbill-top"><small>${v.owedSen > 0 ? `Still to pay by ${shortDate(l.due)}` : "Last statement"}</small><b>${v.owedSen > 0 ? rm(v.owedSen) : "All paid ✓"}</b></p>
-    ${l.sen > 0 ? row(`${shortDate(l.statement)} statement`, l.sen, { note: l.real ? "" : "Added up from what's logged. Import the statement for the bank's own figure." }) : ""}
-    ${l.rebateSen ? row("Cash rebate received", l.rebateSen, { note: shortDate(l.rebateAt), minus: true, cls: "ok" }) : ""}
-    ${l.paidSen ? row("Paid", l.paidSen, { minus: true }) : ""}
-    ${v.owedSen > 0 && back > 0 ? row("Refunds", back, { minus: true, cls: "ok" }) : ""}
-  </section>`;
 }
 // What's owed on every credit card together (last statement still to pay + everything since), and adding another one.
 function cardsTop(cards, rest, day) {

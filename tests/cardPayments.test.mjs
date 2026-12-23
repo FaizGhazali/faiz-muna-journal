@@ -1,0 +1,58 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { cardDebt } from "../public/logic/accounts.js";
+import { parseCimbCsv } from "../public/logic/cimbcsv.js";
+
+const card = { id: "test", type: "credit_card", statementDay: 20, dueDay: 10, openingDate: "2026-11-20", openingSen: 0 };
+const day = "2026-12-26";
+const csv = `Posting Date,Transaction Date,Transaction Details,Debit(RM),Credit(RM)
+20-Dec-2026,19-Dec-2026,SHOP,600.00,
+21-Dec-2026,19-Dec-2026,SHOP,20.00,
+21-Dec-2026,20-Dec-2026,CASH REBATE,,10.00
+22-Dec-2026,22-Dec-2026,TRANSFER THANK YOU-CLICKS,,100.00
+25-Dec-2026,25-Dec-2026,PAYMENT,,50.00`;
+const txns = parseCimbCsv(csv).rows.map((t, i) => ({ ...t, account: card.id, id: String(i), source: "statement_import" }));
+const statement = { account: card.id, statement: "2026-12-20", balanceSen: 65000, due: "2027-01-11" };
+const cycles = { "test_2026-12-20": statement };
+
+test("a statement imported on its closing date is available immediately", () => {
+  const d = cardDebt(card, { day: statement.statement, cycles, txns });
+  assert.deepEqual([d.stmtLeftSen, d.last.paidSen, d.nextStatement], [65000, 0, "2027-01-20"]);
+});
+
+test("a balance captured between two payments includes the first payment once", () => {
+  const a = { ...card, balance: { date: "2026-12-23", sen: 56000 } };
+  const earlier = { ...statement, statement: "2026-11-20", balanceSen: 5000 };
+  for (const bill of [statement, earlier]) {
+    const d = cardDebt(a, { day, txns, cycles: { ["test_" + bill.statement]: bill } });
+    assert.deepEqual([d.last.paidSen, d.stmtLeftSen, d.totalSen], [15000, 49000, 51000]);
+    assert.equal(d.estimate, bill === earlier);
+  }
+});
+
+test("CSV partial payments and rebates reduce the estimate separately from unbilled spending", () => {
+  const d = cardDebt(card, { day, txns });
+  assert.ok(d.estimate);
+  assert.deepEqual([d.last.sen, d.last.paidSen, d.last.rebateSen, d.stmtLeftSen, d.unbilledSen, d.totalSen],
+    [60000, 15000, 1000, 44000, 2000, 46000]);
+  assert.equal(cardDebt(card, { day: "2026-12-23", txns }).last.paidSen, 10000);
+});
+
+test("imported closing balance replaces an old or unknown starting balance and counts linked payments once", () => {
+  for (const sen of [null, 5000]) {
+    const a = { ...card, balance: { date: "2026-12-01", sen } };
+    const transfers = [{ to: card.id, txn: "3", amountSen: 10000, date: "2026-12-22" }];
+    const d = cardDebt(a, { day, txns, transfers, cycles });
+    assert.equal(d.estimate, false);
+    assert.deepEqual([d.last.sen, d.last.paidSen, d.stmtLeftSen, d.totalSen, d.due], [65000, 15000, 49000, 51000, statement.due]);
+  }
+});
+
+test("a new cycle rolls a starting balance forward, and overpayment never makes the bill negative", () => {
+  const a = { ...card, balance: { date: "2026-12-01", sen: 5000, stmtLeftSen: 0 } };
+  const d = cardDebt(a, { day, txns });
+  assert.deepEqual([d.last.sen, d.stmtLeftSen, d.estimate], [65000, 49000, true]);
+  const extra = { ...txns[4], id: "extra", amountSen: -52000 };
+  const paid = cardDebt(a, { day, txns: [...txns, extra] });
+  assert.deepEqual([paid.stmtLeftSen, paid.totalSen], [0, -1000]);
+});
