@@ -56,3 +56,12 @@ test("a new cycle rolls a starting balance forward, and overpayment never makes 
   const paid = cardDebt(a, { day, txns: [...txns, extra] });
   assert.deepEqual([paid.stmtLeftSen, paid.totalSen], [0, -1000]);
 });
+
+test("the last import follows the latest CSV batch or statement on this card only", () => {
+  const importedAt = Date.UTC(2026, 11, 21);
+  const csvAt = importedAt + 86400000;
+  const bills = { bill: { ...statement, importedAt }, other: { account: "other", importedAt: csvAt + 1 } };
+  const rows = [{ ...txns[3], batch: "csv-" + csvAt }, { ...txns[4], batch: "sheet-" + (csvAt + 1) }];
+  assert.equal(cardDebt(card, { day, cycles: bills, txns }).lastImport, importedAt);
+  assert.equal(cardDebt(card, { day, cycles: bills, txns: rows }).lastImport, csvAt);
+});

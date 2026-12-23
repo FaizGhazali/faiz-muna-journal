@@ -255,7 +255,7 @@ function paintAccount() {
     <p class="note">${esc(KINDS[a.type]?.name ?? "Account")} · ${esc(ownerName(a.owner))}${a.last4 ? ` · ··${esc(a.last4)}` : ""}${a.active === false ? " · archived" : ""}</p>
     ${pointer ? `<p class="lh-sub">This card holds no money of its own: its spending comes off <b>${esc(byId(b.pointer)?.name ?? "the linked account")}</b>.</p>` : `<p class="lh-big lac-big">${known ? rm(sen ?? 0) : "Not known"}</p>
     <p class="note">${b.snapshot && card?.basis !== "statements" ? `Starting balance ${b.snapshot.sen == null ? "not known yet" : rm(b.snapshot.sen)} on ${shortDate(b.snapshot.date)}${b.snapshot.by ? ` (set by ${esc(M.personName(b.snapshot.by))})` : ""}, plus ${b.after.length} ${b.after.length === 1 ? "movement" : "movements"} after it.` : card ? "Worked out from its statements, as on Cards." : "No starting balance yet."}</p>`}
-    ${statementSummary(card)}
+    ${statementSummary(card, mine && a.active !== false && !pointer ? a.id : "")}
     ${loan ? `<dl class="lac-tiles"><div><dt>Instalment</dt><dd>${loan.instalmentSen ? rm(loan.instalmentSen) : "–"}</dd><small>${loan.nextDue ? `next ${shortDate(loan.nextDue)}` : "no date"}</small></div><div><dt>Left</dt><dd>${loan.left ?? "–"}</dd><small>${loan.finalDate ? `final ${loan.finalSen ? rm(loan.finalSen) : ""} on ${shortDate(loan.finalDate)}` : ""}</small></div></dl>${loan.overdue ? `<p class="lwarn">The next instalment's date has passed and no payment is recorded. Record it with Transfer → Loan or PayLater payment.</p>` : ""}` : ""}
     ${mine && a.active !== false ? `<div class="actions">${pointer ? "" : `<button type="button" data-ax="check">Check balance</button>`}${isLiquid(a) ? `<button type="button" data-ax="transfer">Transfer from here</button>` : ""}${isDebt(a) && !a.supplementaryOf ? `<button type="button" data-ax="pay">Record a payment</button>` : ""}${pointer ? "" : `<button type="button" data-ax="start">New starting balance</button>`}</div>` : mine ? "" : `<p class="viewonly">${esc(M.personName(a.owner))}'s account. Only ${esc(M.personName(a.owner))} can change it.</p>`}
     ${unsure.length ? `<div class="lwarn"><b>Same day as the starting balance.</b> ${unsure.length} ${unsure.length === 1 ? "item is" : "items are"} dated ${shortDate(b.snapshot.date)}. Ledger takes ${unsure.length === 1 ? "it" : "them"} as already in the balance until you say. <a href="#ledger/inbox">Review</a></div>` : ""}
@@ -355,50 +355,63 @@ async function saveTransferForm() {
 }
 
 // The same calculation drives the account, Cards and the optional bank comparison.
-export function statementSummary(card) {
-  if (!card?.known || card.shares) return "";
-  const l = card.last;
-  if (!l) return '<p class="note">Import the last statement to see how much is left to pay.</p>';
+export function statementSummary(card, uploadId = "") {
+  if (card?.shares) return "";
+  const upload = uploadId ? `<button type="button" class="primary lac-upload" data-upload-card="${esc(uploadId)}">${ico("file")} Upload PDF or CSV</button>` : "";
+  const l = card?.last;
+  if (!l) return `<p class="note">Import a statement to see how much is left to pay.</p>${upload}`;
   const row = (label, amount) => `<div class="lm-reb"><span>${label}</span><b>${rm(amount)}</b></div>`;
   const credits = Math.max(0, Math.min(l.sen, l.sen - l.paidSen - l.rebateSen - card.stmtLeftSen));
-  const label = l.fromDate ? `Left on ${shortDate(l.fromDate)}` : `${shortDate(l.statement)} statement${card.estimate ? " (estimate)" : ""}`;
+  const label = l.fromDate ? `Left on ${shortDate(l.fromDate)}` : `${shortDate(l.statement)} statement`;
+  const paid = `${rm(l.paidSen)} paid${l.fromDate ? " since " + shortDate(l.fromDate) : ""}`;
+  const status = card.stmtLeftSen ? `Left to pay by ${shortDate(card.due)}` : card.estimate ? "Nothing left to pay" : "✓ Statement settled";
   return `<section class="lbill" aria-label="Statement payments">
-    <p class="lbill-top"><small>${card.stmtLeftSen ? "Left to pay by " + shortDate(card.due) : "Left to pay"}</small><b>${rm(card.stmtLeftSen)}</b></p>
-    ${row(label, l.sen)}
-    ${row(l.fromDate ? "Paid since then" : "Payments", -l.paidSen)}
-    ${l.rebateSen ? row("Cash rebates", -l.rebateSen) : ""}
-    ${credits ? row("Other credits", -credits) : ""}
-    ${row(card.unbilledSen < 0 ? "Credit balance" : "Unbilled", card.unbilledSen)}
-    ${card.estimate ? '<p class="note">Estimated from logged transactions. Import the statement to confirm the balance.</p>' : ""}
+    <p class="lbill-top"><small>${status}${card.estimate ? " · Estimated" : ""}</small>${card.stmtLeftSen ? `<b>${rm(card.stmtLeftSen)}</b>` : ""}</p>
+    ${card.stmtLeftSen ? `<p class="note">${paid}${l.rebateSen ? " · " + rm(l.rebateSen) + " cashback" : ""}</p>` : ""}
+    ${card.lastImport ? `<small class="note">Last import ${new Date(card.lastImport).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kuala_Lumpur" })}</small>` : ""}
+    ${upload}
+    <details class="lac-breakdown"><summary>View breakdown</summary>
+      ${row(label, l.sen)}
+      ${row(l.fromDate ? "Paid since then" : "Payments", -l.paidSen)}
+      ${l.rebateSen ? row("Cash rebates", -l.rebateSen) : ""}
+      ${credits ? row("Other credits", -credits) : ""}
+      ${row("Left to pay", card.stmtLeftSen)}
+      ${row(card.unbilledSen < 0 ? "Credit balance" : "Unbilled", card.unbilledSen)}
+      ${row("Total outstanding", card.totalSen)}
+      ${card.estimate ? '<p class="note">Estimated from logged transactions. Import the statement to confirm the balance.</p>' : ""}
+    </details>
   </section>`;
 }
 
 function cardCheckSummary(a, data) {
   if (!isKnown("txns", "cycles", "transfers", "adjustments") || !M.olderReady()) return '<p class="note">Waiting for card transactions and statements…</p>';
-  const card = cardDebt(a, data);
-  return statementSummary(card) + `<p class="note">Total outstanding today <b>${money(card.totalSen)}</b></p>`;
+  return statementSummary(cardDebt(a, data), a.id);
 }
 
 // ---------- Check balances and fixing a difference ----------
 export function openCheck(only = "") {
-  const list = live().filter((a) => M.mayChange(a.owner) && accountBalance(a, M.moneyData()).basis !== "pointer" && (!only || a.id === only));
+  const list = live().filter((a) => M.mayChange(a.owner) && accountBalance(a, M.moneyData()).basis !== "pointer" && (!only || a.id === only))
+    .sort((a, b) => Number(b.type === "credit_card") - Number(a.type === "credit_card"));
+  const firstOther = list.find(a => a.type !== "credit_card");
   form = { kind: "check", ids: list.map((a) => a.id), results: {} };
   const bal = M.balances(), data = M.moneyData();
   openSheet("accounts", `${sheetHead(only ? `Check ${esc(byId(only)?.name ?? "balance")}` : "Check balances")}
-    <p class="note">Ledger tracks card payments from statements and CSV imports. Comparing today’s total outstanding balance is optional. For bank accounts, available balances may exclude pending holds.</p>
-    <label>Day the app shows<input type="date" id="lcDay" value="${day()}" max="${day()}"></label>
-    ${list.length ? list.map((a) => `<fieldset class="lac-check" data-check="${esc(a.id)}"><legend>${esc(a.name)} <small>${esc(ownerName(a.owner))}</small></legend>
+    ${list.length ? list.map((a) => `
+      ${a === firstOther ? `<label>Balance date<input type="date" id="lcDay" value="${day()}" max="${day()}"></label>` : ""}
+      <fieldset class="lac-check" data-check="${esc(a.id)}"><legend>${esc(a.name)} <small>${esc(ownerName(a.owner))}</small></legend>
       ${a.type === "credit_card" ? `<div data-card-summary="${esc(a.id)}">${cardCheckSummary(a, data)}</div>`
         : `<p class="note">Ledger: <b>${money(bal[a.id])}</b>${isDebt(a) ? " owed" : ""}</p>`}
-      <div class="two"><label>${isDebt(a) ? (a.type === "credit_card" ? "Total outstanding (optional)" : "The lender says still owed") : "The app shows"}, RM<input type="text" inputmode="decimal" autocomplete="off" data-app="${esc(a.id)}"></label>
+      ${a.type === "credit_card" ? '<details class="lac-compare"><summary>Compare with bank app</summary>' : ""}
+      ${a.type === "credit_card" ? `<label>Balance date<input type="date" data-check-day value="${day()}" max="${day()}"></label>` : ""}
+      <div class="two"><label>${isDebt(a) ? (a.type === "credit_card" ? "Bank’s total outstanding" : "The lender says still owed") : "The app shows"}, RM<input type="text" inputmode="decimal" autocomplete="off" data-app="${esc(a.id)}"></label>
         ${isDebt(a) ? "" : `<label>Kind of balance<select data-basis="${esc(a.id)}"><option value="posted">Current / posted</option><option value="available">Available</option></select></label>`}</div>
       ${isDebt(a) ? "" : `<label data-holdbox="${esc(a.id)}" hidden>On hold, not posted yet, RM<input type="text" inputmode="decimal" autocomplete="off" data-hold="${esc(a.id)}"></label>`}
       <div class="actions"><button type="button" data-compare="${esc(a.id)}">Compare</button></div>
-      <div data-result="${esc(a.id)}" role="status"></div></fieldset>`).join("") : `<p class="note">No account here you can check. A personal account can only be checked by its owner.</p>`}
-    <div class="actions"><button type="button" data-lxclose>Done</button></div>`, { focus: "[data-app]", close: () => { if (form?.kind === "check") form = null; } });
+      <div data-result="${esc(a.id)}" role="status"></div>${a.type === "credit_card" ? "</details>" : ""}</fieldset>`).join("") : `<p class="note">No account here you can check. A personal account can only be checked by its owner.</p>`}
+    <div class="actions"><button type="button" data-lxclose>Done</button></div>`, { focus: null, close: () => { if (form?.kind === "check") form = null; } });
 }
 async function compare(id) {
-  const a = byId(id), body = sheetBody(), date = $("lcDay").value || day();
+  const a = byId(id), body = sheetBody(), date = (a.type === "credit_card" ? body.querySelector(`[data-check="${CSS.escape(id)}"] [data-check-day]`) : $("lcDay")).value || day();
   const appSen = toSen(body.querySelector(`[data-app="${CSS.escape(id)}"]`).value), basis = body.querySelector(`[data-basis="${CSS.escape(id)}"]`)?.value ?? "posted";
   const holdTxt = body.querySelector(`[data-hold="${CSS.escape(id)}"]`)?.value?.trim(), holdSen = holdTxt ? toSen(holdTxt) : 0;
   const out = body.querySelector(`[data-result="${CSS.escape(id)}"]`);
@@ -458,6 +471,11 @@ async function goFix() {
 async function sheetClick(ev) {
   if (sheetOwner() !== "accounts") return;
   const b = ev.target.closest("button"); if (!b) return;
+  if (b.dataset.uploadCard) {
+    closeSheet();
+    ctx.uploadCard(b.dataset.uploadCard);
+    return;
+  }
   if (b.dataset.kind) { form.type = b.dataset.kind; paintKind(); return; }
   if (b.id === "laSave") return saveAccountForm();
   if (b.id === "laSame") return saveAccountForm(true);
@@ -522,7 +540,10 @@ export function accountsChanged() {
     const data = M.moneyData();
     for (const el of sheetBody().querySelectorAll("[data-card-summary]")) {
       const a = byId(el.dataset.cardSummary);
-      if (a) el.innerHTML = cardCheckSummary(a, data);
+      if (!a) continue;
+      const expanded = el.querySelector("details")?.open;
+      el.innerHTML = cardCheckSummary(a, data);
+      if (expanded) el.querySelector("details")?.setAttribute("open", "");
     }
   }
   else if (form?.saved && form.panel) { const el = sheetBody()?.querySelector("[data-savedtiles]"); if (el) el.innerHTML = savedTiles(); } // its listener can land after Save

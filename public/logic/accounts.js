@@ -147,6 +147,14 @@ export function cardDebt(a, { programs = [], cycles = {}, txns = [], transfers =
   const imported = Object.values(cycles).filter(c => c.account === a.id && c.statement <= prev.statement && Number.isInteger(c.balanceSen))
     .sort((x, y) => y.statement.localeCompare(x.statement))[0];
   const snap = hasSnap(a) && Number.isInteger(a.balance.sen) ? a.balance : null;
+  // CSV saves stamp each matched or added row with the batch time, including older purchases.
+  let lastImport = 0;
+  for (const c of Object.values(cycles)) if (c.account === a.id && Number.isFinite(c.importedAt)) lastImport = Math.max(lastImport, c.importedAt);
+  for (const t of own) {
+    const batch = /^(?:csv|imp)-(\d{13})$/.exec(t.batch);
+    if (batch) lastImport = Math.max(lastImport, Number(batch[1]));
+  }
+  dates.lastImport = lastImport;
   const posted = own.map(t => ({ ...t, date: cycleDate(a, t) })).filter(t => t.date <= day);
   if (imported || snap) {
     // A repayment transfer with a linked payment is counted once by movements().

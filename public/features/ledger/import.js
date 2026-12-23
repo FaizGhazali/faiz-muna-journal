@@ -33,7 +33,7 @@ const sources = {
     files: [
       { format: "PDF", icon: "file", label: "Statement PDF", hint: "Check the monthly statement and close the cycle with its rebate.",
         accept: "application/pdf,.pdf", matches: (f) => /\.pdf$/i.test(f.name) || f.type === "application/pdf", read: () => openPdf("") },
-      { format: "CSV", icon: "note", label: "Clicks history CSV", hint: "Update spending so far without closing the cycle.",
+      { format: "CSV", icon: "note", label: "Clicks history CSV", hint: "Update payments and purchases without closing the cycle.",
         accept: ".csv,text/csv", matches: (f) => /\.csv$/i.test(f.name) || /csv/i.test(f.type), read: openCsv },
     ],
   },
@@ -97,8 +97,8 @@ export function initImport(c) {
   });
 }
 export const importing = () => !!imp;
-export function startImport(accountId) {
-  imp = { account: accountId, step: "pick", msg: "" };
+export function startImport(accountId, source) {
+  imp = { account: accountId, source, step: "pick", msg: "" };
   render();
   $("ledgerImport").scrollIntoView({ behavior: "smooth", block: "start" });
 }

@@ -155,13 +155,26 @@ export function initLedger(opts) {
   Money.initMoney(money);
   const more = { ...money, refresh: () => refreshLedger(), monthView, planState, commitments: () => planState().commitments, openSpending: openSpendingWith,
     openResolve: (id) => openResolve(id), openLink: (id) => openLink(id), openFix: (c) => openFix(c), openCheck: (id) => openCheck(id), refreshMonth: () => renderMonth() };
-  initAccounts(more); initInbox(more); initGoals(more); initAlloc(more); initGuide(more);
+  initAccounts({ ...more, uploadCard }); initInbox(more); initGoals(more); initAlloc(more); initGuide(more);
   $("me").addEventListener("change", () => { f.who = null; formKey = ""; refreshLedger(); });
   $("ledgerTabs").innerHTML = LEDGER_TABS.map((t) => `<a href="${t.href}" data-ltab="${t.id}">${t.label}</a>`).join("");
   addEventListener("viewchange", paintTabs); // fired by showView (activities.js) once the page is on screen
 }
 // The tab on show: data-page on #ledger says which of its parts are visible (data-on, styles.css).
 const route = () => ledgerRoute(viewNow() === "ledger" ? location.hash : "");
+function uploadCard(id) {
+  const card = accounts.find(a => a.id === id);
+  if (!card) return;
+  const cimb = /cimb/i.test(card.name) || programs.some(p => p.id === card.program && /cimb/i.test(p.name));
+  const open = () => requestAnimationFrame(() => {
+    if (route().page === "cards") startImport(id, cimb ? "cimb" : undefined);
+  });
+  if (route().page === "cards") open();
+  else {
+    addEventListener("viewchange", open, { once: true });
+    location.hash = "#ledger/cards";
+  }
+}
 function paintTabs() {
   const on = viewNow() === "ledger", { tab, page } = route();
   $("ledgerTabs").hidden = !on;

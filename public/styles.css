@@ -4229,6 +4229,11 @@ a.mo-wday:hover { background: var(--accent-soft) } .mo-wday.is-today b { text-de
 .lx .lm-reb .mini { margin-left: 6px } .lx .lpbl { display: grid }
 .lx-guide { margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--accent-soft); color: var(--ink); font-size: 14px; line-height: 1.45 }
 .lac-dens { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px } .lac-dens label { display: grid; gap: 2px; font-size: 13px }
+.lac-check .lac-compare, .lbill .lac-breakdown { margin: 0; padding: 0; border: 0 }
+.lbill > small.note { display: block; margin: 4px 0 }
+.lac-upload { width: 100%; margin: 6px 0; min-height: 44px }
+.lac-breakdown summary, .lac-compare summary { padding: 12px 0; cursor: pointer; font-weight: 600; font-size: 14px }
+.lac-compare[open] { display: grid; gap: 10px }
 .lac-check { gap: 6px } .lac-answers { display: grid; gap: 6px }
 .lac-ans { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; cursor: pointer; font-weight: 400 }
 .lac-ans:has(input:checked) { border-color: var(--accent); background: var(--accent-soft) } .lac-ans input { width: 20px; height: 20px; margin-top: 2px; flex: none; accent-color: var(--accent) }
