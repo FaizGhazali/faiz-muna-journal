@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { cardDebt } from "../public/logic/accounts.js";
+import { cashbackDetails } from "../public/features/ledger/cashback.js";
+import { rebateHistory } from "../public/logic/ledgertabs.js";
 import { parseCimbCsv } from "../public/logic/cimbcsv.js";
 
 const card = { id: "test", type: "credit_card", statementDay: 20, dueDay: 10, openingDate: "2026-11-20", openingSen: 0 };
@@ -14,6 +16,30 @@ const csv = `Posting Date,Transaction Date,Transaction Details,Debit(RM),Credit(
 const txns = parseCimbCsv(csv).rows.map((t, i) => ({ ...t, account: card.id, id: String(i), source: "statement_import" }));
 const statement = { account: card.id, statement: "2026-12-20", balanceSen: 65000, due: "2027-01-11" };
 const cycles = { "test_2026-12-20": statement };
+
+test("cashback drilldown matches statement and history without a rebate program", () => {
+  const credit = { account: card.id, type: "rebate_credit", date: "2026-12-20", posted: "2026-12-21" };
+  const rows = [
+    { ...credit, id: "1", raw: "CASH REBATE", amountSen: -1700 },
+    { ...credit, id: "2", raw: "REBATE <BANK>", amountSen: -5000 },
+    { ...credit, id: "3", account: "pb", amountSen: -723 },
+    { ...credit, id: "4", type: "refund", amountSen: -400 },
+    { ...credit, id: "5", posted: "2026-12-19", amountSen: -200 },
+  ];
+  for (const bills of [cycles, {}]) {
+    const { last } = cardDebt(card, { day, cycles: bills, txns: rows });
+    assert.equal(last.rebateSen, 6700);
+    assert.deepEqual(last.credits.map(t => t.id), ["1", "2"]);
+    const html = cashbackDetails(last.credits, "RM67.00 cashback");
+    assert.match(html, /<summary[^>]*>RM67.00 cashback/);
+    assert.match(html, /CASH REBATE[\s\S]*20 Dec 2026 · Posted 21 Dec 2026[\s\S]*RM17\.00 CR/);
+    assert.match(html, /REBATE &lt;BANK&gt;[\s\S]*RM50\.00 CR/);
+  }
+  const [pb] = rebateHistory({ ...card, id: "pb" }, { txns: rows });
+  assert.equal(pb.creditedSen, 723);
+  assert.deepEqual(pb.credits, [rows[2]]);
+  assert.doesNotMatch(cashbackDetails([], "Expected"), /summary/);
+});
 
 test("a statement imported on its closing date is available immediately", () => {
   const d = cardDebt(card, { day: statement.statement, cycles, txns });

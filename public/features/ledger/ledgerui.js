@@ -2,6 +2,7 @@
 // logic/ledgertabs.js): This month (month.js), Spending (spending.js + trends.js), Cards (renderCards here, import.js,
 // rules.js) and Plan (plan.js + income.js). This file loads the data, paints the tabs and owns what they share: the Add
 // spending sheet, the list of items with fixing in place, and the cards. All maths lives in logic/ (pure).
+import { cashbackDetails } from "./cashback.js";
 import { collection, doc, setDoc, getDoc, getDocs, deleteDoc, onSnapshot, query, where, writeBatch } from "../../core/fs.js";
 import { $, esc, today, addDays } from "../../core/util.js";
 import { confirmDelete } from "../../core/confirm.js";
@@ -752,7 +753,7 @@ function renderCards() {
       <p class="note">Payment due ${shortDate(v.cycle.due)}</p>`;
     if (!v.program) return `${open}${head}
       <div class="stats"><div class="stat"><small>${v.balanceSen < 0 ? "In credit" : "Balance"}</small><b>${rm(Math.abs(v.balanceSen))}</b></div></div>
-      <p class="note">No rebate rules for this card yet. Tap Rules to add them.</p></section>`;
+      <p class="note">No rebate rules for this card yet. Tap Rules to add them.</p>${historyHtml(a)}</section>`;
     const p = v.program, r = v.rebate, top = p.tiers.at(-1).minSen;
     const max = Math.max(top * 1.25, v.balanceSen * 1.05, 1), at = (sen) => Math.max(0, Math.min(100, (sen / max) * 100));
     // At the 0% tier, show what the first paying tier would give, so the gap is real money.
@@ -811,7 +812,7 @@ function historyHtml(a) {
   if (!rows.length) return "";
   const ok = (r) => ["credited", "more"].includes(r.status);
   return `<details class="lhist" data-lhist="${a.id}"${openHistory.has(a.id) ? " open" : ""}><summary><span>Rebate history</span><span class="note">${rows.length} ${rows.length === 1 ? "statement" : "statements"}</span></summary>
-    <div class="lpbl">${rows.map((r) => `<div class="lm-reb"><span class="lpbn"><b>${shortDate(r.statement)}${r.statement.slice(0, 4) === today().slice(0, 4) ? "" : ` ${r.statement.slice(0, 4)}`}</b><small class="${ok(r) ? "ok" : r.status === "short" || r.status === "missing" ? "over" : ""}">${rebateWord(r)}${r.creditedSen && r.expectedSen != null && r.creditedSen !== r.expectedSen ? ` · expected ${rm(r.expectedSen)}` : ""}</small></span><b class="lpba">${rebateSen(r)}</b></div>`).join("")}</div>${readState("credits") === "failed" ? `<p class="note">The bank's credits couldn't all be loaded.</p><div class="actions">${RETRY}</div>` : ""}</details>`;
+    <div class="lpbl">${rows.map((r) => cashbackDetails(r.credits, `<span class="lpbn"><b>${shortDate(r.statement)}${r.statement.slice(0, 4) === today().slice(0, 4) ? "" : ` ${r.statement.slice(0, 4)}`}</b><small class="${ok(r) ? "ok" : r.status === "short" || r.status === "missing" ? "over" : ""}">${rebateWord(r)}${r.creditedSen && r.expectedSen != null && r.creditedSen !== r.expectedSen ? ` · expected ${rm(r.expectedSen)}` : ""}</small></span><b class="lpba">${rebateSen(r)}</b>`, true)).join("")}</div>${readState("credits") === "failed" ? `<p class="note">The bank's credits couldn't all be loaded.</p><div class="actions">${RETRY}</div>` : ""}</details>`;
 }
 // "Top up RM… in Setel to fill the PETRONAS cap": the card is charged the top-up plus Setel's fee (SST in it),
 // all of it PETRONAS spending. Fee rate from the newest imported top-up, else Setel's 1%.

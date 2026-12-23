@@ -102,7 +102,7 @@ export function rebateHistory(account, { cycles = {}, rebates = {}, txns = [], s
         : !expectedSen ? "none"
         : !all && (got.length || closedNext) ? "unknown"
         : !closedNext ? "waiting" : got.length ? "short" : "missing";
-      return { id: c.id, statement: c.statement, expectedSen, creditedSen, at, status, diffSen: got.length && expectedSen != null ? creditedSen - expectedSen : 0 };
+      return { id: c.id, statement: c.statement, expectedSen, creditedSen, credits: got, at, status, diffSen: got.length && expectedSen != null ? creditedSen - expectedSen : 0 };
     });
 }
 

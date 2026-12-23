@@ -3,6 +3,7 @@
 // balances and Review transactions; an account's own page (in the sheet) with its history, transfers, checks, corrections,
 // earlier starting points, edit and archive. All sums: logic/accounts.js and logic/recovery.js; writes: money.js.
 import { $, esc } from "../../core/util.js";
+import { cashbackDetails } from "./cashback.js";
 import { ico } from "../../core/icons.js";
 import { toast } from "../../core/toast.js";
 import { confirmDelete } from "../../core/confirm.js";
@@ -456,10 +457,10 @@ export function statementSummary(card, uploadId = "") {
   const row = (r) => `<div class="lm-reb"><span>${r.label}</span><b>${rm(r.sen)}</b></div>`;
   const paid = `${rm(l.paidSen)} paid${l.fromDate ? " since " + shortDate(l.fromDate) : ""}`;
   const status = card.stmtLeftSen ? `Due ${shortDate(card.due)}` : card.estimate ? "Nothing due" : "✓ Statement settled";
-  const activity = [l.paidSen ? paid : "", l.rebateSen ? rm(l.rebateSen) + " cashback" : ""].filter(Boolean).join(" · ");
   return `<section class="lbill" aria-label="Statement payments">
     <p class="lbill-top"><small>${status}${card.estimate ? " · Estimated" : ""}</small>${card.stmtLeftSen ? `<b>${rm(card.stmtLeftSen)}</b>` : ""}</p>
-    ${card.stmtLeftSen && activity ? `<p class="note">${activity}</p>` : ""}
+    ${card.stmtLeftSen && l.paidSen ? `<p class="note">${paid}</p>` : ""}
+    ${l.rebateSen ? cashbackDetails(l.credits, rm(l.rebateSen) + " cashback") : ""}
     ${card.lastImport ? `<small class="note">Imported ${lastImportDate(card)}</small>` : ""}
     ${upload}
     <details class="lac-breakdown"><summary>View breakdown</summary>

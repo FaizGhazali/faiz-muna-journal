@@ -156,6 +156,8 @@ export function cardDebt(a, { programs = [], cycles = {}, txns = [], transfers =
   }
   dates.lastImport = lastImport;
   const posted = own.map(t => ({ ...t, date: cycleDate(a, t) })).filter(t => t.date <= day);
+  // Recover the original transaction dates after statement calculations use posting dates.
+  const originalCredits = ids => own.filter(t => t.type === "rebate_credit" && ids.has(t.id));
   if (imported || snap) {
     // A repayment transfer with a linked payment is counted once by movements().
     const data = { accounts, txns: posted, transfers, adjustments };
@@ -172,19 +174,22 @@ export function cardDebt(a, { programs = [], cycles = {}, txns = [], transfers =
     const reconstruct = !rolling && !actual && snap.stmtLeftSen == null && !!imported;
     const since = actual || reconstruct ? moves.filter(m => m.date > prev.statement) : rolling ? after.filter(m => m.date > prev.statement) : after;
     const paidSen = -sum(since.filter(m => m.sen < 0 && ["payment", "transfer_in"].includes(m.kind))) || 0;
-    const rebateSen = -sum(since.filter(m => m.sen < 0 && m.kind === "rebate_credit")) || 0;
+    const rebates = since.filter(m => m.sen < 0 && m.kind === "rebate_credit");
+    const rebateSen = -sum(rebates) || 0;
+    const creditIds = new Set(rebates.map(m => m.ref.txn));
+    const credits = originalCredits(creditIds);
     const sen = actual ? imported.balanceSen : reconstruct ? imported.balanceSen + sum(moves.filter(m => m.date > imported.statement && m.date <= prev.statement))
       : rolling ? totalSen - sum(since) : snap.stmtLeftSen;
     const stmtLeftSen = Math.max(0, Math.min(totalSen, (sen ?? 0) - paidSen - rebateSen));
     const due = actual ? imported.due || prev.due : rolling ? prev.due : snap.stmtDue || prev.due;
-    const last = sen == null ? null : { statement: prev.statement, sen, paidSen, rebateSen, due, fromDate: !actual && !rolling && !reconstruct ? start : null };
+    const last = sen == null ? null : { statement: prev.statement, sen, paidSen, rebateSen, credits, due, fromDate: !actual && !rolling && !reconstruct ? start : null };
     return { ...dates, due, known: true, totalSen, stmtLeftSen, unbilledSen: totalSen - stmtLeftSen,
       basis: useStatement ? "statements" : "snapshot", estimate: !actual && (rolling || reconstruct), last };
   }
   if (hasSnap(a) || !a.openingDate) return unknown;
   const v = cycleView(a, { programs, cycles, txns: posted, day });
   return { ...dates, known: true, totalSen: v.owedSen + v.balanceSen, stmtLeftSen: v.owedSen, unbilledSen: v.balanceSen,
-    basis: "statements", estimate: !v.last.real, last: v.last };
+    basis: "statements", estimate: !v.last.real, last: { ...v.last, credits: originalCredits(new Set(v.txns.map(t => t.id))) } };
 }
 
 /** Like for like for a balance check: Ledger's balance on `date`, from today's balance `todaySen` with the movements after
