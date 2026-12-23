@@ -1,7 +1,7 @@
 // Ledger's tabs (public/logic/ledgertabs.js), on made-up spending.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { LEDGER_TABS, ledgerRoute, payForecast, afterSpending, likeForLike, splitByPerson, inside, sumOf, sameSpending, lastPaidWith, rebateHistory, monthsLoaded } from "../public/logic/ledgertabs.js";
+import { LEDGER_TABS, ledgerRoute, payForecast, afterSpending, likeForLike, splitByPerson, inside, sumOf, sameSpending, lastPaidWith, rebateHistory, monthsLoaded, upcomingDates } from "../public/logic/ledgertabs.js";
 import { planView, DEFAULT_BUCKETS } from "../public/logic/moneyplan.js";
 import { cycleOf } from "../public/logic/ledger.js";
 import { viewOf } from "../public/logic/grow.js";
@@ -141,4 +141,25 @@ test("a rebate for a statement nobody imported still shows as received", () => {
 test("the month picker only offers whole months this phone has", () => {
   const txns = [buy({ date: "2026-10-20" }), buy({ date: "2026-11-24" }), buy({ date: "2026-12-10" })];
   assert.deepEqual(monthsLoaded(txns, "2026-12-16", 25, "2026-10-01"), ["2026-12", "2026-11"]);
+});
+
+test("upcoming dates: what's due, the next statement and its due date, soonest first", () => {
+  const debt = { known: true, basis: "statements", stmtLeftSen: 340813, due: "2027-01-10", nextStatement: "2027-01-20", nextDue: "2027-02-10" };
+  const rows = upcomingDates([{ id: "c1", name: "CIMB", debt }], "2026-12-23");
+  assert.deepEqual(rows.map((r) => [r.kind, r.date]), [["due", "2027-01-10"], ["statement", "2027-01-20"], ["nextDue", "2027-02-10"]]);
+  assert.equal(rows[0].sen, 340813); assert.equal(rows[0].overdue, false); assert.equal(rows[0].who, "");
+});
+test("upcoming dates: a paid statement, an unknown balance and a supplementary card add nothing twice", () => {
+  const day = "2026-12-23";
+  const paid = { known: true, basis: "statements", stmtLeftSen: 0, due: "2027-01-10", nextStatement: "2027-01-20", nextDue: "2027-02-10" };
+  const unknown = { known: false, basis: "unknown", stmtLeftSen: null, due: "2027-01-05", nextStatement: "2027-01-15", nextDue: "2027-02-05" };
+  const rows = upcomingDates([{ id: "a", name: "A", debt: paid }, { id: "b", name: "B", debt: unknown }, { id: "s", name: "Supp", debt: { known: true, basis: "pointer" } }], day);
+  assert.ok(!rows.some((r) => r.kind === "due"));
+  assert.ok(!rows.some((r) => r.id === "s"));
+  assert.deepEqual(rows.map((r) => r.who), ["B", "A", "B", "A"]); // two real cards: each row says whose
+});
+test("upcoming dates: an unpaid statement past its due day leads, marked overdue", () => {
+  const debt = { known: true, basis: "statements", stmtLeftSen: 5000, due: "2026-12-10", nextStatement: "2027-01-20", nextDue: "2027-02-10" };
+  const rows = upcomingDates([{ id: "c", name: "C", debt }], "2026-12-23");
+  assert.equal(rows[0].kind, "due"); assert.equal(rows[0].overdue, true);
 });

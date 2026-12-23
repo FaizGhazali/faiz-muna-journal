@@ -22,8 +22,10 @@ const st = { who: "", month: null, view: "cats", cat: null, allShops: false }; /
 
 export function initSpending(c) {
   ctx = c;
-  for (const id of ["ledgerSpending", "ledgerBreak"]) $(id).addEventListener("click", (ev) => { const b = ev.target.closest("button"); if (b) click(b); });
-  $("ledgerSpending").addEventListener("change", (ev) => { if (ev.target.id === "lpMonth") { st.month = ev.target.value; st.allShops = false; ctx.refresh(); $("lpMonth")?.focus(); } });
+  for (const id of ["ledgerSpending", "ledgerBreak"]) {
+    $(id).addEventListener("click", (ev) => { const b = ev.target.closest("button"); if (b) click(b); });
+    $(id).addEventListener("change", (ev) => { if (ev.target.id === "lpMonth") { st.month = ev.target.value; st.allShops = false; ctx.refresh(); $("lpMonth")?.focus(); } });
+  }
 }
 /** Whose spending is picked ("" = both), for Spending trends. */
 export const spendWho = () => st.who;
@@ -56,23 +58,22 @@ export function renderSpending() {
   const later = sumOf(ctx.txns().filter((t) => isSpend(t) && !inBuckets(t) && monthOf(t.date, p.pay) === p.month && (!st.who || t.spentBy === st.who)));
   const split = st.who ? [] : splitByPerson(p.items, people), pos = split.reduce((s, r) => s + Math.max(0, r.sen), 0);
   const range = `${shortDate(p.span.before[0])} – ${shortDate(p.span.before[1])}`;
+  // The hero (what was spent, each of you); then the card with whose, which month and how it compares, and the breakdown.
   host.innerHTML = `
-    <div class="lp-pick">
+    <section class="lhero lart" data-art="spending" aria-labelledby="lspTitle">
+      <h2 id="lspTitle">${ico("chart")} ${name ? `${esc(name)}'s spending` : "Household spending"} · ${esc(payLabel(p.month, p.pay))}</h2>
+      <p class="lh-big">${rm(total)}</p>
+      ${pos > 0 && split.length > 1 ? `<dl class="lh-stats">${split.map((r) => `<div><dt>${esc(r.name)}</dt><dd>${rm(r.sen)}</dd></div>`).join("")}</dl>` : ""}
+    </section>`;
+  const pickHtml = `<div class="lp-pick">
       ${people.length > 1 ? `<div class="g-switch" role="group" aria-label="Whose spending">${[["", "Household"], ...people.map((x) => [x.id, x.name])].map(([id, n]) => `<button type="button" data-spw="${esc(id)}" aria-pressed="${st.who === id}">${esc(n)}</button>`).join("")}</div>` : ""}
       <select id="lpMonth" aria-label="Which month">${p.months.map((m) => `<option value="${m}"${m === p.month ? " selected" : ""}>${m === p.now ? `This month · ` : ""}${esc(payLabel(m, p.pay))}${m.slice(0, 4) !== p.now.slice(0, 4) ? ` ${m.slice(0, 4)}` : ""}</option>`).join("")}</select>
     </div>
-    <section class="lhero" aria-labelledby="lspTitle">
-      <h2 id="lspTitle">${name ? `${esc(name)}'s spending` : "Household spending"}</h2>
-      <p class="lh-big">${rm(total)}</p>
-      <p class="lh-sub">${!known ? "The month before isn't on this phone." : !beforeItems.length ? `Nothing logged ${range} to compare with.`
-        : `<b>${diff === 0 ? "The same" : `${rm(Math.abs(diff))} ${diff < 0 ? "less" : "more"}`}</b> ${diff === 0 ? "as" : "than"} ${p.span.done ? "the month before" : `the same ${p.span.days} ${p.span.days === 1 ? "day" : "days"} last month`} (${range}).`}</p>
-      ${pos > 0 && split.length > 1 ? `<div class="lsplit" aria-hidden="true">${split.map((r, i) => (r.sen > 0 ? `<i style="flex:${r.sen};--c:${partColour(i, r)}"></i>` : "")).join("")}</div>
-      <ul class="lsplit-k">${split.map((r, i) => `<li><i class="sw" style="--c:${partColour(i, r)}"></i>${esc(r.name)} <b>${rm(r.sen)}</b></li>`).join("")}</ul>` : ""}
-      ${later ? `<p class="lh-sub">PayLater on a card, ${rm(later)}, is left out: it's a bill in your <a href="#ledger/plan">plan</a>.</p>` : ""}
-    </section>`;
-  $("ledgerBreak").innerHTML = breakdown(p, total);
+    <p class="lp-vs">${!known ? "The month before isn't on this phone." : !beforeItems.length ? `Nothing logged ${range} to compare with.`
+      : `<b>${diff === 0 ? "The same" : `${rm(Math.abs(diff))} ${diff < 0 ? "less" : "more"}`}</b> ${diff === 0 ? "as" : "than"} ${p.span.done ? "the month before" : `the same ${p.span.days} ${p.span.days === 1 ? "day" : "days"} last month`} (${range}).`}</p>
+    ${later ? `<p class="note">PayLater on a card, ${rm(later)}, is left out: it's a bill in your <a href="#ledger/plan">plan</a>.</p>` : ""}`;
+  $("ledgerBreak").innerHTML = pickHtml + breakdown(p, total);
 }
-const partColour = (i, r) => (r.id ? `var(--s${i + 1})` : "var(--s-other)");
 
 function breakdown({ items }, total) {
   const cats = byCat(items), shops = byShop(items);

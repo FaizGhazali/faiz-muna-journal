@@ -180,9 +180,12 @@ export function renderImport() {
   render();
 }
 
+// Reviewing rows needs the whole width on a computer: the panel spans both columns of Cards then (styles.css).
+const WIDE = ["review", "sheet", "setel", "blocked"];
 function render() {
   const host = $("ledgerImport"), a = account();
   host.hidden = false;
+  host.classList.toggle("li-wide", WIDE.includes(imp.step));
   const top = `<div class="lhead"><h2 id="liTitle" tabindex="-1">Import statement</h2>${imp.step === "done" ? "" : imp.step === "reading" ? `<button type="button" class="mini" id="liCancel">Cancel</button>` : `<button type="button" class="mini" id="liBack">‹ Back</button>`}</div>${targetBar(a)}`;
   if (imp.step === "reading") {
     host.innerHTML = `${top}<p role="status">Reading the statement…</p><p class="note li-privacy">${ico("lock")} Files are read on this device.</p>`;

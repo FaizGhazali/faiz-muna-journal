@@ -112,3 +112,21 @@ export function monthsLoaded(txns, day, pay = 1, loadedFrom = "") {
   for (const t of txns) { const m = monthOf(t.date, pay); if (m <= now && monthRange(m, pay).from >= loadedFrom) set.add(m); }
   return [...set].sort().reverse();
 }
+
+// ---------- Cards: upcoming dates ----------
+/** The dates on Cards' side, soonest first, for each card's { name, debt } (debt = cardDebt()). Per card: what's left of
+ *  the last statement and when it's due (only while something is left; `overdue` once that day is past), when the next
+ *  statement closes, and when that one is due. Supplementary cards (debt.basis "pointer") and missing dates are left out;
+ *  `name` is given when there's more than one card, so each row says whose it is. */
+export function upcomingDates(cards, day) {
+  const live = cards.filter((c) => c.debt && c.debt.basis !== "pointer");
+  const many = live.length > 1, rows = [];
+  for (const { id, name, debt: d } of live) {
+    const who = many ? name : "";
+    if (d.due && d.known && d.stmtLeftSen > 0) rows.push({ id, kind: "due", date: d.due, sen: d.stmtLeftSen, overdue: d.due < day, who });
+    if (d.nextStatement && d.nextStatement >= day) rows.push({ id, kind: "statement", date: d.nextStatement, who });
+    if (d.nextDue && d.nextDue >= day) rows.push({ id, kind: "nextDue", date: d.nextDue, who });
+  }
+  const order = { due: 0, statement: 1, nextDue: 2 };
+  return rows.sort((a, b) => (a.overdue === b.overdue ? 0 : a.overdue ? -1 : 1) || a.date.localeCompare(b.date) || order[a.kind] - order[b.kind] || a.id.localeCompare(b.id));
+}

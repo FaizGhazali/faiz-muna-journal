@@ -147,7 +147,8 @@ export function sheetHint() {
   return `<p class="lx-guide" role="note">${ico("help")} <b>Guide:</b> ${esc(s.hint)}</p>`;
 }
 
-const q = (s) => () => document.querySelector(s);
+// The one on screen: some actions sit in the tab row on a computer and in the page on a phone (the other copy is hidden).
+const q = (s) => () => [...document.querySelectorAll(s)].find((el) => el.getClientRects().length) ?? document.querySelector(s);
 const tab = (href) => q(`#ledgerTabs a[href="${href}"]`);
 const onPage = (h) => () => location.hash === h || (h === "#ledger" && (location.hash === "" || location.hash === "#ledger/"));
 const sheet = (x) => () => sheetOwner() === x;
@@ -178,7 +179,7 @@ function steps(id) {
       { title: "Payday, income and buckets", text: "This card is your money plan: payday, income and how it's split. Tap Edit to change them; nothing changes until you save.", at: P, spot: q('#ledgerPlan [data-card="sum"]'), missing: "Your plan is still loading or couldn't be read. Open Plan and try again.", next: "Next", lost: () => !location.hash.startsWith("#ledger"), backTo: 0 },
       { title: "Bills are reserved", text: "Each bill this month is taken out of what's left before you spend. Ticking Paid only marks it: it doesn't move money or add spending.", at: P, spot: q('#ledgerPlan [data-card="bills"]'), missing: "Set up your plan first (Plan → Set up your plan), then the bills card appears.", next: "Next", lost: () => !location.hash.startsWith("#ledger"), backTo: 0 },
       { title: "Back to This month", text: "Tap This month.", at: P, tap: "Tap here", spot: tab("#ledger"), done: onPage(Mo), lost: () => !location.hash.startsWith("#ledger"), backTo: 0 },
-      { title: "What's left, and why it differs from cash", text: "Can still spend is your plan: income less bills and spending. Your bank cash is on Accounts: it also holds savings and next month's money, and a credit limit or future salary is never cash. Open the forecast under it once it shows (after a few days of the month).", at: Mo, spot: q("#ledgerMonth .lhero"), next: "Next", lost: () => !location.hash.startsWith("#ledger"), backTo: 0 },
+      { title: "What's left, and why it differs from cash", text: "Can still spend is your plan: income less bills and spending. Your bank cash is on Accounts: it also holds savings and next month's money, and a credit limit or future salary is never cash. The Payday forecast card shows once a few days of the month have passed.", at: Mo, spot: q("#ledgerMonth .lhero"), next: "Next", lost: () => !location.hash.startsWith("#ledger"), backTo: 0 },
     ];
     case "day": return [
       openTab("Open This month", Mo, Mo),

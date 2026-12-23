@@ -57,14 +57,17 @@ export function renderAccounts() {
   if (!scopes().some((s) => s.id === scope)) scope = "household";
   if (!isKnown("accounts")) { host.innerHTML = `<section class="lhero" aria-labelledby="laccTitle"><h2 id="laccTitle">Accounts</h2>${waitingHtml(readState("accounts"), "Your accounts")}</section>`; return; }
   const filter = `<div class="seg lac-scope" role="group" aria-label="Whose accounts">${scopes().map((s) => `<button type="button" data-scope="${s.id}" aria-pressed="${s.id === scope}">${esc(s.name)}</button>`).join("")}</div>`;
-  const actions = `<div class="lac-acts">
-    <button type="button" class="primary" data-lx="add">${ico("plus")} Add account</button>
+  const actions = `<section class="panel lac-actcard" aria-labelledby="lacaTitle" data-title="Account actions"><h2 id="lacaTitle">Account actions</h2><div class="lac-acts">
+    <button type="button" class="primary lac-add" data-lx="add">${ico("plus")} Add account</button>
     <button type="button" data-lx="transfer"${live().filter((a) => isLiquid(a)).length ? "" : " disabled"}>${ico("repeat")} Transfer</button>
     <button type="button" data-lx="check"${live().length ? "" : " disabled"}>${ico("check")} Check balances</button>
-    <a class="btn" href="#ledger/inbox">${ico("receipt")} Review transactions${reviewBadge()}</a></div>`;
-  if (!live().length) { host.innerHTML = `${starting()}${actions}`; return; }
+    <a class="btn" href="#ledger/inbox">${ico("receipt")} Review transactions${reviewBadge()}</a></div></section>`;
+  const help = `<nav class="llinks" aria-label="Ledger help"><a href="#ledger/guide"><span><b>Start using Ledger</b><small>The step-by-step guide, any time</small></span><span aria-hidden="true">›</span></a></nav>`;
+  // The desktop frame's two stacks (#ledgerAccounts is the grid, so its delegated clicks still reach everything).
+  if (!live().length) { host.innerHTML = `<div class="lcol-main">${starting()}</div><div class="lcol-side">${actions}${help}</div>`; return; }
   const p = M.positionFor(scope), waiting = !isKnown("txns", "cycles", "transfers", "adjustments") || !M.olderReady();
-  host.innerHTML = `${filter}${summary(p, waiting)}${actions}${groups(p)}`;
+  host.innerHTML = `<div class="lcol-main">${summary(p, waiting)}<section class="panel lac-list" aria-labelledby="lacTitle" data-title="Accounts"><div class="lhead"><h2 id="lacTitle">Accounts</h2>${filter}</div>${groups(p)}</section></div>
+    <div class="lcol-side">${actions}${cashCard(p)}${otherCard(p)}${help}</div>`;
 }
 function reviewBadge() {
   if (!isKnown("adjustments", "inbox", "checks")) return "";
@@ -82,30 +85,37 @@ function starting() {
 }
 function summary(p, waiting) {
   const unknown = p.liquidUnknown.length + p.debtUnknown.length, sc = scopes().find((s) => s.id === scope)?.name ?? "";
-  const line = (l) => `<div><dt>${esc(l.label)}${l.date ? ` <small>(by ${shortDate(l.date)})</small>` : ""}${l.id === "liquid" ? `<small>${l.known} known${l.unknown ? `, ${l.unknown} not known yet and left out` : ""}</small>` : ""}${l.id === "cards" && l.ofSen ? `<small>of ${rm(l.ofSen)} owed on cards in all</small>` : ""}</dt><dd>${l.sen < 0 ? `−${rm(-l.sen)}` : rm(l.sen)}</dd></div>`;
   const cover = p.rows.filter((r) => r.role !== "pointer").length;
-  return `<section class="lhero lac-sum" aria-labelledby="laccTitle">
-    <p class="lh-top"><span>${esc(sc)}</span><span>${p.lastChecked ? `Last checked ${shortDate(p.lastChecked)}` : "Not checked yet"}</span></p>
-    <h2 id="laccTitle">${p.complete ? "Cash after what's due before payday" : "Cash after what's due, from known accounts only"}${waiting ? ", loading" : ""}</h2>
+  return `<section class="lhero lart lac-sum" data-art="accounts" aria-labelledby="laccTitle">
+    <h2 id="laccTitle">${ico("bank")} ${p.complete ? "Cash after what's due before payday" : "Cash after what's due, from known accounts only"}${waiting ? ", loading" : ""} · ${esc(sc)}</h2>
     <p class="lh-big${p.cashAfterSen < 0 ? " over" : ""}">${rm(p.cashAfterSen)}</p>
-    <p class="lh-sub">${unknown ? `<b>${unknown}</b> ${unknown === 1 ? "balance isn't" : "balances aren't"} known yet, so this is incomplete. ` : ""}Checked ${p.checked} of ${cover} ${cover === 1 ? "account" : "accounts"}${p.stale.length ? `; ${p.stale.length} not checked in the last 5 weeks` : ""}.${p.unsure ? ` ${p.unsure} same-day ${p.unsure === 1 ? "item needs" : "items need"} a look in Review.` : ""}</p>
-    <details class="lh-fc" id="lacMath"><summary><span>How this is worked out<small>Each figure once, from saved records</small></span></summary>
-      <dl>${p.lines.map(line).join("")}<div class="tot"><dt>Cash after what's due</dt><dd>${rm(p.cashAfterSen)}</dd></div></dl>
-      <p>A credit limit, a future salary, a rebate not yet credited and investments are never counted as cash. What's left of a card's last statement is part of what the card owes, so it's taken off once. Your monthly plan's "can still spend" is a separate measure: it's on This month.</p>
-    </details>
+    <dl class="lh-stats"><div><dt>Known cash</dt><dd>${rm(p.liquidSen)}</dd></div><div><dt>Set aside and pending</dt><dd>${rm(p.reservedSen + p.holdsSen)}</dd></div></dl>
+    <p class="lh-sub">${unknown ? `<b>${unknown}</b> ${unknown === 1 ? "balance isn't" : "balances aren't"} known yet, so this is incomplete. ` : ""}Checked ${p.checked} of ${cover} ${cover === 1 ? "account" : "accounts"}${p.stale.length ? `; ${p.stale.length} not checked in the last 5 weeks` : ""}${p.lastChecked ? `, last on ${shortDate(p.lastChecked)}` : ""}.${p.unsure ? ` ${p.unsure} same-day ${p.unsure === 1 ? "item needs" : "items need"} a look in Review.` : ""}</p>
+    ${scope !== "household" && p.shared.length ? `<p class="lh-sub">Shared accounts are listed apart and never added to one person's total.</p>` : ""}
+  </section>`;
+}
+// The side stack: how the cash figure is worked out (every line once), then debts and investments kept apart from it.
+function cashCard(p) {
+  const line = (l) => `<div><dt>${esc(l.label)}${l.date ? ` <small>(by ${shortDate(l.date)})</small>` : ""}${l.id === "liquid" ? `<small>${l.known} known${l.unknown ? `, ${l.unknown} not known yet and left out` : ""}</small>` : ""}${l.id === "cards" && l.ofSen ? `<small>of ${rm(l.ofSen)} owed on cards in all</small>` : ""}</dt><dd>${l.sen < 0 ? `−${rm(-l.sen)}` : rm(l.sen)}</dd></div>`;
+  return `<section class="panel lac-cash" id="lacMath" aria-labelledby="lacmTitle" data-title="Cash through payday"><h2 id="lacmTitle">Cash through payday</h2>
+    <dl class="lm-cashdl">${p.lines.map(line).join("")}<div class="tot"><dt>Cash after what's due</dt><dd class="${p.cashAfterSen < 0 ? "over" : ""}">${rm(p.cashAfterSen)}</dd></div></dl>
+    <p class="note">Each figure once, from saved records. A credit limit, a future salary, a rebate not yet credited and investments are never counted as cash. What's left of a card's last statement is part of what the card owes, so it's taken off once. Your monthly plan's "can still spend" is a separate measure: it's on This month.</p>
+  </section>`;
+}
+function otherCard(p) {
+  return `<section class="panel lac-other" aria-labelledby="lacoTitle" data-title="Other balances"><h2 id="lacoTitle">Other balances</h2>
     <dl class="lac-tiles">
       <div><dt>Card debt</dt><dd>${rm(p.cardDebtSen)}</dd><small>${p.cardDueSen ? `${rm(p.cardDueSen)} due before payday` : "Nothing due before payday"}</small></div>
       <div><dt>Loans and money owed</dt><dd>${rm(p.otherDebtSen)}</dd><small>${p.loanDueSen ? `${rm(p.loanDueSen)} instalments due` : "Total still owed"}</small></div>
       <div><dt>Set aside</dt><dd>${rm(p.reservedSen)}</dd><small>Savings goals and reserved money</small></div>
       <div><dt>Investments</dt><dd>${rm(p.investSen)}</dd><small>${p.investUnknown.length ? `${p.investUnknown.length} value not known` : "Tracked, not cash"}</small></div>
     </dl>
-    ${scope !== "household" && p.shared.length ? `<p class="lh-sub">Shared accounts are listed apart and never added to one person's total.</p>` : ""}
   </section>`;
 }
 function groups(p) {
   const by = (g) => p.rows.filter((r) => r.group === g);
-  const out = GROUPS.map((g) => { const rows = by(g.id); return rows.length ? `<section class="panel lac-group" aria-labelledby="lacg-${g.id}"><h2 id="lacg-${g.id}">${esc(g.name)}</h2><div class="lac-rows">${rows.map(row).join("")}</div></section>` : ""; }).join("");
-  const shared = p.shared.length ? `<section class="panel lac-group" aria-labelledby="lacg-shared"><h2 id="lacg-shared">Shared, not in this total</h2><div class="lac-rows">${p.shared.map(row).join("")}</div></section>` : "";
+  const out = GROUPS.map((g) => { const rows = by(g.id); return rows.length ? `<section class="lac-group" aria-labelledby="lacg-${g.id}"><h3 id="lacg-${g.id}">${esc(g.name)}</h3><div class="lac-rows">${rows.map(row).join("")}</div></section>` : ""; }).join("");
+  const shared = p.shared.length ? `<section class="lac-group" aria-labelledby="lacg-shared"><h3 id="lacg-shared">Shared, not in this total</h3><div class="lac-rows">${p.shared.map(row).join("")}</div></section>` : "";
   return out + shared;
 }
 function row(r) {

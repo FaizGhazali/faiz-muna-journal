@@ -17,7 +17,7 @@ import {
 import { suggestPattern } from "../../logic/ledgerimport.js";
 import { shopKey, byNick, usualCat } from "../../logic/bucketspend.js";
 import { ledgerShopNames, whereChoices, whereMatches } from "../../logic/shops.js";
-import { LEDGER_TABS, ledgerRoute, sameSpending, lastPaidWith, payForecast, afterSpending, rebateHistory } from "../../logic/ledgertabs.js";
+import { LEDGER_TABS, ledgerRoute, sameSpending, lastPaidWith, payForecast, afterSpending, rebateHistory, upcomingDates } from "../../logic/ledgertabs.js";
 import { createOutbox } from "../../logic/outbox.js";
 import { recentMerchants } from "../../logic/daily.js";
 import { initMonth, renderMonth, rebateWord, rebateSen } from "./month.js";
@@ -27,7 +27,7 @@ import { initTrends, renderTrends } from "./trends.js";
 import { initRules, startRules, renderRules } from "./rules.js";
 import { ensureSeeds, addAccount, saveItem } from "./seeds.js";
 import { beginReads, readState, isKnown, moneyState, follow, waitingHtml, RETRY } from "./reads.js";
-import { initPlan, planSubs, renderPlan, planState, billEntry, monthView, billsView, noPlanYet, stopPlanReads } from "./plan.js";
+import { initPlan, planSubs, renderPlan, planState, billEntry, monthView, billsView, noPlanYet, stopPlanReads, planClick } from "./plan.js";
 // Today (decision 02, through app.js): bills due or overdue and how sure that is, the shared ticks, and opening a bill here.
 export { todayBills, billFacts, reviewBill, spendLeft, paydayFacts } from "./plan.js";
 import { bucketsOf, txnBucket, ownBucket } from "../../logic/moneyplan.js";
@@ -42,7 +42,7 @@ import { ico } from "../../core/icons.js";
 // Accounts, recovery, savings, allocations and the guide (Dec 2026, Ledger-Complete).
 import { initSheet } from "./sheet.js";
 import * as Money from "./money.js";
-import { initAccounts, statementSummary, renderAccounts, accountsChanged, openFix, openCheck } from "./accounts.js";
+import { initAccounts, statementSummary, renderAccounts, accountsChanged, openFix, openCheck, openAddAccount } from "./accounts.js";
 import { initInbox, renderInbox, renderReview, inboxChanged, openResolve, reviewCounts } from "./inbox.js";
 import { initGoals, renderGoals, goalsChanged, openLink, fundingGoals } from "./goals.js";
 import { initAlloc, renderAlloc, renderMonthReview } from "./alloc.js";
@@ -157,8 +157,32 @@ export function initLedger(opts) {
     openResolve: (id) => openResolve(id), openLink: (id) => openLink(id), openFix: (c) => openFix(c), openCheck: (id) => openCheck(id), refreshMonth: () => renderMonth() };
   initAccounts({ ...more, uploadCard }); initInbox(more); initGoals(more); initAlloc(more); initGuide(more);
   $("me").addEventListener("change", () => { f.who = null; formKey = ""; refreshLedger(); });
-  $("ledgerTabs").innerHTML = LEDGER_TABS.map((t) => `<a href="${t.href}" data-ltab="${t.id}">${t.label}</a>`).join("");
+  $("ledgerTabs").innerHTML = LEDGER_TABS.map((t) => `<a href="${t.href}" data-ltab="${t.id}">${TAB_ICONS[t.id] ? ico(TAB_ICONS[t.id]) : ""}<span>${t.label}</span></a>`).join("") + `<span class="ltool" id="ledgerTool"></span>`;
+  // The tab's one action, at the end of the tab row on a computer (on a phone it stays in the page). Each goes to the
+  // feature that owns it; nothing here writes.
+  $("ledgerTabs").addEventListener("click", (ev) => {
+    const b = ev.target.closest("#ledgerTool button"); if (!b) return;
+    if (b.dataset.lgadd != null) openAdd();
+    else if (b.dataset.laddcard != null) openCardForm();
+    else if (b.dataset.lx === "add") openAddAccount();
+    else if (b.dataset.lp) planClick(b);
+  });
   addEventListener("viewchange", paintTabs); // fired by showView (activities.js) once the page is on screen
+}
+const TAB_ICONS = { month: "calendar", spending: "chart", accounts: "bank", cards: "card", plan: "pie" };
+// The one action of the tab on show (the desktop toolbar), redrawn only when it changes so focus stays on it.
+let toolKey = "";
+function paintTool() {
+  const el = $("ledgerTool"); if (!el) return;
+  const { page } = route(), plan = planState().plan;
+  const t = ["month", "spending"].includes(page) && live().length ? ["lgadd", "plus", "Add spending", 'data-lgadd aria-haspopup="dialog"']
+    : page === "accounts" && isKnown("accounts") ? ["lx", "plus", "Add account", 'data-lx="add" aria-haspopup="dialog"']
+    : page === "cards" && !cardForm ? ["laddcard", "plus", "Card or wallet", "data-laddcard"]
+    : page === "plan" && plan ? ["lp", "pen", "Edit plan", 'data-lp="edit-plan"'] : null;
+  const key = t ? t[0] : "";
+  if (key === toolKey) return;
+  toolKey = key;
+  el.innerHTML = t ? `<button type="button"${t[0] === "laddcard" ? "" : ' class="primary"'} ${t[3]}>${ico(t[1])} ${t[2]}</button>` : "";
 }
 // The tab on show: data-page on #ledger says which of its parts are visible (data-on, styles.css).
 const route = () => ledgerRoute(viewNow() === "ledger" ? location.hash : "");
@@ -181,6 +205,34 @@ function paintTabs() {
   if (!on) return;
   $("ledger").dataset.page = page;
   refreshLedger();
+}
+// Cards' side stack: Import statement (one launcher for every card; the panel itself is #ledgerImport, never redrawn
+// from here) and the dates coming up on each card.
+function renderCardsSide() {
+  const host = $("ledgerCardsSide"); if (!host) return;
+  const cards = live().filter((a) => a.type === "credit_card");
+  if (!live().length) { host.innerHTML = ""; delete host.dataset.html; return; }
+  const launcher = `<section class="panel lc-launch" aria-labelledby="lclTitle" data-title="Import statement">
+    <div class="lhead"><h2 id="lclTitle">Import statement</h2></div>
+    <p class="note">Pick who it's from, then the card, then the file. ${ico("lock")} Files are read on this device.</p>
+    <button type="button" class="primary" data-limport="">${ico("upload")} Import statement</button></section>`;
+  let dates = "";
+  if (cards.length && isKnown("txns", "cycles")) {
+    const data = Money.moneyData(), day = today();
+    const rows = upcomingDates(cards.map((a) => ({ id: a.id, name: a.name, debt: cardDebt(a, data) })), day);
+    const what = { due: "Payment due", statement: "Statement closes", nextDue: "Next payment due" };
+    const sub = (r) => r.kind === "due" ? `${rm(r.sen)} left to pay${r.overdue ? " · overdue" : ""}` : r.kind === "statement" ? "New spending stops counting here" : "For the coming statement";
+    dates = `<section class="panel lc-dates" aria-labelledby="lcdTitle" data-title="Upcoming dates"><div class="lhead"><h2 id="lcdTitle">Upcoming dates</h2></div>
+      ${rows.length ? `<ul class="lc-dlist">${rows.map((r) => {
+        const d = new Date(`${r.date}T00:00:00`);
+        return `<li class="${r.overdue ? "over" : ""}"><span class="lc-day" aria-hidden="true"><b>${d.getDate()}</b><small>${d.toLocaleDateString("en-GB", { month: "short" })}</small></span>
+          <span><b>${what[r.kind]}${r.who ? ` · ${esc(r.who)}` : ""}</b><small>${shortDate(r.date)} · ${sub(r)}</small></span></li>`;
+      }).join("")}</ul>` : `<p class="note">No dates coming up.</p>`}</section>`;
+  }
+  // The launcher hides itself while the import is open (styles.css); unchanged markup isn't rewritten, so the button the
+  // import returns focus to is still there.
+  const html = launcher + dates;
+  if (host.dataset.html !== html) { host.dataset.html = html; host.innerHTML = html; }
 }
 export function startLedger() {
   beginReads();
@@ -256,7 +308,7 @@ export function refreshLedger() {
   renderAdd();
   renderImport();
   renderRules();
-  renderCards();
+  renderCards(); renderCardsSide(); paintTool();
   renderTrends();
   renderList();
   Money.watchOlder(db); // an account's starting balance older than the loaded spending reads the days before it too
@@ -741,9 +793,11 @@ function cardsTop(cards, rest, day) {
   // that loan's balance already, so it's left out here.
   const asLoan = new Set(accounts.filter((a) => a.commitment && a.type !== "credit_card").map((a) => a.commitment));
   const future = m ? plan.commitments.filter((c) => c.bucket === "debt" && !asLoan.has(c.id)).map((c) => instalment(c, m, payOf(plan.plan), plan.paid)).filter((x) => x && !x.done).reduce((n, x) => n + x.futureSen, 0) : 0;
-  return `<section class="lhero" aria-labelledby="lcaTitle">
-    <h2 id="lcaTitle">${cards.length ? "On your credit cards now" : "No credit card yet"}</h2>
+  const left = due.reduce((n, { d }) => n + d.stmtLeftSen, 0);
+  return `<section class="lhero${cards.length ? " lart" : ""}" data-art="cards" aria-labelledby="lcaTitle">
+    <h2 id="lcaTitle">${cards.length ? `${ico("card")} On your credit cards now` : "No credit card yet"}</h2>
     ${cards.length ? `<p class="lh-big">${rm(Math.abs(total))}${total < 0 ? " CR" : ""}</p>
+    <dl class="lh-stats"><div><dt>Left to pay</dt><dd>${rm(left)}</dd></div><div><dt>Unbilled</dt><dd>${rm(unbilled)}</dd></div></dl>
     <p class="lh-sub">${due.length ? due.map(({ a, d }) => `<b>${rm(d.stmtLeftSen)}</b> left from the statement, due ${d.due ? shortDate(d.due) : ""}${cards.length > 1 ? ` (${esc(a.name)})` : ""}`).join(" · ") : "Nothing from the last statement left to pay."}${unbilled ? ` · <b>${rm(unbilled)}</b> not on a statement yet` : ""}</p>
     ${unknown ? `<p class="lh-sub">${unknown} ${unknown === 1 ? "card's balance isn't" : "cards' balances aren't"} known yet, so this is incomplete. Check it on Accounts.</p>` : ""}
     ${future ? `<p class="lh-sub">Instalments and PayLater on Plan still to come: <b>${rm(future)}</b>. Not in what's owed until each one is billed.</p>` : ""}` : `<p class="lh-sub">Add one to follow its statement and rebate.</p>`}

@@ -13,21 +13,26 @@ const BILLS = 3;     // unpaid bills shown before "All bills"
 const HOLD_DAYS = 3; // "hold big payments" shows this close to the statement date
 let ctx, forecastOpen = false;
 
+// Two mounts (the desktop frame's stacks): #ledgerMonth = what needs you (unsent items, the guide, what's left, Add
+// spending, the next bills; the recent items follow as #ledgerList), #ledgerMonthSide = the plan against cash, the
+// payday forecast, rebates and review. Under 960 px the side simply follows the main one.
 export function initMonth(c) {
   ctx = c;
-  const host = $("ledgerMonth");
-  host.addEventListener("click", (ev) => {
-    const b = ev.target.closest("button"); if (!b) return;
-    if (b.dataset.lp) planClick(b);
-    else ctx.guideClick?.(b);
-  });
-  host.addEventListener("toggle", (ev) => { if (ev.target.id === "lmForecast") forecastOpen = ev.target.open; }, true);
+  for (const host of [$("ledgerMonth"), $("ledgerMonthSide")]) {
+    host.addEventListener("click", (ev) => {
+      const b = ev.target.closest("button"); if (!b) return;
+      if (b.dataset.lp) planClick(b);
+      else ctx.guideClick?.(b);
+    });
+    host.addEventListener("toggle", (ev) => { if (ev.target.id === "lmForecast") forecastOpen = ev.target.open; }, true);
+  }
 }
 
 export function renderMonth() {
-  const host = $("ledgerMonth"); if (!host || !ctx.people().length) return;
+  const host = $("ledgerMonth"), side = $("ledgerMonthSide"); if (!host || !ctx.people().length) return;
   const v = monthView(), add = ctx.accounts().length ? `<button type="button" class="primary lm-add" data-lgadd aria-haspopup="dialog">${ico("plus")} Add spending</button>` : "";
-  host.innerHTML = `${ctx.outbox()}${ctx.guideCard?.() ?? ""}<div class="lm-lead">${v ? hero(v) : noPlan()}${add}</div>${review()}${cash(v)}${bills(billsView())}${rebates()}`;
+  host.innerHTML = `${ctx.outbox()}${ctx.guideCard?.() ?? ""}<div class="lm-lead">${v ? hero(v) : noPlan()}${add}</div>${bills(billsView())}`;
+  side.innerHTML = `${cash(v)}${v ? forecast(v) : ""}${rebates()}${review()}`;
 }
 
 // Quick review: what's left to answer (Later counted too); hidden only when both are 0 (Ledger-Complete, inbox.js).
@@ -54,25 +59,30 @@ function cash(v) {
   </section>`;
 }
 function hero(v) {
-  const over = v.freeSen < 0, days = `${v.daysLeft} ${v.daysLeft === 1 ? "day" : "days"} left`;
-  return `<section class="lhero" aria-labelledby="lmTitle">
-    <p class="lh-top"><span>${esc(v.label)}</span><span>${days}</span></p>
-    <h2 id="lmTitle">${over ? "Over your income by" : "Can still spend"}${v.estimate ? ", estimate" : ""}</h2>
+  const over = v.freeSen < 0, days = `${v.daysLeft} ${v.daysLeft === 1 ? "day" : "days"}`;
+  return `<section class="lhero lart" data-art="month" aria-labelledby="lmTitle">
+    <h2 id="lmTitle">${ico("wallet")} ${over ? "Over your income by" : "Can still spend"}${v.estimate ? ", estimate" : ""} · ${esc(v.label)}</h2>
     <p class="lh-big${over ? " over" : ""}">${rm(Math.abs(v.freeSen))}</p>
-    <p class="lh-sub">${over ? "" : `<b>${rm(v.perDaySen)}</b> a day. `}${v.estimate ? esc(v.estimate) : v.bills.length ? "This month's bills are already taken out." : `<a href="#ledger/plan">Add your bills</a> so they're taken out too.`}</p>
-    ${forecast(v)}
+    <dl class="lh-stats">${over ? "" : `<div><dt>Per day</dt><dd>${rm(v.perDaySen)}</dd></div>`}<div><dt>Until payday</dt><dd>${days}</dd></div></dl>
+    <p class="lh-sub">${v.estimate ? esc(v.estimate) : v.bills.length ? "This month's bills are already taken out." : `<a href="#ledger/plan">Add your bills</a> so they're taken out too.`}</p>
   </section>`;
 }
+// Its own card now (beside what's left on a computer, under it on a phone); the sums are unchanged.
 function forecast(v) {
   const f = payForecast(v, ctx.today());
-  if (!f) return `<p class="lh-sub lh-fc">The payday forecast starts ${FORECAST_MIN_DAYS} days into the month.</p>`;
+  const open = `<section class="panel lm-card lm-fc" id="lmForecastCard" aria-labelledby="lmfTitle" data-title="Payday forecast"><h2 id="lmfTitle">Payday forecast</h2>`;
+  if (!f) return `${open}<p class="note">The payday forecast starts ${FORECAST_MIN_DAYS} days into the month.</p></section>`;
   const short = f.leftSen < 0;
-  return `<details class="lh-fc" id="lmForecast"${forecastOpen ? " open" : ""}>
-    <summary><span>Payday forecast<small>${short ? "Short by" : "Left on"} ${shortDate(v.to)}</small></span><b class="${short ? "over" : ""}">${rm(Math.abs(f.leftSen), { whole: true })}</b></summary>
-    <dl><div><dt>Can still spend now</dt><dd>${rm(v.freeSen, { whole: true })}</dd></div>
-      <div><dt>${f.ahead} more ${f.ahead === 1 ? "day" : "days"} at ${rm(f.paceSen, { whole: true })} a day</dt><dd>−${rm(f.paceSen * f.ahead, { whole: true })}</dd></div></dl>
-    <p>An estimate from what you've logged in the ${f.days} days so far. Card rebates aren't counted${realIncome().salaries.some((s) => s.expected) ? ", and a salary not logged yet uses last month's" : ""}.</p>
-  </details>`;
+  return `${open}
+    <p class="lm-fcbig"><small>${short ? "Short by" : "Left on"} ${shortDate(v.to)}</small><b class="${short ? "over" : ""}">${rm(Math.abs(f.leftSen))}</b></p>
+    <p class="note">Bills are already included in the plan.</p>
+    <details class="lh-fc" id="lmForecast"${forecastOpen ? " open" : ""}>
+      <summary><span>How it's calculated</span></summary>
+      <dl><div><dt>Can still spend now</dt><dd>${rm(v.freeSen, { whole: true })}</dd></div>
+        <div><dt>${f.ahead} more ${f.ahead === 1 ? "day" : "days"} at ${rm(f.paceSen, { whole: true })} a day</dt><dd>−${rm(f.paceSen * f.ahead, { whole: true })}</dd></div></dl>
+      <p>An estimate from what you've logged in the ${f.days} days so far. Card rebates aren't counted${realIncome().salaries.some((s) => s.expected) ? ", and a salary not logged yet uses last month's" : ""}.</p>
+    </details>
+  </section>`;
 }
 function noPlan() {
   if (!noPlanYet()) { // the plan is only "not there" once the database says so

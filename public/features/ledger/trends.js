@@ -19,7 +19,9 @@ const label = (s) => (s === "other" ? "Other" : SYSTEM_CATEGORIES.find((c) => c.
 /** A category's colour, the same everywhere in Ledger. */
 export const catColour = (cat) => colour(series(cat));
 
-let ctx, open = false, filt = { acct: "" };
+// Open from the start on a computer, where it sits in the side column with room to spare (ledger-desktop); folded on a
+// phone. Once someone opens or folds it, their choice stays for the session.
+let ctx, open = matchMedia("(min-width: 960px)").matches, filt = { acct: "" };
 
 export function initTrends(c) {
   ctx = c;

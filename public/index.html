@@ -713,36 +713,57 @@ try {
   <nav class="mtabs" id="ledgerTabs" aria-label="Ledger pages" hidden></nav>
   <div class="view" id="ledger" data-page="month" hidden>
     <div class="ins-host" id="ledgerInsight" data-on="month"></div>
-    <section class="panel ladd" id="ledgerAdd" data-on="month cards" aria-labelledby="ledgerAddTitle" data-title="Card or wallet" hidden></section>
-    <div class="lstack" id="ledgerMonth" data-on="month"></div>
-    <div class="lstack" id="ledgerSpending" data-on="spending"></div>
-    <div class="lstack" id="ledgerAccounts" data-on="accounts"></div>
+    <!-- Desktop frame (ledger-desktop handoff, 23 Dec 2026): each tab is one .lgrid of two independent stacks, main (.lmain)
+         and side (.lcol-side); under 960 px they read as one column. Parts inside keep their data-on; styles.css filters them. -->
+    <div class="lgrid" id="ledgerBoard" data-on="month spending">
+      <div class="lcol-main">
+        <div class="lstack" id="ledgerMonth" data-on="month"></div>
+        <div class="lstack" id="ledgerSpending" data-on="spending"></div>
+        <section class="panel lbreak" id="ledgerBreak" data-on="spending" aria-label="Where it went" data-title="Where it went"></section>
+        <section class="panel lrecent" id="ledgerList" data-on="month spending" aria-label="Spending" data-title="Items" hidden></section>
+      </div>
+      <div class="lcol-side">
+        <div class="lstack" id="ledgerMonthSide" data-on="month"></div>
+        <section class="panel ltrends" id="ledgerTrends" data-on="spending" aria-labelledby="ltTitle" data-title="Six-month trend"></section>
+        <nav class="llinks" id="ledgerSpendMore" data-on="spending" aria-label="More from Spending">
+          <a href="#ledger/spend/all"><span><b>Search every month</b><small>Any shop or item, all the way back</small></span><span aria-hidden="true">›</span></a>
+          <a href="#ledger/fuel"><span><b>Fuel</b><small>Routine or trips, each vehicle, every fill</small></span><span aria-hidden="true">›</span></a>
+          <button type="button" data-shops><span><b>Shops</b><small>Prices and visits, one shop at a time</small></span><span aria-hidden="true">›</span></button>
+        </nav>
+        <nav class="llinks" id="ledgerHelp" data-on="month" aria-label="Ledger help">
+          <a href="#ledger/guide"><span><b>Start using Ledger</b><small>The step-by-step guide, any time</small></span><span aria-hidden="true">›</span></a>
+        </nav>
+      </div>
+    </div>
+    <div class="lstack lgrid" id="ledgerAccounts" data-on="accounts"></div>
+    <div class="lgrid" id="ledgerCardsBoard" data-on="cards">
+      <div class="lcol-main">
+        <section class="panel ladd" id="ledgerAdd" data-on="cards" aria-labelledby="ledgerAddTitle" data-title="Card or wallet" hidden></section>
+        <section class="panel lrules" id="ledgerRules" data-on="cards" aria-labelledby="lrTitle" data-title="Rebate rules" hidden></section>
+        <div class="lcards" id="ledgerCards" data-on="cards"></div>
+      </div>
+      <section class="panel limport" id="ledgerImport" data-on="cards" aria-labelledby="liTitle" data-title="Import statement" hidden></section>
+      <div class="lcol-side"><div class="lstack" id="ledgerCardsSide" data-on="cards"></div></div>
+    </div>
+    <div class="lgrid" id="ledgerPlan" data-on="plan">
+      <div class="lcol-main">
+        <div class="lstack" id="lpSumHost"></div>
+        <section class="panel lalloc" id="ledgerAlloc" data-on="plan" aria-labelledby="lalTitle" data-title="Instalments and allocations" hidden></section>
+      </div>
+      <div class="lcol-side">
+        <div class="lstack" id="lpBillsHost"></div>
+        <section class="panel lincome" id="ledgerIncome" data-on="plan" aria-labelledby="lnTitle" data-title="Income"></section>
+        <nav class="llinks" id="ledgerPlanMore" data-on="plan" aria-label="More from Plan">
+          <a href="#ledger/analytics"><span><b>The year ahead</b><small>The next 12 months, and when you're debt-free</small></span><span aria-hidden="true">›</span></a>
+          <a href="#ledger/tax"><span><b>Income Tax</b><small>EA totals, payslips and reliefs for each of you</small></span><span aria-hidden="true">›</span></a>
+        </nav>
+      </div>
+    </div>
     <div class="lstack" id="ledgerInbox" data-on="inbox"></div>
     <div class="lstack" id="ledgerReview" data-on="review"></div>
     <div class="lstack" id="ledgerGuide" data-on="guide"></div>
     <div class="lstack" id="ledgerGoals" data-on="goals"></div>
     <div class="lstack" id="ledgerMonthReview" data-on="monthreview"></div>
-    <section class="panel lbreak" id="ledgerBreak" data-on="spending" aria-label="Where it went" data-title="Where it went"></section>
-    <section class="panel limport" id="ledgerImport" data-on="cards" aria-labelledby="liTitle" data-title="Import statement" hidden></section>
-    <section class="panel lrules" id="ledgerRules" data-on="cards" aria-labelledby="lrTitle" data-title="Rebate rules" hidden></section>
-    <div class="lcards" id="ledgerCards" data-on="cards"></div>
-    <div class="lplan" id="ledgerPlan" data-on="plan"></div>
-    <section class="panel lincome" id="ledgerIncome" data-on="plan" aria-labelledby="lnTitle" data-title="Income"></section>
-    <section class="panel lalloc" id="ledgerAlloc" data-on="plan" aria-labelledby="lalTitle" data-title="Instalments and allocations" hidden></section>
-    <nav class="llinks" id="ledgerPlanMore" data-on="plan" aria-label="More from Plan">
-      <a href="#ledger/analytics"><span><b>The year ahead</b><small>The next 12 months, and when you're debt-free</small></span><span aria-hidden="true">›</span></a>
-      <a href="#ledger/tax"><span><b>Income Tax</b><small>EA totals, payslips and reliefs for each of you</small></span><span aria-hidden="true">›</span></a>
-    </nav>
-    <section class="panel lrecent" id="ledgerList" data-on="month spending" aria-label="Spending" data-title="Items" hidden></section>
-    <section class="panel ltrends" id="ledgerTrends" data-on="spending" aria-labelledby="ltTitle" data-title="Six-month trend"></section>
-    <nav class="llinks" id="ledgerSpendMore" data-on="spending" aria-label="More from Spending">
-      <a href="#ledger/spend/all"><span><b>Search every month</b><small>Any shop or item, all the way back</small></span><span aria-hidden="true">›</span></a>
-      <a href="#ledger/fuel"><span><b>Fuel</b><small>Routine or trips, each vehicle, every fill</small></span><span aria-hidden="true">›</span></a>
-      <button type="button" data-shops><span><b>Shops</b><small>Prices and visits, one shop at a time</small></span><span aria-hidden="true">›</span></button>
-    </nav>
-    <nav class="llinks" id="ledgerHelp" data-on="month accounts" aria-label="Ledger help">
-      <a href="#ledger/guide"><span><b>Start using Ledger</b><small>The step-by-step guide, any time</small></span><span aria-hidden="true">›</span></a>
-    </nav>
     <section class="panel lanalytics" id="ledgerAnalytics" aria-labelledby="laTitle" data-title="The year ahead"></section>
     <section class="panel lfuel" id="ledgerFuel" aria-labelledby="fuTitle" data-title="Fuel"></section>
     <section class="panel ltax" id="ledgerTax" aria-labelledby="ledgerTaxTitle"></section>

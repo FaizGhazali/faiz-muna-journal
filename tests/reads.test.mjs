@@ -58,7 +58,7 @@ async function start() {
   plan.stopPlanReads(); reads.beginReads();
   // initPlan() wires a page; here only what the sums need.
   const host = { addEventListener() {} }, was = document.getElementById;
-  document.getElementById = (id) => (id === "ledgerPlan" ? host : null);
+  document.getElementById = (id) => (["lpSumHost", "lpBillsHost"].includes(id) ? host : null); // plan.js's two mounts
   plan.initPlan({ db: () => null, txns: () => txns, incomes: () => incomes, today: () => DAY, people: () => [], planChanged: () => heard.redraws++, readsChanged() {}, billsChanged() {} });
   document.getElementById = was;
   plan.planSubs(null);

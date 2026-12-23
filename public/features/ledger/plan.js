@@ -56,10 +56,16 @@ export const undoPayBill = (id, month) => ctx.commit(() => deleteDoc(doc(ctx.db(
 
 export function initPlan(c) {
   ctx = c;
-  const host = $("ledgerPlan");
-  host.addEventListener("click", (ev) => { const b = ev.target.closest("button"); if (b) click(b); });
-  host.addEventListener("input", (ev) => { if (ev.target.closest("[data-form]")) ev.target.closest("[data-form]").dataset.dirty = "1"; if (ev.target.dataset.pct != null) paintSum(); });
+  // Two mounts of its own inside #ledgerPlan (the desktop frame): the summary (main stack) and the bills (side stack).
+  // Income and allocations sit beside them with their own listeners, so nothing here reaches into their forms.
+  for (const host of mounts()) {
+    host.addEventListener("click", (ev) => { const b = ev.target.closest("button"); if (b) click(b); });
+    host.addEventListener("input", (ev) => { if (ev.target.closest("[data-form]")) ev.target.closest("[data-form]").dataset.dirty = "1"; if (ev.target.dataset.pct != null) paintSum(); });
+  }
 }
+const OWN = ":is(#lpSumHost, #lpBillsHost)";
+const mounts = () => [$("lpSumHost"), $("lpBillsHost")];
+const mine = (sel) => document.querySelector(`${OWN} ${sel}`);
 // Live data: returns the unsubscribe functions for ledgerui's list.
 // With metadata changes, so Today can tell this phone's copy from the server's answer, and a paid tick still on its way
 // (pending) from a confirmed one, and what's left is only an estimate until all of it is confirmed (reads.js).
@@ -101,16 +107,16 @@ function showReview() {
   if (Date.now() - review.at > 60000) { review = null; return; }
   if (todayBills().state === "pending") return; // the plan and bills arrive: this runs again then
   const { bill, month } = review; review = null;
-  const c = commitments.find((x) => x.id === bill), host = $("ledgerPlan");
+  const c = commitments.find((x) => x.id === bill);
   // Someone is typing in the plan or a bill form: their typing wins; say where the bill is instead of redrawing.
-  if (host?.querySelector("[data-form][data-dirty]")) { toast(`Finish or cancel what you're typing first. ${c ? `${c.name} is in Bills this month.` : ""}`); return; }
+  if (mine("[data-form][data-dirty]")) { toast(`Finish or cancel what you're typing first. ${c ? `${c.name} is in Bills this month.` : ""}`); return; }
   const m = monthOf(ctx.today(), payOf(plan));
   if (!c) billMsg = "That bill isn't in Ledger any more.";
   else if (m !== month) billMsg = `It's a new pay month now. Check ${c.name} for ${monthName(m)} below.`;
   else if (paid[paidKey(bill, m)] && !paid[paidKey(bill, m)].pending) billMsg = `${c.name} is already marked paid for ${monthName(m)}.`;
   else billMsg = `${c.name}: ${rm(c.amountSen)}. Tap Paid once it's paid. This only ticks the bill; it doesn't move money or add an expense.`;
   editing = null; manage = false;
-  const card = host?.querySelector('[data-card="bills"]');
+  const card = mine('[data-card="bills"]');
   if (card) unfold(card);
   renderPlan();
   requestAnimationFrame(() => {
@@ -137,13 +143,23 @@ export const noPlanYet = () => !plan && readState("plan") === "ready";
 
 export function renderPlan() {
   ctx.monthChanged?.(); // This month shows the same bills and numbers
-  const host = $("ledgerPlan"); if (!host || !ctx.people().length) return;
+  const [sumHost, billsHost] = mounts(); if (!sumHost || !ctx.people().length) return;
   // A form someone has started typing in isn't redrawn by the other phone's changes.
-  if (host.querySelector("[data-form][data-dirty]")) return;
+  if (mine("[data-form][data-dirty]")) return;
   const v = monthView(), b = billsView(), sumForm = noPlanYet() || editing === "plan";
-  host.innerHTML = `
-    <section class="panel lpsum" data-card="sum" data-title="Money plan" aria-labelledby="lpTitle">${sumForm ? planForm() : v ? summary(v) : `<h2 id="lpTitle">Where it goes</h2>${waitingHtml(plan ? moneyState() : readState("plan"), "Your plan and spending")}`}</section>
-    ${plan ? `<section class="panel lpbills" data-card="bills" data-title="Bills this month" aria-labelledby="lpbTitle">${b ? bills(b) : `<h2 id="lpbTitle">Bills this month</h2>${waitingHtml(billsState(), "Your bills")}`}</section>` : ""}`;
+  sumHost.innerHTML = `${v && !sumForm ? hero(v) : ""}
+    <section class="panel lpsum" data-card="sum" data-title="Money plan" aria-labelledby="lpTitle">${sumForm ? planForm() : v ? summary(v) : `<h2 id="lpTitle">Where it goes</h2>${waitingHtml(plan ? moneyState() : readState("plan"), "Your plan and spending")}`}</section>`;
+  billsHost.innerHTML = plan ? `<section class="panel lpbills" data-card="bills" data-title="Bills this month" aria-labelledby="lpbTitle">${b ? bills(b) : `<h2 id="lpbTitle">Bills this month</h2>${waitingHtml(billsState(), "Your bills")}`}</section>` : "";
+}
+// The month's income at a glance (the desktop hero, with its picture): income, bills and day-to-day spending, the same
+// planView() numbers the summary uses.
+function hero(v) {
+  return `<section class="lhero lart" data-art="plan" aria-labelledby="lpHeroTitle">
+    <h2 id="lpHeroTitle">${ico("pie")} ${realIncome().fromPlan ? "Income in your plan" : "Household income"} · ${esc(v.label)}</h2>
+    <p class="lh-big">${rm(v.incomeSen)}</p>
+    <dl class="lh-stats"><div><dt>Bills</dt><dd>${rm(v.committedSen)}</dd></div><div><dt>Day-to-day spending</dt><dd>${rm(v.spentSen)}</dd></div></dl>
+    ${v.estimate ? `<p class="lh-sub" role="status">${esc(v.estimate)}</p>` : ""}
+  </section>`;
 }
 
 // What's left to spend this pay month and per day (the money plan's own numbers), for Today. Null until it's known;
@@ -227,7 +243,7 @@ function planForm() {
     <p class="msg" aria-live="polite">${esc(sumMsg)}</p>
   </div>`;
 }
-const pctInputs = () => [...document.querySelectorAll("#ledgerPlan [data-pct]")];
+const pctInputs = () => [...document.querySelectorAll(`${OWN} [data-pct]`)];
 function paintSum() {
   const el = $("lpSum"); if (!el) return;
   const sum = pctInputs().reduce((s, i) => s + (Number(i.value) || 0), 0);
@@ -236,9 +252,9 @@ function paintSum() {
 }
 async function savePlan() {
   const bs = bucketsOf(plan);
-  const buckets = bs.map((b, i) => ({ id: b.id, name: document.querySelector(`#ledgerPlan [data-name="${i}"]`).value, pct: Number(document.querySelector(`#ledgerPlan [data-pct="${i}"]`).value), ...(b.about ? { about: b.about } : {}) }));
+  const buckets = bs.map((b, i) => ({ id: b.id, name: mine(`[data-name="${i}"]`).value, pct: Number(mine(`[data-pct="${i}"]`).value), ...(b.about ? { about: b.about } : {}) }));
   const r = checkPlan({ incomeSen: toSen($("lpIncome").value), payDay: Number($("lpPayDay").value || DEFAULT_PAY_DAY), buckets });
-  if (!r.ok) { sumMsg = r.error; document.querySelector("#ledgerPlan .lpsum .msg").textContent = r.error; return; }
+  if (!r.ok) { sumMsg = r.error; mine(".lpsum .msg").textContent = r.error; return; }
   const now = Date.now();
   editing = null; sumMsg = ""; clearDirty();
   // merge: the plan doc also holds shopBuckets (shops moved by hand on the spending page); a plain set wiped them.
@@ -379,7 +395,7 @@ export function billEntry(p, c) {
 
 // ---------- events ----------
 // Also called by This month for its bill rows (Paid).
-export const planClick = (b) => click(b);
+export const planClick = (b) => { click(b); if (b.dataset.lp === "edit-plan") document.getElementById("lpIncome")?.focus({ preventScroll: true }); };
 function click(b) {
   const a = b.dataset.lp, id = b.dataset.id;
   if (!a) return;
@@ -389,12 +405,12 @@ function click(b) {
   if (a === "cancel") {
     const was = editing?.startsWith("bill:") && editing.slice(5);
     editing = null; clearDirty(); renderPlan();
-    if (was) document.querySelector(`#ledgerPlan [data-bill="${was}"]`)?.scrollIntoView({ block: "nearest" }); // back where it was
+    if (was) mine(`[data-bill="${was}"]`)?.scrollIntoView({ block: "nearest" }); // back where it was
   }
   if (a === "new-bill") { editing = "bill:new"; manage = false; billMsg = ""; clearDirty(); renderPlan(); $("lpbName")?.focus(); }
   if (a === "edit-bill") {
     editing = `bill:${id}`; billMsg = ""; clearDirty(); renderPlan();
-    const f = document.querySelector('#ledgerPlan [data-form="bill"]');
+    const f = mine('[data-form="bill"]');
     f?.scrollIntoView({ block: "nearest", behavior: "smooth" }); $("lpbName")?.focus({ preventScroll: true });
   }
   if (a === "manage") { manage = !manage; editing = null; clearDirty(); renderPlan(); }
@@ -404,4 +420,4 @@ function click(b) {
   if (a === "unpay") unpay(id);
   if (a === "docs") { const p = paid[paidKey(id, monthOf(ctx.today(), payOf(plan)))], c = commitments.find((x) => x.id === id); if (p && c) openDocs(billEntry(p, c)); }
 }
-const clearDirty = () => document.querySelectorAll("#ledgerPlan [data-form]").forEach((f) => delete f.dataset.dirty);
+const clearDirty = () => document.querySelectorAll(`${OWN} [data-form]`).forEach((f) => delete f.dataset.dirty);
