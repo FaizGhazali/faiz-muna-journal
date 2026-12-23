@@ -107,14 +107,14 @@ function cardBody(a, data) {
       <div class="lcb-missing"><button type="button" class="lcb-import" data-upload-card="${esc(a.id)}" aria-label="Upload a PDF or CSV statement for ${esc(a.name)}">${ico("upload")} Upload PDF or CSV</button>${goBtn(a, "Compare with bank")}</div>`;
   }
   const left = c.stmtLeftSen > 0;
-  const badge = c.estimate ? '<span class="lcb-badge">Estimated</span>' : "";
+  const badge = c.estimate || c.last.rebateSen ? '<span class="lcb-badge">Estimated</span>' : "";
   const figure = left ? `<p class="lcb-amt">${amt(c.stmtLeftSen)}</p>`
-    : `<p class="lcb-settled">${c.estimate ? "Nothing left to pay" : `${ico("ok")} Statement settled`}</p>`;
+    : `<p class="lcb-settled">${c.estimate || c.last.rebateSen ? "No payment estimated" : `${ico("ok")} Statement settled`}</p>`;
   const lines = h.statementLines(c).map((r) => `<div${r.sum ? ' class="lcb-sum"' : ""}><dt>${r.label}</dt><dd>${rm(r.sen)}</dd></div>`).join("");
   return `${identity(a, true)}
-    <div class="lcb-summary"><div><p class="lcb-cap">Full payment remaining ${badge}</p>${figure}</div>
+    <div class="lcb-summary"><div><p class="lcb-cap">Left to pay ${badge}</p>${figure}</div>
       ${left ? `<div class="lcb-due"><p class="lcb-cap">Due date</p><p class="lcb-dueday">${ico("calendar")}${shortDate(c.due)}</p></div>` : ""}</div>
-    <p class="lcb-hint">Check the statement and posted payments with your bank. Cashback and refunds reduce outstanding separately.</p>
+    <p class="lcb-hint">Confirm the amount with your bank before paying. This estimate accounts for posted cashback.</p>
     <div class="lcb-acts"><details data-row="${esc(a.id)}"${st.open.has(a.id) ? " open" : ""}><summary>Breakdown ${ico("down")}</summary>
       <div class="lcb-lines"><dl>${lines}</dl>${c.estimate ? `<p class="lcb-hint">${h.ESTIMATE_NOTE}</p>` : ""}${c.lastImport ? `<p class="lcb-hint">Last import ${h.lastImportDate(c)}</p>` : ""}</div></details>
       ${goBtn(a, "Compare with bank")}</div>`;

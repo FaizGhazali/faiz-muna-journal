@@ -466,10 +466,12 @@ export function safeToPay(program, balanceSen) {
   return t.minSen === 0 ? balanceSen : Math.max(0, balanceSen - t.minSen);
 }
 
-// Full-statement payment target. Later cashback and refunds reduce the account
-// balance and flow into the next cycle. Only repayments reduce this target.
+// Estimate the payment after posted cashback and repayments. Net refunds can
+// also reduce it. Any excess credit stays in the new cycle exactly once.
 export function owedPrev(prevSen, txns) {
-  return Math.max(0, txns.reduce((left, t) => t.type === "payment" && t.amountSen < 0 ? left + t.amountSen : left, prevSen));
+  const off = (t) => t.type === "payment" || t.type === "rebate_credit";
+  const sum = (list) => list.reduce((s, t) => s + t.amountSen, 0);
+  return Math.max(0, prevSen + sum(txns.filter(off)) + Math.min(0, sum(txns.filter((t) => !off(t)))));
 }
 
 // The statement balance to expect: what's posted so far, with the last statement paid off on time.

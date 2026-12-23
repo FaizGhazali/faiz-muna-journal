@@ -18,19 +18,22 @@ const txns = parseCimbCsv(csv).rows.map((t, i) => ({ ...t, account: card.id, id:
 const statement = { account: card.id, statement: "2026-12-20", balanceSen: 65000, due: "2027-01-11" };
 const cycles = { "test_2026-12-20": statement };
 
-test("posted cashback lowers outstanding and the tier projection, even before full repayment", () => {
-  const a = { ...card, program: "rules" };
+test("cashback reduces the previous statement once and new purchases drive progress", () => {
+  const a = { ...card, program: "rules", openingDate: statement.statement, openingSen: 347513 };
   const rows = [2870, 895, -1700, -5000].map((amountSen, id) => ({
     id: String(id), account: a.id, date: "2026-12-20", posted: "2026-12-21",
     type: amountSen < 0 ? "rebate_credit" : "purchase", cat: "groceries", amountSen,
   }));
-  for (const paid of [0, 58300, 65000]) {
-    const data = { day, cycles, programs: [{ ...CIMB_PETRONAS, id: a.program }],
-      txns: [...rows, { ...rows[0], id: "payment", type: "payment", amountSen: -paid }] };
-    const d = cardDebt(a, data), v = cycleView(a, data);
-    assert.deepEqual([d.stmtLeftSen, d.totalSen, d.unbilledSen], [65000 - paid, 62065 - paid, -2935]);
-    assert.deepEqual([v.owedSen, v.balanceSen, v.next.needSen], [d.stmtLeftSen, -2935, 52935]);
-    assert.equal(reviewStatement(a, data, "2027-01-20").result.qualifierSen, -2935);
+  for (const bills of [{}, { "test_2026-12-20": { ...statement, balanceSen: a.openingSen } }]) {
+    for (const paid of [0, 10000, 340813, 347513]) {
+      const data = { day, cycles: bills, programs: [{ ...CIMB_PETRONAS, id: a.program }],
+        txns: [...rows, { ...rows[0], id: "payment", type: "payment", amountSen: -paid }] };
+      const d = cardDebt(a, data), v = cycleView(a, data);
+      const left = Math.max(0, 340813 - paid), forecast = paid > 340813 ? -2935 : 3765;
+      assert.deepEqual([d.stmtLeftSen, d.totalSen, d.unbilledSen], [left, 344578 - paid, forecast]);
+      assert.deepEqual([v.owedSen, v.balanceSen, v.next.needSen], [left, forecast, 50000 - forecast]);
+      assert.equal(reviewStatement(a, data, "2027-01-20").result.qualifierSen, forecast);
+    }
   }
 });
 
@@ -68,16 +71,16 @@ test("a balance captured between two payments includes the first payment once", 
   const earlier = { ...statement, statement: "2026-11-20", balanceSen: 5000 };
   for (const bill of [statement, earlier]) {
     const d = cardDebt(a, { day, txns, cycles: { ["test_" + bill.statement]: bill } });
-    assert.deepEqual([d.last.paidSen, d.stmtLeftSen, d.totalSen], [15000, 50000, 51000]);
+    assert.deepEqual([d.last.paidSen, d.stmtLeftSen, d.totalSen], [15000, 49000, 51000]);
     assert.equal(d.estimate, bill === earlier);
   }
 });
 
-test("CSV repayments reduce the full payment target and rebates reduce net unbilled activity", () => {
+test("CSV partial payments and rebates reduce the estimate separately from unbilled spending", () => {
   const d = cardDebt(card, { day, txns });
   assert.ok(d.estimate);
   assert.deepEqual([d.last.sen, d.last.paidSen, d.last.rebateSen, d.stmtLeftSen, d.unbilledSen, d.totalSen],
-    [60000, 15000, 1000, 45000, 1000, 46000]);
+    [60000, 15000, 1000, 44000, 2000, 46000]);
   assert.equal(cardDebt(card, { day: "2026-12-23", txns }).last.paidSen, 10000);
 });
 
@@ -87,14 +90,14 @@ test("imported closing balance replaces an old or unknown starting balance and c
     const transfers = [{ to: card.id, txn: "3", amountSen: 10000, date: "2026-12-22" }];
     const d = cardDebt(a, { day, txns, transfers, cycles });
     assert.equal(d.estimate, false);
-    assert.deepEqual([d.last.sen, d.last.paidSen, d.stmtLeftSen, d.totalSen, d.due], [65000, 15000, 50000, 51000, statement.due]);
+    assert.deepEqual([d.last.sen, d.last.paidSen, d.stmtLeftSen, d.totalSen, d.due], [65000, 15000, 49000, 51000, statement.due]);
   }
 });
 
 test("a new cycle rolls a starting balance forward, and overpayment never makes the bill negative", () => {
   const a = { ...card, balance: { date: "2026-12-01", sen: 5000, stmtLeftSen: 0 } };
   const d = cardDebt(a, { day, txns });
-  assert.deepEqual([d.last.sen, d.stmtLeftSen, d.estimate], [65000, 50000, true]);
+  assert.deepEqual([d.last.sen, d.stmtLeftSen, d.estimate], [65000, 49000, true]);
   const extra = { ...txns[4], id: "extra", amountSen: -52000 };
   const paid = cardDebt(a, { day, txns: [...txns, extra] });
   assert.deepEqual([paid.stmtLeftSen, paid.totalSen], [0, -1000]);

@@ -751,7 +751,7 @@ function renderCards() {
       ${last?.statement === v.last.statement ? `<p class="note llast">Last statement ${shortDate(last.statement)}: <b>${last.balanceSen == null ? "–" : rm(last.balanceSen)}</b>${lastReb ? ` · rebate <b>${rm(lastReb.totalSen)}</b> (${esc(lastReb.tierLabel)} tier)` : ""} ✓</p>` : ""}
       <button type="button" class="mini" data-lreview="${esc(a.id)}">View transactions &amp; cashback eligibility</button>
       ${statementSummary(cardDebt(a, Money.moneyData()))}<h3 class="lnexth">${v.program ? "Cashback progress" : "Next statement"} · ${shortDate(v.cycle.statement)}</h3>
-      <p class="note">Forecast after full payment of the previous statement · Next payment due ${shortDate(v.cycle.due)}</p>`;
+      <p class="note">New cycle assuming the previous statement is settled after credits · Next payment due ${shortDate(v.cycle.due)}</p>`;
     if (!v.program) return `${open}${head}
       <div class="stats"><div class="stat"><small>${v.balanceSen < 0 ? "In credit" : "Balance"}</small><b>${rm(Math.abs(v.balanceSen))}</b></div></div>
       <p class="note">To track cashback, open Rules and add this card’s rates and caps.</p>${historyHtml(a)}</section>`;
@@ -802,7 +802,7 @@ function cardsTop(cards, day) {
   return `<section class="lhero${cards.length ? " lart" : ""}" data-art="cards" aria-labelledby="lcaTitle">
     <h2 id="lcaTitle">${cards.length ? `${ico("card")} Total card balance` : "No credit card yet"}</h2>
     ${cards.length ? `<p class="lh-big">${rm(Math.abs(total))}${total < 0 ? " CR" : ""}</p>
-    <dl class="lh-stats"><div><dt>Full payment remaining</dt><dd>${incomplete ? "Check statements" : rm(left)}</dd></div><div><dt>Net unbilled</dt><dd>${rm(unbilled)}</dd></div></dl>
+    <dl class="lh-stats"><div><dt>Estimated left to pay</dt><dd>${incomplete ? "Check statements" : rm(left)}</dd></div><div><dt>Net unbilled</dt><dd>${rm(unbilled)}</dd></div></dl>
     ${debts.some(d => d.estimate) ? `<p class="lh-sub">Estimated from logged activity. Check your bank’s statement before paying.</p>` : ""}
     ${future ? `<p class="lh-sub lc-future">Future instalments &amp; PayLater<br><b>${rm(future)}</b> excluded from total</p>` : ""}
     ${unknown ? `<p class="lh-sub">Missing ${unknown} card balance${unknown === 1 ? "" : "s"}. Check Accounts.</p>` : ""}` : `<p class="lh-sub">Add a card to track payments and rebates.</p>`}
