@@ -214,19 +214,18 @@ function renderCardsSide() {
   if (!live().length) { host.innerHTML = ""; delete host.dataset.html; return; }
   const launcher = `<section class="panel lc-launch" aria-labelledby="lclTitle" data-title="Import statement">
     <div class="lhead"><h2 id="lclTitle">Import statement</h2></div>
-    <p class="note">Pick who it's from, then the card, then the file. ${ico("lock")} Files are read on this device.</p>
-    <button type="button" class="primary" data-limport="">${ico("upload")} Import statement</button></section>`;
+    <p class="note">${ico("lock")} Your file is read on this device.</p>
+    <button type="button" class="primary" data-limport="">${ico("upload")} Start import</button></section>`;
   let dates = "";
   if (cards.length && isKnown("txns", "cycles")) {
     const data = Money.moneyData(), day = today();
     const rows = upcomingDates(cards.map((a) => ({ id: a.id, name: a.name, debt: cardDebt(a, data) })), day);
-    const what = { due: "Payment due", statement: "Statement closes", nextDue: "Next payment due" };
-    const sub = (r) => r.kind === "due" ? `${rm(r.sen)} left to pay${r.overdue ? " · overdue" : ""}` : r.kind === "statement" ? "New spending stops counting here" : "For the coming statement";
+    const event = (r) => r.kind === "due" ? `${rm(r.sen)} ${r.overdue ? "overdue" : "due"}` : r.kind === "statement" ? "Statement closes" : "Next payment due";
     dates = `<section class="panel lc-dates" aria-labelledby="lcdTitle" data-title="Upcoming dates"><div class="lhead"><h2 id="lcdTitle">Upcoming dates</h2></div>
       ${rows.length ? `<ul class="lc-dlist">${rows.map((r) => {
         const d = new Date(`${r.date}T00:00:00`);
-        return `<li class="${r.overdue ? "over" : ""}"><span class="lc-day" aria-hidden="true"><b>${d.getDate()}</b><small>${d.toLocaleDateString("en-GB", { month: "short" })}</small></span>
-          <span><b>${what[r.kind]}${r.who ? ` · ${esc(r.who)}` : ""}</b><small>${shortDate(r.date)} · ${sub(r)}</small></span></li>`;
+        return `<li class="${r.overdue ? "over" : ""}"><time class="lc-day" datetime="${r.date}"><b>${d.getDate()}</b> <small>${d.toLocaleDateString("en-GB", { month: "short" })}</small></time>
+          <span><b>${event(r)}</b>${r.who ? `<small>${esc(r.who)}</small>` : ""}</span></li>`;
       }).join("")}</ul>` : `<p class="note">No dates coming up.</p>`}</section>`;
   }
   // The launcher hides itself while the import is open (styles.css); unchanged markup isn't rewritten, so the button the
@@ -738,20 +737,21 @@ const tierColor = (prog, i) => (i === 0 ? "var(--muted)" : i === prog.tiers.leng
 
 function renderCards() {
   const host = $("ledgerCards"), day = today();
-  const cards = live().filter((a) => a.type === "credit_card"), rest = live().filter((a) => a.type !== "credit_card");
+  const cards = live().filter((a) => a.type === "credit_card");
   if (!live().length) { host.innerHTML = ""; return; }
   if (!isKnown("txns", "cycles")) { host.innerHTML = `<section class="lhero" aria-labelledby="lcaTitle"><h2 id="lcaTitle">Your cards</h2>${waitingHtml(readState("txns", "cycles"), "Your statements and spending")}</section>`; return; }
-  host.innerHTML = cardsTop(cards, rest, day) + cards.map((a) => {
+  host.innerHTML = cardsTop(cards, day) + cards.map((a) => {
     const v = cycleView(a, { programs, cycles, txns, day });
     const last = Object.values(cycles).filter((c) => c.account === a.id && c.status === "closed").sort((x, y) => y.statement.localeCompare(x.statement))[0];
     const lastReb = last && rebates[last.id];
     const open = `<section class="panel lcard" id="lcard-${a.id}" data-card="card:${a.id}" data-title="${esc(a.name)}${v.program ? " rebate" : ""}">`;
     const head = `<div class="lhead"><h2>${esc(a.name)}</h2>${a.last4 ? `<span class="note">··${esc(a.last4)}</span>` : ""}<span class="lbtnrow"><button type="button" class="mini" data-lrules="${a.id}">${ico("sliders")} Rules</button><button type="button" class="mini" data-limport="${a.id}">${ico("file")} Import statement</button><button type="button" class="mini" data-lcheck="${a.id}">${ico("check")} Check balance</button></span></div>
-      <p class="lcycle">${shortDate(v.cycle.start)} – ${shortDate(v.cycle.statement)} · <b>${v.daysLeft === 0 ? "statement today" : `${v.daysLeft} ${v.daysLeft === 1 ? "day" : "days"} to statement`}</b> · due ${shortDate(v.cycle.due)}</p>
+      <p class="lcycle">${shortDate(v.cycle.start)} – ${shortDate(v.cycle.statement)}</p>
       ${last?.statement === v.last.statement ? `<p class="note llast">Last statement ${shortDate(last.statement)}: <b>${last.balanceSen == null ? "–" : rm(last.balanceSen)}</b>${lastReb ? ` · rebate <b>${rm(lastReb.totalSen)}</b> (${esc(lastReb.tierLabel)} tier)` : ""} ✓</p>` : ""}
-      ${statementSummary(cardDebt(a, Money.moneyData()))}<h3 class="lnexth">Next statement, ${shortDate(v.cycle.statement)}</h3>`;
+      ${statementSummary(cardDebt(a, Money.moneyData()))}<h3 class="lnexth">Next statement · ${shortDate(v.cycle.statement)}</h3>
+      <p class="note">Payment due ${shortDate(v.cycle.due)}</p>`;
     if (!v.program) return `${open}${head}
-      <div class="stats"><div class="stat"><small>${v.balanceSen < 0 ? "In credit" : "So far"}</small><b>${rm(Math.abs(v.balanceSen))}</b></div></div>
+      <div class="stats"><div class="stat"><small>${v.balanceSen < 0 ? "In credit" : "Balance"}</small><b>${rm(Math.abs(v.balanceSen))}</b></div></div>
       <p class="note">No rebate rules for this card yet. Tap Rules to add them.</p></section>`;
     const p = v.program, r = v.rebate, top = p.tiers.at(-1).minSen;
     const max = Math.max(top * 1.25, v.balanceSen * 1.05, 1), at = (sen) => Math.max(0, Math.min(100, (sen / max) * 100));
@@ -759,8 +759,8 @@ function renderCards() {
     const gs = withEligible(r.tier > 0 || !p.tiers[1] ? r : computeRebate(p, { txns: v.txns, balanceSen: p.tiers[1].minSen }));
     return `${open}${head}
       <div class="stats">
-        <div class="stat"><small>${v.balanceSen < 0 ? "In credit" : "So far"}</small><b>${rm(Math.abs(v.balanceSen), { whole: true })}</b><i>.${String(Math.abs(v.balanceSen) % 100).padStart(2, "0")}</i></div>
-        <div class="stat"><small>Rebate so far</small><b>${rm(r.totalSen, { whole: true })}</b></div>
+        <div class="stat"><small>${v.balanceSen < 0 ? "In credit" : "Balance"}</small><b>${rm(Math.abs(v.balanceSen), { whole: true })}</b><i>.${String(Math.abs(v.balanceSen) % 100).padStart(2, "0")}</i></div>
+        <div class="stat"><small>Estimated rebate</small><b>${rm(r.totalSen, { whole: true })}</b></div>
         <span class="pill" style="--c:${tierColor(p, r.tier)}">${r.tierLabel} tier</span>
       </div>
       <div class="lgauge" role="img" aria-label="Statement balance ${rm(v.balanceSen)}. Tiers start at ${p.tiers.slice(1).map((t) => rm(t.minSen, { whole: true })).join(" and ")}.">
@@ -782,27 +782,25 @@ function renderCards() {
   }).join("");
 }
 // What's owed on every credit card together (last statement still to pay + everything since), and adding another one.
-function cardsTop(cards, rest, day) {
+function cardsTop(cards, day) {
   // What each card owes: from its starting balance on Accounts when it has one, else from its statements (cardDebt does both,
   // the second exactly as before). A supplementary card shares its main card's balance, so it's never added twice.
-  const data = Money.moneyData(), views = cards.map((a) => ({ a, v: cycleView(a, { programs, cycles, txns, day }), d: cardDebt(a, data) }));
-  const total = views.reduce((n, { d }) => n + (d.known ? d.totalSen : 0), 0), due = views.filter(({ d }) => d.known && d.stmtLeftSen > 0);
-  const unknown = views.filter(({ d }) => !d.known).length, unbilled = views.reduce((n, { d }) => n + (d.known ? d.unbilledSen : 0), 0);
+  const data = Money.moneyData(), debts = cards.map((a) => cardDebt(a, data));
+  const total = debts.reduce((n, d) => n + (d.known ? d.totalSen : 0), 0), due = debts.filter((d) => d.known && d.stmtLeftSen > 0);
+  const unknown = debts.filter((d) => !d.known).length, unbilled = debts.reduce((n, d) => n + (d.known ? d.unbilledSen : 0), 0);
   const plan = planState(), m = plan.plan ? monthOf(day, payOf(plan.plan)) : null;
   // Instalments and PayLater on Plan still to come, apart from what's owed now. One tied to a loan account on Accounts is
   // that loan's balance already, so it's left out here.
   const asLoan = new Set(accounts.filter((a) => a.commitment && a.type !== "credit_card").map((a) => a.commitment));
   const future = m ? plan.commitments.filter((c) => c.bucket === "debt" && !asLoan.has(c.id)).map((c) => instalment(c, m, payOf(plan.plan), plan.paid)).filter((x) => x && !x.done).reduce((n, x) => n + x.futureSen, 0) : 0;
-  const left = due.reduce((n, { d }) => n + d.stmtLeftSen, 0);
+  const left = due.reduce((n, d) => n + d.stmtLeftSen, 0);
   return `<section class="lhero${cards.length ? " lart" : ""}" data-art="cards" aria-labelledby="lcaTitle">
-    <h2 id="lcaTitle">${cards.length ? `${ico("card")} On your credit cards now` : "No credit card yet"}</h2>
+    <h2 id="lcaTitle">${cards.length ? `${ico("card")} Total card balance` : "No credit card yet"}</h2>
     ${cards.length ? `<p class="lh-big">${rm(Math.abs(total))}${total < 0 ? " CR" : ""}</p>
-    <dl class="lh-stats"><div><dt>Left to pay</dt><dd>${rm(left)}</dd></div><div><dt>Unbilled</dt><dd>${rm(unbilled)}</dd></div></dl>
-    <p class="lh-sub">${due.length ? due.map(({ a, d }) => `<b>${rm(d.stmtLeftSen)}</b> left from the statement, due ${d.due ? shortDate(d.due) : ""}${cards.length > 1 ? ` (${esc(a.name)})` : ""}`).join(" · ") : "Nothing from the last statement left to pay."}${unbilled ? ` · <b>${rm(unbilled)}</b> not on a statement yet` : ""}</p>
-    ${unknown ? `<p class="lh-sub">${unknown} ${unknown === 1 ? "card's balance isn't" : "cards' balances aren't"} known yet, so this is incomplete. Check it on Accounts.</p>` : ""}
-    ${future ? `<p class="lh-sub">Instalments and PayLater on Plan still to come: <b>${rm(future)}</b>. Not in what's owed until each one is billed.</p>` : ""}` : `<p class="lh-sub">Add one to follow its statement and rebate.</p>`}
-    ${cards.length && readState("txns", "cycles") === "cache" ? `<p class="lh-sub" role="status">An estimate from this phone's copy, until the journal answers.</p>` : ""}
-    ${rest.filter(canPayWith).length ? `<p class="lh-sub">You also pay with ${rest.filter(canPayWith).map((a) => esc(a.name)).join(", ")}.</p>` : ""}
+    <dl class="lh-stats"><div><dt>Amount due</dt><dd>${rm(left)}</dd></div><div><dt>Unbilled</dt><dd>${rm(unbilled)}</dd></div></dl>
+    ${future ? `<p class="lh-sub lc-future">Future instalments &amp; PayLater<br><b>${rm(future)}</b> excluded from total</p>` : ""}
+    ${unknown ? `<p class="lh-sub">Missing ${unknown} card balance${unknown === 1 ? "" : "s"}. Check Accounts.</p>` : ""}` : `<p class="lh-sub">Add a card to track payments and rebates.</p>`}
+    ${cards.length && readState("txns", "cycles") === "cache" ? `<p class="lh-sub" role="status">Estimated from saved data.</p>` : ""}
     <div class="actions"><button type="button" class="primary" data-limport="">${ico("upload")} Import statement</button>${cardForm ? "" : `<button type="button" data-laddcard>${ico("plus")} Card or wallet</button>`}</div>
   </section>`;
 }

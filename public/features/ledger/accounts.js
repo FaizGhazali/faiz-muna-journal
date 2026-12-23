@@ -455,11 +455,12 @@ export function statementSummary(card, uploadId = "") {
   if (!l) return `<p class="note">Import a statement to see how much is left to pay.</p>${upload}`;
   const row = (r) => `<div class="lm-reb"><span>${r.label}</span><b>${rm(r.sen)}</b></div>`;
   const paid = `${rm(l.paidSen)} paid${l.fromDate ? " since " + shortDate(l.fromDate) : ""}`;
-  const status = card.stmtLeftSen ? `Left to pay by ${shortDate(card.due)}` : card.estimate ? "Nothing left to pay" : "✓ Statement settled";
+  const status = card.stmtLeftSen ? `Due ${shortDate(card.due)}` : card.estimate ? "Nothing due" : "✓ Statement settled";
+  const activity = [l.paidSen ? paid : "", l.rebateSen ? rm(l.rebateSen) + " cashback" : ""].filter(Boolean).join(" · ");
   return `<section class="lbill" aria-label="Statement payments">
     <p class="lbill-top"><small>${status}${card.estimate ? " · Estimated" : ""}</small>${card.stmtLeftSen ? `<b>${rm(card.stmtLeftSen)}</b>` : ""}</p>
-    ${card.stmtLeftSen ? `<p class="note">${paid}${l.rebateSen ? " · " + rm(l.rebateSen) + " cashback" : ""}</p>` : ""}
-    ${card.lastImport ? `<small class="note">Last import ${lastImportDate(card)}</small>` : ""}
+    ${card.stmtLeftSen && activity ? `<p class="note">${activity}</p>` : ""}
+    ${card.lastImport ? `<small class="note">Imported ${lastImportDate(card)}</small>` : ""}
     ${upload}
     <details class="lac-breakdown"><summary>View breakdown</summary>
       ${statementLines(card).map(row).join("")}

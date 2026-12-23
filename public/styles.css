@@ -4487,6 +4487,9 @@ a.mo-wday:hover { background: var(--accent-soft) } .mo-wday.is-today b { text-de
 .lh-stats dt { font-size: 13px; color: rgba(255, 250, 247, .8) }
 .lh-stats dd { margin: 0; font: 650 19px/1.25 var(--body); color: #fff; font-variant-numeric: tabular-nums }
 
+.lhero.lart .lc-future { margin-top: 10px; max-width: 32ch }
+.lhero.lart .lc-future b { display: inline-block; color: #fff }
+
 /* This month's forecast card, Spending's comparison line, Cards' side, Accounts' list */
 .lm-fcbig { display: grid; gap: 2px; margin: 0 } .lm-fcbig small { font-size: 13px; color: var(--muted) }
 .lm-fcbig b { font: 550 32px/1.15 var(--display); letter-spacing: -.02em; font-variant-numeric: tabular-nums }
@@ -4500,7 +4503,7 @@ a.mo-wday:hover { background: var(--accent-soft) } .mo-wday.is-today b { text-de
 .lc-dlist li { display: grid; grid-template-columns: 48px minmax(0, 1fr); align-items: center; gap: 14px; padding: 12px 0; border-top: 1px solid var(--line) }
 .lc-dlist li:first-child { border-top: 0 }
 .lc-dlist li > span:last-child { display: grid; gap: 2px; font-size: 15px } .lc-dlist small { font-size: 13px; color: var(--muted) }
-.lc-dlist li.over small { color: var(--obese) }
+.lc-dlist li.over b { color: var(--obese) }
 .lc-day { display: grid; place-items: center; width: 48px; height: 52px; border-radius: 12px; background: var(--chapter-soft); line-height: 1.1 }
 .lc-day b { font-size: 19px; font-variant-numeric: tabular-nums } .lc-day small { font-size: 11px; font-weight: 700; text-transform: uppercase; color: var(--chapter-ink) }
 .lac-list > .lhead { justify-content: space-between; align-items: center; gap: 10px 16px }
