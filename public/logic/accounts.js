@@ -18,8 +18,8 @@
 //
 // Money is whole sen. For an asset (bank, cash, wallet, investment) + means more money; for a debt (card, loan) + means
 // more owed. Spending, income and transfers are never mixed: a transfer moves money between your own accounts only.
-import { addDays, dayNum } from "../core/util.js";
-import { cycleView, cycleDate, cycleOf, prevStatement } from "./ledger.js";
+import { addDays, dayNum, iso } from "../core/util.js";
+import { cycleView, cycleDate, cycleOf, prevStatement, lastStatement } from "./ledger.js";
 
 export const KINDS = {
   bank: { name: "Bank account", group: "bank", role: "liquid" },
@@ -187,6 +187,15 @@ export function cardDebt(a, { programs = [], cycles = {}, txns = [], transfers =
     basis: "statements", estimate: !v.last.real, last: v.last };
 }
 
+/** Like for like for a balance check: Ledger's balance on `date`, from today's balance `todaySen` with the movements after
+ *  that day taken back out (never before the account's starting point). null when today's balance isn't known.
+ *  Check balances shows this figure and saves the same one. */
+export function balanceOnDay(a, data, todaySen, date) {
+  if (todaySen == null) return null;
+  const from = a.balance?.date;
+  return todaySen - movements(a, data).filter((m) => m.date > date && (!from || m.date > from)).reduce((s, m) => s + m.sen, 0);
+}
+
 // ---------- loans, PayLater, money owed ----------
 /** A loan's state: owed now, instalments left (payments since the starting point counted), next due and final payment. */
 export function loanState(a, data = {}, day) {
@@ -246,6 +255,58 @@ export function checkAccount(f, { accounts = [], day } = {}) {
   for (const k2 of ["linkedTo", "supplementaryOf", "use", "last4", "instalmentSen", "remaining", "nextDue", "finalDate", "finalSen", "wallet"]) if (f[k2] != null && f[k2] !== "") out[k2] = f[k2];
   if (f.prefunded) out.prefunded = true;
   return { ok: true, account: out };
+}
+
+// Reapply the original setup date when a corrected day moves the statement across a
+// month boundary. For older records without that date, keep the opening month if possible.
+export function cardOpeningDate(a, statementDay, day) {
+  if (!a.openingDate) return lastStatement({ statementDay }, day);
+  if (statementDay === a.statementDay) return a.openingDate;
+  if (Number.isFinite(a.created)) {
+    const created = iso(new Date(a.created));
+    if (created <= day && a.openingDate === lastStatement(a, created)) return lastStatement({ statementDay }, created);
+  }
+  const date = cycleOf({ statementDay }, a.openingDate.slice(0, 8) + "01").statement;
+  return date < day ? date : lastStatement({ statementDay }, day);
+}
+
+/** Correct the saved inputs, never the total that already includes purchases and payments. */
+export function checkCardEdit(a, f, { accounts = [], day }) {
+  const { statementDay, dueDay } = f;
+  if (![statementDay, dueDay].every((d) => Number.isInteger(d) && d >= 1 && d <= 31))
+    return { ok: false, error: "Enter whole numbers from 1 to 31 for both days." };
+  const snapshot = hasSnap(a) && !a.supplementaryOf;
+  const unchangedIdentity = f.name === a.name && f.owner === (a.owner ?? "both") && (f.last4 || "") === (a.last4 || "");
+  const checked = checkAccount({ ...f, id: a.id, type: "credit_card", supplementaryOf: a.supplementaryOf, allowSame: unchangedIdentity,
+    sen: snapshot ? f.sen : null, date: snapshot ? f.date : day }, { accounts, day });
+  if (!checked.ok) return checked;
+  const { name, owner } = checked.account;
+  const patch = { name, owner, last4: f.last4 || "", statementDay, dueDay };
+  if (a.supplementaryOf) return { ok: true, patch };
+  if (!snapshot) {
+    if (!Number.isSafeInteger(f.openingSen)) return { ok: false, error: "Enter the opening statement balance, like 340.50." };
+    patch.openingSen = f.openingSen;
+    patch.openingDate = cardOpeningDate(a, statementDay, day);
+  } else {
+    const old = a.balance, stmtLeftSen = f.stmtLeftSen ?? 0, stmtDue = f.stmtDue || null;
+    const moved = f.date !== old.date;
+    if (moved || f.sen !== old.sen || stmtLeftSen !== (old.stmtLeftSen ?? 0) || stmtDue !== (old.stmtDue ?? null)) {
+      // A correction on the same day must keep the cutoff and all same-day decisions.
+      patch.balance = { ...old, sen: f.sen, date: f.date, stmtLeftSen, stmtDue };
+      if (moved) {
+        delete patch.balance.included;
+        delete patch.balance.applied;
+        delete patch.balance.time;
+      }
+      patch.history = [...(a.history ?? []), old];
+    }
+    // Add account also seeds Cards from the first statement. A later balance check
+    // has its own starting point and must never replace an earlier opening statement.
+    if (a.openingDate && statementDay !== a.statementDay) patch.openingDate = cardOpeningDate(a, statementDay, day);
+    if ((!a.history?.length || a.history[0].at === old.at) && a.openingSen === (old.stmtLeftSen ?? 0) && stmtLeftSen !== a.openingSen)
+      patch.openingSen = stmtLeftSen;
+  }
+  return { ok: true, patch };
 }
 
 /** A new starting balance for an account (Check balances → "Set the balance to this"), keeping the old one in history. */

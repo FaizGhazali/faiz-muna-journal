@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  accountBalance, position, covers, movements, cardDebt, loanState, checkAccount, sameAccount, checkTransfer, sameTransfer,
+  accountBalance, position, covers, movements, cardDebt, loanState, checkAccount, checkCardEdit, sameAccount, checkTransfer, sameTransfer,
   transferPreview, transferForPayment, balancesById, payEveOf, countCash, newStartingPoint, canPayWith, inScope,
 } from "../public/logic/accounts.js";
 import { planView } from "../public/logic/moneyplan.js";
@@ -13,6 +13,57 @@ const snap = (sen, o = {}) => ({ sen, date: "2026-12-01", at: 1000, by: "p1", ..
 const acct = (id, type, sen, o = {}) => ({ id, type, name: id, owner: "p1", active: true, ...(sen === undefined ? {} : { balance: snap(sen) }), ...o });
 const A01 = () => [acct("A", "bank", 235000), acct("B", "bank", 120000, { owner: "p2" }), acct("C", "bank", 85000, { owner: "both" }), acct("W", "ewallet", 12000), acct("K", "cash", 8000), acct("D", "debit", undefined, { linkedTo: "A" })];
 const buy = (o) => ({ id: o.id ?? "t" + Math.random(), type: "purchase", cat: "groceries", spentBy: "p1", date: "2026-12-05", amountSen: 1000, source: "manual", at: 5000, ...o });
+
+const legacy = acct("cc", "credit_card", undefined, { name: "Fuel", statementDay: 20, dueDay: 10, openingDate: "2026-12-20", openingSen: 340813, program: "custom" });
+const edit = (a, fields) => checkCardEdit(a, { name: a.name, owner: a.owner, statementDay: a.statementDay, dueDay: a.dueDay, openingSen: a.openingSen, ...fields }, { accounts: [a], day: "2026-12-23" });
+
+test("editing an opening statement recalculates debt and due day without counting the purchase twice", () => {
+  const data = { day: "2026-12-23", txns: [buy({ account: "cc", amountSen: 895, date: "2026-12-22" })] };
+  assert.equal(cardDebt(legacy, data).totalSen, 341708);
+  const { ok, patch } = edit(legacy, { name: "Petrol", last4: "0042", openingSen: 300000, statementDay: 21, dueDay: 11 });
+  assert.ok(ok);
+  assert.deepEqual(patch, { name: "Petrol", owner: "p1", last4: "0042", openingSen: 300000, openingDate: "2026-12-21", statementDay: 21, dueDay: 11 });
+  const debt = cardDebt({ ...legacy, ...patch }, data);
+  assert.equal(debt.totalSen, 300895);
+  assert.equal(debt.stmtLeftSen, 300000);
+  assert.equal(debt.due, "2027-01-11");
+  assert.equal(edit(legacy, { statementDay: 31 }).patch.openingDate, "2026-11-30");
+  const created = new Date(2026, 11, 23).getTime();
+  const earlier = { ...legacy, created, statementDay: 25, openingDate: "2026-11-25" };
+  assert.equal(edit(earlier, { statementDay: 20 }).patch.openingDate, "2026-12-20");
+  assert.equal(edit({ ...legacy, openingDate: "2026-02-20" }, { statementDay: 31 }).patch.openingDate, "2026-02-28");
+});
+
+test("card corrections preserve same-day decisions, history and any independent statement opening", () => {
+  const balance = snap(50000, { stmtLeftSen: 30000, stmtDue: "2026-12-10", included: ["old"], applied: ["new"] });
+  const a = { ...legacy, balance, openingSen: 30000, openingDate: "2026-11-20" };
+  const fields = { date: balance.date, sen: 45000, stmtLeftSen: 25000, stmtDue: "" };
+  const { patch } = edit(a, fields);
+  assert.deepEqual(patch.history, [balance]);
+  assert.deepEqual(patch.balance, { ...balance, sen: 45000, stmtLeftSen: 25000, stmtDue: null });
+  assert.equal(patch.openingSen, 25000);
+  const corrected = { ...a, ...patch };
+  assert.equal(edit(corrected, { ...fields, name: "New name" }).patch.balance, undefined);
+  assert.equal(edit(corrected, { ...fields, stmtLeftSen: 24000 }).patch.openingSen, 24000);
+  const later = { ...a, history: [snap(60000, { at: 10 })] };
+  const moved = edit(later, { ...fields, date: "2026-12-02" }).patch;
+  assert.equal(moved.openingSen, undefined);
+  assert.equal(moved.balance.included, undefined);
+  assert.equal(moved.balance.applied, undefined);
+  assert.equal(moved.history.length, 2);
+});
+
+test("card edits reject bad setup and keep supplementary cards linked", () => {
+  for (const fields of [{ last4: "222" }, { name: " " }, { statementDay: 1.5 }, { dueDay: 32 }, { openingSen: NaN }])
+    assert.equal(edit(legacy, fields).ok, false);
+  const a = { ...legacy, balance: snap(30000) };
+  assert.equal(edit(a, { date: DAY, sen: 1000, stmtLeftSen: 2000 }).ok, false);
+  assert.equal(edit(a, { date: "2026-12-24", sen: 0 }).ok, false);
+  const sub = { ...legacy, id: "sub", name: "Supplementary", supplementaryOf: "cc" };
+  const r = checkCardEdit(sub, { name: "Spare", owner: "both", statementDay: 20, dueDay: 10, openingSen: 50000 }, { accounts: [sub, legacy], day: DAY });
+  assert.ok(r.ok);
+  assert.deepEqual(Object.keys(r.patch).sort(), ["dueDay", "last4", "name", "owner", "statementDay"]);
+});
 
 test("A01: one known total from five balances, a debit card adds nothing, an unknown one marks coverage incomplete until confirmed zero", () => {
   let accounts = A01();
@@ -217,4 +268,17 @@ test("a new starting point keeps the old one in history and is never applied twi
   assert.equal(payEveOf("2026-12-16", 25), "2026-12-24");
   assert.equal(payEveOf("2026-12-26", 25), "2027-01-24");
   assert.equal(payEveOf("2026-02-10", 1), "2026-02-28");
+});
+
+test("Check balances: the selected day's Ledger balance takes later movements back out, never before the starting point", async () => {
+  const { balanceOnDay } = await import("../public/logic/accounts.js");
+  const a = acct("A", "bank", 100000);
+  const txns = [buy({ id: "x1", account: "A", date: "2026-11-20", amountSen: 999 }), buy({ id: "x2", account: "A", date: "2026-12-05", amountSen: 2000 }), buy({ id: "x3", account: "A", date: "2026-12-10", amountSen: 3000 })];
+  const data = { accounts: [a], txns };
+  const today = accountBalance(a, { ...data, day: DAY }).sen;
+  assert.equal(today, 95000);
+  assert.equal(balanceOnDay(a, data, today, DAY), 95000);
+  assert.equal(balanceOnDay(a, data, today, "2026-12-07"), 98000);
+  assert.equal(balanceOnDay(a, data, today, "2026-11-01"), 100000, "movements before the starting point never come back");
+  assert.equal(balanceOnDay(a, data, null, DAY), null);
 });

@@ -72,6 +72,10 @@ const P = {
   play: '<path d="M7 4l13 8-13 8z"/>',
   target: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
   pointer: '<path d="M4 4l7 17 2.5-7.5L21 11z"/>',
+  back: '<path d="M19 12H5M12 19l-7-7 7-7"/>',
+  close: '<path d="M18 6L6 18M6 6l12 12"/>',
+  upload: '<path d="M12 15V3M7 8l5-5 5 5"/><path d="M4 14v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>',
+  down: '<path d="M6 9l6 6 6-6"/>',
 };
 export const ICON_NAMES = Object.keys(P);
 

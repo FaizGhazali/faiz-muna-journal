@@ -9,19 +9,20 @@ import { confirmDelete } from "../../core/confirm.js";
 import { rm, toSen, shortDate, PRESETS, lastStatement } from "../../logic/ledger.js";
 import {
   KINDS, GROUPS, BANK_USES, WALLETS, DENOMINATIONS, countCash, roleOf, groupOf, isDebt, isLiquid, accountBalance, cardDebt, loanState,
-  checkAccount, newStartingPoint, TRANSFER_KINDS, transferEnds, checkTransfer, sameTransfer, transferPreview, movements,
+  checkAccount, checkCardEdit, cardOpeningDate, newStartingPoint, TRANSFER_KINDS, transferEnds, checkTransfer, sameTransfer, transferPreview, movements,
 } from "../../logic/accounts.js";
-import { compareBalance, ANSWERS, openSen } from "../../logic/recovery.js";
+import { ANSWERS, openSen } from "../../logic/recovery.js";
 import { inboxCounts } from "../../logic/recovery.js";
 import { openSheet, closeSheet, sheetHead, sheetBody, sheetOwner } from "./sheet.js";
 import { isKnown, readState, waitingHtml } from "./reads.js";
 import * as M from "./money.js";
+import { initCheck, openCheck as showCheck, checkClick, checkInput, checkChanged } from "./checkbal.js";
 
 const SCOPE_KEY = "journal-ledger-scope";
 const store = { get(k, d) { try { return localStorage.getItem(k) ?? d; } catch (_) { return d; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (_) {} } };
 let ctx, scope = store.get(SCOPE_KEY, "household");
 // Forms in the sheet: the id made when it opened (kept through a retry, so a double tap writes once) and what it's about.
-let form = null; // { kind: "account" | "transfer" | "check" | "fix" | "detail", id, ... }
+let form = null; // { kind: "account" | "cardEdit" | "transfer" | "check" | "fix" | "detail" | "start", id, ... }
 
 const day = () => ctx.today();
 const accts = () => ctx.accounts();
@@ -40,9 +41,11 @@ export function initAccounts(c) {
     if (b.dataset.lx === "add") return openAddAccount();
     if (b.dataset.lx === "transfer") return openTransfer();
     if (b.dataset.lx === "check") return openCheck();
+    if (b.dataset.editCard) return openCardEdit(b.dataset.editCard);
     if (b.dataset.acct) return openAccount(b.dataset.acct);
     if (b.dataset.lx === "later") { toast("Fine. Your accounts stay as they are: carry on whenever you like."); return; }
   });
+  initCheck({ ctx, byId, live, ownerName, openFix, statementLines, lastImportDate, ESTIMATE_NOTE, done: () => { if (form?.kind === "check") form = null; } });
   $("lxSheet").addEventListener("click", sheetClick);
   $("lxSheet").addEventListener("input", sheetInput);
   $("lxSheet").addEventListener("change", sheetInput);
@@ -118,7 +121,9 @@ function row(r) {
   if (r.loan?.nextDue) bits.push(`next ${r.loan.instalmentSen ? rm(r.loan.instalmentSen) : ""} on ${shortDate(r.loan.nextDue)}${r.loan.left != null ? `, ${r.loan.left} left` : ""}`);
   if (r.role !== "pointer") bits.push(r.checkedOn ? `checked ${shortDate(r.checkedOn)}` : r.card?.last ? (r.card.estimate ? "estimated" : "calculated") : "not checked");
   if (a.type === "investment" && a.balance?.valuedOn) bits.push(`valued ${shortDate(a.balance.valuedOn)}`);
-  return `<button type="button" class="lp-row lac-row" data-acct="${esc(a.id)}"><span class="lp-main"><span class="lp-line"><b>${esc(a.name)}</b><b class="${r.known ? "" : "muted"}">${figure}</b></span><small>${bits.map(esc).join(" · ")}</small></span><span class="lp-go" aria-hidden="true">›</span></button>`;
+  const detail = `<button type="button" class="lp-row lac-row" data-acct="${esc(a.id)}"><span class="lp-main"><span class="lp-line"><b>${esc(a.name)}</b><b class="${r.known ? "" : "muted"}">${figure}</b></span><small>${bits.map(esc).join(" · ")}</small></span><span class="lp-go" aria-hidden="true">›</span></button>`;
+  if (!r.card || !M.mayChange(a.owner)) return detail;
+  return `<div class="lac-card-row">${detail}<button type="button" class="mini" data-edit-card="${esc(a.id)}" aria-label="Edit ${esc(a.name)}">Edit</button></div>`;
 }
 
 // ---------- Add account ----------
@@ -233,6 +238,82 @@ function savedPanel(acc) {
     <div class="actions"><button type="button" class="primary" data-acct-open="${esc(form.id)}">Open it</button><button type="button" id="laAnother">Add another</button><button type="button" data-lxclose>Continue later</button></div>`, { close: () => { form = null; after?.(); } });
 }
 
+// ---------- credit card setup ----------
+function openCardEdit(id, fromDetail = false) {
+  const a = byId(id);
+  if (a?.type !== "credit_card" || !M.mayChange(a.owner)) return;
+  form = { kind: "cardEdit", id, original: a, fromDetail };
+  const bal = a.balance, amount = (sen) => sen == null ? "" : (sen / 100).toFixed(2);
+  const owners = [...ctx.people().filter((p) => M.mayChange(p.id)), { id: "both", name: "Both of us (shared)" }];
+  openSheet("accounts", `${sheetHead("Edit credit card")}
+    <label>Nickname<input type="text" id="lceName" maxlength="40" autocomplete="off" value="${esc(a.name)}"></label>
+    <div class="two"><label>Whose<select id="lceOwner">${owners.map((p) => `<option value="${esc(p.id)}"${(a.owner || "both") === p.id ? " selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label>
+      <label><span>Last 4 digits <small>optional</small></span><input type="text" id="lceLast4" inputmode="numeric" maxlength="4" autocomplete="off" value="${esc(a.last4 ?? "")}"></label></div>
+    <div class="two"><label>Statement day<input type="number" id="lceStmt" min="1" max="31" inputmode="numeric" value="${esc(a.statementDay ?? 20)}"></label>
+      <label>Payment due day<input type="number" id="lceDue" min="1" max="31" inputmode="numeric" value="${esc(a.dueDay ?? 10)}"></label></div>
+    ${a.supplementaryOf ? `<p class="note">This card shares the balance of ${esc(byId(a.supplementaryOf)?.name ?? "its main card")}.</p>` : bal?.date ? `
+      <div class="two"><label>Starting amount owed, RM<input type="text" id="lceSen" inputmode="decimal" autocomplete="off" value="${amount(bal.sen)}"${bal.sen == null ? " disabled" : ""}></label>
+        <label>As on<input type="date" id="lceDate" value="${esc(bal.date)}" max="${day()}"></label></div>
+      <label class="check"><input type="checkbox" id="lceLater"${bal.sen == null ? " checked" : ""}> I'll check the balance later</label>
+      <div class="two"><label>Statement amount still due, RM<input type="text" id="lceLeft" inputmode="decimal" autocomplete="off" value="${amount(bal.stmtLeftSen)}"></label>
+        <label><span>Due on <small>leave blank to use the payment due day</small></span><input type="date" id="lceStmtDue" value="${esc(bal.stmtDue ?? "")}"></label></div>` : `
+      <label>Opening statement balance, RM <small id="lceWhen"></small><input type="text" id="lceOpen" inputmode="decimal" autocomplete="off" value="${amount(a.openingSen ?? 0)}"></label>`}
+    ${a.supplementaryOf ? "" : `<p class="note">Enter the amount at the start. Ledger adds later purchases and subtracts payments automatically.</p>
+      <p class="lwarn calm" id="lcePreview" aria-live="polite" hidden></p>`}
+    <p class="msg" id="lceMsg" aria-live="polite"></p>
+    <div class="actions"><button type="button" class="primary" id="lceSave">Save changes</button><button type="button" id="lceCancel">Cancel</button></div>`,
+    { close: () => { if (form?.kind === "cardEdit") form = null; } });
+  $("lxSheet").scrollTop = 0;
+  paintCardEdit();
+}
+function cardEditResult() {
+  const value = (id) => $(id)?.value.trim() ?? "";
+  return checkCardEdit(form.original, {
+    name: value("lceName"), owner: value("lceOwner"), last4: value("lceLast4"),
+    statementDay: Number(value("lceStmt")), dueDay: Number(value("lceDue")), openingSen: toSen(value("lceOpen")),
+    date: value("lceDate"), sen: $("lceLater")?.checked ? null : toSen(value("lceSen")),
+    stmtLeftSen: value("lceLeft") ? toSen(value("lceLeft")) : null, stmtDue: value("lceStmtDue"),
+  }, { accounts: accts(), day: day() });
+}
+function paintCardEdit() {
+  const a = form.original, el = $("lcePreview");
+  if (!el) return;
+  if ($("lceLater")) $("lceSen").disabled = $("lceLater").checked;
+  const stmt = Number($("lceStmt").value);
+  if ($("lceWhen")) {
+    const date = Number.isInteger(stmt) && stmt >= 1 && stmt <= 31 ? cardOpeningDate(a, stmt, day()) : "";
+    $("lceWhen").textContent = date ? `${shortDate(date)} ${date.slice(0, 4)}` : "";
+  }
+  const r = cardEditResult();
+  el.hidden = !r.ok || !isKnown("txns", "cycles", "transfers", "adjustments") || !M.olderReady();
+  if (el.hidden) return;
+  const card = { ...a, ...r.patch }, data = M.moneyData();
+  if (card.balance?.date < ctx.loadedFrom() && card.balance.date < a.balance.date) { el.hidden = true; return; }
+  const d = cardDebt(card, data);
+  el.textContent = !d.known ? "Balance unknown and left out of totals." : d.totalSen < 0 ? `After saving, ${rm(-d.totalSen)} in credit.`
+    : `After saving, ${rm(d.totalSen)} owed${d.stmtLeftSen ? `, including ${rm(d.stmtLeftSen)} due ${shortDate(d.due)}` : ""}.`;
+  if (!card.balance?.date && data.cycles[`${card.id}_${card.openingDate}`]?.balanceSen != null)
+    el.textContent += " The imported statement takes priority over the opening amount.";
+}
+function finishCardEdit() {
+  if (form.fromDetail) openAccount(form.id);
+  else closeSheet();
+}
+async function saveCardEdit() {
+  const edit = form, a = byId(edit.id), msg = $("lceMsg"), save = $("lceSave");
+  if (!a || !M.mayChange(a.owner) || a.updated !== edit.original.updated) {
+    msg.textContent = "This card changed while you were editing. Reopen it to see the latest details."; return;
+  }
+  const r = cardEditResult();
+  if (!r.ok) { msg.textContent = r.error; return; }
+  if (!M.mayChange(r.patch.owner)) { msg.textContent = "Choose yourself or both of you."; return; }
+  save.disabled = true;
+  try { await M.patchAccount(a.id, r.patch, "Card updated."); }
+  catch (_) { save.disabled = false; msg.textContent = "Changes couldn't be saved. Try again."; return; }
+  ctx.refresh();
+  if (form === edit && sheetOwner() === "accounts") finishCardEdit();
+}
+
 // ---------- an account's own page ----------
 export function openAccount(id) {
   const a = byId(id); if (!a) { toast("That account isn't in Ledger any more."); return; }
@@ -253,6 +334,7 @@ function paintAccount() {
   const pointer = b.basis === "pointer";
   openSheet("accounts", `${sheetHead(esc(a.name))}
     <p class="note">${esc(KINDS[a.type]?.name ?? "Account")} · ${esc(ownerName(a.owner))}${a.last4 ? ` · ··${esc(a.last4)}` : ""}${a.active === false ? " · archived" : ""}</p>
+    ${mine && card ? `<div class="actions"><button type="button" data-edit-card="${esc(a.id)}">${ico("pen")} Edit card</button></div>` : ""}
     ${pointer ? `<p class="lh-sub">This card holds no money of its own: its spending comes off <b>${esc(byId(b.pointer)?.name ?? "the linked account")}</b>.</p>` : `<p class="lh-big lac-big">${known ? rm(sen ?? 0) : "Not known"}</p>
     <p class="note">${b.snapshot && card?.basis !== "statements" ? `Starting balance ${b.snapshot.sen == null ? "not known yet" : rm(b.snapshot.sen)} on ${shortDate(b.snapshot.date)}${b.snapshot.by ? ` (set by ${esc(M.personName(b.snapshot.by))})` : ""}, plus ${b.after.length} ${b.after.length === 1 ? "movement" : "movements"} after it.` : card ? "Worked out from its statements, as on Cards." : "No starting balance yet."}</p>`}
     ${statementSummary(card, mine && a.active !== false && !pointer ? a.id : "")}
@@ -264,12 +346,13 @@ function paintAccount() {
     ${chks.length ? `<details class="lgmore"><summary><span>Balance checks</span><span class="note">${chks.length}</span></summary><div class="lpbl">${chks.map((c) => `<div class="lm-reb"><span class="lpbn"><b>${shortDate(c.date)}: ${c.status === "match" ? "matched" : c.status === "unknown" ? "set the starting balance" : `differed by ${rm(Math.abs(c.diffSen))}`}</b><small>App ${rm(c.appSen)} (${c.basis === "available" ? "available" : "posted"})${c.ledgerSen != null ? ` · Ledger ${rm(c.ledgerSen)}` : ""}${c.answer ? ` · ${esc(ANSWERS[c.answer]?.title ?? (c.answer === "later" ? "Decide later" : c.answer))}` : ""} · by ${esc(M.personName(c.by))}</small></span>${c.status === "diff" && (!c.answer || c.answer === "later") && mine ? `<button type="button" class="mini" data-fix="${esc(c.id)}">Fix</button>` : ""}${c.answer === "pending" && !c.settled && mine ? `<button type="button" class="mini" data-settle="${esc(c.id)}">It posted</button>` : ""}</div>`).join("")}</div></details>` : ""}
     ${adjs.length ? `<details class="lgmore"><summary><span>Corrections</span><span class="note">${adjs.length}</span></summary><div class="lpbl">${adjs.map((j) => `<div class="lm-reb"><span class="lpbn"><b>${esc(j.reason || "Adjustment")}</b><small>${shortDate(j.date)} · ${rm(Math.abs(j.amountSen))} ${j.amountSen < 0 ? "less" : "more"} · ${openSen(j) ? `${rm(openSen(j))} still unexplained` : "fully explained"}</small></span>${openSen(j) && mine ? `<button type="button" class="mini" data-resolve="${esc(j.id)}">Match</button>` : ""}</div>`).join("")}</div></details>` : ""}
     ${a.history?.length ? `<details class="lgmore"><summary><span>Earlier starting balances</span><span class="note">${a.history.length}</span></summary><div class="lpbl">${a.history.slice().reverse().map((h) => `<div class="lm-reb"><span class="lpbn"><b>${h.sen == null ? "Not known" : rm(h.sen)}</b><small>${shortDate(h.date)}${h.by ? ` · ${esc(M.personName(h.by))}` : ""}</small></span></div>`).join("")}</div></details>` : ""}
-    ${mine ? `<details class="lgmore" id="laEditBox"><summary><span>Edit or archive</span></summary><div class="lgmorein">
+    ${mine ? `<details class="lgmore" id="laEditBox"><summary><span>${card ? (a.active === false ? "Restore card" : "Archive card") : "Edit or archive"}</span></summary><div class="lgmorein">
+      ${card ? "" : `
       <label>Nickname<input type="text" id="lxeName" maxlength="40" value="${esc(a.name)}"></label>
       ${a.type === "bank" ? `<label>Used for<select id="lxeUse">${Object.entries(BANK_USES).map(([v, n]) => `<option value="${v}"${(a.use ?? "everyday") === v ? " selected" : ""}>${esc(n)}</option>`).join("")}</select></label><label>Set aside inside it, RM<input type="text" id="lxeReserved" inputmode="decimal" value="${a.balance?.reservedSen ? (a.balance.reservedSen / 100).toFixed(2) : ""}"></label>` : ""}
       ${a.type === "ewallet" ? `<label class="check"><input type="checkbox" id="lxePrefunded"${a.prefunded ? " checked" : ""}> Its top-ups already count as spending</label>` : ""}
-      <p class="msg" id="lxeMsg" aria-live="polite"></p>
-      <div class="actions"><button type="button" data-ax="edit">Save changes</button>${a.active === false ? `<button type="button" data-ax="restore">Bring it back</button>` : `<button type="button" data-ax="archive">Archive</button>`}</div>
+      <p class="msg" id="lxeMsg" aria-live="polite"></p>`}
+      <div class="actions">${card ? "" : `<button type="button" data-ax="edit">Save changes</button>`}${a.active === false ? `<button type="button" data-ax="restore">Bring it back</button>` : `<button type="button" data-ax="archive">Archive</button>`}</div>
       <p class="note">Archiving hides it from new forms and totals. Everything it was used for stays, and it can be brought back.</p></div></details>` : ""}`, { close: () => { if (form?.kind === "detail") form = null; } });
 }
 // A new starting balance for an account: today's balance, and which of today's items it already includes.
@@ -360,77 +443,42 @@ export function statementSummary(card, uploadId = "") {
   const upload = uploadId ? `<button type="button" class="primary lac-upload" data-upload-card="${esc(uploadId)}">${ico("file")} Upload PDF or CSV</button>` : "";
   const l = card?.last;
   if (!l) return `<p class="note">Import a statement to see how much is left to pay.</p>${upload}`;
-  const row = (label, amount) => `<div class="lm-reb"><span>${label}</span><b>${rm(amount)}</b></div>`;
-  const credits = Math.max(0, Math.min(l.sen, l.sen - l.paidSen - l.rebateSen - card.stmtLeftSen));
-  const label = l.fromDate ? `Left on ${shortDate(l.fromDate)}` : `${shortDate(l.statement)} statement`;
+  const row = (r) => `<div class="lm-reb"><span>${r.label}</span><b>${rm(r.sen)}</b></div>`;
   const paid = `${rm(l.paidSen)} paid${l.fromDate ? " since " + shortDate(l.fromDate) : ""}`;
   const status = card.stmtLeftSen ? `Left to pay by ${shortDate(card.due)}` : card.estimate ? "Nothing left to pay" : "✓ Statement settled";
   return `<section class="lbill" aria-label="Statement payments">
     <p class="lbill-top"><small>${status}${card.estimate ? " · Estimated" : ""}</small>${card.stmtLeftSen ? `<b>${rm(card.stmtLeftSen)}</b>` : ""}</p>
     ${card.stmtLeftSen ? `<p class="note">${paid}${l.rebateSen ? " · " + rm(l.rebateSen) + " cashback" : ""}</p>` : ""}
-    ${card.lastImport ? `<small class="note">Last import ${new Date(card.lastImport).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kuala_Lumpur" })}</small>` : ""}
+    ${card.lastImport ? `<small class="note">Last import ${lastImportDate(card)}</small>` : ""}
     ${upload}
     <details class="lac-breakdown"><summary>View breakdown</summary>
-      ${row(label, l.sen)}
-      ${row(l.fromDate ? "Paid since then" : "Payments", -l.paidSen)}
-      ${l.rebateSen ? row("Cash rebates", -l.rebateSen) : ""}
-      ${credits ? row("Other credits", -credits) : ""}
-      ${row("Left to pay", card.stmtLeftSen)}
-      ${row(card.unbilledSen < 0 ? "Credit balance" : "Unbilled", card.unbilledSen)}
-      ${row("Total outstanding", card.totalSen)}
-      ${card.estimate ? '<p class="note">Estimated from logged transactions. Import the statement to confirm the balance.</p>' : ""}
+      ${statementLines(card).map(row).join("")}
+      ${card.estimate ? `<p class="note">${ESTIMATE_NOTE}</p>` : ""}
     </details>
   </section>`;
 }
-
-function cardCheckSummary(a, data) {
-  if (!isKnown("txns", "cycles", "transfers", "adjustments") || !M.olderReady()) return '<p class="note">Waiting for card transactions and statements…</p>';
-  return statementSummary(cardDebt(a, data), a.id);
+export const ESTIMATE_NOTE = "Estimated from logged transactions. Import the statement to confirm the balance.";
+export const lastImportDate = (card) => new Date(card.lastImport).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kuala_Lumpur" });
+/** A card's statement breakdown, signed as Ledger counts it (credits negative): the same rows wherever it's shown.
+ *  `sum` marks the two totals. Empty without a statement. */
+export function statementLines(card) {
+  const l = card?.last; if (!l) return [];
+  const credits = Math.max(0, Math.min(l.sen, l.sen - l.paidSen - l.rebateSen - card.stmtLeftSen));
+  return [
+    { label: l.fromDate ? `Left on ${shortDate(l.fromDate)}` : `${shortDate(l.statement)} statement`, sen: l.sen },
+    { label: l.fromDate ? "Paid since then" : "Payments", sen: -l.paidSen },
+    l.rebateSen ? { label: "Cash rebates", sen: -l.rebateSen } : null,
+    credits ? { label: "Other credits", sen: -credits } : null,
+    { label: "Left to pay", sen: card.stmtLeftSen, sum: true },
+    { label: card.unbilledSen < 0 ? "Credit balance" : "Unbilled", sen: card.unbilledSen },
+    { label: "Total outstanding", sen: card.totalSen, sum: true },
+  ].filter(Boolean);
 }
 
-// ---------- Check balances and fixing a difference ----------
+// ---------- Check balances (checkbal.js) and fixing a difference ----------
 export function openCheck(only = "") {
-  const list = live().filter((a) => M.mayChange(a.owner) && accountBalance(a, M.moneyData()).basis !== "pointer" && (!only || a.id === only))
-    .sort((a, b) => Number(b.type === "credit_card") - Number(a.type === "credit_card"));
-  const firstOther = list.find(a => a.type !== "credit_card");
-  form = { kind: "check", ids: list.map((a) => a.id), results: {} };
-  const bal = M.balances(), data = M.moneyData();
-  openSheet("accounts", `${sheetHead(only ? `Check ${esc(byId(only)?.name ?? "balance")}` : "Check balances")}
-    ${list.length ? list.map((a) => `
-      ${a === firstOther ? `<label>Balance date<input type="date" id="lcDay" value="${day()}" max="${day()}"></label>` : ""}
-      <fieldset class="lac-check" data-check="${esc(a.id)}"><legend>${esc(a.name)} <small>${esc(ownerName(a.owner))}</small></legend>
-      ${a.type === "credit_card" ? `<div data-card-summary="${esc(a.id)}">${cardCheckSummary(a, data)}</div>`
-        : `<p class="note">Ledger: <b>${money(bal[a.id])}</b>${isDebt(a) ? " owed" : ""}</p>`}
-      ${a.type === "credit_card" ? '<details class="lac-compare"><summary>Compare with bank app</summary>' : ""}
-      ${a.type === "credit_card" ? `<label>Balance date<input type="date" data-check-day value="${day()}" max="${day()}"></label>` : ""}
-      <div class="two"><label>${isDebt(a) ? (a.type === "credit_card" ? "Bank’s total outstanding" : "The lender says still owed") : "The app shows"}, RM<input type="text" inputmode="decimal" autocomplete="off" data-app="${esc(a.id)}"></label>
-        ${isDebt(a) ? "" : `<label>Kind of balance<select data-basis="${esc(a.id)}"><option value="posted">Current / posted</option><option value="available">Available</option></select></label>`}</div>
-      ${isDebt(a) ? "" : `<label data-holdbox="${esc(a.id)}" hidden>On hold, not posted yet, RM<input type="text" inputmode="decimal" autocomplete="off" data-hold="${esc(a.id)}"></label>`}
-      <div class="actions"><button type="button" data-compare="${esc(a.id)}">Compare</button></div>
-      <div data-result="${esc(a.id)}" role="status"></div>${a.type === "credit_card" ? "</details>" : ""}</fieldset>`).join("") : `<p class="note">No account here you can check. A personal account can only be checked by its owner.</p>`}
-    <div class="actions"><button type="button" data-lxclose>Done</button></div>`, { focus: null, close: () => { if (form?.kind === "check") form = null; } });
-}
-async function compare(id) {
-  const a = byId(id), body = sheetBody(), date = (a.type === "credit_card" ? body.querySelector(`[data-check="${CSS.escape(id)}"] [data-check-day]`) : $("lcDay")).value || day();
-  const appSen = toSen(body.querySelector(`[data-app="${CSS.escape(id)}"]`).value), basis = body.querySelector(`[data-basis="${CSS.escape(id)}"]`)?.value ?? "posted";
-  const holdTxt = body.querySelector(`[data-hold="${CSS.escape(id)}"]`)?.value?.trim(), holdSen = holdTxt ? toSen(holdTxt) : 0;
-  const out = body.querySelector(`[data-result="${CSS.escape(id)}"]`);
-  if (a.type === "credit_card" && (!isKnown("txns", "cycles", "transfers", "adjustments") || !M.olderReady())) {
-    out.textContent = "Wait for the card history to load before comparing."; return;
-  }
-  if (date > day()) { out.textContent = "Pick a day up to today."; return; }
-  const data = M.moneyData({ day: date }), bal = M.balances()[id];
-  // Like for like: Ledger's balance on that day (movements after it left out).
-  const ledgerSen = bal == null ? null : bal - movements(a, data).filter((m) => m.date > date && (!a.balance?.date || m.date > a.balance.date)).reduce((s, m) => s + m.sen, 0);
-  const r = compareBalance({ ledgerSen, appSen, basis, holdSen: Number.isInteger(holdSen) ? holdSen : 0, debt: isDebt(a) });
-  if (!r.ok) { out.textContent = r.error; return; }
-  const cid = M.draftId("ledgerChecks"), c = { account: id, date, basis, appSen, ledgerSen, diffSen: r.diffSen, holdSen: Number.isInteger(holdSen) ? holdSen : 0, status: r.status };
-  let setStart = null;
-  if (r.status === "unknown") setStart = newStartingPoint(a, { sen: appSen, date, at: Date.now(), by: M.me() });
-  try { await M.saveCheck(cid, c, { setStart }); } catch (_) { out.textContent = "Not saved yet. Try again."; return; }
-  form.results[id] = { id: cid, ...c };
-  out.innerHTML = `<p class="${r.status === "diff" ? "over" : "ok"}">${esc(r.explain)}</p>${r.status === "diff" ? `<div class="actions"><button type="button" class="primary" data-fix-now="${esc(id)}">Fix the difference</button><button type="button" data-fix-later="${esc(id)}">Decide later</button></div>` : ""}`;
-  ctx.refresh();
+  form = { kind: "check" };
+  showCheck(only);
 }
 /** Fix a difference: five answers, each saying what it changes; nothing changes until one is confirmed. */
 export function openFix(check) {
@@ -471,6 +519,10 @@ async function goFix() {
 async function sheetClick(ev) {
   if (sheetOwner() !== "accounts") return;
   const b = ev.target.closest("button"); if (!b) return;
+  if (form?.kind === "check" && checkClick(b)) return;
+  if (b.dataset.editCard) return openCardEdit(b.dataset.editCard, true);
+  if (b.id === "lceSave") return saveCardEdit();
+  if (b.id === "lceCancel") return finishCardEdit();
   if (b.dataset.uploadCard) {
     closeSheet();
     ctx.uploadCard(b.dataset.uploadCard);
@@ -492,9 +544,6 @@ async function sheetClick(ev) {
     ctx.refresh(); if (form?.kind === "detail") paintAccount(); else closeSheet();
     return;
   }
-  if (b.dataset.compare) return compare(b.dataset.compare);
-  if (b.dataset.fixNow) return openFix(form.results[b.dataset.fixNow]);
-  if (b.dataset.fixLater) { await M.answerCheck(form.results[b.dataset.fixLater], "later").catch(() => {}); b.closest("[data-result]").innerHTML = `<p class="note">It's waiting in Review transactions.</p>`; ctx.refresh(); return; }
   if (b.id === "lfGo") return goFix();
   if (b.dataset.fix) { const c = M.checks.find((x) => x.id === b.dataset.fix); if (c) openFix(c); return; }
   if (b.dataset.settle) { const c = M.checks.find((x) => x.id === b.dataset.settle); if (c) { await M.settleCheck(c).catch(() => {}); paintAccount(); } return; }
@@ -522,6 +571,7 @@ async function sheetClick(ev) {
 function sheetInput(ev) {
   if (sheetOwner() !== "accounts" || !form) return;
   const t = ev.target;
+  if (form.kind === "cardEdit") { $("lceMsg").textContent = ""; paintCardEdit(); return; }
   if (form.kind === "account") {
     if (t.dataset.den) { const counts = Object.fromEntries([...sheetBody().querySelectorAll("[data-den]")].map((i) => [i.dataset.den, i.value])), sen = countCash(counts); $("laSen").value = sen ? (sen / 100).toFixed(2) : ""; $("laCount").textContent = sen ? `Counted ${rm(sen)}.` : ""; }
     if (t.id === "laSupp") paintKind();
@@ -529,22 +579,14 @@ function sheetInput(ev) {
     paintPreview();
   }
   if (form.kind === "transfer") { if (t.id === "ltFrom" || t.id === "ltTo") $("ltDup").hidden = true; paintTransfer(); }
-  if (form.kind === "check" && t.dataset.basis) sheetBody().querySelector(`[data-holdbox="${CSS.escape(t.dataset.basis)}"]`).hidden = t.value !== "available";
+  if (form.kind === "check") checkInput(t);
   if (form.kind === "fix" && t.name === "lfAns") paintFix();
 }
 /** The sheet repaints its own page when data changes under it (only the account page: forms keep what's typed). */
 export function accountsChanged() {
   if (sheetOwner() !== "accounts") return;
   if (form?.kind === "detail") paintAccount();
-  else if (form?.kind === "check") {
-    const data = M.moneyData();
-    for (const el of sheetBody().querySelectorAll("[data-card-summary]")) {
-      const a = byId(el.dataset.cardSummary);
-      if (!a) continue;
-      const expanded = el.querySelector("details")?.open;
-      el.innerHTML = cardCheckSummary(a, data);
-      if (expanded) el.querySelector("details")?.setAttribute("open", "");
-    }
-  }
+  else if (form?.kind === "check") checkChanged();
+  else if (form?.kind === "cardEdit") paintCardEdit();
   else if (form?.saved && form.panel) { const el = sheetBody()?.querySelector("[data-savedtiles]"); if (el) el.innerHTML = savedTiles(); } // its listener can land after Save
 }

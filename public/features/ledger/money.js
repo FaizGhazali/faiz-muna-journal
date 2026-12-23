@@ -132,8 +132,8 @@ export async function saveAccount(id, acc, preset = null, presets = null) {
   b.set(ref, body);
   await ctx.commit(() => b.commit(), `Added ${acc.name}.`);
 }
-/** Edit an account's own fields (name, use, owner can't change, reserved…), merged. */
-export const patchAccount = (id, patch, ok) => { const b = writeBatch(db()); b.set(doc(db(), "ledgerAccounts", id), { ...patch, updated: Date.now() }, { merge: true }); return ctx.commit(() => b.commit(), ok); };
+/** Update an existing account only. A supplied balance replaces the whole map, including cleared fields. */
+export const patchAccount = (id, patch, ok) => { const b = writeBatch(db()); b.update(doc(db(), "ledgerAccounts", id), { ...patch, updated: Date.now() }); return ctx.commit(() => b.commit(), ok); };
 
 /** A transfer with both sides in one doc; its fee is its own item; a card repayment also writes the card's payment item, and a
  *  top-up charged to a card writes the card's purchase. All in one batch. Same id twice = the same transfer. */

@@ -4220,6 +4220,12 @@ a.mo-wday:hover { background: var(--accent-soft) } .mo-wday.is-today b { text-de
 .lac-steps { margin: 4px 0; padding-left: 20px; display: grid; gap: 4px; font-size: 15px }
 .lac-group { display: grid; gap: 4px } .lac-group h2 { font-size: 17px; margin: 0 0 4px }
 .lac-row b.muted { color: var(--muted); font-weight: 500 }
+.lac-card-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px }
+.lac-card-row:not(:first-child) { border-top: 1px solid var(--line) }
+.lac-card-row .mini { min-height: 40px }
+.lac-card-row .lp-line { flex-wrap: wrap; row-gap: 2px }
+#lceMsg:empty { display: none }
+.lx:has(#lceSave) .two label { grid-template-rows: 1fr auto }
 .lxsheet { width: min(520px, calc(100vw - 24px)); max-height: 92vh; max-height: 92dvh; overflow: auto; overscroll-behavior: contain }
 @media (max-width: 600px) { .lxsheet { width: 100%; max-width: 100%; margin: auto 0 0; border-radius: 24px 24px 0 0; padding-bottom: env(safe-area-inset-bottom, 0px) } }
 .lx { display: grid; gap: 12px; padding: 18px } .lx h3 { margin: 6px 0 0; font-size: 15px } .lx fieldset { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: grid; gap: 8px; min-width: 0 }
@@ -4273,3 +4279,138 @@ a.mo-wday:hover { background: var(--accent-soft) } .mo-wday.is-today b { text-de
 .lx .lwarn.lx-prev b { display: inline; margin: 0 }
 /* The older pages of their own (Fuel, Analytics, Tax, a spending bucket) never show the newer parts. */
 #ledger[data-page="sub"] > :is(#ledgerAccounts, #ledgerInbox, #ledgerReview, #ledgerGuide, #ledgerGoals, #ledgerMonthReview, #ledgerAlloc, #ledgerHelp) { display: none }
+
+/* Check balances (23 Dec 2026, docs/implementation-handoffs/08-ledger/check-balances/; features/ledger/checkbal.js): one header that
+   stays put with Close at the right edge, one scrolling body, one boundary per account. Scoped to this view only. */
+#lxSheet[open]:has(.lcb) { display: flex; flex-direction: column; overflow: hidden; background: var(--bg) }
+#lxSheet .lx:has(> .lcb) { display: flex; flex-direction: column; gap: 0; padding: 0; min-height: 0; flex: 1 }
+#lxSheet .lx:has(> .lcb) > .lx-guide { margin: 12px 16px 0 }
+#lxSheet .lcb { display: flex; flex-direction: column; min-height: 0; flex: 1; font-size: 14px; line-height: 1.5 }
+#lxSheet .lcb :is(h2, h3, p, dl, dd) { margin: 0 }
+#lxSheet .lcb .ico { width: 18px; height: 18px; flex: none }
+#lxSheet .lcb-head { flex: none; background: var(--surface); border-bottom: 1px solid var(--line) }
+#lxSheet .lcb-top { display: flex; align-items: center; gap: 6px; padding: 12px 12px 6px 20px }
+#lxSheet .lcb-top:has(> [data-lcb-back]) { padding-left: 10px }
+#lxSheet .lcb-top h2 { flex: 1; min-width: 0; font: 550 26px/1.2 var(--display); letter-spacing: -.03em; outline: none }
+#lxSheet .lcb-ico { flex: none; width: 44px; height: 44px; min-height: 44px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ink); display: inline-grid; place-items: center }
+#lxSheet .lcb-ico .ico { width: 21px; height: 21px }
+#lxSheet .lcb-x { background: var(--surface-2) }
+#lxSheet .lcb-ico:hover { background: var(--accent-soft) }
+#lxSheet .lcb-tabs { display: flex; gap: 16px; padding: 0 18px }
+#lxSheet .lcb-tabs button { flex: 1; position: relative; min-height: 48px; padding: 0 4px; border: 0; border-radius: 6px 6px 0 0; background: none; box-shadow: none;
+  color: var(--muted); font-size: 14px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap }
+#lxSheet .lcb-tabs button[aria-pressed="true"] { color: var(--accent); font-weight: 700 }
+#lxSheet .lcb-tabs button[aria-pressed="true"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 3px; border-radius: 3px 3px 0 0; background: var(--accent) }
+#lxSheet .lcb-count { min-width: 22px; line-height: 22px; border-radius: 8px; background: var(--surface-2); font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums }
+#lxSheet [aria-pressed="true"] .lcb-count { background: var(--accent-soft) }
+#lxSheet .lcb-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line) transparent }
+#lxSheet .lcb-stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 16px }
+#lxSheet .lcb-card { min-width: 0; padding: 14px 16px 0; border: 1px solid var(--line); border-radius: 17px; background: var(--surface) }
+#lxSheet .lcb-other .lcb-card { padding-bottom: 12px }
+#lxSheet .lcb-id { display: flex; align-items: center; gap: 12px }
+#lxSheet .lcb-id > div { flex: 1; min-width: 0 }
+#lxSheet .lcb-id h3 { font-size: 15px; line-height: 1.35; font-weight: 700; letter-spacing: -.02em; overflow-wrap: anywhere }
+#lxSheet .lcb-owner { margin-top: 1px; font-size: 13px; color: var(--muted) }
+#lxSheet .lcb-plastic { width: 50px; height: 33px; flex: none; border-radius: 6px }
+#lxSheet .lcb-kind { flex: none; width: 44px; height: 44px; border-radius: 13px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent) }
+#lxSheet .lcb-kind .ico { width: 22px; height: 22px }
+#lxSheet :is(.lcb-up, .lcb-go, .lcb-later, .lcb-bd-sum) { min-height: 44px; border: 0; background: none; box-shadow: none; color: var(--accent); font-weight: 700; font-size: 13px;
+  display: inline-flex; align-items: center; gap: 6px; padding: 0 6px; border-radius: 10px }
+#lxSheet .lcb-up { flex: none; margin-right: -6px }
+#lxSheet .lcb-up .ico { width: 16px; height: 16px }
+#lxSheet :is(.lcb-up, .lcb-go, .lcb-later):hover { background: var(--accent-soft) }
+#lxSheet .lcb-summary { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: 8px 14px; margin: 14px 0 }
+#lxSheet .lcb-cap { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; line-height: 21px; color: var(--muted); font-weight: 550 }
+#lxSheet .lcb-badge { padding: 0 7px; border-radius: 6px; background: var(--butter); color: color-mix(in oklch, var(--over) 50%, black); font-size: 11.5px; font-weight: 700 }
+#lxSheet .lcb-amt { display: flex; align-items: baseline; gap: .18em; margin-top: 3px; font-size: 28px; line-height: 1.25; font-weight: 700; letter-spacing: -.04em; font-variant-numeric: tabular-nums }
+#lxSheet .lcb-amt small { font-size: .6em; font-weight: 650; letter-spacing: -.02em }
+#lxSheet .lcb-settled { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 16px; font-weight: 700 }
+#lxSheet .lcb-settled .ico { color: var(--good) }
+#lxSheet .lcb-due { text-align: right }
+#lxSheet .lcb-due .lcb-cap { justify-content: end }
+#lxSheet .lcb-dueday { display: flex; align-items: center; justify-content: end; gap: 6px; min-height: 38px; font-size: 17px; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums }
+#lxSheet .lcb-dueday .ico { width: 17px; height: 17px; color: var(--muted) }
+/* Breakdown and Compare share one row; the breakdown opens full width under both. */
+#lxSheet .lcb-acts { position: relative; display: grid; grid-template-columns: auto 1fr; align-items: start; column-gap: 4px; border-top: 1px solid var(--line) }
+#lxSheet .lcb-acts > details { grid-column: 1 / -1; grid-row: 1; min-width: 0; margin: 0; padding: 0; border: 0 }
+#lxSheet .lcb-acts summary { width: fit-content; min-height: 48px; margin-left: -6px; padding: 0 6px; border-radius: 10px; list-style: none; cursor: pointer;
+  display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; font-weight: 650 }
+#lxSheet .lcb-acts summary::-webkit-details-marker { display: none }
+#lxSheet .lcb-acts summary:hover { background: var(--accent-soft) }
+#lxSheet .lcb-acts summary .ico { width: 16px; height: 16px; transition: transform .2s var(--ease) }
+#lxSheet .lcb-acts details[open] summary .ico { transform: rotate(180deg) }
+#lxSheet .lcb-acts .lcb-go { grid-column: 2; grid-row: 1; justify-self: end; min-height: 48px; margin-right: -6px; z-index: 1 }
+#lxSheet .lcb-acts:not(:has(details)) { grid-template-columns: 1fr }
+#lxSheet .lcb-acts:not(:has(details)) .lcb-go { grid-column: 1 }
+#lxSheet .lcb-lines { padding: 12px 0 14px; border-top: 1px dashed var(--line) }
+#lxSheet .lcb dl { display: grid; gap: 6px; font-size: 13px }
+#lxSheet .lcb dl > div { display: flex; justify-content: space-between; gap: 8px }
+#lxSheet .lcb dt { color: var(--muted) }
+#lxSheet .lcb dd { font-weight: 650; white-space: nowrap; font-variant-numeric: tabular-nums }
+#lxSheet .lcb-sum { padding-top: 7px; border-top: 1px solid var(--line) }
+#lxSheet .lcb-sum dt { color: var(--ink); font-weight: 700 }
+#lxSheet .lcb-hint { color: var(--muted); font-size: 13px; line-height: 1.5 }
+#lxSheet .lcb-lines .lcb-hint { margin-top: 8px }
+#lxSheet .lcb-empty { margin: 12px 0; color: var(--muted); font-size: 14px }
+#lxSheet .lcb-empty b { color: var(--ink); font-variant-numeric: tabular-nums }
+#lxSheet .lcb-missing { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px; margin: 0 -6px 14px 0 }
+#lxSheet .lcb-import { min-height: 44px; padding: 0 12px; border: 0; border-radius: 12px; background: var(--accent-soft); color: var(--accent); box-shadow: none;
+  font-size: 13px; font-weight: 700; display: inline-flex; align-items: center; gap: 7px }
+#lxSheet .lcb-import:hover { background: var(--accent); color: var(--on-accent) }
+#lxSheet .lcb-card > .lcb-acts:last-child:not(:has(details)) { border-top: 0 }
+#lxSheet .lcb-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line) }
+#lxSheet .lcb-line strong { font-size: 17px; font-variant-numeric: tabular-nums }
+#lxSheet .lcb-line .lcb-go { margin-right: -6px }
+/* One account's comparison */
+#lxSheet .lcb-detail { gap: 18px; padding: 20px 20px 24px; background: var(--surface) }
+#lxSheet .lcb-body:has(.lcb-detail) { background: var(--surface) }
+#lxSheet .lcb-detail .lcb-id h3 { font-size: 16px }
+#lxSheet .lcb-field { display: grid; gap: 7px; min-width: 0; font-size: 14px; font-weight: 650 }
+#lxSheet .lcb-field[hidden] { display: none }
+#lxSheet .lcb :is(input, select) { display: block; width: 100%; min-width: 0; min-height: 48px; padding: 10px 13px; border: 1px solid var(--line); border-radius: 12px;
+  background: var(--surface); color: var(--ink); font: 550 16px/1.3 var(--body); font-variant-numeric: tabular-nums }
+#lxSheet .lcb :is(button, summary, input, select):focus-visible { outline: 3px solid var(--accent); outline-offset: 1px }
+#lxSheet .lcb-money { position: relative; display: block }
+#lxSheet .lcb-money > span { position: absolute; top: 50%; left: 14px; transform: translateY(-50%); color: var(--muted); font-weight: 650; pointer-events: none }
+#lxSheet .lcb-money input { padding-left: 46px }
+/* A native picker, with the day spelled out ("23 Dec 2026") so it's never read the wrong way round. */
+#lxSheet .lcb-date { position: relative; display: flex; align-items: center }
+#lxSheet .lcb-date > span { position: absolute; left: 14px; font-size: 16px; font-weight: 550; pointer-events: none; font-variant-numeric: tabular-nums }
+#lxSheet .lcb-date input:valid:not(:focus) { color: transparent }
+#lxSheet .lcb-date input:is(:focus, :invalid) + span { display: none }
+#lxSheet .lcb-ref { padding: 16px 18px; border-radius: 16px; background: var(--accent-soft); color: var(--accent) }
+#lxSheet .lcb-ref .lcb-cap { color: var(--accent) }
+#lxSheet .lcb-ref .lcb-amt { margin-bottom: 8px; color: var(--ink); font-size: 30px }
+#lxSheet .lcb-ref > :is(dl, p:last-child):not(.lcb-cap) { padding-top: 10px; border-top: 1px solid color-mix(in srgb, var(--accent) 20%, transparent); font-size: 13px }
+#lxSheet .lcb-ref dl { gap: 4px } #lxSheet .lcb-ref dt { color: var(--accent) } #lxSheet .lcb-ref dd { color: var(--ink) }
+#lxSheet .lcb-ref.is-wait { background: var(--surface-2); color: var(--muted) }
+#lxSheet .lcb-ref.is-wait > p { padding: 0; border: 0; font-size: 14px }
+#lxSheet .lcb-note { color: var(--obese); font-size: 13px }
+#lxSheet .lcb-note:empty, #lxSheet .lcb-out:empty { display: none }
+#lxSheet .lcb-run, #lxSheet .lcb-after .primary { width: 100%; min-height: 48px; font-size: 15px }
+#lxSheet .lcb-result { display: flex; align-items: flex-start; gap: 10px; padding: 14px 15px; border-radius: 14px; font-size: 13px;
+  background: var(--butter); color: color-mix(in oklch, var(--over) 50%, black) }
+#lxSheet .lcb-result .ico { margin-top: 2px }
+#lxSheet .lcb-result strong { display: block; margin-bottom: 3px; font-size: 15px; font-variant-numeric: tabular-nums }
+#lxSheet .lcb-result.is-match { background: var(--good-soft); color: color-mix(in oklch, var(--good) 60%, var(--ink)) }
+#lxSheet .lcb-out { display: grid; gap: 4px }
+#lxSheet .lcb-out > .lcb-hint { margin-top: 8px }
+#lxSheet .lcb-after { display: grid; gap: 4px; margin-top: 12px }
+#lxSheet .lcb-later { justify-content: center; width: 100%; font-size: 14px }
+:root[data-theme="dark"] #lxSheet .lcb-result, :root[data-theme="dark"] #lxSheet .lcb-badge { color: var(--over) }
+:root[data-theme="dark"] #lxSheet .lcb-result.is-match { color: var(--good) }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) #lxSheet .lcb-result, :root:not([data-theme="light"]) #lxSheet .lcb-badge { color: var(--over) }
+  :root:not([data-theme="light"]) #lxSheet .lcb-result.is-match { color: var(--good) } }
+@media (max-width: 410px) {
+  #lxSheet .lcb-stack { padding: 12px; gap: 10px } #lxSheet .lcb-card { padding: 12px 14px 0 } #lxSheet .lcb-id { gap: 10px }
+  #lxSheet .lcb-plastic { width: 44px; height: 29px } #lxSheet .lcb-summary { margin: 12px 0 } #lxSheet .lcb-amt { font-size: 26px }
+  #lxSheet .lcb-tabs { gap: 10px; padding: 0 12px } #lxSheet .lcb-tabs button { gap: 6px; font-size: 13px } #lxSheet .lcb-top { padding-left: 16px }
+  #lxSheet .lcb-top h2 { font-size: 25px } #lxSheet .lcb-detail { padding: 16px } #lxSheet .lcb-import { padding: 0 9px; gap: 5px }
+}
+@media (max-width: 365px) {
+  #lxSheet .lcb-card { padding-inline: 12px } #lxSheet .lcb-amt { font-size: 24px } #lxSheet .lcb-dueday { font-size: 15px }
+  #lxSheet .lcb-top h2 { font-size: 23px } #lxSheet .lcb-top:has(> [data-lcb-back]) { gap: 2px; padding-left: 6px }
+  #lxSheet :is(.lcb-acts summary, .lcb-go) { font-size: 12px; gap: 3px } #lxSheet .lcb-tabs { gap: 4px; padding: 0 8px } #lxSheet .lcb-tabs button { gap: 4px }
+  #lxSheet .lcb-import { padding: 0 8px } #lxSheet .lcb-missing { gap: 2px }
+}
+@media (max-width: 349px) { #lxSheet .lcb-missing > button { width: 100%; justify-content: center } #lxSheet .lcb-missing { margin: 0 0 6px } }

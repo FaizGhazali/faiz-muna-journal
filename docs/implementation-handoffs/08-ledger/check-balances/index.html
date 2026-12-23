@@ -1,0 +1,381 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Check balances · Ledger prototype</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,550;9..144,600&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap">
+<style>
+*{box-sizing:border-box}
+:root{
+  --paper:#f7f4ed;--surface:#fffcf7;--ink:#27283a;--muted:#65666f;--line:#dedbd3;
+  --accent:#414475;--on:#fff;--soft:#eeedf7;--quiet:#f1eee7;--hair:#e9e5dd;
+  --notice:#845215;--tint:#f9edd6;--success:#216046;--good:#e2f2e9;
+  --back:#e0ded8;--display:Fraunces,Georgia,serif;--body:"Plus Jakarta Sans","Segoe UI",system-ui,sans-serif;
+}
+:root[data-theme=night]{
+  color-scheme:dark;--paper:#15151c;--surface:#202029;--ink:#f2f0eb;--muted:#b6b6c3;--line:#393944;
+  --accent:#b6bbff;--on:#191c32;--soft:#303251;--quiet:#2e2e39;--hair:#373741;
+  --notice:#f7ca85;--tint:#403023;--success:#9ae1c0;--good:#1c3a2e;--back:#101014;
+}
+body{margin:0;background:var(--back);color:var(--ink);font:500 14px/1.5 var(--body)}
+h1,h2,h3,p,dl,dd{margin:0}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none;min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:7px;font-weight:700;color:var(--accent);padding:0 10px;border-radius:12px;line-height:1.3}
+button:hover,summary:hover{background:var(--soft)}
+button:active{opacity:.7}
+button:focus-visible,summary:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--accent);outline-offset:1px}
+[hidden]{display:none!important}
+svg{width:18px;height:18px;flex:none;vertical-align:middle}
+.stage{min-height:100dvh;display:grid;place-content:center;gap:12px;grid-template-columns:min(466px,100%);padding:20px}
+.tools{display:flex;align-items:center;justify-content:space-between;padding-inline:6px;color:var(--ink);font-size:13px;font-weight:600}
+.tools button{color:inherit;font-size:13px}
+.sheet{background:var(--paper);border-radius:24px;overflow:hidden;box-shadow:0 0 0 1px #27283a0e,0 14px 42px -18px #1d1c3533}
+.sheet:has(.detail){background:var(--surface)}
+header{background:var(--surface);border-bottom:1px solid var(--line)}
+.top{display:flex;align-items:center;gap:8px;padding:15px 16px 5px 22px}
+.top:has(.back){padding:12px}
+h1{font:550 27px/1.2 var(--display);letter-spacing:-.035em;flex:1;outline:none}
+.circle{min-width:44px;min-height:44px;color:var(--ink);padding:0;border-radius:50%}
+.circle svg{width:21px;height:21px}
+.close{background:radial-gradient(circle,var(--quiet) 54%,transparent 56%)}
+.tabs{display:flex;gap:20px;padding:0 20px}
+.tabs button{flex:1;gap:8px;white-space:nowrap;border-radius:5px 5px 0 0;padding:0;min-height:50px;font-size:14px;position:relative;color:var(--muted);font-weight:600}
+.tabs button[aria-pressed=true]{color:var(--accent);font-weight:700}
+.tabs button[aria-pressed=true]:after{content:"";position:absolute;bottom:-1px;left:0;right:0;height:3px;border-radius:3px 3px 0 0;background:var(--accent)}
+.count{font-weight:700;font-size:12px;min-width:22px;line-height:22px;border-radius:8px;background:var(--quiet)}
+[aria-pressed=true] .count{background:var(--soft)}
+.scroll{max-height:min(710px,calc(100dvh - 218px));overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+.stack{padding:16px;display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:17px;min-width:0;padding:15px 17px 0}
+.identity{display:flex;align-items:center;gap:12px}
+.identity>div{flex:1;min-width:0}
+.plastic{width:50px;height:33px;border-radius:6px}
+h2{font-size:15px;line-height:1.4;letter-spacing:-.025em;overflow-wrap:anywhere;text-wrap:balance}
+.owner{font-size:13px;color:var(--muted);margin-top:1px}
+.upload{font-size:13px;font-weight:650;gap:5px;padding:0 0 0 8px}
+.upload svg{width:16px}
+.summary{display:flex;align-items:start;justify-content:space-between;gap:8px 14px;flex-wrap:wrap;margin:16px 0 15px}
+.caption{display:flex;align-items:center;gap:8px;font-size:13px;line-height:21px;color:var(--muted);font-weight:550;flex-wrap:wrap}
+.badge{background:var(--tint);color:var(--notice);padding:0 7px;border-radius:6px;font-size:11.5px;font-weight:700}
+.amount,dd,.date-value,.result strong{font-variant-numeric:tabular-nums}
+.amount{display:flex;gap:.18em;align-items:baseline;font-size:29px;line-height:1.25;margin-top:3px;font-weight:700;letter-spacing:-.045em}
+.amount small{font-size:.61em;letter-spacing:-.02em;font-weight:650}
+.date{text-align:right}
+.date .caption{justify-content:end}
+.date-value{display:flex;justify-content:end;align-items:center;gap:6px;font-weight:700;font-size:17px;line-height:1.4;min-height:39px;letter-spacing:-.02em}
+.date-value svg{width:17px;color:var(--muted)}
+.actions{border-top:1px solid var(--hair);display:grid;grid-template-columns:auto 1fr;align-items:start;column-gap:4px;position:relative}
+details{grid-column:1/-1;grid-row:1;min-width:0}
+summary,.actions button{font-size:13px;min-height:50px;display:flex;align-items:center;gap:6px;cursor:pointer;padding:0 5px;letter-spacing:-.01em;border-radius:9px}
+summary{width:fit-content;list-style:none;color:var(--muted);font-weight:650;margin-left:-5px}
+summary::-webkit-details-marker{display:none}
+summary svg{width:16px;height:16px}
+details[open] summary svg{transform:rotate(180deg)}
+.actions .compare{justify-self:end;grid-column:2;grid-row:1;padding-right:0;z-index:1}
+.lines{border-top:1px dashed var(--line);padding:13px 0 15px}
+dl{display:grid;gap:7px;font-size:13px}
+dl>div{display:flex;justify-content:space-between;gap:8px}
+dt{color:var(--muted)}
+dd{font-weight:650;white-space:nowrap}
+.sum{padding-top:8px;border-top:1px solid var(--hair)}
+.sum dt{color:var(--ink);font-weight:700}
+.hint{color:var(--muted);font-size:13px;line-height:1.55}
+.lines .hint{margin-top:10px}
+.empty{margin:13px 0 14px;font-size:14px;color:var(--muted)}
+.missing{display:flex;justify-content:space-between;align-items:center;gap:5px;flex-wrap:wrap;margin:0 -5px 14px 0}
+.missing button{font-size:13px;padding:0 5px}
+.missing .import{background:var(--soft);padding:0 12px}
+.missing .import:hover{background:var(--accent);color:var(--on)}
+.bank-icon{display:grid;place-items:center;width:44px;height:44px;background:var(--soft);border-radius:13px;color:var(--accent)}
+.bank-icon svg{width:23px;height:23px}
+.other .card{padding-bottom:14px}
+.other .identity{margin-bottom:14px}
+.other .line{border-top:1px solid var(--hair);padding-top:10px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px}
+.line button{padding:0 5px}
+.line strong{font-size:17px;font-variant-numeric:tabular-nums}
+.detail{background:var(--surface);max-height:min(756px,calc(100dvh - 168px))}
+.detail .stack{padding:21px 22px 24px;gap:19px}
+.detail h2{font-size:16px}
+.reference{background:var(--soft);border-radius:16px;padding:16px 18px}
+.reference .caption,.reference .hint{color:var(--accent)}
+.reference .amount{font-size:31px;margin-bottom:10px}
+.reference .hint,.reference dl{border-top:1px solid color-mix(in srgb,var(--accent) 19%,transparent);padding-top:10px}
+.reference dl{gap:4px}.reference dt{color:var(--accent)}
+label{display:grid;gap:7px;font-weight:650;min-width:0}
+input,select{display:block;min-width:0;width:100%;border:1px solid var(--line);border-radius:12px;background:var(--surface);min-height:48px;padding:10px 13px;font-size:16px;font-weight:550;font-variant-numeric:tabular-nums}
+.field{position:relative}
+.field span{position:absolute;top:50%;left:14px;transform:translateY(-50%);color:var(--muted);font-weight:650}
+.field input{padding-left:47px}
+.date-field{display:flex;position:relative;align-items:center}
+.date-field span{position:absolute;left:14px;pointer-events:none;font-size:16px;font-weight:550}
+.date-field input:valid:not(:focus){color:transparent}
+.date-field input:focus+span,.date-field input:invalid+span{display:none}
+.solid{background:var(--accent);color:var(--on);width:100%;min-height:48px;font-size:15px}
+.solid:hover{background:var(--accent);filter:brightness(1.12)}
+.result{border-radius:14px;background:var(--tint);color:var(--notice);padding:15px;display:flex;align-items:flex-start;gap:10px;font-size:13px}
+.result svg{margin-top:2px}
+.result strong{display:block;font-size:15px;margin-bottom:4px}
+.match{background:var(--good);color:var(--success)}
+.outcome:empty,.note:empty{display:none}
+.outcome .solid{margin-top:16px}
+.later{width:100%;margin-top:4px}
+.note{color:var(--notice);font-size:13px}
+.demo{padding:16px;background:var(--quiet);border-radius:14px}
+.launcher{padding:28px;background:var(--surface);border-radius:20px;text-align:center}
+.launcher p{margin-bottom:14px}
+@media(max-width:600px){
+  .stage{padding:0;min-height:100dvh;display:flex;justify-content:flex-end;flex-direction:column;gap:0}
+  .tools{padding:0 16px;min-height:8dvh;font-size:12px}
+  .sheet{border-radius:24px 24px 0 0;padding-bottom:env(safe-area-inset-bottom,0px)}
+  .scroll{max-height:calc(100dvh - max(44px,8dvh) - 115px - env(safe-area-inset-bottom,0px))}
+  .detail{max-height:calc(100dvh - max(44px,8dvh) - 69px - env(safe-area-inset-bottom,0px))}
+  .launcher{margin:auto 14px}
+}
+@media(max-width:410px){
+  .stack{padding:12px;gap:10px}.card{padding:12px 14px 0}.identity{gap:9px}.plastic{width:44px;height:29px}
+  .summary{margin:12px 0}.amount{font-size:26px}.tabs{gap:10px;padding:0 14px}.tabs button{gap:6px;font-size:13px}
+  .actions button,summary{min-height:46px}.top{padding-left:17px}h1{font-size:25px}
+  .missing .import{padding:0 9px}.missing button{gap:4px}
+}
+@media(max-width:365px){
+  .card{padding-inline:12px}.summary{column-gap:4px}.amount{font-size:24px}.caption{gap:5px}
+  .missing .import{padding:0 7px}.missing button{font-size:12px}.missing{gap:2px}.top:has(.back){gap:2px;padding-inline:6px}
+  h1{font-size:23px}.date-value{font-size:15px}.actions button,summary{font-size:12px;gap:3px}
+  .tabs{padding:0 9px;gap:5px}.tabs button{gap:4px}.detail .stack{padding:16px}
+}
+@media(max-width:349px){
+  .missing .import,.missing button{width:100%}.missing{margin:0 0 6px}
+}
+</style>
+</head>
+<body>
+<main class="stage">
+  <div class="tools"><span>Ledger &nbsp; / &nbsp; Sample data</span><button id="theme"></button></div>
+  <section class="sheet" aria-labelledby="heading"></section>
+  <div class="launcher" hidden><p>Preview closed. No balances were saved.</p><button class="solid" id="reopen">Check balances</button></div>
+</main>
+<script>
+// Standalone interaction study. Fictional amounts in sen. No file reads or writes.
+const paths = {
+  close:'M6 6l12 12M18 6 6 18',
+  arrow:'M4 12h16m-7-7 7 7-7 7',
+  back:'M20 12H4m7-7-7 7 7 7',
+  down:'M6 9l6 6 6-6',
+  upload:'M12 15V3m-5 5 5-5 5 5M4 14v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4',
+  calendar:'M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2M7 3v4m10-4v4M3 10h18',
+  moon:'M20.5 14A9 9 0 0 1 10 3.5 9 9 0 1 0 20.5 14Z',
+  sun:'M17 12a5 5 0 1 0-10 0 5 5 0 1 0 10 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5',
+  bank:'M2 9h20L12 3 2 9Zm3 3v6m5-6v6m4-6v6m5-6v6M3 21h18',
+  wallet:'M20 8V6a2 2 0 0 0-2-2H6a3 3 0 0 0-3 3v11a2 2 0 0 0 2 2h15V8H5Q3 8 3 6m18 6h-5a2 2 0 0 0 0 4h5z',
+  info:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0Zm-9 4v-5m0-3v.1',
+  check:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM8 12l3 3 5-6'
+};
+const icon = name => `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[name]}"/></svg>`;
+const items = [
+  {name:'CIMB PETRONAS',owner:'Amir',due:'10 Jan',left:342860,total:361610,rebate:6700,estimated:true,colors:['#123f49','#228882','#abe8cf']},
+  {name:'CIMB Cash Rebate Platinum MC',owner:'Amir',due:'11 Jan',left:41820,total:47220,colors:['#312f61','#6569aa','#d3ceff']},
+  {name:'PB Master Platinum-i',owner:'Amir',total:null,colors:['#733c30','#bd7553','#ffdda2']},
+  {name:'Everyday account',owner:'Shared',total:248000,kind:'bank'},
+  {name:'Travel wallet',owner:'Amir',total:15800,kind:'wallet'}
+];
+const today='2026-12-23';
+const $ = selector => document.querySelector(selector);
+const sheet=$('.sheet');
+const cash = n => (Math.abs(n)/100).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2});
+const rm = n => (n<0?'−':'')+'RM '+cash(n);
+const amount = n => `<div class="amount"><small>RM</small>${cash(n)}</div>`;
+const line = (label,n,sum=false) => `<div class="${sum?'sum':''}"><dt>${label}</dt><dd>${rm(n)}</dd></div>`;
+let group='cards', selected=0, page='list', otherDate=today, returnFocus=null;
+const scrollAt={cards:0,other:0}, openRows=new Set(), drafts={}, checks={};
+function art(i){
+  const {kind,colors}=items[i];
+  if(kind)return `<span class="bank-icon">${icon(kind)}</span>`;
+  const [base,field,thread]=colors;
+  const waves=Array.from({length:14},(_,n)=>`<path d="M ${-37+n*5} 77 Q ${48+n*3} ${50-n*4} 119 ${-22+n*5}"/>`).join('');
+  return `<svg class="plastic" aria-hidden="true" viewBox="0 0 100 66">
+    <rect width="100" height="66" fill="${base}"/><path d="M0 56Q42 53 68 0H100V66H0Z" fill="${field}"/>
+    <g fill="none" stroke="${thread}" opacity=".64" stroke-width="1">${waves}</g>
+    <rect x="12" y="18" width="19" height="14" rx="3" fill="#f3d99d"/>
+    <path d="M18 18v14m7-14v14M12 25h6m7 0h6" stroke="#976330" opacity=".58" stroke-width="1.3"/>
+    <path d="M13 46h13m6 0h8" stroke="#fff" opacity=".85" stroke-width="3" stroke-linecap="round"/>
+  </svg>`;
+}
+function identity(i,upload=false){
+  const a=items[i];
+  return `<div class="identity">${art(i)}<div><h2>${a.name}</h2><p class="owner">${a.owner}</p></div>
+    ${upload?`<button class="upload" data-upload="${i}" aria-label="Upload PDF or CSV for ${a.name}">${icon('upload')}Upload</button>`:''}</div>`;
+}
+function header(title,home=false){
+  return `<header><div class="top">${home?'':`<button class="circle back" aria-label="Back to balances" data-back>${icon('back')}</button>`}
+    <h1 tabindex="-1" id="heading">${title}</h1><button class="circle close" aria-label="Close" data-close>${icon('close')}</button></div>
+    ${home?`<div class="tabs" role="group" aria-label="Account type">
+      <button data-group="cards" aria-pressed="${group==='cards'}">Credit cards <span class="count">3</span></button>
+      <button data-group="other" aria-pressed="${group==='other'}">Other accounts <span class="count">2</span></button>
+    </div>`:''}</header>`;
+}
+function breakdown(a,i){
+  return `<details data-row="${i}" ${openRows.has(i)?'open':''}><summary>Breakdown ${icon('down')}</summary>
+    <div class="lines"><dl>
+      ${line(a.estimated?'21 Dec statement · estimated':'Left on 23 Dec',a.left+(a.rebate||0))}
+      ${line(a.estimated?'Payments':'Paid since then',0)}
+      ${a.rebate?line('Cashback',-a.rebate):''}
+      ${line('Left to pay',a.left,true)}${line('Unbilled',a.total-a.left)}${line('Total outstanding',a.total,true)}
+    </dl>${a.estimated?'<p class="hint">Estimated from logged transactions. Import the statement to confirm the amount.</p><p class="hint">Last import 22 Dec 2026</p>':''}</div></details>`;
+}
+function compareButton(i,label='Compare with bank'){
+  return `<button class="compare" data-compare="${i}" aria-label="${label} for ${items[i].name}">${label} ${icon('arrow')}</button>`;
+}
+function card(i){
+  const a=items[i];
+  return `<article class="card">${identity(i,a.left!=null)}
+    ${a.left==null?`<p class="empty">Upload a statement to see what’s due.</p>
+      <div class="missing"><button class="import" data-upload="${i}">${icon('upload')}Upload PDF or CSV</button>${compareButton(i)}</div>`:
+    `<div class="summary"><div><div class="caption">Left to pay ${a.estimated?'<span class="badge">Estimated</span>':''}</div>${amount(a.left)}</div>
+      <div class="date"><div class="caption">Due date</div><div class="date-value">${icon('calendar')}${a.due}</div></div></div>
+      <div class="actions">${breakdown(a,i)}${compareButton(i)}</div>`}
+  </article>`;
+}
+const dateLabel = date => date ? new Date(date+'T12:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}) : '';
+const dateField = date => `<label>Balance date<span class="date-field"><input type="date" id="date" required max="${today}" min="2026-12-21" value="${date}"><span aria-hidden="true">${dateLabel(date)}</span></span></label>`;
+function others(){
+  return `<div class="stack other">${dateField(otherDate)}
+  <p class="hint">Applies to these accounts. The preview covers 21–23 Dec 2026.</p>
+  ${[3,4].map(i=>`<article class="card">${identity(i)}<div class="line"><div><div class="caption">Ledger balance</div><strong data-ledger="${i}">${rm(balance(i,otherDate))}</strong></div>${compareButton(i,'Compare')}</div></article>`).join('')}</div>`;
+}
+function showList(focus=null){
+  page='list';
+  sheet.innerHTML=header('Check balances',true)+`<div class="scroll">${group==='cards'?`<div class="stack">${[0,1,2].map(card).join('')}</div>`:others()}</div>`;
+  $('.scroll').scrollTop=scrollAt[group];
+  if(focus)$(focus)?.focus({preventScroll:true});
+}
+function detail(title,contents){
+  page='detail';
+  sheet.innerHTML=header(title)+`<div class="scroll detail">${contents}</div>`;
+  $('#heading').focus({preventScroll:true});
+}
+function balance(i,date){
+  if(items[i].total===null)return null;
+  return items[i].total-({'2026-12-21':3500,'2026-12-22':1500}[date]||0);
+}
+function reference(i,date){
+  const a=items[i], total=balance(i,date);
+  if(total===null)return '<div class="demo">Ledger has no balance for this card. Comparing will set its starting balance.</div>';
+  const expl=a.kind?'<p class="hint">Use the same date and balance type as your bank or wallet app.</p>':date===today?
+    `<dl>${line('Due by '+a.due,a.left)}${line('Unbilled',a.total-a.left)}</dl>`:
+    '<p class="hint">Use the full outstanding balance shown by the bank for this date.</p>';
+  return `<div class="reference"><div class="caption">Ledger · ${a.kind?'Balance':'Total outstanding'}${a.estimated?' (estimated)':''}</div>${amount(total)}${expl}</div>`;
+}
+const moneyField = (id,label) => `<label ${id==='hold'?'id="holdBox" hidden':''}>${label}<span class="field"><span>RM</span><input type="text" autocomplete="off" inputmode="decimal" id="${id}" placeholder="0.00"></span></label>`;
+function compare(i){
+  const a=items[i],draft=drafts[i]??={date:today,value:'',basis:'posted',hold:''};
+  if(a.kind)draft.date=otherDate;
+  detail(a.kind?'Compare balance':'Compare with bank',`<form class="stack" novalidate>
+    ${identity(i)}
+    ${dateField(draft.date)}
+    <div id="reference">${reference(i,draft.date)}</div>
+    ${a.kind?'<label>Kind of balance<select id="basis"><option value="posted">Current / posted</option><option value="available">Available</option></select></label>':''}
+    ${moneyField('value',a.kind?'Balance in your app':'Bank’s total outstanding')}
+    ${a.kind?moneyField('hold','On hold, not posted yet'):''}
+    <p class="note" role="alert"></p>
+    <button class="solid" type="submit" id="run">${a.total===null?'Set starting balance':'Compare balances'}</button>
+    <div class="outcome" role="status"></div>
+  </form>`);
+  $('#value').value=draft.value;
+  if(a.kind){$('#basis').value=draft.basis;$('#hold').value=draft.hold;$('#holdBox').hidden=draft.basis!=='available'}
+  $('form').oninput=()=>{
+    draft.value=$('#value').value;
+    draft.date=$('#date').value;
+    if(a.kind){
+      draft.basis=$('#basis').value;draft.hold=$('#hold').value;
+      $('#holdBox').hidden=draft.basis!=='available';
+      if($('#date').validity.valid)otherDate=draft.date;
+    }
+    $('#reference').innerHTML=$('#date').validity.valid?reference(i,draft.date):'';
+    $('.outcome').innerHTML='';$('.note').textContent='';$('#run').hidden=false;
+  };
+  $('form').onsubmit=e=>{
+    e.preventDefault();
+    const parse=s=>{
+      const v=s.replace(/rm/i,'').replace(/[,\s]/g,'');
+      if(!/^-?\d{1,9}(\.\d{1,2})?$/.test(v))return null;
+      const [whole,cents='']=v.replace('-','').split('.');
+      return (v.startsWith('-')?-1:1)*(Number(whole)*100+Number(cents.padEnd(2,'0')));
+    };
+    const value=parse(draft.value),hold=draft.basis==='available'&&draft.hold.trim()?parse(draft.hold):0;
+    if(!$('#date').validity.valid||value===null||hold===null){
+      $('.note').textContent=!$('#date').validity.valid?'Choose 21, 22 or 23 Dec 2026 in this preview.':'Enter an amount like 2400.00, with up to two decimal places.';
+      $(!$('#date').validity.valid?'#date':value===null?'#value':'#hold').focus();return;
+    }
+    const total=balance(i,draft.date),diff=total===null?null:value+hold-total;
+    checks[i]={diff,value,total};
+    const msg=diff===null?'Starting balance preview':diff===0?'Matches Ledger':rm(Math.abs(diff))+(diff>0?' more':' less')+(a.kind?' in the app':' owed');
+    const copy=diff===null?`${rm(value)} would become the starting balance. No data was saved.`:diff===0?(hold?'The amounts match after including the hold.':'Both balances are '+rm(total)+'.'):`Your app shows ${rm(value)}${hold?' plus '+rm(hold)+' on hold':''}. Ledger shows ${rm(total)}.`;
+    $('#run').hidden=true;
+    $('.outcome').innerHTML=`<div class="result ${diff?'':'match'}">${icon(diff?'info':'check')}<div><strong>${msg}</strong>${copy}</div></div>
+      ${diff?'<button type="button" class="solid" data-fix>Fix the difference</button><button type="button" class="later" data-later>Decide later</button>':'<button type="button" class="solid" data-back>Back to balances</button>'}`;
+    $('.outcome').scrollIntoView({block:'nearest'});
+  };
+}
+function upload(i){
+  detail('Upload statement',`<div class="stack">${identity(i)}<p class="demo">Preview only. In Ledger, this opens the existing PDF or CSV importer for this card. No file is read here.</p>
+    <button class="solid" data-back>Back to balances</button></div>`);
+}
+function nextStep(later){
+  const {diff}=checks[selected];
+  detail(later?'Decide later':'Fix the difference',`<div class="stack">${identity(selected)}
+    <p class="demo">${later?'This would stay in Review transactions.':'The existing fix flow opens here for the '+rm(Math.abs(diff))+' difference.'} This preview saves nothing.</p>
+    <button class="solid" data-back>Back to balances</button></div>`);
+}
+function closePreview(){
+  sheet.hidden=true;$('.launcher').hidden=false;$('#reopen').focus();
+}
+$('#reopen').onclick=()=>{
+  sheet.hidden=false;$('.launcher').hidden=true;showList('#heading');
+};
+sheet.addEventListener('input',e=>{
+  if(e.target.id==='date')e.target.nextElementSibling.textContent=dateLabel(e.target.value);
+  if(page!=='list'||e.target.id!=='date'||!e.target.validity.valid)return;
+  otherDate=e.target.value;
+  sheet.querySelectorAll('[data-ledger]').forEach(el=>el.textContent=rm(balance(+el.dataset.ledger,otherDate)));
+});
+sheet.addEventListener('toggle',e=>{
+  if(e.target.matches('details')&&e.target.isConnected){
+    const i=Number(e.target.dataset.row);
+    if(e.target.open)openRows.add(i);else openRows.delete(i);
+  }
+},true);
+sheet.onclick=e=>{
+  const b=e.target.closest('button');if(!b)return;
+  const d=b.dataset;
+  if(page==='list')scrollAt[group]=$('.scroll').scrollTop;
+  if('close' in d)return closePreview();
+  if('back' in d)return showList(returnFocus);
+  if('group' in d){group=d.group;return showList('[data-group="'+group+'"]')}
+  if('fix' in d||'later' in d)return nextStep('later' in d);
+  if('compare' in d||'upload' in d){
+    if(group==='other'&&!$('#date').reportValidity())return;
+    selected=Number(d.compare??d.upload);
+    returnFocus='[data-'+('compare' in d?'compare':'upload')+'="'+selected+'"]';
+    if('compare' in d)compare(selected);else upload(selected);
+  }
+};
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&!sheet.hidden){if(page==='list')closePreview();else showList(returnFocus)}
+});
+function theme(night){
+  document.documentElement.dataset.theme=night?'night':'day';
+  $('#theme').innerHTML=night?icon('sun')+'Day':icon('moon')+'Night';
+}
+const params=new URLSearchParams(location.search);
+theme(params.has('dark')||(!params.has('light')&&matchMedia('(prefers-color-scheme:dark)').matches));
+$('#theme').onclick=()=>theme(document.documentElement.dataset.theme!=='night');
+showList();
+if(params.has('compare')){
+  drafts[0]={date:today,value:'3,636.60',basis:'posted',hold:''};
+  $('[data-compare="0"]').click();$('#run').click();
+}
+if(params.has('breakdown')&&page==='list')$('summary').click();
+</script>
+</body>
+</html>
