@@ -3,7 +3,7 @@
 // month's income is worked out in logic/income.js (real salaries; last month's stands in until this month's is
 // logged; extras on top). Each person adds and changes only their own; the other's show read-only.
 // On the Plan tab: who's in, extras, every entry this month and last, edit / delete in place.
-import { collection, doc, setDoc, updateDoc, deleteDoc } from "../../core/fs.js";
+import { collection, doc, deleteDoc, writeBatch } from "../../core/fs.js";
 import { $, esc, today } from "../../core/util.js";
 import { confirmDelete } from "../../core/confirm.js";
 import { canEdit } from "../../core/owner.js";
@@ -19,6 +19,8 @@ import { readerReady, readPayslipPdf } from "../stocky/receiptread.js";
 import { planState } from "./plan.js";
 import { readState, isKnown, waitingHtml } from "./reads.js";
 import { ico } from "../../core/icons.js";
+import { sameSalary } from "../../logic/salarybank.js";
+import { intoStart, intoHtml, intoInput, intoAnswer, intoPlan, paintInto, paintIntoNote } from "./salarybank.js";
 
 const PDF_FIELDS = { amount: "lnAmt", date: "lnDate", from: "lnFrom" };
 const PAY_FIELDS = Object.fromEntries([...PAYROLL, ["period", ""]].map(([key]) => [key, `lnPay-${key}`]));
@@ -40,7 +42,7 @@ export function initIncome(c) {
     if (!form || form.saving) return;
     const t = ev.target;
     if (t.id === "lnKeep") { form.keep = t.checked; return; }
-    if (t.id === "lnInto") { form.account = t.value; host.querySelector("[data-form]")?.setAttribute("data-dirty", "1"); return; }
+    if (intoInput(form, t)) { host.querySelector("[data-form]")?.setAttribute("data-dirty", "1"); return; }
     const field = Object.keys(FORM_FIELDS).find((key) => FORM_FIELDS[key] === t.id);
     if (!field && t.id !== "lnNote") return;
     host.querySelector("[data-form]")?.setAttribute("data-dirty", "1");
@@ -49,6 +51,7 @@ export function initIncome(c) {
       form.edited.add(field);
       form.suggested.delete(field);
       t.removeAttribute("data-suggested");
+      if (field === "amount" || field === "date") paintIntoNote(form);
     } else form.note = t.value;
   });
 }
@@ -61,7 +64,7 @@ const view = () => {
 
 export function renderIncome() {
   const host = $("ledgerIncome"); if (!host || !ctx.people().length) return;
-  if (host.querySelector("[data-form][data-dirty]")) return; // never wipe typing
+  if (host.querySelector("[data-form][data-dirty]")) { if (form) paintInto(form); return; } // never wipe typing
   const { pay, m, inc } = view(), names = people();
   const head = `<div class="lhead"><h2 id="lnTitle">Income</h2><span class="note">${esc(payLabel(m, pay))}</span>
     <span class="lbtnrow">${form ? "" : `<a class="btn mini" href="${ctx.taxRoute}">Income Tax</a><button type="button" class="mini" data-ln="new">＋ Add income</button>`}</span></div>`;
@@ -102,7 +105,7 @@ function incomeForm() {
         <label>Date received<input type="date" id="lnDate"${f.suggested.has("date") ? " data-suggested" : ""} value="${esc(f.date)}"></label>
       </div>
       <label>From<input type="text" id="lnFrom"${f.suggested.has("from") ? " data-suggested" : ""} list="lnFromList" maxlength="${FROM_MAX}" autocomplete="off" placeholder="${f.kind === "side" ? "Buyer or platform" : "Employer or payer"}" value="${esc(f.from)}"></label>
-      ${intoField(f)}
+      <div class="lninto" id="lnIntoBox">${intoHtml(f)}</div>
       <datalist id="lnFromList">${mine.map((s) => `<option value="${esc(s)}"></option>`).join("")}</datalist>
       <details class="lnpayroll"${f.payrollOpen ? " open" : ""}>
         <summary>Payroll details <span class="note">Optional</span></summary>
@@ -144,13 +147,6 @@ function renderDocument(f, focus) {
   if (focus) panel.querySelector(focus)?.focus({ preventScroll: true });
 }
 
-// "Paid into" (Accounts): the bank, wallet or cash it landed in, so that balance goes up by it once. Optional: income with
-// none is still income on Plan and moves no account. Only accounts this person may change (their own or shared).
-function intoField(f) {
-  const me = ctx.me(), list = (ctx.accounts?.() ?? []).filter((a) => ["bank", "cash", "ewallet", "investment"].includes(a.type) && a.active !== false && (!a.owner || a.owner === "both" || !me || a.owner === me));
-  if (!list.length && !f.account) return "";
-  return `<label>Paid into <small>optional, the account's balance goes up by it</small><select id="lnInto"><option value="">Not tracked in Accounts</option>${list.map((a) => `<option value="${esc(a.id)}"${a.id === f.account ? " selected" : ""}>${esc(a.name)}</option>`).join("")}</select></label>`;
-}
 function setPdfValue(f, field, value) {
   if (f.edited.has(field)) return false;
   f[field] = value;
@@ -223,6 +219,7 @@ function applyPayslipFields(f, parsed, payroll) {
   if (!f.suggested.has("date") && parsed.periodEnd) {
     f.estimatedDate = setPdfValue(f, "date", parsed.periodEnd);
   }
+  paintIntoNote(f);
   const period = parsed.periodEnd?.slice(0, 7);
   let addedPayroll = false;
   for (const [key, value] of Object.entries({ ...payroll, period })) {
@@ -292,6 +289,7 @@ function removePayslip(f) {
     $(FORM_FIELDS[field]).removeAttribute("data-suggested");
   }
   f.suggested.clear();
+  paintIntoNote(f);
   clearDocument(f);
   renderDocument(f, '[data-ln="pick-pdf"]');
 }
@@ -300,8 +298,9 @@ export function openIncome(id = null) {
   const x = id ? ctx.incomes().find((y) => y.id === id) : null;
   if (id && (!x || !canEdit(x.person))) { msg = ""; return; }
   const last = lastIncome(ctx.incomes(), ctx.me());
-  form = x ? { id, kind: x.kind, amount: (x.amountSen / 100).toFixed(2), date: x.date, from: x.from ?? "", note: x.note ?? "", account: x.account ?? "" }
-    : { id: null, kind: last?.kind ?? "salary", amount: "", date: today(), from: last?.from ?? "", note: "", account: last?.account ?? "" };
+  form = x ? { id, kind: x.kind, amount: (x.amountSen / 100).toFixed(2), date: x.date, from: x.from ?? "", note: x.note ?? "" }
+    : { id: null, kind: last?.kind ?? "salary", amount: "", date: today(), from: last?.from ?? "", note: "" };
+  Object.assign(form, intoStart(x, { newId: doc(collection(ctx.db(), "ledgerIncome")).id, bankId: doc(collection(ctx.db(), "ledgerAccounts")).id }));
   for (const [key] of PAYROLL) form[key] = inputAmount(x?.payroll?.[key]);
   form.period = x?.payroll?.period ?? "";
   form.payrollOpen = Boolean(x?.payroll);
@@ -327,19 +326,35 @@ async function save() {
     return;
   }
   const payroll = Object.keys(amounts).length || f.period ? { ...amounts, ...(f.period ? { period: f.period } : {}) } : null;
-  const now = Date.now(), ref = old ? doc(ctx.db(), "ledgerIncome", old.id) : doc(collection(ctx.db(), "ledgerIncome"));
-  const body = { ...r.income, ...(payroll ? { payroll } : {}), ...(f.account ? { account: f.account } : {}), docs: old?.docs ?? [], at: old?.at ?? now, created: old?.created ?? now, updated: now };
+  // The same payslip read twice would put the money in the bank twice: asked once, saved on the second tap.
+  const twin = old ? null : sameSalary(ctx.incomes(), { ...r.income, id: f.newId, period: f.period });
+  if (twin && f.twinOk !== twin.id) {
+    f.twinOk = twin.id;
+    $("lnMsg").textContent = `${rm(twin.amountSen)} on ${shortDate(twin.date)} is already saved, and this looks like the same salary. Tap Save income again if it's a different one.`;
+    return;
+  }
+  const now = Date.now(), into = intoPlan(f, r.income, now);
+  if (!into.ok) { $("lnMsg").textContent = into.error; $("lnIntoBox").querySelector(into.focus)?.focus(); return; }
+  const ref = doc(ctx.db(), "ledgerIncome", old?.id ?? f.newId);
+  const body = { ...r.income, ...(payroll ? { payroll } : {}), ...(into.account ? { account: into.account } : {}), docs: old?.docs ?? [], at: old?.at ?? now, created: old?.created ?? now, updated: now };
   const what = `${incomeKind(r.income.kind).name} ${rm(r.income.amountSen)}`;
   f.saving = true;
   $("lnFields").disabled = true;
   $("ledgerIncome").querySelector("[data-form]")?.setAttribute("data-dirty", "1");
   const file = f.keep && docsOn() ? f.file : null;
   try {
-    await ctx.commit(() => old
-      ? updateDoc(ref, { ...r.income, payroll, note: r.income.note ?? "", account: f.account || null, updated: now })
-      : setDoc(ref, body), `${what} ${old ? "saved" : "added"}.`);
+    // One batch: the income, a bank added with it, and the salary bank, all or nothing.
+    await ctx.commit(() => {
+      const b = writeBatch(ctx.db());
+      into.stage(b);
+      if (old) b.update(ref, { ...r.income, payroll, note: r.income.note ?? "", account: into.account, updated: now });
+      else b.set(ref, body);
+      return b.commit();
+    }, `${what} ${old ? "saved" : into.name ? `added to ${into.name}` : "added"}.`);
     clearDocument(f); form = null; clearDirty(); flash = { id: ref.id, at: Date.now() };
     msg = file || old || !docsOn() ? "" : `Saved. Tap the paperclip on it to add the ${r.income.kind === "salary" || r.income.kind === "parttime" ? "payslip" : "proof"} now or later.`;
+    if (into.laterOn) msg = `It'll be added to ${into.name} on ${shortDate(into.laterOn)}. ${msg}`.trim();
+    if (into.nowSen != null) msg = `${into.name} is now ${rm(into.nowSen)}. ${msg}`.trim();
     renderIncome();
     if (file) openDocs(incomeEntry({ ...body, id: ref.id }), file);
   } catch (_) {
@@ -354,7 +369,7 @@ async function remove(id) {
   const x = ctx.incomes().find((y) => y.id === id); if (!x || !canEdit(x.person)) return;
   const n = x.docs?.length ?? 0;
   const ok = await confirmDelete({ title: `Delete ${incomeKind(x.kind).name.toLowerCase()} ${rm(x.amountSen)}?`,
-    body: `<p>${esc(x.from || incomeKind(x.kind).name)}, ${esc(shortDate(x.date))}.${n ? ` Its ${n === 1 ? "file stays" : `${n} files stay`} in your OneDrive.` : ""}</p>` });
+    body: `<p>${esc(x.from || incomeKind(x.kind).name)}, ${esc(shortDate(x.date))}.${n ? ` Its ${n === 1 ? "file stays" : `${n} files stay`} in your OneDrive.` : ""}${x.account ? " The balance of the account it was paid into is corrected too." : ""}</p>` });
   if (!ok) return;
   form = null; msg = ""; clearDirty();
   await ctx.commit(() => deleteDoc(doc(ctx.db(), "ledgerIncome", id)), "Deleted.");
@@ -370,6 +385,7 @@ export function incomeEntry(x) {
 
 function click(b) {
   if (form?.saving) return;
+  if (b.dataset.lnin && form) { intoAnswer(form, b); $("ledgerIncome").querySelector("[data-form]")?.setAttribute("data-dirty", "1"); return; }
   if (b.dataset.lnkind && form) { form.kind = b.dataset.lnkind; const dirty = $("ledgerIncome").querySelector("[data-form]")?.dataset.dirty; clearDirty(); renderIncome(); if (dirty) $("ledgerIncome").querySelector("[data-form]")?.setAttribute("data-dirty", "1"); return; }
   const a = b.dataset.ln, id = b.dataset.id; if (!a) return;
   if (a === "new") openIncome();

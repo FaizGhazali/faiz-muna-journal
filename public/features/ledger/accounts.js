@@ -19,6 +19,7 @@ import { inboxCounts } from "../../logic/recovery.js";
 import { openSheet, closeSheet, sheetHead, sheetBody, sheetOwner } from "./sheet.js";
 import { isKnown, readState, waitingHtml } from "./reads.js";
 import * as M from "./money.js";
+import { isSalaryBank, canBeSalaryBank, setSalaryBank } from "./salarybank.js";
 import { initCheck, openCheck as showCheck, checkClick, checkInput, checkChanged } from "./checkbal.js";
 
 const SCOPE_KEY = "journal-ledger-scope";
@@ -415,7 +416,7 @@ function paintAccount() {
     ${card ? '<button type="button" data-ax="review">View transactions &amp; cashback eligibility</button>' : ""}
     ${statementSummary(card, mine && a.active !== false && !pointer ? a.id : "")}
     ${loan ? `<dl class="lac-tiles"><div><dt>Instalment</dt><dd>${loan.instalmentSen ? rm(loan.instalmentSen) : "–"}</dd><small>${loan.nextDue ? `next ${shortDate(loan.nextDue)}` : "no date"}</small></div><div><dt>Left</dt><dd>${loan.left ?? "–"}</dd><small>${loan.finalDate ? `final ${loan.finalSen ? rm(loan.finalSen) : ""} on ${shortDate(loan.finalDate)}` : ""}</small></div></dl>${loan.overdue ? `<p class="lwarn">The next instalment's date has passed and no payment is recorded. Record it with Transfer → Loan or PayLater payment.</p>` : ""}` : ""}
-    ${mine && a.active !== false ? `<div class="actions">${pointer ? "" : `<button type="button" data-ax="check">Check balance</button>`}${isLiquid(a) ? `<button type="button" data-ax="transfer">Transfer from here</button>` : ""}${isDebt(a) && !a.supplementaryOf ? `<button type="button" data-ax="pay">Record a payment</button>` : ""}${pointer ? "" : `<button type="button" data-ax="start">New starting balance</button>`}</div>` : mine ? "" : `<p class="viewonly">${esc(M.personName(a.owner))}'s account. Only ${esc(M.personName(a.owner))} can change it.</p>`}
+    ${mine && a.active !== false ? `<div class="actions">${pointer ? "" : `<button type="button" data-ax="check">Check balance</button>`}${isLiquid(a) ? `<button type="button" data-ax="transfer">Transfer from here</button>` : ""}${isDebt(a) && !a.supplementaryOf ? `<button type="button" data-ax="pay">Record a payment</button>` : ""}${pointer ? "" : `<button type="button" data-ax="start">New starting balance</button>`}${canBeSalaryBank(a) && !isSalaryBank(a.id) ? `<button type="button" data-ax="salary">Use for my salary</button>` : ""}</div>${isSalaryBank(a.id) ? `<p class="note">Your salary goes here. <button type="button" class="linkbtn" data-settings>Change it in Settings</button></p>` : ""}` : mine ? "" : `<p class="viewonly">${esc(M.personName(a.owner))}'s account. Only ${esc(M.personName(a.owner))} can change it.</p>`}
     ${unsure.length ? `<div class="lwarn"><b>Same day as the starting balance.</b> ${unsure.length} ${unsure.length === 1 ? "item is" : "items are"} dated ${shortDate(b.snapshot.date)}. Ledger takes ${unsure.length === 1 ? "it" : "them"} as already in the balance until you say. <a href="#ledger/inbox">Review</a></div>` : ""}
     <details class="lgmore" open><summary><span>Since the starting balance</span><span class="note">${moves.length}</span></summary><div class="lpbl">${moves.length ? moves.slice(0, 40).map(mrow).join("") : `<p class="note">Nothing yet.</p>`}</div></details>
     ${xfers.length ? `<details class="lgmore"><summary><span>Transfers</span><span class="note">${xfers.length}</span></summary><div class="lpbl">${xfers.map((x) => `<div class="lm-reb"><span class="lpbn"><b>${x.from === a.id ? `To ${esc(byId(x.to)?.name ?? "")}` : `From ${esc(byId(x.from)?.name ?? "")}`}</b><small>${shortDate(x.date)} · ${esc(TRANSFER_KINDS[x.kind]?.name ?? "")}${x.feeSen ? ` · fee ${rm(x.feeSen)}` : ""}${x.undone ? " · undone" : ""} · by ${esc(M.personName(x.by))}</small></span><b class="lpba">${rm(x.amountSen)}</b>${!x.undone && x.by === M.me() ? `<button type="button" class="mini" data-undo-transfer="${esc(x.id)}">Undo</button>` : ""}</div>`).join("")}</div></details>` : ""}
@@ -642,6 +643,7 @@ async function sheetClick(ev) {
   if (ax === "transfer") return openTransfer({ kind: "transfer", from: a.id });
   if (ax === "pay") return openTransfer({ kind: a.type === "credit_card" ? "card_payment" : "loan_payment", to: a.id });
   if (ax === "start") return openStart(a.id);
+  if (ax === "salary") { b.disabled = true; await setSalaryBank(a.id).catch(() => {}); paintAccount(); return; }
   if (ax === "savestart") return saveStart();
   if (ax === "edit") {
     const name = $("lxeName").value.trim(); if (!name) { $("lxeMsg").textContent = "Give it a name."; return; }

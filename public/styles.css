@@ -1848,6 +1848,11 @@ button.fu-line { background: none; border-left: 0; border-right: 0; border-botto
 .lnimporthead :is(button, a) { min-height: 44px; display: inline-flex; align-items: center; gap: 6px }
 .lnfilename { min-width: 0; overflow-wrap: anywhere; font-size: .875rem }
 .lnform .lnkeep { display: flex; align-items: center; gap: 8px; width: fit-content; min-height: 40px; margin: 4px 0 0; cursor: pointer }
+.lninto, .lninfo { display: grid; gap: 10px; min-width: 0 }
+.lninfo:empty { display: none }
+.lninto p { margin: 0 }
+.lninto select { width: 100% }
+.lnask { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px }
 .lnkeep input { width: 18px; height: 18px; margin: 0 }
 .lnscan { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 6px }
 .lnscan button { min-height: 44px }

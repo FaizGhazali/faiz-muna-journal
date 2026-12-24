@@ -65,11 +65,12 @@ export function allTxns() {
   return [...older.filter((t) => !seen.has(t.id)), ...ctx.txns()];
 }
 const paidList = () => Object.entries(ctx.paid() ?? {}).map(([id, p]) => ({ id, ...p })).filter((p) => !p.pending);
+// Income dated after today (a payslip added early) reaches the balance on its day, not before.
 export function moneyData(extra = {}) {
   const day = ctx.today(), plan = ctx.plan();
   const reserved = {};
   for (const g of goals) if (g.active !== false && g.account) reserved[g.account] = (reserved[g.account] ?? 0) + Math.max(0, goalBalance(g, moves));
-  return { accounts: ctx.accounts(), txns: allTxns(), transfers, incomes: ctx.incomes(), paid: paidList(), adjustments, programs: ctx.programs(), cycles: ctx.cycles(), day,
+  return { accounts: ctx.accounts(), txns: allTxns(), transfers, incomes: ctx.incomes().filter((i) => i.date <= day), paid: paidList(), adjustments, programs: ctx.programs(), cycles: ctx.cycles(), day,
     payEve: payEveOf(day, payOf(plan)), billsDueSen: ctx.billsDueSen(), reserved, holds: holdsByAccount(), checks: lastChecks(), ...extra };
 }
 /** Pending holds by account: from the newest check that was answered "pending" and isn't settled. */
@@ -121,9 +122,11 @@ const newId = (col) => doc(collection(db(), col)).id;
 export const draftId = newId;
 
 /** A new account (Accounts → Add account): one doc, with a credit card's rebate program copied from a preset. */
+/** A new account's full record. */
+export const accountBody = (acc, now) => ({ cycleBasis: "posted", active: true, openingSen: 0, statementDay: 31, created: now, updated: now, ...acc });
 export async function saveAccount(id, acc, preset = null, presets = null) {
   const now = Date.now(), b = writeBatch(db()), ref = doc(db(), "ledgerAccounts", id);
-  const body = { cycleBasis: "posted", active: true, openingSen: 0, statementDay: 31, created: now, updated: now, ...acc };
+  const body = accountBody(acc, now);
   if (preset && presets?.[preset]) {
     const p = doc(collection(db(), "ledgerPrograms"));
     b.set(p, { ...structuredClone(presets[preset]), account: id, preset, created: now, updated: now });

@@ -61,6 +61,7 @@ import { initDiscovery, resetDiscovery } from "./shell/discovery.js";
 import { initWidget } from "./shell/widget.js";
 import { initSettings } from "./shell/settings.js";
 import { passHtml, onPassClick } from "./features/ledger/setelpass.js";
+import { salaryBankHtml, onSalaryBankPick } from "./features/ledger/salarybank.js";
 import { initDiary, startDiary, stopDiary, refreshDiary, diaryList, diaryState, seedDiaryDate, journalDay } from "./features/diary/diaryui.js";
 import { initLedger, startLedger, stopLedger, refreshLedger, billsDue, billsRange, payBill, undoPayBill, ledgerShops, ledgerData, allSpending, loadSpending, editShop, editCollections, receiptLedger, todayBills, billFacts, reviewBill, spendLeft, openSpending, txnsState, paydayFacts, scanToTax, scanCases } from "./features/ledger/ledgerui.js";
 import { initScanIn, checkScans, resetScanIn } from "./shell/scanin.js";
@@ -463,5 +464,6 @@ initSettings({ name: () => nameOf(selfId()),
   profile: { get: () => { const p = PEOPLE.find((x) => x.id === selfId()) || {}; return { name: p.name || "", cm: p.cm, age: p.age, sex: p.sex, interest: selfPrefs().doc?.interest ?? null }; },
     other: () => PEOPLE.find((x) => x.id !== selfId())?.name || "", save: (fields) => saveProfile(fields) },
   setel: { html: passHtml, click: onPassClick },
+  salary: { html: salaryBankHtml, pick: onSalaryBankPick },
   today: { get: () => todayPrefs().raw, open: openMyToday } }); // the Settings pop-up (shell/settings.js)
 if ("serviceWorker" in navigator && !LOCAL) navigator.serviceWorker.register("/sw.js");

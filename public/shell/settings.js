@@ -23,7 +23,7 @@ import { cleanToday, OPENING_NAMES, SHORTCUT_NAMES, FAVOURITE_NAMES } from "../l
 
 const REOPEN = "journal-settings-reopen"; // reopen Settings after Microsoft's sign-in brings us back (this tab only)
 const LOOKS = [["auto", "Like my phone"], ["light", "Day"], ["dark", "Night"]];
-let h = { name: () => "", setel: null, profile: null, today: null }, pwEdit = false;
+let h = { name: () => "", setel: null, salary: null, profile: null, today: null }, pwEdit = false;
 // My profile: your own name and where you like to start. `prof` = the draft while it's open (null = not editing).
 let prof = null, profBusy = false, profMsg = "";
 // Linked actions (decision 07): what one journal may change in another without asking, per person (prefs/{person}.linked).
@@ -38,7 +38,8 @@ export function initSettings(hooks) {
   });
   sheet.addEventListener("click", onClick);
   sheet.addEventListener("submit", onClick);
-  onPrefs(() => { if (sheet.open && !prof && !pwEdit) paint(); }); // the other person's choice, or ours arriving
+  sheet.addEventListener("change", (ev) => { if (ev.target.id === "stSalary") h.salary.pick(ev.target.value).then(paintKept, paintKept); });
+  onPrefs(() => { if (sheet.open && !prof && !pwEdit) (document.activeElement?.id === "stSalary" ? paintKept : paint)(); }); // the other person's choice, or ours arriving
   sheet.addEventListener("input", (ev) => { if (!prof) return; const k = { stName: "name", stCm: "cm", stAge: "age" }[ev.target.id]; if (k) prof[k] = ev.target.value; });
   sheet.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && prof && !profBusy) { ev.preventDefault(); prof = null; profMsg = ""; paint(); sheet.querySelector("[data-st=profile]")?.focus(); } });
   addEventListener("hashchange", () => { if (sheet.open) sheet.close(); });
@@ -202,6 +203,8 @@ function linkedHtml() {
     + `<p class="note">Used when a receipt is saved in Stocky. Money is never added to Ledger without you checking it, and a possible duplicate always asks.</p>`;
 }
 
+// After picking the salary bank: never over a profile or password being typed, and the focus stays on the box.
+function paintKept() { if (prof || pwEdit) return; paint(); $("stSalary")?.focus({ preventScroll: true }); }
 function paint() {
   const look = themeChoice();
   let region = DEFAULT_REGION; try { region = localStorage.getItem("journal-cal-region") || DEFAULT_REGION; } catch (_) {}
@@ -217,6 +220,7 @@ function paint() {
       `<button type="button" class="chip" data-st="look" data-k="${k}" aria-pressed="${look === k}">${l}</button>`).join("")}</div>`)}
     ${sec("Linked actions", linkedHtml())}
     ${sec("OneDrive", oneDriveHtml())}
+    ${h.salary ? sec("Salary bank", h.salary.html()) : ""}
     ${h.setel && selfId() ? sec("Setel statement", `<div class="lsetelpw">${h.setel.html(selfId(), { editing: pwEdit })}</div>`) : ""}
     ${sec("Set in their own place", [
       row("Public holidays", esc(regionName(region)), `<button type="button" class="mini" data-st="go" data-to="#calendar">Change</button>`),

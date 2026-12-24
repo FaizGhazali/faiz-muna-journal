@@ -43,6 +43,7 @@ export { scanToTax, scanCases }; // for the scan intake sheet (shell/scanin.js),
 import { startTaxCases, stopTaxCases } from "./taxcases.js";
 import { startPapers, stopPapers, syncSoon } from "./evidence/papers.js";
 import { findCaseEntry } from "./taxcaseui.js";
+import { initSalaryBank } from "./salarybank.js";
 import { initIncome, renderIncome, incomeEntry, openIncome } from "./income.js";
 import { ico } from "../../core/icons.js";
 // Accounts, recovery, savings, allocations and the guide (Dec 2026, Ledger-Complete).
@@ -159,6 +160,7 @@ export function initLedger(opts) {
   initAnalytics(shared);
   initFuel(shared);
   initDocs({ db: () => db, commit, me, refresh: () => refreshDocs(findEntry) });
+  initSalaryBank({ db: () => db, accounts: () => accounts, incomes: () => incomes, me, refresh: () => renderIncome() });
   initIncome({ ...shared, me, token: opts.token, taxRoute: TAX });
   initTax({ ...shared, me, taxRecords: () => taxRecords, openIncome, incomeEntry, allTxns, loadTxns, historyLoaded, aliases: () => aliases, recordsReady: () => readState("income", "txns") === "ready", docsChanged: () => refreshDocs(findEntry),
     payable: () => live().filter((a) => canPayWith(a)), buildTxn: taxTxn });

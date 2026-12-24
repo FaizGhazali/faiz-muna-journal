@@ -152,6 +152,8 @@ export function ownPrefs(field) {
     get: () => (mine === undefined ? undefined : mine[field] ?? null),
     save: (value, ok) => (pid ? commit(() => setDoc(doc(db, "prefs", pid),
       { person: pid, [field]: value, updated: Date.now(), ...(mine?.created ? {} : { created: Date.now() }) }, { merge: true }), ok) : Promise.resolve()),
+    // The same save as part of a caller's own batch, so it's saved with the rest or not at all.
+    stage: (batch, value) => { if (pid) batch.set(doc(db, "prefs", pid), { person: pid, [field]: value, updated: Date.now(), ...(mine?.created ? {} : { created: Date.now() }) }, { merge: true }); },
     changed: (fn) => subs.add(fn),
   };
 }
