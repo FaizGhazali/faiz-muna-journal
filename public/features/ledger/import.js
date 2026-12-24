@@ -228,10 +228,11 @@ export function initImport(c) {
   });
   const dlg = $("liDialog");
   // Escape: the same as Close (a confirmation on top gets its own Escape first). Taps on the backdrop do nothing.
-  dlg.addEventListener("cancel", (ev) => { ev.preventDefault(); closeImport(); });
+  // A file picker shut without a file sends its own "cancel", which bubbles up to here: the import stays open.
+  dlg.addEventListener("cancel", (ev) => { if (ev.target !== dlg) return; ev.preventDefault(); closeImport(); });
   // Closed some other way (a browser that won't let Escape be held off): a save in progress keeps its dialog.
   dlg.addEventListener("close", () => {
-    if (closing || !imp) return;
+    if (closing || !imp || dlg.open) return; // the event comes late: the import may have been opened again since
     if (imp.saving) { dlg.showModal(); return; }
     imp = null; shut(true);
   });
@@ -274,6 +275,9 @@ export function renderImport() {
   if (imp.step === "sheet" && $("lsList")) return;
   if (imp.step === "setel" && $("lseList")) return; // keep ticks while data updates
   if (imp.step === "pick" && $("liSearch")?.value) return; // keep a search being typed
+  // File type: the phone's file picker may be open over it. Redrawing would replace the input it answers to, and the picked
+  // file would go nowhere. Nothing here depends on live data beyond the account, checked above.
+  if (imp.step === "pick" && $("ledgerImport").querySelector(".lipick")) return;
   // Keep a password or pasted lines being typed (and an open paste section) while data updates.
   if (imp.step === "password" && $("liPw")) return;
   if (imp.step === "zippw" && $("lzPw")) return;
