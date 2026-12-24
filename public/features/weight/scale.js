@@ -5,11 +5,10 @@
 // scale's adapter (logic/scales/). The report itself is never kept anywhere: only the numbers are saved.
 import { readerReady, shrinkTo, askReader } from "../../core/reader.js";
 import { openLocalPdf, pdfText, pdfPage } from "../../core/pdf.js";
+import { textWorker } from "../../core/ocr.js";
 import { fromGemini, readScaleText } from "../../logic/scales/index.js";
 import { fromScaleRead, checkBody } from "../../logic/body.js";
 
-// Text reader (Tesseract), loaded only when it's needed. The same pinned version as the COROS reader (sw.js keeps it).
-const TESSERACT = "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.esm.min.js";
 const PDF_BYTES = 3_900_000; // what the reader takes; a bigger PDF is read on the phone
 const PAGE_W = 1700, STRIP = 1500, OVERLAP = 140; // Arboleaf's pages are 1710 px wide pictures
 export const isPdf = (file) => file?.type === "application/pdf" || /\.pdf$/i.test(file?.name || "");
@@ -75,12 +74,10 @@ async function phoneText(file, onProgress) {
 
 // Black text on white reads best: anything lighter than mid-grey (coloured table headers, bar charts) becomes white.
 async function ocr(canvases, onProgress) {
-  const lib = await import(TESSERACT), { createWorker } = lib.default || lib;
-  const worker = await createWorker("eng");
+  const worker = await textWorker();
   const total = canvases.reduce((a, c) => a + c.height, 0);
   let done = 0, text = "";
   try {
-    await worker.setParameters({ tessedit_pageseg_mode: "6", preserve_interword_spaces: "1" }); // straight across each row
     const strip = document.createElement("canvas"), g = strip.getContext("2d", { willReadFrequently: true });
     for (const c of canvases) {
       for (let y = 0; y < c.height; y += STRIP - OVERLAP) {

@@ -37,6 +37,20 @@ export function kindOf(raw, credit, rules) {
   return "purchase";
 }
 
+// A statement read from pictures (core/ocr.js) -> lines for parseStatement(), with the reader's usual slips put right:
+// "01DEC" lost its space, "9:95" and a bare "467" in the amount column lost their point (every amount has two decimals),
+// ECS* came out as ECS". Anything else is left as read; the statement's own total is what checks the result.
+export function scanLines(text) {
+  return String(text ?? "").split(/\r?\n/).map((l) => {
+    let s = l.trim().replace(/^(\d{2}) ?([A-Z]{3}) *(\d{2}) ?([A-Z]{3})(?=\s)/, "$1 $2 $3 $4");
+    if (/^\d{2} [A-Z]{3} \d{2} [A-Z]{3}\s/.test(s)) {
+      s = s.replace(/(\s\d[\d,]*)[:;,](\d{2})(\s*CR)?$/, "$1.$2$3").replace(/(\s{3,}\d*)(\d{2})(\s*CR)?$/, (m, a, b, cr = "") => (/\d$/.test(a) ? `${a}.${b}${cr}` : m))
+        .replace(/\bECS["'”“] /, "ECS* ");
+    }
+    return s.replace(/\s+/g, " ");
+  });
+}
+
 // A CIMB-style statement as text lines -> what it says. Works on pdf.js lines or pasted text.
 // Returns { statement, due, last4, prevSen, balanceSen, minPaySen, rows: [{ posted, date, raw, amountSen, type, card }], check }
 export function parseStatement(lines, rules = []) {

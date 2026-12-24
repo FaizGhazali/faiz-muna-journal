@@ -1,7 +1,7 @@
 // Run with: npm test
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { pageLines, parseStatement, parsePasted, checkTotals, suggestPattern, reconcile, tally, candidates } from "../public/logic/ledgerimport.js";
+import { pageLines, scanLines, parseStatement, parsePasted, checkTotals, suggestPattern, reconcile, tally, candidates } from "../public/logic/ledgerimport.js";
 import { SEED_ALIASES, toSen, signed, cycleOf } from "../public/logic/ledger.js";
 import { STATEMENT, ROWS } from "./fixtures/cimb-2026-11.mjs";
 
@@ -223,4 +223,18 @@ test("txnOrigin and copyOf: where a logged item came from, and whether it may be
   assert.equal(copyOf({ date: "2026-11-28", amountSen: 558 }, res).txn.id, "b");
   assert.equal(copyOf({ date: "2026-12-10", amountSen: 558 }, res), null);
   assert.equal(copyOf({ date: "2026-11-28", amountSen: 999 }, res), null);
+});
+
+test("scanLines puts right what the picture reader usually gets wrong, and leaves the rest", () => {
+  const text = ["20 DEC 2026                         11 JAN 2027", "XXXX-XXXX-XXXX-4444      PRINCIPAL", "PREVIOUS BALANCE        10.00",
+    '25 NOV   23 NOV   ECS" SETEL VENTURES Kuala Lumpur MY       5.58', "01DEC   29 NOV   SHOP A MY       9:95", "19 DEC   17 DEC   SETEL Kuala Lumpur MY       467",
+    "12DEC   09DEC   SPAYLATER REPAYMENT       1,234.50", "14 DEC   13 DEC   TRANSFER THANK YOU       10.00 CR", "15 DEC   14 DEC   KEDAI 24       3.00",
+    "STATEMENT BALANCE       1,257.70"].join("\n");
+  const s = parseStatement(scanLines(text), SEED_ALIASES);
+  assert.deepEqual([s.statement, s.due, s.last4], ["2026-12-20", "2027-01-11", "4444"]);
+  assert.deepEqual(s.rows.map((r) => [r.date, r.raw, r.amountSen]), [
+    ["2026-11-23", "ECS* SETEL VENTURES KUALA LUMPUR MY", 558], ["2026-11-29", "SHOP A MY", 995], ["2026-12-17", "SETEL KUALA LUMPUR MY", 467],
+    ["2026-12-09", "SPAYLATER REPAYMENT", 123450], ["2026-12-13", "TRANSFER THANK YOU", -1000], ["2026-12-14", "KEDAI 24", 300],
+  ]);
+  assert.equal(s.check.ok, true);
 });

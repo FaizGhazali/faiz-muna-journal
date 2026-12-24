@@ -7,13 +7,14 @@ import { confirmDelete } from "../../core/confirm.js";
 import { canEdit, viewOnly } from "../../core/owner.js";
 import { toast } from "../../core/toast.js";
 import { SYSTEM_CATEGORIES, rm, shortDate, cycleOf, cycleForTxn, lastStatement, toSen, computeRebate, rebateSnapshot, programFor } from "../../logic/ledger.js";
-import { pageLines, parseStatement, parsePasted, checkTotals, reconcile, tally, candidates, suggestPattern, parseSheet, sheetDupes, txnOrigin, copyOf } from "../../logic/ledgerimport.js";
+import { pageLines, scanLines, parseStatement, parsePasted, checkTotals, reconcile, tally, candidates, suggestPattern, parseSheet, sheetDupes, txnOrigin, copyOf } from "../../logic/ledgerimport.js";
 import { parseCimbCsv, csvCandidates, csvMissing } from "../../logic/cimbcsv.js";
 import { parsePbbCsv } from "../../logic/pbbcsv.js";
 import { importAccounts, importTypes, importTarget, statementProblem } from "../../logic/importtargets.js";
 import { ico } from "../../core/icons.js";
 
 import { openLocalPdf } from "./pdf.js";
+import { readPdfPages } from "../../core/ocr.js";
 import { selfId } from "../../core/owner.js";
 import { isZip, readSetelZip, rememberTyped, setelState, zipPwHtml, setelHtml, setelChange, totalText, saveSetel } from "./setelimport.js";
 import { passHtml, onPassClick } from "./setelpass.js";
@@ -291,7 +292,7 @@ function render() {
   const a = account();
   const close = (label = "Cancel") => `<button type="button" id="liCancel">${label}</button>`;
   if (imp.step === "reading") {
-    paint(headHtml(), `<p role="status">Reading the statement…</p><p class="note li-privacy">${ico("lock")} Files are read on this device.</p>`, footHtml(close()));
+    paint(headHtml(), `<p role="status">${esc(imp.prog || "Reading the statement…")}</p>${imp.prog ? `<p class="note">This PDF is made of pictures, so it takes a little longer.</p>` : ""}<p class="note li-privacy">${ico("lock")} Files are read on this device.</p>`, footHtml(close()));
     return;
   }
   if (imp.step === "pick") {
@@ -362,12 +363,14 @@ async function openPdf(password) {
   const run = imp, file = run?.file; if (!file) return;
   if (!account()) return lost();
   const back = imp.step;
-  imp.step = "reading"; imp.msg = ""; render();
-  let lines = [];
+  imp.step = "reading"; imp.msg = ""; imp.prog = ""; render();
+  let lines = [], parsed;
   try {
     const pdf = await openLocalPdf(file, password);
     try {
       for (let p = 1; p <= pdf.numPages; p++) lines.push(...pageLines((await (await pdf.getPage(p)).getTextContent()).items));
+      parsed = parseStatement(lines, ctx.aliases());
+      if (unread(parsed) && imp === run) parsed = await readScan(pdf, run);
     } finally {
       await pdf.destroy();
     }
@@ -379,15 +382,32 @@ async function openPdf(password) {
     return render();
   }
   if (imp !== run) return;
-  const parsed = parseStatement(lines, ctx.aliases());
-  if (parsed.error || !parsed.rows.length) {
+  if (unread(parsed)) {
     imp.step = "pick"; imp.paste = true;
-    imp.msg = lines.join("").trim().length < 50
-      ? "This PDF has no text in it (it may be a scanned picture). Paste the lines below instead."
-      : "No statement lines were found in this PDF. Paste the lines below instead.";
+    imp.msg = "No statement lines were found in this PDF. Download the bank's own PDF from the email (not a printout) and try again, or paste the lines below.";
     return render();
   }
   review(parsed);
+}
+const unread = (p) => !p || p.error || !p.rows.length;
+// A PDF whose pages are pictures (a scan, or an email preview printed to PDF, whose only text is the browser's header):
+// each page is read on this device. The first width reads best; the second is tried when the lines don't add up.
+const SCAN_WIDTHS = [2900, 2400];
+async function readScan(pdf, run) {
+  let best = null;
+  for (const width of SCAN_WIDTHS) {
+    const text = await readPdfPages(pdf, {
+      width, alive: () => imp === run,
+      onPage: (p, n) => { run.prog = `${best ? "Checking" : "Reading"} page ${p} of ${n}…`; if (imp === run) render(); },
+      done: (t) => /IMPORTANT INFORMATION|MAKLUMAT PENTING/.test(t), // only terms after this
+    });
+    if (text == null) return null;
+    const p = { ...parseStatement(scanLines(text), ctx.aliases()), scan: true };
+    if (p.check?.ok) return p;
+    if (unread(p)) { if (!best) return null; continue; }
+    if (!best || (p.check && Math.abs(p.check.diffSen) < Math.abs(best.check?.diffSen ?? Infinity))) best = p;
+  }
+  return best;
 }
 function readPasted() {
   imp.reader = "paste";
@@ -466,6 +486,7 @@ function renderReview() {
     ${odd ? `<p class="lwarn calm">This statement's date doesn't match the card's statement day (${a.statementDay}). It's saved under ${shortDate(p.statement)} anyway.</p>` : ""}
     ${imp.again ? `<p class="lwarn calm">This statement was imported before. Items already saved match again, so nothing is added twice.</p>` : ""}
     <p class="note li-check${ok ? " is-ok" : p.check ? " is-warn" : ""}" id="liCheck">${p.check == null ? "" : ok ? `${ico("ok")} The lines add up to the statement balance.` : `${ico("alert")} The lines add up to ${rm(p.check.sumSen)}, but the statement says ${rm(p.balanceSen)}. A line may be missing.`}${p.bad?.length ? ` Lines ${p.bad.join(", ")} couldn't be read.` : ""}</p>
+    ${p.scan ? `<p class="note">Read from pictures, so a shop name may have a wrong letter.${ok ? "" : " Check the amounts against your statement before saving."}</p>` : ""}
     ${whoHtml()}
     <div id="liOffer"></div>
     <div class="lrev" id="liList">${groupsHtml(HEAD, "Tick one to remove it from your log. Left alone, it stays and is checked again next statement.")}</div>`,
