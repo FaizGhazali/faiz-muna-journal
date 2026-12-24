@@ -1,7 +1,7 @@
 // Run with: npm test
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { slotAt, portion, total, dayTotal, usual, plateOf, logItems, rankSets, readFood, fitsSlot, shadeOf, yearStats, LEARN_AFTER, bmr, burnOf, intakeRange, weightOn, verdict } from "../public/logic/meals.js";
+import { slotAt, portion, total, dayTotal, usual, plateOf, logItems, rankSets, soloFoods, rankFoods, readFood, fitsSlot, shadeOf, yearStats, LEARN_AFTER, bmr, burnOf, intakeRange, weightOn, verdict } from "../public/logic/meals.js";
 
 const rice = { id: "rice", name: "Rice", kcal: 130, carb: 28, protein: 2.7, fat: 0.3 };
 const fish = { id: "fish", name: "Fried fish", kcal: 220, carb: 2, protein: 18, fat: 16 };
@@ -142,4 +142,35 @@ test("burnOf and intakeRange use a recent scale scan's fat-free mass, and its BM
   assert.equal(r.goal, "lose"); assert.ok(r.lo >= 1500);
   assert.equal(intakeRange(bare, 81, b.kcal), null); // no height and no scan BMI: nothing invented
   assert.deepEqual(intakeRange(man, 84, 2500, { bmi: 18 }), intakeRange(man, 84, 2500)); // the profile's height wins
+});
+
+test("soloFoods offers foods eaten alone at this meal, most eaten first", () => {
+  const foods = [{ id: "pis", name: "Pisang" }, { id: "kop", name: "Kopi" }, { id: "roti", name: "Roti" }, { id: "nasi", name: "Nasi" }];
+  const m = (food, date, slot = "breakfast", person = "p1", extra = []) => ({ person, date, slot, at: 1, items: [{ food }, ...extra] });
+  const meals = [
+    m("pis", "2026-12-01"), m("pis", "2026-12-02"), m("pis", "2026-12-03"),
+    m("kop", "2026-12-04"), m("kop", "2026-12-05"),
+    m("roti", "2026-12-06"), // once: not enough
+    m("nasi", "2026-12-01", "breakfast", "p1", [{ food: "kop" }]), m("nasi", "2026-12-02", "breakfast", "p1", [{ food: "kop" }]), // not alone
+    m("roti", "2026-12-07", "lunch"), m("roti", "2026-12-08", "lunch"), // other meal
+    m("roti", "2026-12-09", "breakfast", "p2"), // other person
+    m("gone", "2026-12-01"), m("gone", "2026-12-02"), // deleted food
+  ];
+  assert.deepEqual(soloFoods(meals, "p1", "breakfast", foods).map((f) => f.id), ["pis", "kop"]);
+  assert.deepEqual(soloFoods(meals, "p1", "lunch", foods).map((f) => f.id), ["roti"]);
+  // a one-food set for this meal is already a chip
+  const sets = [{ id: "s", name: "Pisang", items: [{ food: "pis", g: 100 }], slots: ["breakfast"] }];
+  assert.deepEqual(soloFoods(meals, "p1", "breakfast", foods, sets).map((f) => f.id), ["kop"]);
+  // a one-food set for another meal doesn't count
+  assert.deepEqual(soloFoods(meals, "p1", "breakfast", foods, [{ ...sets[0], slots: ["dinner"] }]).map((f) => f.id), ["pis", "kop"]);
+  // ties: the most recent first; max respected
+  const tie = [m("pis", "2026-12-01"), m("pis", "2026-12-02"), m("kop", "2026-12-03"), m("kop", "2026-12-04")];
+  assert.deepEqual(soloFoods(tie, "p1", "breakfast", foods).map((f) => f.id), ["kop", "pis"]);
+  assert.equal(soloFoods(meals, "p1", "breakfast", foods, [], 1).length, 1);
+});
+
+test("rankFoods puts this person's most logged foods first, then by name", () => {
+  const foods = [{ id: "a", name: "Ayam" }, { id: "b", name: "Bihun" }, { id: "c", name: "Cili" }];
+  const meals = [{ person: "p1", items: [{ food: "c" }, { food: "b" }] }, { person: "p1", items: [{ food: "c" }] }, { person: "p2", items: [{ food: "a" }, { food: "a" }] }];
+  assert.deepEqual(rankFoods(foods, meals, "p1").map((f) => f.id), ["c", "b", "a"]);
 });

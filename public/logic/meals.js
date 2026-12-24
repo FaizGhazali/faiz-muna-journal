@@ -76,6 +76,32 @@ export function rankSets(sets, meals, person) {
   return [...sets].sort((a, b) => (n[b.id] || 0) - (n[a.id] || 0) || a.name.localeCompare(b.name));
 }
 
+// Foods this person often eats on their own at this meal, to offer as one-tap chips beside the sets.
+// Counts their meals at `slot` with exactly one food; a food needs SOLO_MIN of those. Foods gone from the
+// library, and foods that already have a one-food set offered at this meal (it's a chip already), are left out.
+// Most eaten first, then the most recent. Returns food docs, at most `max`.
+export const SOLO_MIN = 2, SOLO_MAX = 3;
+export function soloFoods(meals, person, slot, foods, sets = [], max = SOLO_MAX) {
+  const byId = new Map(foods.map((f) => [f.id, f]));
+  const asSet = new Set(sets.filter((s) => fitsSlot(s, slot) && (s.items || []).length === 1).map((s) => s.items[0].food));
+  const seen = new Map();
+  for (const m of meals) {
+    if (m.person !== person || m.slot !== slot || (m.items || []).length !== 1) continue;
+    const id = m.items[0].food;
+    if (!byId.has(id) || asSet.has(id)) continue;
+    const key = m.date + String(m.at || 0).padStart(15, "0"), o = seen.get(id) || { n: 0, last: "" };
+    seen.set(id, { n: o.n + 1, last: key > o.last ? key : o.last });
+  }
+  return [...seen].filter(([, o]) => o.n >= SOLO_MIN)
+    .sort(([, a], [, b]) => b.n - a.n || b.last.localeCompare(a.last)).slice(0, max).map(([id]) => byId.get(id));
+}
+// Foods in the order to offer them when nothing is typed: the ones this person logs most first, then by name.
+export function rankFoods(foods, meals, person) {
+  const n = {};
+  for (const m of meals) if (m.person === person) for (const it of m.items || []) n[it.food] = (n[it.food] || 0) + 1;
+  return [...foods].sort((a, b) => (n[b.id] || 0) - (n[a.id] || 0) || a.name.localeCompare(b.name));
+}
+
 // ---------- calories in vs a range for your BMI ----------
 // burns/{person}_{date} → { person, date, kcal }: a day's total burn typed from a watch or machine (optional).
 export const ACTIVITY = 1.35; // light daily movement on top of resting burn; runs are added on their own

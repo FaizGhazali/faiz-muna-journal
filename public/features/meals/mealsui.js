@@ -9,9 +9,10 @@ import { initLibrary, renderLibrary, editLibrary, resetLibrary, costLine } from 
 import { initPregnancy } from "./pregnancyui.js";
 import { guideStats } from "../../logic/pregnancy.js";
 import { scansOf, freshLean } from "../../logic/body.js"; // a recent scale scan's fat-free mass for the resting burn
-import { SLOTS, LEARN_AFTER, slotAt, portion, total, dayTotal, plateOf, rowFor, logItems, rankSets, fitsSlot, missingMeal, mealTime, mealOrder, daySummary, burnOf, intakeRange, canEstimate, weightOn, verdict, shadeOf, yearStats, readBurn, BURN_MIN, BURN_MAX } from "../../logic/meals.js";
+import { SLOTS, LEARN_AFTER, slotAt, portion, total, dayTotal, plateOf, rowFor, logItems, rankSets, soloFoods, rankFoods, fitsSlot, missingMeal, mealTime, mealOrder, daySummary, burnOf, intakeRange, canEstimate, weightOn, verdict, shadeOf, yearStats, readBurn, BURN_MIN, BURN_MAX } from "../../logic/meals.js";
 
 import { ico } from "../../core/icons.js";
+import { findByName } from "../../logic/search.js";
 import { offerWidget } from "../../shell/widget.js";
 import { confirmDelete } from "../../core/confirm.js";
 import { toast } from "../../core/toast.js";
@@ -42,6 +43,7 @@ let burnEdit = null; // the person whose watch burn is being typed
 // The plate being put together on the card.
 let date = today(), slot = slotAt(new Date().getHours()), picked = null, rows = [], naming = false, cardMsg = "";
 let moreSets = false; // showing other meals' sets on the card
+let findText = ""; // what's typed in the plate's food search (kept through redraws)
 let followToday = true; // the day moves on at midnight unless another day was picked
 let openRows = new Set(), flash = null; // log rows opened in place; { ids, at } = rows just added, lit up once
 const FLASH_MS = 1800;
@@ -251,14 +253,17 @@ function renderPicker() {
   // Only the sets that belong to this meal; the rest wait behind "Other meals' sets".
   const ranked = rankSets(sets, meals, who()), fit = ranked.filter((s) => fitsSlot(s, slot)), rest = ranked.filter((s) => !fitsSlot(s, slot));
   const chip = (s) => `<button type="button" class="chip" data-set="${esc(s.id)}" aria-pressed="${picked === s.id}">${esc(s.name)}</button>`;
+  // Foods they often eat alone at this meal: one tap puts just that food on the plate.
+  const solo = soloFoods(meals, who(), slot, foods, sets), soloOn = (f) => picked === "" && rows.length === 1 && rows[0].food === f.id;
+  const soloChip = (f) => `<button type="button" class="chip" data-solo="${esc(f.id)}" aria-pressed="${soloOn(f)}">${esc(f.name)}</button>`;
   const showRest = moreSets || rest.some((s) => s.id === picked);
   host.innerHTML = `<p class="mwhat">What did you eat for ${slot === "snack" ? "a snack" : SLOTS[slot].toLowerCase()}?</p>
-    <div class="chips">${fit.map(chip).join("")}
-      <button type="button" class="chip" data-set="" aria-pressed="${picked === ""}">Something else</button>
+    <div class="chips">${fit.map(chip).join("")}${solo.map(soloChip).join("")}
+      <button type="button" class="chip" data-set="" aria-pressed="${picked === "" && !solo.some(soloOn)}">Pick foods</button>
       ${rest.length && !showRest ? `<button type="button" class="chip more" data-act="more-sets">Other meals' sets (${rest.length})</button>` : ""}</div>
     ${rest.length && showRest ? `<p class="note">Sets for other meals</p><div class="chips">${rest.map(chip).join("")}</div>` : ""}
-    ${sets.length ? fit.length ? "" : `<p class="note">No sets for ${slot === "snack" ? "snacks" : SLOTS[slot].toLowerCase()} yet. Pick "Something else", add foods, then save it as a set.</p>`
-      : `<p class="note">No meal sets yet. Pick "Something else", add foods, then save it as a set.</p>`}`;
+    ${sets.length ? fit.length ? "" : `<p class="note">No sets for ${slot === "snack" ? "snacks" : SLOTS[slot].toLowerCase()} yet. Pick foods, then save them as a set if you eat them together.</p>`
+      : `<p class="note">No meal sets yet. Pick foods, then save them as a set if you eat them together.</p>`}`;
 }
 
 function renderPlate() {
@@ -274,7 +279,8 @@ function renderPlate() {
       <button type="button" class="mini" data-act="drop" data-i="${i}" aria-label="Take ${esc(r.name)} off the plate">✕</button>
     </div>`).join("") || `<p class="note">Add the foods on your plate.</p>`}
     ${stockHtml()}
-    ${left.length ? `<select id="mealAddFood" aria-label="Add a food"><option value="">+ Add a food</option>${left.map((f) => `<option value="${esc(f.id)}">${esc(f.name)}</option>`).join("")}</select>` : ""}
+    <div class="mfind"><input type="search" id="mealFind" value="${esc(findText)}" placeholder="${rows.length ? "+ Add another food" : "Type a food, like pisang"}" aria-label="Search foods to add" autocomplete="off" enterkeyhint="done">
+      <div id="mealFindList" class="mfindlist" role="group" aria-label="Foods">${findHtml(left)}</div></div>
     <div class="mtot" id="mealTot">${totHtml(t)}</div>
     <p class="note mcost" id="mealCost">${plateCost()}</p>
     ${naming ? `<div class="addrow1"><input type="text" id="setName" maxlength="60" placeholder="Name, like Nasi + patin + sayur" aria-label="Set name"><button type="button" data-act="save-set" class="primary">Save set</button><button type="button" data-act="name-no">Cancel</button></div>` : ""}
@@ -286,6 +292,43 @@ function renderPlate() {
       ${rows.length && changed() && !naming && !guidePlate ? `<button type="button" data-act="name">Save as a set</button>` : ""}
       <button type="button" data-act="clear">Cancel</button>
     </div></div>`;
+}
+// The food search's results: nothing typed = their most logged foods; else name matches, then "Did you mean",
+// then a way to make the food. Each result is a button that adds the food to the plate.
+const FIND_SHOWN = 6;
+function findHtml(left) {
+  const q = findText.trim(), btn = (f) => `<button type="button" class="chip" data-addfood="${esc(f.id)}">+ ${esc(f.name)}</button>`;
+  if (!q) return left.length ? rankFoods(left, meals, who()).slice(0, FIND_SHOWN).map(btn).join("") : "";
+  const { hits, close } = findByName(left, q);
+  if (hits.length) return hits.slice(0, FIND_SHOWN).map(btn).join("") + (hits.length > FIND_SHOWN ? `<span class="note">Keep typing to see the other ${hits.length - FIND_SHOWN}</span>` : "");
+  const onPlate = rows.some((r) => findByName([{ name: r.name }], q).hits.length);
+  return `${close.length ? `<span class="note">Did you mean</span>${close.map(btn).join("")}` : `<span class="note">${onPlate ? "That's already on the plate." : `No food called “${esc(q)}” yet.`}</span>`}
+    ${onPlate ? "" : `<button type="button" class="mini" data-act="new-food">+ Make “${esc(q)}”</button>`}`;
+}
+function paintFind() {
+  const el = $("mealFindList"); if (el) el.innerHTML = findHtml(foods.filter((f) => !rows.some((r) => r.food === f.id)));
+}
+function addFood(id) {
+  const f = foods.find((x) => x.id === id); if (!f || rows.some((r) => r.food === id)) return;
+  rows.push(rowFor(f, meals, who())); findText = "";
+  renderPicker(); renderPlate();
+  $("mealFind")?.focus();
+}
+// A food that isn't in the library yet: make it in Foods & sets with the typed name, with the way back here.
+// Closing the sheet keeps the plate ("Continue meal").
+function newFood(name) {
+  closeSheet(); handOff();
+  const open = () => editLibrary("food", null, name);
+  if (location.hash === "#mealsets") { open(); return; }
+  addEventListener("hashchange", () => setTimeout(open), { once: true });
+  location.hash = "#mealsets";
+}
+// One food on its own: the plate holds just that food at their usual grams.
+function pickFood(id) {
+  const f = foods.find((x) => x.id === id); if (!f) return;
+  pick("");
+  rows = [rowFor(f, meals, who())];
+  renderPicker(); renderPlate();
 }
 // Foods on the plate that Stocky says are low or out at home.
 function stockHtml() {
@@ -320,7 +363,7 @@ function updateTotals() {
 
 function pick(id) {
   endGuide();
-  picked = id; naming = false; cardMsg = ""; draftId = null; dup = dupOk = null;
+  picked = id; naming = false; cardMsg = ""; draftId = null; dup = dupOk = null; findText = "";
   const s = sets.find((x) => x.id === id);
   rows = s ? plateOf(s, foods, meals, who()) : [];
   renderPicker(); renderPlate(); setMsg("");
@@ -463,8 +506,12 @@ function wire() {
     if (b.dataset.act === "more-sets") { moreSets = true; renderPicker(); return; }
     if (b.dataset.set !== undefined) {
       pick(b.dataset.set);
+      if (b.dataset.set === "") $("mealFind")?.focus();
       return;
     }
+    if (b.dataset.solo) { pickFood(b.dataset.solo); return; }
+    if (b.dataset.addfood) { addFood(b.dataset.addfood); return; }
+    if (b.dataset.act === "new-food") { newFood(findText.trim()); return; }
     if (b.dataset.step) {
       const r = rows[+b.dataset.i]; r.g = Math.max(0, Math.round((Number(r.g) || 0) + Number(b.dataset.step)));
       const inp = card.querySelector(`input[data-i="${b.dataset.i}"]`); if (inp) inp.value = r.g;
@@ -482,6 +529,7 @@ function wire() {
     if (act === "stock-list") { b.replaceWith(Object.assign(document.createElement("span"), { className: "note", textContent: "On the list" })); stock.list(b.dataset.food); }
   });
   card.addEventListener("input", (ev) => {
+    if (ev.target.id === "mealFind") { findText = ev.target.value; paintFind(); return; }
     if (guidePlate) guidePlate.touched = true; // tapping outside keeps it open
     if (dup || dupOk) { dup = dupOk = null; const d = card.querySelector(".mdup"); if (d) d.remove(); } // changed grams: ask again next time
     const i = ev.target.dataset.i;
@@ -490,9 +538,17 @@ function wire() {
   card.addEventListener("change", (ev) => {
     if (ev.target.id === "guideKeep" && guidePlate) guidePlate.remember = ev.target.checked;
     if (ev.target.id === "sheetDate") { setDate(ev.target.value); ev.target.value = date; }
-    if (ev.target.id === "mealAddFood") { const f = foods.find((x) => x.id === ev.target.value); if (f) { rows.push(rowFor(f, meals, who())); renderPlate(); } }
   });
-  card.addEventListener("keydown", (ev) => { if (ev.key === "Enter" && ev.target.id === "setName") { ev.preventDefault(); saveSetFromPlate(); } });
+  card.addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter" && ev.target.id === "setName") { ev.preventDefault(); saveSetFromPlate(); }
+    // Enter in the food search adds the first match (never a "Did you mean" guess).
+    if (ev.key === "Enter" && ev.target.id === "mealFind") {
+      ev.preventDefault();
+      const q = findText.trim(); if (!q) return;
+      const hit = findByName(foods.filter((f) => !rows.some((r) => r.food === f.id)), q).hits[0];
+      if (hit) addFood(hit.id);
+    }
+  });
   const sheet = $("mealSheet");
   sheet.addEventListener("click", (ev) => { if (ev.target === sheet && !guidePlate?.touched) closeSheet(); }); // tapping outside never drops typed grams
   sheet.addEventListener("close", () => {

@@ -691,6 +691,12 @@ button.mface[aria-pressed="true"] { border-color: var(--ink) }
 .mhead .mealdate { margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); font-weight: 400 }
 .mhead .mealdate input { width: auto }
 .mwhat { margin: 0; font-weight: 700 }
+/* The plate's food search: a box, then its matches as tap-to-add chips */
+.mfind { display: grid; gap: 8px }
+.mfind input { width: 100% }
+.mfindlist { display: flex; flex-wrap: wrap; gap: 8px; align-items: center }
+.mfindlist:empty { display: none }
+.mfindlist .note { margin: 0 }
 #mealPicker { display: grid; gap: 8px }
 .mempty { display: grid; gap: 8px; justify-items: start; padding: 14px; border: 1px dashed var(--line); border-radius: 14px }
 .mempty p { margin: 0 }
