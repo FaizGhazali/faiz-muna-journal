@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DEFAULT_BUCKETS, txnBucket, spentByBucket, catBucket, shopBucketsWith } from "../public/logic/moneyplan.js";
-import { ALL, bucketItems, byMonth, byShop, byCat, totals, shopTrack, monthsWith, matches, shopKey, usualCat, byNick, nickMap, cleanNick } from "../public/logic/bucketspend.js";
+import { collectionNames, collectionItems, collectionGroups, ALL, bucketItems, byMonth, byShop, byCat, totals, shopTrack, monthsWith, matches, shopKey, usualCat, byNick, nickMap, cleanNick } from "../public/logic/bucketspend.js";
 
 const PLAN = { incomeSen: 400000, payDay: 1, buckets: DEFAULT_BUCKETS }; // calendar months; pay months are tested below
 const T = (date, cat, sen, merchant, extra = {}) => ({ date, cat, amountSen: sen, merchant, type: sen < 0 ? "refund" : "purchase", spentBy: "p1", ...extra });
@@ -116,4 +116,19 @@ test("your own shop names: search finds them, Where maps them back to the statem
   assert.equal(byNick("", shops), null);
   assert.equal(cleanNick("  Donut   stop  "), "Donut stop");
   assert.equal(cleanNick("x".repeat(60)).length, 40);
+});
+
+test("overlapping collections count a payment once per group and once overall", () => {
+  const collections = [" Running ", "running", "Pregnancy", "", null];
+  assert.deepEqual(collectionNames(collections), ["Running", "Pregnancy"]);
+  const items = collectionItems([
+    T("2026-12-23", "medical", 6000, "Clinic", { collections }),
+    T("2026-12-24", "medical", -500, "Clinic", { collections: ["pregnancy"] }),
+    T("2026-12-24", "other", 8000, "Card", { type: "payment", collections }),
+    T("2026-12-24", "other", 8000, "Rebate", { type: "rebate_credit", collections }),
+    T("2026-11-24", "other", 100, "Shop", { collections }),
+    T("2026-12-24", "other", 100, "Shop", { spentBy: "p2", collections }),
+  ], { month: "2026-12", person: "p1" });
+  assert.deepEqual(collectionGroups(items).map(g => [g.key, g.sen]), [["running", 6000], ["pregnancy", 5500]]);
+  assert.equal(totals(items, "2026-12").sen, 5500);
 });

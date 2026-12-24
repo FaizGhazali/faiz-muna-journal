@@ -32,7 +32,7 @@ import { initPlan, planSubs, renderPlan, planState, billEntry, monthView, billsV
 // Today (decision 02, through app.js): bills due or overdue and how sure that is, the shared ticks, and opening a bill here.
 export { todayBills, billFacts, reviewBill, spendLeft, paydayFacts } from "./plan.js";
 import { bucketsOf, txnBucket, ownBucket } from "../../logic/moneyplan.js";
-import { initSpend, renderSpend, shopHtml } from "./spend.js";
+import { initSpend, renderSpend, shopHtml, editCollections } from "./spend.js";
 export { allSpending, loadSpending, editShop } from "./spend.js";
 import { allSpending as allTxns, loadSpending as loadTxns, historyLoaded } from "./spend.js";
 import { initAnalytics, renderAnalytics } from "./analytics.js";
@@ -163,7 +163,7 @@ export function initLedger(opts) {
   initTax({ ...shared, me, taxRecords: () => taxRecords, openIncome, incomeEntry, allTxns, loadTxns, historyLoaded, aliases: () => aliases, recordsReady: () => readState("income", "txns") === "ready", docsChanged: () => refreshDocs(findEntry),
     payable: () => live().filter((a) => canPayWith(a)), buildTxn: taxTxn });
   afterSignIn();
-  initSpend({ ...shared, aliases: () => aliases, stocky });
+  initSpend({ ...shared, own, aliases: () => aliases, stocky });
   initSheet();
   const money = { db: () => db, commit, people, me, today, accounts: () => accounts, txns: () => txns, incomes: () => incomes, paid: () => planState().paid, programs: () => programs,
     cycles: () => cycles, plan: () => planState().plan, billsDueSen: () => billsView()?.toPaySen ?? 0, loadedFrom: () => loadedFrom || addDays(today(), -LOAD_DAYS), changed: () => refreshLedger() };
@@ -861,7 +861,9 @@ function renderList() {
       ${open && !own(t) ? `<div class="ledit">${t.raw && t.raw !== norm(name) ? `<p class="note">On the statement: ${esc(t.raw)}</p>` : ""}${viewOnly(t.spentBy, "spending")}${docsOn() && t.docs?.length ? `<div class="actions">${docsBtn(t)}</div>` : ""}</div>` : open ? `<div class="ledit">
         ${t.type === "payment" ? "" : `<label>Category<select data-lcat="${t.id}">${CATS.map((x) => `<option value="${x.id}"${x.id === t.cat ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>`}
         ${t.raw && t.raw !== norm(name) ? `<p class="note">On the statement: ${esc(t.raw)}</p>` : ""}
-        <div class="actions"><button type="button" class="mini" data-ledit="${t.id}">${ico("pen")} Edit</button>${docsOn() ? docsBtn(t) : ""}${t.type === "purchase" && t.amountSen > 0 ? `<button type="button" class="mini" data-ltax="${t.id}">For tax</button>` : ""}<button type="button" class="mini" data-ldel="${t.id}">Delete</button></div>
+        <div class="actions"><button type="button" class="mini" data-ledit="${t.id}">${ico("pen")} Edit</button>${docsOn() ? docsBtn(t) : ""}
+          ${t.type !== "payment" && t.type !== "rebate_credit" ? `<button type="button" class="mini" data-lcollect="${esc(t.id)}">Collections</button>` : ""}
+          ${t.type === "purchase" && t.amountSen > 0 ? `<button type="button" class="mini" data-ltax="${t.id}">For tax</button>` : ""}<button type="button" class="mini" data-ldel="${t.id}">Delete</button></div>
       </div>` : ""}
     </div>`;
   }).join("")}</div>${!month && list.length > shown ? `<button type="button" class="mini" id="lgMore">Show more</button>` : ""}`
@@ -1166,6 +1168,7 @@ function wireRest() {
   $("ledgerList").addEventListener("click", async (ev) => {
     const b = ev.target.closest("button"); if (!b) return;
     if (b.dataset.ldocs) { const t = txns.find((x) => x.id === b.dataset.ldocs); if (t) openDocs(txnEntry(t)); }
+    if (b.dataset.lcollect) return editCollections(b.dataset.lcollect);
     if (b.dataset.ltax) { const t = txns.find((x) => x.id === b.dataset.ltax); if (t && own(t)) openTaxFor(t); }
     if (b.dataset.lopen) { edit = null; openRow = openRow === b.dataset.lopen ? null : b.dataset.lopen; renderList(); }
     if (b.id === "lgMore") { extra += PAGE; renderList(); }

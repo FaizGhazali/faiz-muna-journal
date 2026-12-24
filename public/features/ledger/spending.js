@@ -72,7 +72,7 @@ export function renderSpending() {
     <p class="lp-vs">${!known ? "The month before isn't on this phone." : !beforeItems.length ? `Nothing logged ${range} to compare with.`
       : `<b>${diff === 0 ? "The same" : `${rm(Math.abs(diff))} ${diff < 0 ? "less" : "more"}`}</b> ${diff === 0 ? "as" : "than"} ${p.span.done ? "the month before" : `the same ${p.span.days} ${p.span.days === 1 ? "day" : "days"} last month`} (${range}).`}</p>
     ${later ? `<p class="note">PayLater on a card, ${rm(later)}, is left out: it's a bill in your <a href="#ledger/plan">plan</a>.</p>` : ""}`;
-  $("ledgerBreak").innerHTML = pickHtml + breakdown(p, total);
+  $("ledgerBreak").innerHTML = pickHtml + '<a class="lpall" href="#ledger/spend/collections">Spending collections · all months →</a>' + breakdown(p, total);
 }
 
 function breakdown({ items }, total) {

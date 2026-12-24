@@ -4981,3 +4981,12 @@ button.tx-row:hover { background: var(--accent-soft) }
 .sc-case { display: grid; gap: 4px; margin-top: 12px }
 .tx-held { display: block; margin-top: 6px; color: var(--muted); font-size: 13px }
 .tx-scan { display: flex; gap: 6px; align-items: flex-start }
+
+/* Payment collections */
+.lc-form { display: grid; gap: 12px; padding: 22px; overflow-wrap: anywhere }
+.lc-form :is(h2, p) { margin: 0 }
+.lc-options { display: grid; gap: 4px; max-height: 34vh; overflow: auto }
+.lc-options label { display: flex; align-items: center; gap: 10px; min-height: 44px; border-bottom: 1px solid var(--line) }
+.lc-options input[type=checkbox] { width: 20px; height: 20px; flex: none }
+.lc-groups .chip, .lc-edit { max-width: 100%; white-space: normal; overflow-wrap: anywhere }
+.lc-edit { margin-bottom: 8px }

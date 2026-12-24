@@ -11,7 +11,7 @@ import { $, esc } from "../../core/util.js";
 import { SYSTEM_CATEGORIES, rm, shortDate, categorise, norm } from "../../logic/ledger.js";
 import { suggestPattern } from "../../logic/ledgerimport.js";
 import { bucketsOf, bucketFor, monthOf, monthName, monthBills, txnBucket, catBucket, shopBucketsWith, payOf, payLabel } from "../../logic/moneyplan.js";
-import { ALL, bucketItems, byMonth, byShop, byCat, totals, monthsWith, shopKey, shopName, usualCat, nickMap, cleanNick, NICK_MAX } from "../../logic/bucketspend.js";
+import { ALL, collectionNames, collectionItems, collectionGroups, bucketItems, byMonth, byShop, byCat, totals, monthsWith, shopKey, shopName, usualCat, nickMap, cleanNick, NICK_MAX } from "../../logic/bucketspend.js";
 import { planState, bucketColours } from "./plan.js";
 import { shopLabel, whichFirst } from "../../logic/shops.js";
 import { ico } from "../../core/icons.js";
@@ -101,6 +101,10 @@ export const historyLoaded = () => !!history;
 export function renderSpend() {
   const id = spendRoute(), host = $("ledgerSpend");
   $("ledger").classList.toggle("spendpage", !!id);
+  if (id !== st.route && (id === "collections" || st.route === "collections")) {
+    Object.assign(st, { month: id === "collections" ? ALL : null, who: "", q: "", selected: "", shown: PAGE });
+    frameKey = "";
+  }
   st.route = id;
   if (!id || !host || !ctx.people().length) return;
   loadHistory();
@@ -108,7 +112,9 @@ export function renderSpend() {
   const bucket = id === ALL ? ALL : bucketFor(plan, id);
   if (!st.month) st.month = now;
   if (st.who && !ctx.people().some((p) => p.id === st.who)) st.who = "";
-  const months = monthsWith(all(), plan, bucket, now);
+  const months = id === "collections"
+    ? [...new Set([now, ...collectionItems(all()).map(t => monthOf(t.date, pay()))])].sort().reverse()
+    : monthsWith(all(), plan, bucket, now);
   if (st.month !== ALL && !months.includes(st.month)) st.month = now;
   // The frame (with the search box) is drawn once per shape, so typing keeps its place.
   const key = [bucket, st.month, st.who, months.join(), buckets.map((b) => b.id + b.name).join(), ctx.people().map((p) => p.id + p.name).join()].join("|");
@@ -119,9 +125,11 @@ export function renderSpend() {
 function frame(bucket, buckets, months, now) {
   const col = bucketColours(), b = buckets.find((x) => x.id === bucket);
   return `<div class="lhead"><a class="btn mini" href="#ledger/spending">← Spending</a></div>
+    ${st.route === "collections" ? '<h2 id="lsTitle">Spending collections</h2>' : `<a class="lpall" href="#ledger/spend/collections">Spending collections →</a>
     <h2 id="lsTitle">${b ? `<span class="dot" style="--c:${col[b.id]}"></span>${esc(b.name)}` : "All spending"}</h2>
     ${b?.about ? `<p class="note">${esc(b.about)}</p>` : ""}
     <div class="chips" role="group" aria-label="Bucket">${[...buckets.map((x) => [x.id, x.name]), [ALL, "All"]].map(([i, n]) => `<button type="button" class="chip" data-lsb="${i}" aria-pressed="${i === bucket}">${esc(n)}</button>`).join("")}</div>
+    `}
     <div class="ltf">
       <div class="chips" role="group" aria-label="Whose spending">${[["", "Both"], ...ctx.people().map((p) => [p.id, p.name])].map(([i, n]) => `<button type="button" class="chip" data-lsw="${i}" aria-pressed="${st.who === i}">${esc(n)}</button>`).join("")}</div>
       <select id="lsMonth" aria-label="Which month"><option value="${ALL}"${st.month === ALL ? " selected" : ""}>All months</option>${months.map((m) => `<option value="${m}"${m === st.month ? " selected" : ""}>${m === now ? "This month" : esc(mLabel(m))}</option>`).join("")}</select>
@@ -139,6 +147,7 @@ function paintBody() {
 // ---------- the bucket ----------
 function body(plan, bucket) {
   const now = thisMonth(), month = st.month === ALL ? null : st.month, q = st.q.trim();
+  if (st.route === "collections") return collectionsHtml(month, q);
   const nk = nicks(), sd = shopDocs(), items = bucketItems(all(), plan, bucket, { month, person: st.who || null, q, nicks: nk });
   const t = totals(items, now, pay()), b = bucketsOf(plan).find((x) => x.id === bucket);
   const { commitments, paid } = planState();
@@ -192,7 +201,9 @@ function itemsHtml(items) {
         <span class="lic" aria-hidden="true">${ico(cat(t.cat).icon)}</span>
         <span class="lmain"><b>${shopHtml(sd[shopKey(t)], t.merchant || t.raw || cat(t.cat).name)}</b><small>${shortDate(t.date)} · ${esc(names[t.spentBy] ?? "")} · ${esc(cat(t.cat).name)}</small></span>
         <span class="lamt${t.amountSen < 0 ? " cr" : ""}">${money(t.amountSen)}</span>
-      </button></div>`).join("")}</div>
+      </button>${ctx.own(t)
+        ? `<button class="mini lc-edit" type="button" data-collect="${esc(t.id)}">${esc(collectionNames(t.collections).join(" · ") || "+ Collections")}</button>`
+        : `<small>${esc(collectionNames(t.collections).join(" · "))}</small>`}</div>`).join("")}</div>
     </div>`).join("")}
     ${items.length > st.shown ? `<button type="button" class="mini" data-ls="more">Show more (${items.length - st.shown} left)</button>` : ""}`;
 }
@@ -276,10 +287,67 @@ async function saveEdit() {
 }
 
 function click(b) {
+  if (b.dataset.collect) return editCollections(b.dataset.collect);
+  if (b.dataset.group != null) { st.selected = b.dataset.group; st.shown = PAGE; paintBody(); return; }
   if (b.dataset.lsb) { location.hash = `#ledger/spend/${b.dataset.lsb}`; return; }
   if (b.dataset.lsw != null) { st.who = b.dataset.lsw; st.shown = PAGE; renderSpend(); return; }
   if (b.dataset.lshop) { ctx.openStore(b.dataset.lshop); return; }
   const a = b.dataset.ls;
   if (a === "allshops") { st.allShops = !st.allShops; paintBody(); }
   if (a === "more") { st.shown += PAGE; paintBody(); }
+}
+
+function collectionsHtml(month, q) {
+  const items = collectionItems(all(), { person: st.who, month, pay: pay(), q, nicks: nicks() });
+  const groups = collectionGroups(items);
+  const selected = groups.find(g => g.key === st.selected);
+  const visible = st.selected ? selected?.items ?? [] : items;
+  const chip = (key, label, sen) => `<button type="button" class="chip" data-group="${esc(key)}" aria-pressed="${key === st.selected}">${esc(label)} · ${rm(sen)}</button>`;
+  return `<p class="note">Choose a payment below to add it to Running, Pregnancy or your own collections. Each collection counts the full payment. All spending counts it once.</p>
+    ${history ? "" : '<p role="status">Showing loaded payments only. Older months may be missing.</p>'}
+    <div class="chips lc-groups">${chip("", "All spending", totals(items, thisMonth(), pay()).sen)}
+      ${groups.map(g => chip(g.key, g.name, g.sen)).join("")}</div>
+    <h3 class="lth">${esc(selected?.name || st.selected || "All spending")} · ${visible.length} payments</h3>
+    ${visible.length ? itemsHtml(visible) : '<p class="note">No matching payments. Try All spending or change the filters.</p>'}`;
+}
+
+export async function editCollections(id) {
+  const sheet = $("lcSheet");
+  if (!history && !all().some(x => x.id === id)) await loadHistory();
+  const t = all().find(x => x.id === id);
+  if (!t || !ctx.own(t) || sheet.open) return;
+  const current = collectionNames(t.collections);
+  const choices = collectionNames([...current, ...all().flatMap(x => collectionNames(x.collections)), "Running", "Pregnancy"]);
+  sheet.innerHTML = `<form class="lc-form">
+    <h2 id="lcTitle">Collections</h2>
+    <b>${esc(t.merchant || t.raw || "Payment")} · ${rm(t.amountSen)}</b>
+    <p class="note">${shortDate(t.date)} · Select as many as you like. This keeps the spending category and tax decision unchanged.</p>
+    <div class="lc-options">${choices.map(name => `<label><input type="checkbox" name="group" value="${esc(name)}" ${current.includes(name) ? "checked" : ""}>${esc(name)}</label>`).join("")}</div>
+    <label>New collections<input name="names" placeholder="Separate names with commas" maxlength="250"></label>
+    <p role="alert" hidden></p>
+    <div class="actions"><button class="primary" type="submit">Save collections</button><button type="button">Cancel</button></div>
+  </form>`;
+  const form = sheet.querySelector("form");
+  form.querySelector('[type="button"]').onclick = () => sheet.close();
+  form.onsubmit = async ev => {
+    ev.preventDefault();
+    const data = new FormData(form);
+    const collections = collectionNames([...data.getAll("group"), ...data.get("names").split(",")]);
+    const error = form.querySelector('[role="alert"]');
+    error.hidden = false;
+    if (collections.some(name => name.length > 40)) { error.textContent = "Keep each name within 40 characters."; return; }
+    const save = form.querySelector('[type="submit"]');
+    save.disabled = true;
+    try {
+      await ctx.commit(() => updateDoc(doc(ctx.db(), "ledgerTxns", id), { collections }), "Collections saved.");
+      const old = history?.find(x => x.id === id);
+      if (old) old.collections = collections;
+      if (sheet.contains(form)) sheet.close();
+      renderSpend();
+    } catch {
+      error.textContent = "Could not save the collections. Please try again.";
+      save.disabled = false;
+    }
+  };
+  sheet.showModal();
 }

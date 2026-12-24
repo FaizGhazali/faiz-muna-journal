@@ -2,6 +2,7 @@
 // Overview hero, Resume (every unfinished receipt across years, most urgent first), Receipts, Reliefs, Filing, and one
 // receipt's own views: details with the one next step, edit, choose the payment, create the missing expense, split,
 // and Check old spending (purchases with no tax record yet). Everything here is the signed-in person's own.
+import { editCollections } from "./spend.js";
 import { $, esc } from "../../core/util.js";
 import { selfId } from "../../core/owner.js";
 import { confirmDelete } from "../../core/confirm.js";
@@ -10,7 +11,7 @@ import { ico } from "../../core/icons.js";
 import { rm, shortDate, SYSTEM_CATEGORIES, categorise } from "../../logic/ledger.js";
 import { RELIEFS, inputAmount } from "../../logic/tax.js";
 import {
-  NEEDS, GUIDE, FILTERS, CAT_RELIEF, readCase, readSen, senText, netSen, statusContext, openCases, filterOpen, lastTouched, legacyCases, matchCandidates,
+  proposedSen, NEEDS, GUIDE, FILTERS, CAT_RELIEF, readCase, readSen, senText, netSen, statusContext, openCases, filterOpen, lastTouched, legacyCases, matchCandidates,
   backfill, caseTotals, snapshotOf, snapshotDiff, nextVersion, splitCase,
 } from "../../logic/taxcase.js";
 import { taxCases, taxSnaps, taxState, retryTaxCases, createCase, changeCase, overlayLegacy, linkPayment, createExpense, saveSplit, saveSnapshot, markFiled, caseIdFor, expenseId } from "./taxcases.js";
@@ -56,7 +57,7 @@ const guideHtml = (open = false) => `<details class="tx-guide"${open ? " open" :
 function row(c, s, showYear = false) {
   return `<button type="button" class="tx-row" data-tc="open" data-id="${esc(c.id)}">
     <span class="tx-main"><b>${esc(c.merchant)}</b><small>${when(c)}${showYear ? ` · YA ${esc(c.year)}` : ""} · ${esc(c.category)}${c.note ? ` · “${esc(c.note.slice(0, 60))}${c.note.length > 60 ? "…" : ""}”` : ""}</small></span>
-    <span class="tx-amt">${rm(Number.isInteger(c.claimSen) ? c.claimSen : 0)}<small class="${s.open ? "tx-warn" : "tx-ok"}">${s.open ? "" : "✓ "}${esc(s.waiting ? `Waiting until ${shortDate(s.waiting)}` : s.label)}</small></span>
+    <span class="tx-amt">${rm(proposedSen(c) ?? 0)}<small class="${s.open ? "tx-warn" : "tx-ok"}">${s.open ? "" : "✓ "}${esc(s.waiting ? `Waiting until ${shortDate(s.waiting)}` : s.label)}</small></span>
   </button>`;
 }
 
@@ -224,8 +225,8 @@ function saveText(name, text) {
 // ---------- one receipt ----------
 function nextStep(c, s, t) {
   if (!s.open) return s.key === "excluded"
-    ? { text: `Marked not for tax${c.reason ? `: ${c.reason}` : ""}. The payment stays in Ledger.`, act: btn("restore", "Count it for tax again", "", "primary") }
-    : { text: "Checked and ready. Reopen it to correct anything.", act: btn("reopen", "Review again") };
+    ? { text: `Marked not for tax${c.reason ? `: ${c.reason}` : ""}. The payment stays in Ledger.`, act: btn("restore", "Restore for review", "", "primary") }
+    : { text: "Marked claimable. You can change this decision at any time.", act: btn("reopen", "Review again") };
   const k = s.reasons[0].key;
   if (["paymentGone", "paymentChanged", "unmatched", "linkedTwice", "overPayment"].includes(k)) {
     const text = k === "unmatched" ? "Which Ledger payment was this? Link it if it's already there; only create spending if it's really missing."
@@ -240,7 +241,7 @@ function nextStep(c, s, t) {
   if (k === "noFile" || k === "needs") return { text: `${s.reasons[0].label}. Add it now, or note that you keep the paper copy.`, act: (c.legacy ? (docsOn() ? btn("files", "Attach file", "", "primary") : "") : (docsOn() ? btn("files", "Attach file", "", "primary") : "")) + (c.legacy ? "" : btn("paper", c.need ? `I have the ${esc(c.need.toLowerCase())} on paper` : "I keep the paper copy")) };
   if (k === "noCategory") return { text: "Which relief is this for? Until you pick one, its files wait in Pending Review.", act: btn("edit", "Pick the category", "", "primary") };
   if (k === "noClaim" || k === "overClaim") return { text: s.reasons[0].label + ".", act: btn("edit", "Change the claim", "", "primary") };
-  return { text: c.legacy ? "This came from the old relief checklist. Check the amount and category, then confirm." : "Check the amount, category and proof, then confirm.", act: btn("review", "Confirm review", "", "primary") };
+  return { text: c.legacy ? "This came from the old relief checklist. Check the amount and category, then confirm." : "Check the amount, category and proof, then confirm.", act: btn("review", "Confirm claimable", "", "primary") };
 }
 
 // A file OneDrive no longer has, or that isn't what was added: said on the receipt it belongs to.
@@ -255,9 +256,11 @@ function caseHtml(c) {
   return `<div class="tx-back">${btn("back", `← ${esc(ui.backLabel || "Back")}`, "", "mini")}<span class="c-status">${esc(s.waiting ? `Waiting until ${shortDate(s.waiting)}` : s.label)}</span></div>
     <section class="taxgroup tx-case"><h3 id="tcTitle" tabindex="-1">${esc(c.merchant)}</h3>
       <p class="note">${when(c)} · YA ${esc(c.year)} · ${esc(c.category)}</p>
-      <strong class="tx-big">${rm(Number.isInteger(c.claimSen) ? c.claimSen : 0)}</strong>
+      <strong class="tx-big">${rm(proposedSen(c) ?? 0)}</strong>
       <p class="note">to claim, from ${rm(c.paidSen ?? 0)} paid${c.refundSen ? `, ${rm(c.refundSen)} refunded` : ""}</p>
-      <div class="tx-next" role="status"><b>Next step</b><p>${esc(n.text)}</p><div class="actions">${n.act}</div></div>
+      <div class="tx-next" role="status"><b>Next step</b><p>${esc(n.text)}</p><div class="actions">${n.act}
+        ${s.key !== "excluded" ? btn("inline", "Not claimable", 'data-v="exclude"') : ""}
+        ${t ? btn("collections", "Edit collections") : ""}</div></div>
       ${s.reasons.length > 1 ? `<p class="note">Also: ${s.reasons.slice(1).map((r) => esc(r.label)).join(" · ")}</p>` : ""}
       ${c.note ? `<p class="tx-note"><b>Your note:</b> ${esc(c.note)}</p>` : ""}
       ${ui.msg ? `<p class="msg" role="alert">${esc(ui.msg)}</p>` : ""}
@@ -265,7 +268,6 @@ function caseHtml(c) {
       <div class="actions tx-more">${btn("edit", "Edit details")}${s.key !== "excluded" ? btn("match", c.payment ? "Change payment" : "Link payment") : ""}
         ${!c.legacy && s.key !== "excluded" ? btn("inline", "Split part off", 'data-v="split"') : ""}
         ${s.key !== "excluded" && c.disposition !== "evidenceOnly" ? btn("inline", "Evidence only", 'data-v="evidence"') : ""}
-        ${s.key !== "excluded" ? btn("inline", "Not for tax", 'data-v="exclude"') : ""}
         ${s.open ? btn("inline", c.nextReviewAt ? "Change reminder" : "Remind me later", 'data-v="snooze"') : ""}
         ${btn("inline", c.note ? "Change note" : "Add note", 'data-v="note"')}</div>
     </section>
@@ -284,9 +286,9 @@ function inlineHtml(c) {
   const v = ui.inline;
   if (!v) return "";
   const cancel = btn("inline", "Cancel");
-  if (v === "evidence" || v === "exclude") return `<form class="tx-inline" data-tcform="${v}"><label>${v === "evidence" ? "Why is there no single payment? (for example: annual statement)" : "Why isn't it for tax? (for example: personal)"}<input type="text" name="reason" required maxlength="140" value="${esc(v === "exclude" ? "Personal purchase" : "Annual statement")}"></label>
-    <p class="note">${v === "evidence" ? "The receipt stays as proof only. Spending isn't changed." : "It leaves your tax totals. The payment stays in Ledger."}</p>
-    <div class="actions"><button type="submit" class="primary">${v === "evidence" ? "Keep as evidence only" : "Mark not for tax"}</button>${cancel}</div></form>`;
+  if (v === "evidence" || v === "exclude") return `<form class="tx-inline" data-tcform="${v}"><label>${v === "evidence" ? "Why is there no single payment? (for example: annual statement)" : "Why is this not claimable?"}<input type="text" name="reason" required maxlength="140" value="${esc(v === "exclude" ? "Not eligible for relief" : "Annual statement")}"></label>
+    <p class="note">${v === "evidence" ? "The receipt stays as proof only. Spending isn't changed." : "This receipt will contribute RM0 to claims. The payment, files and collections stay saved. You can restore the claim later."}</p>
+    <div class="actions"><button type="submit" class="primary">${v === "evidence" ? "Keep as evidence only" : "Confirm not claimable"}</button>${cancel}</div></form>`;
   if (v === "snooze") return `<form class="tx-inline" data-tcform="snooze"><label>Remind me from<input type="date" name="date" min="${ctx.today()}" value="${esc(c.nextReviewAt || "")}"></label>
     <p class="note">It stays in Resume under Waiting. No notification is sent.</p><div class="actions"><button type="submit" class="primary">Save</button>${c.nextReviewAt ? btn("unsnooze", "Remove reminder") : ""}${cancel}</div></form>`;
   if (v === "note") return `<form class="tx-inline" data-tcform="note"><label>Note to yourself<textarea name="note" maxlength="500" rows="3">${esc(c.note || "")}</textarea></label>
@@ -442,6 +444,7 @@ export async function caseAction(b) {
   if (a === "sendscans") return sendWaiting();
   if (a === "connectod") return connect(location.hash);
   if (!c) return;
+  if (a === "collections") return editCollections(c.payment);
   if (a === "usepaid") return usePaid(c, b);
   if (a === "edit") { ui.draft = draftOf(c); return go("form"); }
   if (a === "match") { ui.search = ""; return go("match"); }

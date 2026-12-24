@@ -277,12 +277,15 @@ export function caseTotals(cases, statusOf) {
 // ---------- filing snapshots (taxSnapshots/{owner}_{year}_v{n}, never changed except to mark filed) ----------
 
 export const snapshotId = (owner, year, version) => `${owner}_${year}_v${version}`;
+// Keep the original proposal on the case for restoration, but never present it as claimable while excluded.
+export const proposedSen = c => c.disposition === "excluded" ? 0 : c.claimSen;
+
 export function snapshotOf(cases, statusOf, { owner, year, version, at, ea }) {
   const mine = cases.filter((c) => c.year === year);
   const totals = caseTotals(mine, statusOf);
   const rows = mine.map((c) => {
     const s = statusOf(c);
-    return { id: c.id, merchant: c.merchant, date: c.date || "", category: c.category, paidSen: netSen(c), claimSen: Number.isInteger(c.claimSen) ? c.claimSen : 0,
+    return { id: c.id, merchant: c.merchant, date: c.date || "", category: c.category, paidSen: netSen(c), claimSen: Number.isInteger(c.claimSen) ? proposedSen(c) : 0,
       status: s.label, reviewed: s.key === "reviewed", excluded: s.key === "excluded", payment: c.payment || "", files: c.docs?.length ?? 0, rev: c.rev ?? 0 };
   }).sort((a, b) => (a.date || a.id).localeCompare(b.date || b.id));
   return { owner, year, version, at, complete: totals.open === 0 && !!ea, ea: !!ea,
@@ -307,7 +310,7 @@ export function caseRows(cases, statusOf) {
   const head = ["Merchant / issuer", "Purchase date", "Year of assessment", "Category", "Paid RM", "Refund RM", "Proposed RM", "Status", "Reviewed", "Ledger payment", "Files", "Still needed", "Source"];
   const rows = [...cases].sort((a, b) => (a.date || `${a.year}-01-01`).localeCompare(b.date || `${b.year}-01-01`)).map((c) => {
     const s = statusOf(c);
-    return [c.merchant, c.date || "Year only", c.year, c.category, senText(c.paidSen), senText(c.refundSen || 0), senText(c.claimSen),
+    return [c.merchant, c.date || "Year only", c.year, c.category, senText(c.paidSen), senText(c.refundSen || 0), senText(proposedSen(c)),
       s.label, s.key === "reviewed" ? "Yes" : "No", c.disposition === "evidenceOnly" ? "Evidence only" : c.payment || "", c.docs?.length ?? 0, c.need || "",
       c.legacy ? "Old relief record" : c.legacyRef ? "Old relief record, updated" : ""];
   });

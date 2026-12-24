@@ -166,3 +166,15 @@ test("CSV rows say year only and evidence only plainly", () => {
   assert.equal(rows[1][1], "Year only");
   assert.equal(rows[1][9], "Evidence only");
 });
+
+test("excluded receipt shows zero proposed without losing its original claim or payment", () => {
+  const c = base({ disposition: "excluded", paidSen: 6000, claimSen: 6000, paymentSen: 6000 });
+  const status = ctxFor([c], [tx({ amountSen: 6000 })]);
+  const snap = snapshotOf([c], status, { owner: "p1", year: "2026", version: 1 });
+  assert.equal(snap.totals.reviewed, 0);
+  assert.equal(snap.totals.excluded, 6000);
+  assert.equal(snap.rows[0].claimSen, 0);
+  assert.equal(snap.rows[0].payment, "tx1");
+  assert.equal(caseRows([c], status)[1][6], "0.00");
+  assert.equal(caseRows([{ ...c, disposition: "linked", reviewed: false }], status)[1][6], "60.00");
+});

@@ -1,7 +1,7 @@
 // Ledger: what a money-plan bucket was spent on (the #ledger/spend/<bucket> page): its day-to-day
 // items by month, by shop and by category, a search, and one shop's whole history.
 // Pure: no Firebase, no DOM. Tests: tests/bucketspend.test.mjs.
-import { norm, catName } from "./ledger.js";
+import { isSpend, norm, catName } from "./ledger.js";
 import { txnBucket, monthOf, addMonths, monthsBetween, shopName, shopKey, payOf } from "./moneyplan.js";
 
 export { shopName, shopKey };
@@ -90,4 +90,35 @@ export function shopTrack(txns, plan, key, { person = null, month }) {
 export function monthsWith(txns, plan, bucket, month) {
   const pay = payOf(plan), set = new Set([month, ...bucketItems(txns, plan, bucket).map((t) => monthOf(t.date, pay))]);
   return [...set].sort().reverse();
+}
+
+// Collections describe individual purchases independently of budget categories and tax cases.
+export function collectionNames(values) {
+  const names = new Map();
+  for (const value of Array.isArray(values) ? values : []) {
+    if (typeof value !== "string") continue;
+    const name = value.trim().replace(/\s+/g, " ");
+    if (name && !names.has(name.toLowerCase())) names.set(name.toLowerCase(), name);
+  }
+  return [...names.values()];
+}
+
+export function collectionItems(txns, { person, month, pay = 1, q = "", nicks = {} } = {}) {
+  return txns.filter(t => isSpend(t) && (!person || t.spentBy === person)
+    && (!month || monthOf(t.date, pay) === month) && matches(t, q, nicks))
+    .sort((a, b) => b.date.localeCompare(a.date));
+}
+
+export function collectionGroups(items) {
+  const groups = new Map();
+  for (const t of items) {
+    for (const name of collectionNames(t.collections)) {
+      const key = name.toLowerCase();
+      if (!groups.has(key)) groups.set(key, { key, name, items: [], sen: 0 });
+      const g = groups.get(key);
+      g.items.push(t);
+      g.sen += t.amountSen;
+    }
+  }
+  return [...groups.values()].sort((a, b) => b.sen - a.sen || a.name.localeCompare(b.name));
 }
