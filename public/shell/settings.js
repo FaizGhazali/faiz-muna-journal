@@ -6,6 +6,7 @@
 import { $, esc } from "../core/util.js";
 import { ico } from "../core/icons.js";
 import { toast } from "../core/toast.js";
+import { amountsButton } from "../core/privacy.js";
 import { confirmDelete } from "../core/confirm.js";
 import { selfId } from "../core/owner.js";
 import { themeChoice, setTheme } from "./theme.js";
@@ -218,6 +219,7 @@ function paint() {
     ${h.today && selfId() ? sec("My Today", myTodayHtml(row)) : ""}
     ${sec("Look", `<div class="seg st-seg" role="group" aria-label="Look">${LOOKS.map(([k, l]) =>
       `<button type="button" class="chip" data-st="look" data-k="${k}" aria-pressed="${look === k}">${l}</button>`).join("")}</div>`)}
+    ${sec("Privacy", row("Hide amounts", "Covers money in Ledger, Today and the Calendar on this phone, for when someone's beside you", amountsButton({ cls: "am-icon" })))}
     ${sec("Linked actions", linkedHtml())}
     ${sec("OneDrive", oneDriveHtml())}
     ${h.salary ? sec("Salary bank", h.salary.html()) : ""}

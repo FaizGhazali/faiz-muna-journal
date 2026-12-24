@@ -7,6 +7,7 @@
 // Rules: logic/store.js (tested).
 import { $, esc, today } from "../../core/util.js";
 import { ico } from "../../core/icons.js";
+import { amountsButton } from "../../core/privacy.js";
 import { rm, shortDate } from "../../logic/ledger.js";
 import { payOf, monthOf, monthName, payLabel } from "../../logic/moneyplan.js";
 import { canEdit } from "../../core/owner.js";
@@ -109,7 +110,7 @@ function paint() {
   s.innerHTML = store ? storeHtml(store, d) : `<div class="gsin sh-in">${head("This shop", true)}<p class="note">${loaded ? "Nothing here any more." : "Opening…"}</p></div>`;
 }
 const head = (title, back) => `<div class="mhead sh-head">${back ? `<button type="button" class="mini" data-sh="list">← All shops</button>` : ""}
-  <button type="button" class="mini sh-x" data-sh="close" aria-label="Close">✕</button></div>${title ? `<h3 id="shopSheetTitle" class="sh-title">${title}</h3>` : ""}`;
+  ${amountsButton({ cls: "am-icon" })}<button type="button" class="mini sh-x" data-sh="close" aria-label="Close">✕</button></div>${title ? `<h3 id="shopSheetTitle" class="sh-title">${title}</h3>` : ""}`;
 
 function listFrame() {
   return `<div class="gsin sh-in">

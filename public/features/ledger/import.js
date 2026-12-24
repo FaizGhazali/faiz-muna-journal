@@ -12,6 +12,7 @@ import { parseCimbCsv, csvCandidates, csvMissing } from "../../logic/cimbcsv.js"
 import { parsePbbCsv } from "../../logic/pbbcsv.js";
 import { importAccounts, importTypes, importTarget, statementProblem } from "../../logic/importtargets.js";
 import { ico } from "../../core/icons.js";
+import { amountsButton } from "../../core/privacy.js";
 
 import { openLocalPdf } from "./pdf.js";
 import { readPdfPages } from "../../core/ocr.js";
@@ -144,7 +145,7 @@ function headHtml({ back = false, meta = "", stats = "" } = {}) {
   return `<div class="li-head">
     <div class="li-bar">${back ? `<button type="button" class="li-icon" id="liBack" aria-label="Back">${ico("back")}</button>` : ""}
       <h2 id="liTitle" tabindex="-1">${TITLE[imp.step] ?? "Import statement"}</h2>
-      <button type="button" class="li-icon li-x" id="liX" aria-label="Close import">${ico("close")}</button></div>
+      ${amountsButton({ cls: "li-icon" })}<button type="button" class="li-icon li-x" id="liX" aria-label="Close import">${ico("close")}</button></div>
     ${a ? `<p class="li-target" aria-label="Importing into"><span class="li-acc">${ico(a.type === "debit" ? "bank" : "card")}<b>${esc(cardLabel(a))}</b><span aria-hidden="true">·</span><b>${esc(ownerName(a))}</b></span>
       <span class="li-meta">${esc(sources[imp.source]?.name ?? "")}${meta ? ` · ${meta}` : ""}</span></p>` : ""}
     ${stats}</div>`;

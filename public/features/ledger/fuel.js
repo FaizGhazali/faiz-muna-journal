@@ -150,7 +150,7 @@ function historyCard(all) {
       const segs = v.metric === "litres" ? `<i class="r" style="height:${(tot / max) * H}px"></i>`
         : `${v.metric === "sen" ? `<i class="t" style="height:${(part(x, "tripSen") / max) * H}px"></i>` : ""}${x.unsureSen ? `<i class="u" style="height:${(part(x, "unsureSen") / max) * H}px"></i>` : ""}<i class="r" style="height:${(x.routineSen / max) * H}px"></i>`;
       return `<button type="button" data-fu="bar" data-m="${x.month}" aria-pressed="${x.month === sel.month}" aria-label="${monthName(x.month)} ${x.n ? fmt(tot) : "nothing logged"}">
-        <span>${x.n ? (v.metric === "litres" ? Math.round(tot) : Math.round(tot / 100)) : "–"}</span>${segs}<em>${monthName(x.month, true)}</em></button>`;
+        <span${v.metric === "litres" ? "" : " data-money"}>${x.n ? (v.metric === "litres" ? Math.round(tot) : Math.round(tot / 100)) : "–"}</span>${segs}<em>${monthName(x.month, true)}</em></button>`;
     }).join("")}</div>
     <div class="row"><b>${monthName(sel.month)}${sel.month === thisMonth() ? " · so far" : ""}</b><b>${sel.n ? fmt(val(sel)) : "Nothing logged"}</b></div>
     ${sel.n && v.metric !== "litres" ? `<small><i class="fu-k r"></i>Routine ${rm(sel.routineSen)}${v.metric === "sen" ? ` <i class="fu-k t"></i>Trips ${rm(sel.tripSen)}` : ""}${sel.unsureSen ? ` <i class="fu-k u"></i>Not sorted ${rm(sel.unsureSen)}` : ""}</small>` : ""}

@@ -5132,3 +5132,20 @@ p.cx-big { font: 600 clamp(26px, 6vw, 34px)/1.15 var(--display) }
   .cx-side { padding: 18px } .cx-config .g-switch { flex: 0 1 280px } .cx-config select { flex: 0 1 280px }
 }
 @media (forced-colors: active) { .cx-bar i, .cx-pbar i, .cx-line i { forced-color-adjust: none } }
+
+/* ---------- Hide amounts (core/privacy.js, 24 Dec 2026) ----------
+   The eye: open while amounts show, crossed out (and lavender, like any switch that's on) while they're hidden. */
+.am-btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px }
+.am-btn .am-eyeoff, .am-btn[aria-pressed="true"] .am-eye { display: none }
+.am-btn[aria-pressed="true"] .am-eyeoff { display: inline-block }
+.am-btn[aria-pressed="true"], #ledgerImport .li-icon.am-btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent) }
+.am-btn.am-icon { flex: none; width: 44px; padding: 0; border: 0; background: none }
+.am-btn.am-icon[aria-pressed="true"] { background: var(--accent-soft) }
+.mhead > .am-icon { margin-left: auto } .mhead > .am-icon + button { margin-left: 0 }
+.am-row { display: flex; justify-content: flex-end; margin-block: -14px }
+.am-row[hidden] { display: none }
+:is(.am-row, #ledgerTabs) .am-btn { padding: 0 12px; border: 0; background: none; color: var(--muted); font-size: 14px; font-weight: 600 }
+:is(.am-row, #ledgerTabs) .am-btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent) }
+@media (max-width: 959px) { #ledgerTabs .am-tab { display: none } }
+@media (min-width: 960px) { .am-row { display: none } #ledgerTabs .am-tab { margin-left: auto } #ledgerTabs .am-tab ~ .ltool { margin-left: 0 } }
+[data-amounts="hidden"] .lcv-scale > b:first-child { visibility: hidden } /* the RM0 end would run into the first tier once both are dots */

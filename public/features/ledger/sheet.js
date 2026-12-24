@@ -2,6 +2,7 @@
 // details, matching an adjustment, a goal, a withdrawal and linking it. Each form is a module's own (data-x on its root);
 // this only opens, swaps and closes it, and gives focus back to whatever opened it.
 import { $ } from "../../core/util.js";
+import { amountsButton } from "../../core/privacy.js";
 
 let opener = null, onClose = null, owner = "", hint = () => "";
 /** A walkthrough step waiting on a sheet shows its hint at the top of it (guide.js sets this). */
@@ -36,4 +37,4 @@ export function initSheet() {
   d.addEventListener("click", (ev) => { if (ev.target === d || ev.target.closest("[data-lxclose]")) closeSheet(); });
 }
 /** The header every sheet starts with: its title and Close. */
-export const sheetHead = (title, id = "lxTitle") => `<div class="mhead"><h2 id="${id}">${title}</h2><button type="button" class="mini" data-lxclose>Close</button></div>`;
+export const sheetHead = (title, id = "lxTitle") => `<div class="mhead"><h2 id="${id}">${title}</h2>${amountsButton({ cls: "am-icon" })}<button type="button" class="mini" data-lxclose>Close</button></div>`;

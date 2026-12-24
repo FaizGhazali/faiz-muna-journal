@@ -133,7 +133,7 @@ function monthsHtml(m, rows, t) {
     <div class="cx-bars" role="group" aria-label="Spending by month">${rows.map((r) => {
       const what = r.sen == null ? "no records" : rm(r.sen);
       return `<button type="button" class="cx-bar${r.month === m.now ? " now" : ""}${r.sen == null ? " none" : ""}${r.sen < 0 ? " neg" : ""}" data-cx="month:${r.month}" aria-label="${esc(h.mLabel(r.month))}: ${what}${r.month === m.now ? ", so far" : ""}" title="${esc(h.mLabel(r.month))}: ${what}">
-        <b>${r.sen == null ? "–" : rm(r.sen, { whole: true }).replace("RM", "")}</b><i style="height:${r.sen ? Math.max(2, Math.round((Math.abs(r.sen) / top) * 96)) : 0}px"></i><span>${shortMonth(r.month)}${years ? `<small>${r.month.slice(0, 4)}</small>` : ""}</span></button>`;
+        <b data-money>${r.sen == null ? "–" : rm(r.sen, { whole: true }).replace("RM", "")}</b><i style="height:${r.sen ? Math.max(2, Math.round((Math.abs(r.sen) / top) * 96)) : 0}px"></i><span>${shortMonth(r.month)}${years ? `<small>${r.month.slice(0, 4)}</small>` : ""}</span></button>`;
     }).join("")}</div>
     <p class="note">In RM. ${m.pay > 1 ? `Months run payday to payday: ${shortMonth(rows.at(-1).month)} is ${esc(h.mLabel(rows.at(-1).month))}. ` : ""}${t.months ? `The average is over ${t.months} ${t.months === 1 ? "month" : "months"}${rows.at(-1).month === m.now ? ", this one so far included" : ""}.` : ""}${gone ? ` ${gone} earlier ${gone === 1 ? "month has" : "months have"} no records here, so ${gone === 1 ? "it's" : "they're"} left out.` : ""}</p>`;
 }

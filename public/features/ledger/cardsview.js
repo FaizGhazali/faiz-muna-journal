@@ -109,7 +109,7 @@ function heroHtml({ a, sub, debt, state: s, mainName, lastLine, open }) {
   }[s.kind];
   const amount = s.kind === "missing" ? `<p class="lcv-amt lcv-none" aria-label="Not known">–</p>`
     : s.kind === "shared" ? ""
-    : `<p class="lcv-amt"><span>RM</span>${esc(rm(s.sen).replace(/^RM/, ""))}${s.kind === "credit" ? " <span>CR</span>" : ""}</p>`;
+    : `<p class="lcv-amt" data-money><span>RM</span>${esc(rm(s.sen).replace(/^RM/, ""))}${s.kind === "credit" ? " <span>CR</span>" : ""}</p>`;
   const lines = statementLines(debt);
   const bdOpen = open.has(`bd:${a.id}`);
   const breakdown = lines.length ? `<details class="lcv-bd" data-lkeep="bd:${esc(a.id)}"${bdOpen ? " open" : ""}><summary>View breakdown ${ico("down")}</summary>

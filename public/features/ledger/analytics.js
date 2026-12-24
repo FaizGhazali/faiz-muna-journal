@@ -48,7 +48,7 @@ function ahead(v, commitments, regularSen) {
       ${o.map((x, i) => {
         const x0 = L + i * bw + 2, h = B - y(x.freeSen);
         return `<rect x="${x0.toFixed(1)}" y="${y(x.freeSen).toFixed(1)}" width="${(bw - 4).toFixed(1)}" height="${Math.max(h, 1).toFixed(1)}" rx="3" class="${i ? "bar" : "bar now"}${x.freeSen < 0 ? " neg" : ""}"></rect>
-          ${steps[i] ? `<text x="${(x0 + (bw - 4) / 2).toFixed(1)}" y="${(y(x.freeSen) - 4).toFixed(1)}" class="up">+${Math.round(steps[i] / 100)}</text>` : ""}`;
+          ${steps[i] ? `<text x="${(x0 + (bw - 4) / 2).toFixed(1)}" y="${(y(x.freeSen) - 4).toFixed(1)}" class="up" data-money>+${Math.round(steps[i] / 100)}</text>` : ""}`;
       }).join("")}
       ${[0, Math.floor(o.length / 2), o.length - 1].map((i) => `<text x="${(L + i * bw + bw / 2).toFixed(1)}" y="${H - 6}" class="lab">${monthName(o[i].month, { short: true })}</text>`).join("")}
       <text x="${L - 4}" y="${B + 3}" class="lab end">0</text>

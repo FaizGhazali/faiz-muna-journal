@@ -84,6 +84,7 @@ export function initCollapse() {
   // Runs before the browser paints, so a redrawn card never flashes without its button. scan() only adds what's missing,
   // so its own changes settle after one more pass.
   new MutationObserver(scan).observe(app, { childList: true, subtree: true });
+  addEventListener("amountschange", scan); // a folded card's title may hold an amount (core/privacy.js)
   scan();
 
   // Hold to fold, hold to open. On a phone or tablet the whole top of a card (its title row) can be held, not just the

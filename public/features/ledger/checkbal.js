@@ -6,6 +6,7 @@
 // Sums: cardDebt() / balanceOnDay() in logic/accounts.js and compareBalance() in logic/recovery.js; writes: money.js.
 import { $, esc } from "../../core/util.js";
 import { ico } from "../../core/icons.js";
+import { amountsButton } from "../../core/privacy.js";
 import { rm, toSen, shortDate } from "../../logic/ledger.js";
 import { isDebt, accountBalance, cardDebt, balanceOnDay, newStartingPoint } from "../../logic/accounts.js";
 import { compareBalance } from "../../logic/recovery.js";
@@ -73,7 +74,7 @@ function head(title, { back = false, tabs = false } = {}) {
   return `<div class="lcb-head"><div class="lcb-top">
       ${back ? `<button type="button" class="lcb-ico" data-lcb-back aria-label="Back to balances">${ico("back")}</button>` : ""}
       <h2 id="lxTitle" tabindex="-1">${title}</h2>
-      <button type="button" class="lcb-ico lcb-x" data-lxclose aria-label="Close">${ico("close")}</button></div>
+      ${amountsButton({ cls: "lcb-ico" })}<button type="button" class="lcb-ico lcb-x" data-lxclose aria-label="Close">${ico("close")}</button></div>
     ${tabs && n.cards && n.other ? `<div class="lcb-tabs" role="group" aria-label="Kind of account">${tab("cards", "Credit cards")}${tab("other", "Other accounts")}</div>` : ""}</div>`;
 }
 // A small decorative card picture so similar names are told apart. It means nothing: no bank, network or number.
@@ -108,7 +109,7 @@ function cardBody(a, data) {
   }
   const left = c.stmtLeftSen > 0;
   const badge = c.estimate || c.last.rebateSen ? '<span class="lcb-badge">Estimated</span>' : "";
-  const figure = left ? `<p class="lcb-amt">${amt(c.stmtLeftSen)}</p>`
+  const figure = left ? `<p class="lcb-amt" data-money>${amt(c.stmtLeftSen)}</p>`
     : `<p class="lcb-settled">${c.estimate || c.last.rebateSen ? "No payment estimated" : `${ico("ok")} Statement settled`}</p>`;
   const lines = h.statementLines(c).map((r) => `<div${r.sum ? ' class="lcb-sum"' : ""}><dt>${r.label}</dt><dd>${rm(r.sen)}</dd></div>`).join("");
   return `${identity(a, true)}
@@ -158,7 +159,7 @@ function reference(a, date) {
     ? `<dl><div><dt>${today.stmtLeftSen ? `Due by ${shortDate(today.due)}` : "Left of the statement"}</dt><dd>${rm(today.stmtLeftSen)}</dd></div>
        <div><dt>${today.unbilledSen < 0 ? "Credit balance" : "Unbilled"}</dt><dd>${rm(today.unbilledSen)}</dd></div></dl>`
     : `<p>${isCard(a) ? "Use the full outstanding balance the bank shows for this date." : "Use the same date and kind of balance as your bank or wallet app."}</p>`;
-  return `<div class="lcb-ref"><p class="lcb-cap">Ledger · ${label}${est}</p><p class="lcb-amt">${amt(sen)}</p>${split}</div>`;
+  return `<div class="lcb-ref"><p class="lcb-cap">Ledger · ${label}${est}</p><p class="lcb-amt" data-money>${amt(sen)}</p>${split}</div>`;
 }
 const runLabel = (a, date) => (ledgerOn(a, date) === null ? "Set starting balance" : "Compare balances");
 function compareHtml(a) {
