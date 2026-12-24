@@ -2,7 +2,7 @@
 //
 // One case per purchase (or per statement that stands on its own): taxCases/{id} →
 // { schemaVersion, owner, year (YA "YYYY"), merchant, date ("YYYY-MM-DD" | "" when only the year is known),
-//   datePrecision: day | year, category (RELIEFS), paidSen, refundSen, claimSen, need ("" | a proof still missing),
+//   datePrecision: day | year, category (RELIEFS, or UNSURE: its papers wait in Pending Review), paidSen, refundSen, claimSen, need ("" | a proof still missing),
 //   disposition: pending | linked | evidenceOnly | excluded, payment (ledgerTxns id) | null, paymentSen (its amount
 //   when linked), reason (why evidence only / excluded), note, nextReviewAt ("" | date), reviewed, reviewedRev, rev,
 //   docs: [OneDrive links, as docsui.js writes them], paper (true = the proof is a paper copy kept at home), group (a split part keeps the first case's id; the parts may
@@ -14,6 +14,7 @@
 // year, the payment or the proof needed clears that (a new rev); a note alone doesn't.
 import { toSen } from "./ledger.js";
 import { RELIEFS } from "./tax.js";
+import { UNSURE } from "./lhdn/categories.js";
 
 export const TAXCASE_VERSION = 1;
 export const NEEDS = ["", "Receipt", "Medical letter", "Invoice", "Statement", "Certificate", "Other proof"];
@@ -53,7 +54,7 @@ export function readSen(v) {
 export const senText = (n) => (okSen(n) ? (n / 100).toFixed(2) : "");
 export const netSen = (c) => Math.max(0, (c.paidSen ?? 0) - (c.refundSen ?? 0));
 
-/** Checks what the form typed. values: { merchant, year, date, yearOnly, paid, refund, claim, category, need, note }.
+/** Checks what the form typed. otherYear = yes, claimed in another year than it was bought. values: { merchant, year, date, yearOnly, otherYear, paid, refund, claim, category, need, note }.
  *  → { body } (the fields to save) or { error, field }. */
 export function readCase(values) {
   const merchant = String(values.merchant ?? "").trim().replace(/\s+/g, " ");
@@ -63,7 +64,7 @@ export function readCase(values) {
   if (!isYear(year)) return { error: "Pick the year of assessment.", field: "year" };
   const yearOnly = !!values.yearOnly, date = yearOnly ? "" : String(values.date ?? "").trim();
   if (!yearOnly && !isDay(date)) return { error: "Enter the purchase date, or tick Only the year is known.", field: "date" };
-  if (date && date.slice(0, 4) !== year) return { error: `The date is in ${date.slice(0, 4)}, not YA ${year}. Change the date or the year.`, field: "date" };
+  if (date && date.slice(0, 4) !== year && !values.otherYear) return { error: `The date is in ${date.slice(0, 4)}, not YA ${year}. Change one of them, or tick that it belongs to YA ${year}.`, field: "otherYear" };
   const paidSen = readSen(values.paid);
   if (paidSen == null || Number.isNaN(paidSen) || paidSen === 0) return { error: "Enter the amount paid, like 89.90.", field: "paid" };
   const refundSen = readSen(values.refund) ?? 0;
@@ -74,7 +75,7 @@ export function readCase(values) {
   const claimSen = claimed ?? paidSen - refundSen;
   if (claimSen > paidSen - refundSen) return { error: `You can claim at most ${senText(paidSen - refundSen)}: what was paid, less any refund.`, field: "claim" };
   const category = String(values.category ?? "");
-  if (!RELIEFS.includes(category)) return { error: "Pick a relief category.", field: "category" };
+  if (!RELIEFS.includes(category) && category !== UNSURE) return { error: "Pick a relief category.", field: "category" };
   const need = String(values.need ?? "");
   if (!NEEDS.includes(need)) return { error: "Pick what's still needed.", field: "need" };
   const note = String(values.note ?? "").trim();
@@ -115,7 +116,7 @@ export function legacyCases(records, cases) {
   return records.filter((r) => r.taxType === "relief" && isYear(r.year) && !taken.has(`ledgerIncome/${r.id}`)).map((r) => {
     const amount = okSen(r.amounts?.amount) ? r.amounts.amount : 0;
     return { id: `legacy:${r.id}`, legacy: true, legacyRef: `ledgerIncome/${r.id}`, owner: r.person, year: r.year, merchant: r.name || "Relief evidence",
-      date: "", datePrecision: "year", category: RELIEFS.includes(r.category) ? r.category : "Other", paidSen: amount, refundSen: 0, claimSen: amount,
+      date: "", datePrecision: "year", category: RELIEFS.includes(r.category) ? r.category : UNSURE, paidSen: amount, refundSen: 0, claimSen: amount,
       need: "", disposition: "pending", payment: null, reason: "", note: "", nextReviewAt: "", reviewed: false, rev: 0, docs: r.docs ?? [],
       legacyChecked: !!r.checked, history: [], updated: r.updated ?? 0, touched: 0 };
   });
@@ -149,6 +150,7 @@ export function caseStatus(c, ctx = {}) {
   if (!c.docs?.length && !c.paper) add("noFile", c.need ? `No ${c.need.toLowerCase()} yet` : "No receipt attached", 2, `Attach the ${(c.need || "receipt").toLowerCase()}`);
   else if (c.need) add("needs", `Still needs ${c.need.toLowerCase()}`, 2, `Attach the ${c.need.toLowerCase()}`);
   if (c.disposition === "pending" || (!c.payment && c.disposition !== "evidenceOnly")) add("unmatched", "Payment not chosen", 3, "Choose the payment");
+  if (c.category === UNSURE) add("noCategory", "Relief category not chosen", 4, "Pick the category");
   if (!Number.isInteger(c.claimSen)) add("noClaim", "Claim amount missing", 4, "Enter the amount to claim");
   else if (c.claimSen > netSen(c)) add("overClaim", `Claim is more than RM${senText(netSen(c))} paid`, 4, "Lower the claim");
   const reviewed = c.reviewed && c.reviewedRev === c.rev && !c.legacy;

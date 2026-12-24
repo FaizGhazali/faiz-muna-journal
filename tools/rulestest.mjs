@@ -68,7 +68,7 @@ await expect("old widget login deletes", false, () => call("family", "DELETE", "
 await expect("p2 deletes a shared plan", true, () => call("p2", "DELETE", "s1"));
 await expect("p1 deletes their own plan", true, () => call("p1", "DELETE", "s2"));
 // Reads keep the family model: both people and the widget login read; strangers don't.
-const read = async (who) => (await fetch(`${BASE}/calendarEvents/a1`, { headers: { Authorization: `Bearer ${token(who)}` } })).status;
+const read = async (who, col = "calendarEvents", id = "a1") => (await fetch(`${BASE}/${col}/${id}`, { headers: who ? { Authorization: `Bearer ${token(who)}` } : {} })).status;
 for (const [who, allowed] of [["p1", true], ["p2", true], ["family", true], ["stranger", false]]) await expect(`${who} reads`, allowed, () => read(who));
 // Other collections are unchanged: the shared catch-all still lets a person write Stocky, not the widget login.
 const other = async (who) => (await fetch(`${BASE}/kinds?documentId=k-${who}`, { method: "POST", headers: { Authorization: `Bearer ${token(who)}`, "Content-Type": "application/json" }, body: body({ name: "x", created: 1 }) })).status;
@@ -183,7 +183,6 @@ await expect("a stranger writes retention", false, () => call("stranger", "PATCH
 const tcase = (owner, o = {}) => ({ schemaVersion: 1, owner, year: "2026", merchant: "Klinik", date: "2026-03-10", datePrecision: "day", category: "Medical expenses",
   paidSen: 28000, refundSen: 0, claimSen: 28000, need: "", disposition: "pending", payment: null, paymentSen: null, reason: "", note: "", nextReviewAt: "",
   reviewed: false, reviewedRev: 0, rev: 1, docs: [], legacyRef: null, group: null, history: [], created: 1, updated: 1, touched: 1, ...o });
-const read = async (who, col, id) => (await fetch(`${BASE}/${col}/${id}`, { headers: who ? { Authorization: `Bearer ${token(who)}` } : {} })).status;
 await expect("p1 adds their own tax receipt", true, () => call("p1", "PATCH", "tc1", tcase("p1"), "taxCases"));
 await expect("p1 reads their own tax receipt", true, () => read("p1", "taxCases", "tc1"));
 await expect("p2 reads p1's tax receipt", false, () => read("p2", "taxCases", "tc1"));
@@ -208,6 +207,35 @@ await expect("p1 rewrites a saved snapshot's rows", false, () => call("p1", "PAT
 await expect("p1 marks the snapshot filed", true, () => call("p1", "PATCH", "p1_2026_v1?updateMask.fieldPaths=filed", { filed: { date: "2027-04-30", ref: "", at: 2 } }, "taxSnapshots"));
 await expect("p1 changes the filed date afterwards", false, () => call("p1", "PATCH", "p1_2026_v1?updateMask.fieldPaths=filed", { filed: { date: "2027-05-01", ref: "", at: 3 } }, "taxSnapshots"));
 await expect("p1 deletes a snapshot", false, () => call("p1", "DELETE", "p1_2026_v1", null, "taxSnapshots"));
+
+// ---------- LHDN papers (logic/lhdn/evidence.js): the record exactly as the app makes it, private to its owner, never deleted ----------
+const { newEvidence, claimOfCase } = await import("../public/logic/lhdn/evidence.js");
+const { id: _ev, ...made } = newEvidence({ id: "e", owner: "p1", claim: claimOfCase({ id: "tc1", ...tcase("p1") }), file: { name: "a.jpg", type: "image/jpeg", size: 9, ext: "jpg" }, sha256: "aa", docType: "Receipt", records: [], at: 1 });
+const paper = (o = {}) => ({ ...made, ...o }), E = "taxEvidence", S = "taxStore";
+await expect("p1 records a paper about to go up", true, () => call("p1", "PATCH", "e1", paper(), E));
+await expect("p1 records where it went", true, () => call("p1", "PATCH", "e1", paper({ itemId: "i1", driveId: "d", upload: "saved", check: "verified", rev: 2 }), E));
+await expect("p1 reads it", true, () => read("p1", E, "e1"));
+await expect("p2 reads p1's paper", false, () => read("p2", E, "e1"));
+await expect("old widget login reads a paper", false, () => read("family", E, "e1"));
+await expect("nobody signed in reads a paper", false, () => read(null, E, "e1"));
+await expect("p1 checks a paper id is free (missing doc)", true, async () => { const s = await read("p1", E, "nothere"); return s === 404 ? 200 : s; });
+await expect("p2 records a paper for p1", false, () => call("p2", "PATCH", "e2", paper(), E));
+await expect("p2 changes p1's paper", false, () => call("p2", "PATCH", "e1", paper({ owner: "p2", claimant: "p2", rev: 3 }), E));
+await expect("p1 files a paper under p2's claim", false, () => call("p1", "PATCH", "e3", paper({ claimant: "p2" }), E));
+await expect("p1 points the record at another file", false, () => call("p1", "PATCH", "e1", paper({ itemId: "other", rev: 3 }), E));
+await expect("p1 swaps the fingerprint", false, () => call("p1", "PATCH", "e1", paper({ itemId: "i1", sha256: "bb", rev: 3 }), E));
+await expect("p1 moves the record's revision backwards", false, () => call("p1", "PATCH", "e1", paper({ itemId: "i1", rev: 1 }), E));
+await expect("p1 adds an unknown field to a paper", false, () => call("p1", "PATCH", "e4", paper({ secret: 1 }), E));
+await expect("p1 deletes a paper's record", false, () => call("p1", "DELETE", "e1", null, E));
+const drive = (o = {}) => ({ owner: "p1", kind: "drive", driveId: "d", history: [], updated: 1, ...o });
+await expect("p1 saves whose OneDrive it is", true, () => call("p1", "PATCH", "p1", drive(), S));
+await expect("p1 saves a year's index facts", true, () => call("p1", "PATCH", "p1_2026", drive({ kind: "index", year: "2026", mark: 1, files: {}, lease: null }), S));
+await expect("p1 saves the older files' way back", true, () => call("p1", "PATCH", "p1_migration", drive({ kind: "migration", done: {} }), S));
+await expect("p2 reads p1's OneDrive setting", false, () => read("p2", S, "p1"));
+await expect("p1 writes under p2's id", false, () => call("p1", "PATCH", "p2", drive(), S));
+await expect("p1 writes under a made-up id", false, () => call("p1", "PATCH", "p1_x", drive(), S));
+await expect("p2 takes over p1's setting", false, () => call("p2", "PATCH", "p1", drive({ owner: "p2" }), S));
+await expect("p1 deletes the way back", false, () => call("p1", "DELETE", "p1_migration", null, S));
 
 console.log(`\n${n - fails}/${n} rule checks passed.`);
 process.exit(fails ? 1 : 0);

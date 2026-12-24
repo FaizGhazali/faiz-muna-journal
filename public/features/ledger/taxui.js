@@ -7,8 +7,10 @@ import { EA_FIELDS, RELIEFS, employerKey, inputAmount, readAmounts, taxCsv, taxO
 import { docsOn, openDocs } from "./docsui.js";
 import { selfId } from "../../core/owner.js";
 import { caseRows } from "../../logic/taxcase.js";
+import { taxState } from "./taxcases.js";
 import { ui, initTaxCases, overviewHtml, resumeHtml, receiptsHtml, searchResults, reliefsHtml, filingHtml, subHtml, caseAction, caseSubmit, myCases, statusFn, openForTxn, scanToTax, scanCases } from "./taxcaseui.js";
-import { initTaxScan } from "./taxscan.js";
+import { initPapers, prepareFiling } from "./evidence/papers.js";
+import { csvText } from "../../core/csv.js";
 import { findScanner } from "../../shell/scanin.js";
 export { scanToTax, scanCases }; // a scan from Next Move (shell/scanin.js, through ledgerui and app.js)
 
@@ -27,7 +29,10 @@ export function initTax(context) {
   ctx = context;
   initTaxCases({ ...context, render: () => renderTax(true), tab: () => tab, year: () => year, years: yearList, eaDone,
     taxDocEntry, me: context.me, show: showTax });
-  initTaxScan({ db: context.db, me: context.me, name: (pid) => context.people().find((p) => p.id === pid)?.name ?? "", changed: () => { if (location.hash === TAX && !ui.draft && !ui.inline) renderTax(true); } });
+  const txnOf = (id) => (id ? ctx.allTxns().find((t) => t.id === id) ?? null : null);
+  initPapers({ db: context.db, me: context.me, people: context.people, cases: myCases, statusFn, taxRecords: context.taxRecords, incomes: context.incomes, txn: txnOf, settled: () => ctx.people().length > 0 && taxState() === "ready" && ctx.recordsReady(),
+    loadHistory: context.loadTxns, txnDocs: () => ctx.allTxns().flatMap((t) => t.docs ?? []), open: () => location.hash === TAX,
+    changed: () => { ctx.docsChanged(); if (location.hash === TAX && !ui.draft && !ui.inline && !draft && !busy) renderTax(true); } });
   findScanner().then((on) => { if (on && location.hash === TAX) refreshTax(); });
   page().addEventListener("click", (event) => {
     const tc = event.target.closest("button[data-tc]");
@@ -42,6 +47,9 @@ export function initTax(context) {
     else if (t.dataset.tcsel === "fyear") ui.fyear = t.value;
     else if (t.dataset.tcsel === "byear") ui.byear = t.value;
     else if (t.dataset.tcsel === "all") ui.all = t.checked;
+    else if (t.name === "year" && t.form?.id === "tcForm") { t.form.dataset.yearByHand = ""; ui.draft.yearByHand = true; return; }
+    // The year follows the date until someone picks a year themselves.
+    else if (t.name === "date" && t.form?.id === "tcForm") { const y = t.form.elements.year; if (!("yearByHand" in t.form.dataset) && [...y.options].some((o) => o.value === t.value.slice(0, 4))) y.value = t.value.slice(0, 4); return; }
     else if (t.name === "yearOnly" && t.form?.id === "tcForm") { t.form.elements.date.disabled = t.checked; return; }
     else return;
     renderTax(true);
@@ -207,14 +215,14 @@ function editForm(data) {
 
 export function taxDocEntry(item) {
   const name = ctx.people().find((p) => p.id === item.person)?.name || "";
-  return { coll: "ledgerIncome", id: item.id, kind: item.taxType === "ea" ? "ea" : "relief",
+  return { coll: "ledgerIncome", id: item.id, kind: item.taxType === "ea" ? "ea" : "relief", claim: { key: `ledgerIncome/${item.id}`, owner: item.person, year: item.year, kind: item.taxType === "ea" ? "ea" : "relief" },
     date: `${item.year}-01-01`, what: item.name, person: name, docs: item.docs,
     title: `YA ${item.year} · ${item.name}`, canEdit: canEdit(item.person) };
 }
 
 function act(control) {
   const action = control.dataset.tax;
-  if (action === "export") return exportCsv();
+  if (action === "export") { control.disabled = true; return exportCsv().finally(() => { control.disabled = false; }); }
   if (["overview", "resume", "receipts", "reliefs", "ea", "filing", "payroll"].includes(action)) { tab = action; ui.sub = null; }
   if (action === "edit-income" || action === "income-docs") {
     const item = report().payroll.find((row) => row.id === control.dataset.id);
@@ -280,15 +288,13 @@ async function remove() {
   finally { busy = false; }
 }
 
-function exportCsv() {
+async function exportCsv() {
+  const files = person === selfId() ? await prepareFiling() : { ok: true };
   const name = ctx.people().find((p) => p.id === person)?.name || "";
   let csv = taxCsv(person === selfId() ? { ...report(), reliefs: [] } : report(), year, name);
   if (person === selfId()) {
     const cases = myCases().filter((c) => c.year === year), st = statusFn();
-    csv += "\r\n\r\n" + caseRows(cases, st).map((r) => r.map((cell) => {
-      const v = String(cell ?? ""), safe = /^[\s]*[=+@-]/.test(v) && !/^-?\d+(\.\d+)?$/.test(v) ? "'" + v : v;
-      return '"' + safe.replace(/"/g, '""') + '"';
-    }).join(",")).join("\r\n");
+    csv += "\r\n\r\n" + csvText(caseRows(cases, st));
   }
   const url = URL.createObjectURL(new Blob(["\ufeff", csv], { type: "text/csv;charset=utf-8" }));
   const link = document.createElement("a");
@@ -296,4 +302,5 @@ function exportCsv() {
   link.download = `Ledger-Income-Tax-${year}.csv`;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+  if (!files.ok) $("taxMsg").textContent = files.why;
 }

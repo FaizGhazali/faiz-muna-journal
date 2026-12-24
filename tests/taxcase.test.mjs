@@ -29,7 +29,7 @@ test("the form: year only has no invented day, the claim defaults to paid less r
   assert.equal(body.claimSen, 9500);
   assert.equal(readCase({ ...v, paid: "100", refund: "20", claim: "80" }).body.claimSen, 8000);
   assert.equal(readCase({ ...v, paid: "100", refund: "20", claim: "80.01" }).field, "claim");
-  assert.equal(readCase({ ...v, yearOnly: false, date: "2025-01-02" }).field, "date");
+  assert.equal(readCase({ ...v, yearOnly: false, date: "2025-01-02" }).field, "otherYear"); // bought in one year, claimed in another: only with a tick
   assert.equal(readCase({ ...v, paid: "0" }).field, "paid");
   assert.equal(readCase({ ...v, category: "Tax saved" }).field, "category");
 });

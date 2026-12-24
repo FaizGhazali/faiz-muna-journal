@@ -29,3 +29,12 @@ export function csvRows(text, { strict = false } = {}) {
   if (cell !== "" || row.length) { row.push(cell); rows.push(row); }
   return rows.map((r) => r.map((c) => c.replace(/\r\n?/g, "\n")));
 }
+
+/** Rows of cells → CSV text for a spreadsheet: every cell quoted, and text that starts like a formula (=, +, -, @) kept as
+ *  text, so a shop's name can never run anything. Plain numbers stay numbers. */
+export function csvText(rows) {
+  return rows.map((r) => r.map((cell) => {
+    const v = String(cell ?? ""), safe = /^\s*[=+@-]/.test(v) && !/^-?\d+(\.\d+)?$/.test(v) ? "'" + v : v;
+    return '"' + safe.replace(/"/g, '""') + '"';
+  }).join(",")).join("\r\n");
+}

@@ -16,7 +16,7 @@ export const COLS = ["config", "entries", "activities", "habitDays", "moves", "f
 // Not backed up on purpose: nextMove (rebuilt by the app), visits (public visitor count) and accounts (who has
 // chosen their own password; restoring it could skip that step). taxCases / taxSnapshots are private to each person (the
 // rules let nobody else read them), so the household file can't hold them; Income Tax's Export CSV is their copy.
-export const COLS_SKIPPED = ["nextMove", "visits", "accounts", "taxCases", "taxSnapshots"];
+export const COLS_SKIPPED = ["nextMove", "visits", "accounts", "taxCases", "taxSnapshots", "taxEvidence", "taxStore"];
 const LABELS = {
   entries: "journal entries", meals: "meals", foods: "foods", mealSets: "meal sets", burns: "watch burns",
   diary: "diary entries", diaryPhotos: "diary photos", diaryStyle: "diary settings",

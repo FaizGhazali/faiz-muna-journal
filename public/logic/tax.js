@@ -1,11 +1,12 @@
 import { toSen } from "./ledger.js";
+import { RELIEF_OPTIONS } from "./lhdn/categories.js";
 
 export const PAYROLL = [
   ["gross", "Gross pay"], ["epf", "Employee EPF"], ["socso", "Employee SOCSO"],
   ["eis", "Employee EIS"], ["pcb", "PCB withheld"], ["other", "Other deductions"],
 ];
 export const EA_FIELDS = [PAYROLL[0], PAYROLL[1], ["social", "Employee SOCSO + EIS"], PAYROLL[4]];
-export const RELIEFS = ["Life insurance / takaful", "Medical and education insurance", "Medical expenses", "Lifestyle", "Education", "Other"];
+export const RELIEFS = RELIEF_OPTIONS.map(([label]) => label); // each belongs to an LHDN folder (lhdn/categories.js)
 
 const positive = (value) => Number.isSafeInteger(value) && value >= 0;
 export const periodValid = (s) => /^\d{4}-(0[1-9]|1[0-2])$/.test(s || "");

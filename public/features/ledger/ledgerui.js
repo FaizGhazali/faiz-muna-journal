@@ -41,6 +41,7 @@ import { initDocs, openDocs, refreshDocs, resumeDocs, afterSignIn, docsOn } from
 import { initTax, TAX, refreshTax, taxDocEntry, openTaxFor, scanToTax, scanCases } from "./taxui.js";
 export { scanToTax, scanCases }; // for the scan intake sheet (shell/scanin.js), wired in app.js
 import { startTaxCases, stopTaxCases } from "./taxcases.js";
+import { startPapers, stopPapers, syncSoon } from "./evidence/papers.js";
 import { findCaseEntry } from "./taxcaseui.js";
 import { initIncome, renderIncome, incomeEntry, openIncome } from "./income.js";
 import { ico } from "../../core/icons.js";
@@ -157,9 +158,9 @@ export function initLedger(opts) {
   initPlan({ ...shared, me, budget: () => Money.budgetFn(), monthChanged: () => renderMonth(), planChanged: () => { renderAnalytics(); renderSpending(); renderIncome(); paintSum(); paintSaved(); }, billsChanged: opts.billsChanged, readsChanged: opts.readsChanged });
   initAnalytics(shared);
   initFuel(shared);
-  initDocs({ db: () => db, commit, me });
+  initDocs({ db: () => db, commit, me, refresh: () => refreshDocs(findEntry) });
   initIncome({ ...shared, me, token: opts.token, taxRoute: TAX });
-  initTax({ ...shared, me, taxRecords: () => taxRecords, openIncome, incomeEntry, allTxns, loadTxns, historyLoaded, aliases: () => aliases,
+  initTax({ ...shared, me, taxRecords: () => taxRecords, openIncome, incomeEntry, allTxns, loadTxns, historyLoaded, aliases: () => aliases, recordsReady: () => readState("income", "txns") === "ready", docsChanged: () => refreshDocs(findEntry),
     payable: () => live().filter((a) => canPayWith(a)), buildTxn: taxTxn });
   afterSignIn();
   initSpend({ ...shared, aliases: () => aliases, stocky });
@@ -256,7 +257,7 @@ export function startLedger() {
   unsubs.push(follow(query(collection(db, "ledgerTxns"), where("type", "==", "rebate_credit")), "credits", (x) => { credits = valid(x); }, changedRead));
   unsubs.push(...planSubs(db));
   unsubs.push(...Money.moneySubs(db));
-  startTaxCases(db, () => refreshTax());
+  startTaxCases(db, taxChanged); startPapers();
   if (!seeded) { seeded = true; ensureSeeds(db).catch(() => { seeded = false; }); }
 }
 // Money from before is dropped, never shown as if it were fresh; a form being typed stays (startLedger clears it only for
@@ -269,7 +270,7 @@ async function olderTxns(from) {
   return s.docs.map((d) => ({ id: d.id, ...d.data() })).filter((t) => t.date < until && Number.isInteger(t.amountSen));
 }
 export function stopLedger() {
-  stopImport(); stopTaxCases();
+  stopImport(); stopTaxCases(); stopPapers();
   unsubs.forEach((u) => u()); unsubs = []; beginReads(); stopPlanReads(); Money.stopMoney();
   txns = []; credits = []; incomes = []; taxRecords = []; cycles = {}; rebates = {}; sending = new Set(); accountsIn = false;
 }
@@ -293,6 +294,8 @@ function takeOver() {
   signedIn = selfId(); edit = null; offer = null; openRow = null; draftId = null; saved = null;
   clearForm(); outbox.open(); settleOld();
 }
+// A receipt changed: its page, an open files sheet, and its papers' place and name in OneDrive follow.
+function taxChanged() { refreshTax(); refreshDocs(findEntry); syncSoon(); }
 export function refreshLedger() {
   if (!$("ledgerAdd") || !people().length) return;
   takeOver();
@@ -302,7 +305,7 @@ export function refreshLedger() {
   renderAnalytics();
   renderFuel();
   renderIncome();
-  if (db) startTaxCases(db, () => refreshTax()); // once the signed-in person is known (no-op after that)
+  if (db) { startTaxCases(db, taxChanged); startPapers(); syncSoon(); } // once the signed-in person is known (no-op after that)
   refreshTax();
   refreshDocs(findEntry); resumeDocs(findEntry);
   renderAdd();

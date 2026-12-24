@@ -28,11 +28,11 @@ service cloud.firestore {
 
     // Everything shared (Stocky, foods, meal sets, the Ledger plan, bills, cards, rules, config): both people.
     match /{coll}/{rest=**} {
-      allow read: if family() && !(coll in ['taxCases', 'taxSnapshots']);
+      allow read: if family() && !(coll in ['taxCases', 'taxSnapshots', 'taxEvidence', 'taxStore']);
       allow write: if person() && !(coll in ['entries', 'activities', 'habitDays', 'moves', 'meals', 'burns', 'diary',
         'diaryPhotos', 'diaryStyle', 'nextMove', 'accounts', 'ledgerTxns', 'ledgerIncome', 'prefs', 'workouts', 'calendarEvents', 'healthDays',
         'ledgerAccounts', 'ledgerTransfers', 'ledgerAdjustments', 'ledgerGoals', 'ledgerGoalMoves', 'ledgerFavourites',
-        'taxCases', 'taxSnapshots']);
+        'taxCases', 'taxSnapshots', 'taxEvidence', 'taxStore']);
     }
 
     // ---------- Income Tax receipts (24 Dec 2026, logic/taxcase.js): private to their owner ----------
@@ -63,6 +63,32 @@ service cloud.firestore {
         && request.resource.data.filed == null && request.resource.data.rows is list;
       allow update: if person() && resource.data.owner == me() && resource.data.filed == null
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['filed']) && request.resource.data.filed is map;
+    }
+
+    // One record per original tax paper (logic/lhdn/evidence.js): private to its owner, for their own claims only, and never
+    // deleted. Once a file is known by its OneDrive item, that and its fingerprint stay.
+    match /taxEvidence/{id} {
+      function paper(d) {
+        return d.keys().hasOnly(['schemaVersion', 'owner', 'claimant', 'payer', 'ref', 'refKey', 'keys', 'txn', 'year', 'category', 'docType', 'merchant', 'date',
+            'amountSen', 'originalName', 'name', 'ext', 'mime', 'size', 'sha256', 'driveId', 'itemId', 'folder', 'url', 'want', 'managed', 'upload', 'check',
+            'checkedAt', 'op', 'history', 'rev', 'created', 'updated'])
+          && d.owner == me() && d.claimant == me()
+          && d.ref is string && d.ref.matches('^[0-9A-F]{6}$') && d.size is int && d.size >= 0
+          && d.year is string && d.year.matches('^([0-9]{4})?$') && (d.amountSen == null || (d.amountSen is int && d.amountSen >= 0))
+          && (d.itemId == null || d.itemId is string) && d.managed is bool && d.upload in ['uploading', 'saved']
+          && d.check in ['', 'verified', 'size', 'missing', 'changed'] && d.history is list && d.history.size() <= 60 && d.rev is int;
+      }
+      allow read: if person() && (resource == null || resource.data.owner == me());
+      allow create: if person() && paper(request.resource.data);
+      allow update: if person() && resource.data.owner == me() && paper(request.resource.data) && request.resource.data.rev >= resource.data.rev
+        && request.resource.data.ref == resource.data.ref && request.resource.data.sha256 == resource.data.sha256
+        && (resource.data.itemId == null || request.resource.data.itemId == resource.data.itemId);
+    }
+    // Whose OneDrive, each year's index files and the move of older files: {person}, {person}_{YA}, {person}_migration.
+    match /taxStore/{id} {
+      allow read: if person() && (resource == null || resource.data.owner == me());
+      allow create, update: if person() && request.resource.data.owner == me() && id.matches('^' + me() + '(_[0-9]{4}|_migration)?$')
+        && request.resource.data.kind in ['drive', 'index', 'migration'];
     }
 
     // Provision the device UID separately. It has no read access to family data.

@@ -36,7 +36,8 @@ const b64url = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes))).re
 const random = (n = 32) => b64url(crypto.getRandomValues(new Uint8Array(n)));
 
 // Goes to Microsoft's sign-in page; it comes back to this page (finishSignIn) and then to `back` (a hash).
-export async function connect(back = location.hash) {
+// choose: ask which account, even if Microsoft still knows one (this phone was on the wrong one).
+export async function connect(back = location.hash, { choose = false } = {}) {
   const verifier = random(48), state = random(16);
   const challenge = b64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
   store.set(PENDING, { verifier, state, back }, sessionStorage);
@@ -44,7 +45,7 @@ export async function connect(back = location.hash) {
     client_id: CLIENT_ID, response_type: "code", redirect_uri: redirect(), scope: SCOPE, state,
     code_challenge: challenge, code_challenge_method: "S256",
     // The first time, pick the account; after that Microsoft can send us straight back if it still knows you.
-    ...(store.get(WAS) ? {} : { prompt: "select_account" }),
+    ...(store.get(WAS) && !choose ? {} : { prompt: "select_account" }),
   });
   location.assign(`${AUTH}/authorize?${q}`);
 }
@@ -180,6 +181,20 @@ export async function remove(itemId) {
   if (!r.ok && r.status !== 404) throw await failed(r);
 }
 
+// Any other Graph call (features/ledger/evidence/graphdrive.js), with this phone's sign-in: a path under /v1.0 or a
+// next-page link → the answer's JSON, or the Response itself with raw. bare = an upload session's own address, which
+// must not be sent the sign-in. Throws like the rest: { status, connect, offline }.
+export async function graph(path, init = {}, { raw = false, bare = false } = {}) {
+  const url = /^https:/.test(path) ? path : `https://graph.microsoft.com/v1.0${path}`;
+  if (!bare && !url.startsWith("https://graph.microsoft.com/")) throw new Error("Not a OneDrive address.");
+  const auth = bare ? {} : { Authorization: `Bearer ${await token()}` };
+  let r;
+  try { r = await fetch(url, { ...init, headers: { ...init.headers, ...auth } }); }
+  catch (_) { throw Object.assign(new Error("OneDrive can't be reached. Check your connection."), { offline: true }); }
+  if (!r.ok) throw await failed(r);
+  return raw ? r : r.json();
+}
+
 async function failed(r) {
   if (r.status === 401) { const t = store.get(KEY); if (t) store.set(KEY, { ...t, until: 0 }); }
   const j = await r.json().catch(() => ({}));
@@ -193,7 +208,7 @@ async function failed(r) {
 // (onResume); resumeUploads() runs them once OneDrive is connected and someone is signed in (uploadsReady()).
 const DB = "journal-uploads", STORE = "waiting";
 const handlers = {};
-let ready = false, running = null;
+let ready = false, running = null, again = false;
 
 function idb(mode, fn) {
   return new Promise((ok, no) => {
@@ -227,7 +242,7 @@ export async function dropHeld(kind) {
     for (const j of jobs.filter((x) => x.kind === kind)) await idb("readwrite", (s) => s.delete(j.id));
   } catch (_) { /* no IndexedDB: nothing waiting */ }
 }
-// fn(data, files) sends one waiting job (throws if it can't). can() says whether that kind can go now (default: this
+// fn(data, files, key) sends one waiting job (throws if it can't). can() says whether that kind can go now (default: this
 // phone's own OneDrive connection; Dearly's photos go through the family server, shell/drive.js, instead).
 export function onResume(kind, fn, can = connected) { handlers[kind] = Object.assign(fn, { can }); }
 // Called by app.js once someone is signed in, so the links can be saved on their records.
@@ -235,18 +250,22 @@ export function uploadsReady() { ready = true; resumeUploads(); }
 
 // Sends everything waiting, one at a time; what fails stays for next time.
 export function resumeUploads() {
-  if (!ready || DEMO || running || !Object.values(handlers).some((h) => h.can())) return running;
+  if (running) { again = true; return running; } // something was added meanwhile: one more round before stopping
+  if (!ready || DEMO || !Object.values(handlers).some((h) => h.can())) return running;
   running = (async () => {
     try {
+     do {
+      again = false;
       const jobs = (await idb("readonly", (s) => s.getAll())) ?? [];
       for (const j of jobs) {
         const fn = handlers[j.kind]; if (!fn || !fn.can()) continue;
-        try { await fn(j.data, j.files); await idb("readwrite", (s) => s.delete(j.id)); }
+        try { await fn(j.data, j.files, j.id.slice(j.kind.length + 1)); await idb("readwrite", (s) => s.delete(j.id)); }
         catch (e) {
           if (e.gone) { await idb("readwrite", (s) => s.delete(j.id)); continue; } // its record was deleted meanwhile
           console.warn("Upload still waiting", e); if (e.connect) break;
         }
       }
+     } while (again);
     } catch (_) { /* no IndexedDB: nothing waiting */ }
     finally { running = null; }
   })();

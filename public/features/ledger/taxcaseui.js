@@ -15,7 +15,9 @@ import {
 } from "../../logic/taxcase.js";
 import { taxCases, taxSnaps, taxState, retryTaxCases, createCase, changeCase, overlayLegacy, linkPayment, createExpense, saveSplit, saveSnapshot, markFiled, caseIdFor, expenseId } from "./taxcases.js";
 import { docsOn, openDocs } from "./docsui.js";
-import { attachScan, heldFor, sendWaiting, scansSaveOnline } from "./taxscan.js";
+import { addPapers, waitingFor, sendWaiting, papersOn, papersView, keyOf, evidenceOf, useExisting, checkPapers, prepareFiling, previewOldFiles, useThisOneDrive } from "./evidence/papers.js";
+import { UNSURE } from "../../logic/lhdn/categories.js";
+import { csvText } from "../../core/csv.js";
 import { connected, connect } from "../../shell/onedrive.js";
 import { scanButton, scannerOnPhone } from "../../shell/scanin.js";
 
@@ -112,7 +114,7 @@ export function reliefsHtml(year, payroll) {
       <div><dt>Employee EPF in payroll</dt><dd>${payroll.epf}</dd></div>
       <div><dt>Employee SOCSO + EIS in payroll</dt><dd>${payroll.social}</dd></div>
     </dl>
-    ${RELIEFS.map((r) => { const g = t.byCat[r]; if (!g) return ""; const list = mine.filter((c) => c.category === r && st(c).key !== "excluded");
+    ${[...RELIEFS, UNSURE].map((r) => { const g = t.byCat[r]; if (!g) return ""; const list = mine.filter((c) => c.category === r && st(c).key !== "excluded");
       return `<details class="taxgroup tx-cat"><summary><b>${esc(r)}</b><span>${rm(g.reviewed)} reviewed of ${rm(g.proposed)}${g.open ? ` · ${g.open} to check` : ""}</span></summary>${list.map((c) => row(c, st(c))).join("")}</details>`; }).join("")
       || `<p class="note">No receipts for YA ${esc(year)} yet.</p>`}
     ${t.excluded ? `<p class="note">${rm(t.excluded)} marked not for tax (kept in Ledger).</p>` : ""}
@@ -134,6 +136,7 @@ export function filingHtml(year, eaDone) {
       <p class="note">${t.open || !eaDone ? "A snapshot now is a draft: it's marked incomplete." : "Everything known is checked. A snapshot keeps today's figures even if you change things later."} The app never files with LHDN.</p>
       <div class="actions">${btn("snapshot", t.open || !eaDone ? "Save draft snapshot" : "Save snapshot", "", t.open || !eaDone ? "mini" : "primary")}${t.open ? btn("tab", "Resolve open items", 'data-tab="resume"') : ""}</div>
     </section>
+    ${papersHtml(year)}
     <section class="taxgroup"><h3>Saved versions</h3>
       ${snaps.map((s) => { const d = snapshotDiff(s, mine, st);
         const diff = d.added.length + d.removed.length + d.changed.length;
@@ -153,8 +156,45 @@ export function filingHtml(year, eaDone) {
     </section>`;
 }
 
+// Where the year's papers are, and whether they and the index files are in step (features/ledger/evidence/papers.js).
+let paperBusy = "";
+function papersHtml(year) {
+  const v = papersView(year); if (!v.on) return "";
+  const path = `Apps › Our Journal › ${v.folder.split("/").join(" › ")}`, n = (k, one, many) => `${k} ${k === 1 ? one : many}`;
+  const lines = [["Papers", n(v.files, "file", "files")], ["Index files", v.indexAt ? `Updated ${new Date(v.indexAt).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : "Not made yet"]];
+  if (v.waiting) lines.push(["Waiting on this phone", n(v.waiting, "file", "files")]);
+  const act = v.problem?.wrongDrive ? btn("switchod", "Connect the other OneDrive", "", "primary") + btn("thisod", "Use this one…")
+    : !v.connected ? btn("connectod", "Connect OneDrive", "", "primary") : btn("checkpapers", "Check files", paperBusy ? "disabled" : "") + (v.old ? btn("oldpreview", "Preview older files", paperBusy ? "disabled" : "") : "");
+  return `<section class="taxgroup"><h3>Papers in OneDrive</h3><p class="note">${esc(path)}</p>
+      <dl class="taxlines">${lines.map(([a, b]) => `<div><dt>${a}</dt><dd>${esc(b)}</dd></div>`).join("")}</dl>
+      ${v.missing.length || v.changed.length ? `<ul class="taxreview">${v.missing.map((e) => `<li><b>Not found in OneDrive</b><span>${esc(e.name)}</span></li>`).join("")}${v.changed.map((e) => `<li><b>Changed since it was added</b><span>${esc(e.name)}</span></li>`).join("")}</ul>` : ""}
+      ${v.problem ? `<p class="note tx-warn" role="alert">${esc(v.problem.text)}</p>` : ""}
+      ${v.old ? `<p class="note">${n(v.old, "older file is", "older files are")} still in the folder used before. They work as they are; the preview shows where each would go and moves nothing.</p>` : ""}
+      ${paperBusy ? `<p class="note" role="status">${esc(paperBusy)}</p>` : ""}
+      <div class="actions">${act}</div></section>`;
+}
+async function paperWork(words, fn) {
+  if (paperBusy) return;
+  paperBusy = words; ctx.render();
+  try { toast(await fn()); } catch (e) { toast(e.message || "OneDrive didn't answer. Try again."); } finally { paperBusy = ""; ctx.render(); }
+}
+const checkFiles = () => paperWork("Checking each file in OneDrive…", async () => {
+  const r = await checkPapers(), bits = [r.missing && `${r.missing} not found`, r.changed && `${r.changed} changed`, r.moved && `${r.moved} moved or renamed by hand, noted`, r.recovered && `${r.recovered} put back on ${r.recovered === 1 ? "its receipt" : "their receipts"}`,
+    r.loose.length && `${r.loose.length} in the folder without a receipt`].filter(Boolean);
+  return bits.length ? `Checked: ${bits.join(", ")}.` : "Every file is where it should be.";
+});
+const oldFiles = () => paperWork("Looking at the older files…", async () => {
+  const { rows, table } = await previewOldFiles();
+  saveText(`Older-tax-files-preview-${ctx.today()}.csv`, "\ufeff" + csvText(table));
+  return `Preview saved: ${rows.length} ${rows.length === 1 ? "file" : "files"}. Nothing was moved.`;
+});
+function saveText(name, text) {
+  const url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" })), a = document.createElement("a");
+  a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 // ---------- one receipt ----------
-function nextStep(c, s) {
+function nextStep(c, s, t) {
   if (!s.open) return s.key === "excluded"
     ? { text: `Marked not for tax${c.reason ? `: ${c.reason}` : ""}. The payment stays in Ledger.`, act: btn("restore", "Count it for tax again", "", "primary") }
     : { text: "Checked and ready. Reopen it to correct anything.", act: btn("reopen", "Review again") };
@@ -167,15 +207,22 @@ function nextStep(c, s) {
             : "Another receipt is linked to the same payment. Open Receipts to check which one is the duplicate.";
     return { text, act: k === "overPayment" ? btn("edit", "Change the claim", "", "primary") : btn("match", k === "unmatched" ? "Choose the payment" : "Link another payment", "", "primary") };
   }
-  if (k === "noFile" && heldFor(c.id)) return { text: "The scan is kept on this phone and goes to OneDrive once it's connected.", act: connected() ? btn("sendscans", "Try again", "", "primary") : btn("connectod", "Connect OneDrive", "", "primary") };
+  if (k === "noFile" && waitingFor(keyOf(c)).length) return { text: waitingFor(keyOf(c)).find((w) => w.error)?.error || "The file is kept on this phone and goes to OneDrive once it's connected.", act: connected() ? btn("sendscans", "Try again", "", "primary") : btn("connectod", "Connect OneDrive", "", "primary") };
+  if (k === "noFile" && papersOn() && t?.docs?.length) return { text: "The payment in Ledger already has its receipt. Use the same file here; it isn't copied or moved.", act: (connected() ? btn("usepaid", "Use the payment's receipt", "", "primary") : btn("connectod", "Connect OneDrive", "", "primary")) + btn("files", "Attach another file") };
   if (k === "noFile" || k === "needs") return { text: `${s.reasons[0].label}. Add it now, or note that you keep the paper copy.`, act: (c.legacy ? (docsOn() ? btn("files", "Attach file", "", "primary") : "") : (docsOn() ? btn("files", "Attach file", "", "primary") : "")) + (c.legacy ? "" : btn("paper", c.need ? `I have the ${esc(c.need.toLowerCase())} on paper` : "I keep the paper copy")) };
+  if (k === "noCategory") return { text: "Which relief is this for? Until you pick one, its files wait in Pending Review.", act: btn("edit", "Pick the category", "", "primary") };
   if (k === "noClaim" || k === "overClaim") return { text: s.reasons[0].label + ".", act: btn("edit", "Change the claim", "", "primary") };
   return { text: c.legacy ? "This came from the old relief checklist. Check the amount and category, then confirm." : "Check the amount, category and proof, then confirm.", act: btn("review", "Confirm review", "", "primary") };
 }
 
+// A file OneDrive no longer has, or that isn't what was added: said on the receipt it belongs to.
+function lostNote(c) {
+  const bad = (c.docs ?? []).map((d) => evidenceOf(d.id)).filter((e) => e?.check === "missing" || e?.check === "changed");
+  return bad.map((e) => `<span class="tx-held tx-warn" role="status">${esc(e.name)} ${e.check === "missing" ? "isn't in OneDrive any more. Look in its Recycle bin, or attach it again." : "was changed in OneDrive since you added it. Open it and check."}</span>`).join("");
+}
+
 function caseHtml(c) {
-  const st = statusFn(), s = st(c), n = nextStep(c, s);
-  const t = c.payment ? txnsAll().find((x) => x.id === c.payment) : null;
+  const st = statusFn(), s = st(c), t = c.payment ? txnsAll().find((x) => x.id === c.payment) : null, n = nextStep(c, s, t);
   const acct = t ? ctx.accounts().find((a) => a.id === t.account)?.name : "";
   return `<div class="tx-back">${btn("back", `← ${esc(ui.backLabel || "Back")}`, "", "mini")}<span class="c-status">${esc(s.waiting ? `Waiting until ${shortDate(s.waiting)}` : s.label)}</span></div>
     <section class="taxgroup tx-case"><h3 id="tcTitle" tabindex="-1">${esc(c.merchant)}</h3>
@@ -196,8 +243,8 @@ function caseHtml(c) {
     </section>
     <section class="taxgroup"><h3>What's already saved</h3><dl class="taxlines">
       <div><dt>Ledger payment</dt><dd>${c.disposition === "evidenceOnly" ? `Evidence only${c.reason ? ` · ${esc(c.reason)}` : ""}` : t ? `${esc(t.merchant || t.raw || "")} · ${shortDate(t.date)} · ${rm(Math.abs(t.amountSen))}${acct ? ` · ${esc(acct)}` : ""}` : c.payment ? (known(c) ? "Not found in Ledger" : "Loading…") : "Not chosen"}</dd></div>
-      <div><dt>Files</dt><dd>${c.docs?.length ? `${c.docs.length} in OneDrive` : c.paper ? "Paper copy at home" : heldFor(c.id) ? "" : "None yet"} ${docsOn() ? btn("files", c.docs?.length ? "Open files" : "Attach file") : ""}${!c.legacy && scannerOnPhone() ? scanButton("tax", "Scan with Next Move", { caseId: c.id }) : ""}
-        ${heldFor(c.id) ? `<span class="tx-held" role="status">${heldFor(c.id) === 1 ? "1 scan" : `${heldFor(c.id)} scans`} kept on this phone, waiting for OneDrive. ${connected() ? btn("sendscans", "Try again") : btn("connectod", "Connect OneDrive")}</span>` : ""}</dd></div>
+      <div><dt>Files</dt><dd>${c.docs?.length ? `${c.docs.length} in OneDrive` : c.paper ? "Paper copy at home" : waitingFor(keyOf(c)).length ? "" : "None yet"} ${docsOn() ? btn("files", c.docs?.length ? "Open files" : "Attach file") : ""}${!c.legacy && scannerOnPhone() ? scanButton("tax", "Scan with Next Move", { caseId: c.id }) : ""}
+        ${waitingFor(keyOf(c)).length ? `<span class="tx-held" role="status">${waitingFor(keyOf(c)).length === 1 ? "1 file" : `${waitingFor(keyOf(c)).length} files`} kept on this phone, waiting for OneDrive. ${esc(waitingFor(keyOf(c)).find((w) => w.error)?.error ?? "")} ${connected() ? btn("sendscans", "Try again") : btn("connectod", "Connect OneDrive")}</span>` : ""}${lostNote(c)}</dd></div>
       ${c.need ? `<div><dt>Still needed</dt><dd>${esc(c.need)}</dd></div>` : ""}
       ${c.legacyChecked ? `<div><dt>Old checklist</dt><dd>It was ticked as reviewed there</dd></div>` : ""}
       ${c.payment ? `<div><dt>Effect on spending</dt><dd>None: the payment is counted once, in Ledger</dd></div>` : ""}
@@ -226,18 +273,19 @@ function inlineHtml(c) {
 function formHtml() {
   const d = ui.draft, years = ctx.years();
   return `<div class="tx-back">${btn("back", "← Cancel", "", "mini")}</div>
-    <form id="tcForm" class="taxgroup" data-dirty-watch>
+    <form id="tcForm" class="taxgroup" data-dirty-watch${d.yearByHand || d.otherYear ? " data-year-by-hand" : ""}>
       <h3 id="tcTitle" tabindex="-1">${d.id ? "Edit receipt" : "Add receipt"}</h3>
-      ${d.scan ? `<p class="note tx-scan">${ico("camera")} The scanned picture is added to this receipt when you save${scansSaveOnline() ? ", and saved to your OneDrive" : ""}. Cancel and it waits on this phone for later.</p>` : ""}
+      ${d.scan ? `<p class="note tx-scan">${ico("camera")} The scanned picture is added to this receipt when you save${papersOn() ? ", and saved to your OneDrive" : ""}. Cancel and it waits on this phone for later.</p>` : ""}
       ${d.fromTxn ? `<p class="note">From the Ledger payment of ${rm(d.fromTxn.amountSen)} on ${shortDate(d.fromTxn.date)}. Spending won't change.</p>` : ""}
       <label>Shop or issuer<input type="text" name="merchant" required maxlength="100" value="${esc(d.merchant || "")}" autocomplete="off"></label>
       <div class="tx-two"><label>Year of assessment<select name="year">${years.map((y) => `<option${y === d.year ? " selected" : ""}>${esc(y)}</option>`).join("")}</select></label>
         <label>Purchase date<input type="date" name="date" value="${esc(d.date || "")}"${d.yearOnly ? " disabled" : ""}></label></div>
+      ${d.date && !d.yearOnly && d.date.slice(0, 4) !== d.year ? `<label class="taxcheck"><input type="checkbox" name="otherYear"${d.otherYear ? " checked" : ""}> Bought in ${esc(d.date.slice(0, 4))}, but it belongs to YA ${esc(d.year)}</label>` : ""}
       <label class="taxcheck"><input type="checkbox" name="yearOnly"${d.yearOnly ? " checked" : ""}> Only the year is known</label>
       <div class="tx-two"><label>Paid (RM)<input type="text" name="paid" inputmode="decimal" autocomplete="off" required value="${esc(d.paid ?? "")}"${d.fromTxn ? " readonly" : ""}></label>
         <label>To claim (RM)<input type="text" name="claim" inputmode="decimal" autocomplete="off" value="${esc(d.claim ?? "")}" placeholder="Same as paid"></label></div>
       <details${d.refund ? " open" : ""}><summary>Refund</summary><label>Refunded (RM)<input type="text" name="refund" inputmode="decimal" autocomplete="off" value="${esc(d.refund ?? "")}"></label></details>
-      <div class="tx-two"><label>Relief category<select name="category">${RELIEFS.map((r) => `<option${r === d.category ? " selected" : ""}>${esc(r)}</option>`).join("")}</select></label>
+      <div class="tx-two"><label>Relief category<select name="category">${[UNSURE, ...RELIEFS].map((r) => `<option${r === d.category ? " selected" : ""}>${esc(r)}</option>`).join("")}</select></label>
         <label>Still needed<select name="need">${NEEDS.map((x) => `<option value="${esc(x)}"${x === (d.need || "") ? " selected" : ""}>${x ? esc(x) : "Nothing"}</option>`).join("")}</select></label></div>
       <label>Note to yourself<textarea name="note" maxlength="500" rows="2">${esc(d.note || "")}</textarea></label>
       <p class="note">${d.id ? "Changing an amount, the category or the year means checking it again. The Ledger payment is never changed here." : d.fromTxn ? "Saving links this payment. Spending stays the same." : "Saving adds no spending. Link or create the payment next."}</p>
@@ -332,14 +380,14 @@ function leave() {
 const say = (m) => { ui.msg = m; ctx.render(); };
 
 export function openNew(pre = {}) {
-  ui.draft = { year: ctx.year(), category: RELIEFS[0], need: "", date: "", ...pre };
+  ui.draft = { year: ctx.year(), category: UNSURE, need: "", date: "", ...pre };
   go("form", null);
 }
 /** From a Ledger purchase (the Spending list): its case if there is one, else a new receipt prefilled from it. */
 export function openForTxn(t) {
   const c = myCases().find((x) => x.payment === t.id);
   if (c) return go("case", c.id);
-  openNew({ fromTxn: t, merchant: t.merchant || t.raw || "", date: t.date, year: t.date.slice(0, 4), paid: (t.amountSen / 100).toFixed(2), category: CAT_RELIEF[t.cat] || RELIEFS[0] });
+  openNew({ fromTxn: t, merchant: t.merchant || t.raw || "", date: t.date, year: t.date.slice(0, 4), paid: (t.amountSen / 100).toFixed(2), category: CAT_RELIEF[t.cat] || UNSURE });
 }
 
 export async function caseAction(b) {
@@ -353,16 +401,21 @@ export async function caseAction(b) {
   if (a === "filter") { ui.filter = b.dataset.f; return ctx.render(); }
   if (a === "inline") { ui.inline = b.dataset.v || ""; ui.msg = ""; ctx.render(); $("tcTitle") && document.querySelector(".tx-inline input, .tx-inline textarea")?.focus(); return; }
   if (a === "loadall") { b.disabled = true; b.textContent = "Loading…"; await ctx.loadTxns(); return ctx.render(); }
-  if (a === "snapshot") return snapshot();
+  if (a === "snapshot") { b.disabled = true; return snapshot(); }
+  if (a === "checkpapers") return checkFiles();
+  if (a === "oldpreview") return oldFiles();
+  if (a === "switchod") return connect(location.hash, { choose: true });
+  if (a === "thisod") return useThisOneDrive().catch((e) => toast(e.message || "Couldn't save that. Try again."));
   if (a === "reload") { const s = ui.stale; ui.stale = null; if (s) ui.draft = draftOf(s); return ctx.render(); }
   if (a === "addbf" || a === "skipbf") return fromPayment(b.dataset.txn, a === "skipbf", b);
   if (a === "restorebf") { const x = caseById(b.dataset.id); if (x) await apply(x, { disposition: "linked", reason: "" }, "Counted for tax again", "Counted for tax again."); return; }
+  if (a === "sendscans") return sendWaiting();
+  if (a === "connectod") return connect(location.hash);
   if (!c) return;
+  if (a === "usepaid") return usePaid(c, b);
   if (a === "edit") { ui.draft = draftOf(c); return go("form"); }
   if (a === "match") { ui.search = ""; return go("match"); }
   if (a === "create") { ui.draft = null; return go("create"); }
-  if (a === "sendscans") return sendWaiting();
-  if (a === "connectod") return connect(location.hash);
   if (a === "files") return c.legacy ? openDocs(ctx.taxDocEntry(record(c))) : openDocs(docEntry(c));
   if (a === "link") { const t = txnsAll().find((x) => x.id === b.dataset.txn); if (t) await doLink(c, t); return; }
   if (a === "paper") return apply(c, { paper: true }, "Proof kept on paper", "Noted: you keep the paper copy.");
@@ -397,10 +450,16 @@ export async function caseSubmit(form) {
   }
 }
 
-const draftOf = (c) => ({ id: c.id, legacy: c.legacy, merchant: c.merchant, year: c.year, date: c.date, yearOnly: !c.date, paid: senText(c.paidSen), refund: c.refundSen ? senText(c.refundSen) : "",
+const draftOf = (c) => ({ id: c.id, legacy: c.legacy, merchant: c.merchant, year: c.year, date: c.date, yearOnly: !c.date, otherYear: !!c.date && c.date.slice(0, 4) !== c.year, paid: senText(c.paidSen), refund: c.refundSen ? senText(c.refundSen) : "",
   claim: senText(c.claimSen), category: c.category, need: c.need || "", note: c.note || "", rev: c.rev ?? 0, fromTxn: null });
+async function usePaid(c, b) {
+  const t = txnsAll().find((x) => x.id === c.payment); if (!t?.docs?.length) return;
+  b.disabled = true;
+  try { for (const d of t.docs) await useExisting(keyOf(c), d); toast("The payment's receipt is on this record too. Nothing was copied."); ctx.render(); }
+  catch (e) { b.disabled = false; say(e.message || "Couldn't do that. Try again."); }
+}
 function docEntry(c) {
-  return { coll: "taxCases", id: c.id, kind: "relief", date: c.date || `${c.year}-01-01`, what: c.merchant, person: name(c.owner), docs: c.docs,
+  return { coll: "taxCases", id: c.id, kind: "relief", claim: { key: `taxCases/${c.id}`, owner: c.owner, year: c.year, need: c.need }, date: c.date || `${c.year}-01-01`, what: c.merchant, person: name(c.owner), docs: c.docs,
     title: `YA ${c.year} · ${c.merchant}`, canEdit: c.owner === me() };
 }
 // ---------- scans from Next Move (shell/scanin.js, through app.js) ----------
@@ -424,8 +483,8 @@ export async function scanToTax(blob, { caseId = null, settle = async () => {} }
 }
 // after: the new receipt's own save, when it was only just made (its upload waits for it).
 async function keepScan(c, blob, after = null) {
-  if (!scansSaveOnline()) { toast("In the demo the scanned picture isn't kept anywhere."); return true; }
-  const ok = await attachScan(c, blob, after);
+  if (!papersOn()) { toast("In the demo the scanned picture isn't kept anywhere."); return true; }
+  const ok = (await addPapers({ key: `taxCases/${c.id}`, owner: c.owner, year: c.year, need: c.need }, [blob], { after })).kept > 0;
   if (!ok) { toast("The scan couldn't be kept on this phone. It's still in the scan list; try again.", { kind: "error" }); return false; }
   return true;
 }
@@ -455,7 +514,7 @@ async function apply(c, patch, what, ok, back = false) {
 }
 
 async function saveForm(form) {
-  const v = Object.fromEntries(new FormData(form)); v.yearOnly = form.elements.yearOnly.checked;
+  const v = Object.fromEntries(new FormData(form)); v.yearOnly = form.elements.yearOnly.checked; v.otherYear = !!form.elements.otherYear?.checked;
   ui.draft = { ...ui.draft, ...v, yearOnly: v.yearOnly };
   const { body, error, field } = readCase(v);
   if (error) { ui.msg = error; ctx.render(); $("tcForm")?.elements[field]?.focus(); return; }
@@ -476,7 +535,7 @@ async function saveForm(form) {
     if (r.stale) { ui.stale = r.saved; ui.draft = { ...ui.draft, rev: r.saved.rev ?? 0 }; return ctx.render(); }
     toast(r.material === false ? "Saved." : "Saved. Check it again when you're ready.");
     if (c.legacy && r.id) ui.id = r.id;
-    ui.draft = null; ui.sub = "case"; ctx.render(); $("tcTitle")?.focus();
+    ui.draft = null; ui.sub = "case"; ui.msg = ""; ctx.render(); $("tcTitle")?.focus();
   } catch (_) { ui.msg = navigator.onLine ? "Couldn't save. Your typing is kept; try again." : "You're offline. Your typing is kept; save again when you're back online."; ctx.render(); }
 }
 
@@ -509,7 +568,7 @@ async function doCreate(form, c) {
     if (r.stale || r.already) { ui.msg = r.already ? "This receipt already has a payment. Nothing was added." : "It changed on another phone. Look again; nothing was added."; ui.sub = "case"; return ctx.render(); }
     if (r.gone) return leave();
     toast(r.created ? `Added one expense of ${rm(c.paidSen)} to Ledger and linked it.` : "It was already in Ledger, so it's linked. Nothing was added twice.");
-    ui.draft = null; ui.sub = "case"; ctx.render(); $("tcTitle")?.focus();
+    ui.draft = null; ui.sub = "case"; ui.msg = ""; ctx.render(); $("tcTitle")?.focus();
   } catch (_) {
     ui.msg = "We couldn't confirm the save. Don't add it again: open this receipt in a moment, and if it's still not linked, tap Confirm once more (it can only ever add one).";
     ctx.render();
@@ -520,7 +579,7 @@ async function fromPayment(txnId, skip, b) {
   const t = txnsAll().find((x) => x.id === txnId); if (!t) return;
   b.disabled = true;
   const body = { merchant: t.merchant || t.raw || "Purchase", year: t.date.slice(0, 4), date: t.date, datePrecision: "day", paidSen: t.amountSen, refundSen: 0, claimSen: t.amountSen,
-    category: CAT_RELIEF[t.cat] || "Other", need: "", note: "", id: caseIdFor(t.id), payment: t.id, paymentSen: t.amountSen,
+    category: CAT_RELIEF[t.cat] || UNSURE, need: "", note: "", id: caseIdFor(t.id), payment: t.id, paymentSen: t.amountSen,
     disposition: skip ? "excluded" : "linked", reason: skip ? "Personal purchase" : "" };
   try {
     const { id, saved } = createCase(body, skip ? "Marked not for tax from Check old spending" : "Added from Check old spending · spending unchanged");
@@ -531,12 +590,13 @@ async function fromPayment(txnId, skip, b) {
 }
 
 async function snapshot() {
+  const files = await prepareFiling(); // the index files first, so they match what's being kept
   const year = ctx.year(), all = myCases(), st = statusFn(all);
   const snap = snapshotOf(all, st, { owner: me(), year, version: nextVersion(taxSnaps(), me(), year), at: Date.now(), ea: ctx.eaDone() });
-  if (!snap.complete && !await confirmDelete({ title: "Save a draft snapshot?", body: `<p>${snap.totals.open} ${snap.totals.open === 1 ? "receipt is" : "receipts are"} not checked${snap.ea ? "" : " and the EA form isn't entered"}. The snapshot will be marked incomplete.</p>`, yes: "Save draft", note: "You can save a full one later." })) return;
+  if (!snap.complete && !await confirmDelete({ title: "Save a draft snapshot?", body: `<p>${snap.totals.open} ${snap.totals.open === 1 ? "receipt is" : "receipts are"} not checked${snap.ea ? "" : " and the EA form isn't entered"}. The snapshot will be marked incomplete.</p>`, yes: "Save draft", note: "You can save a full one later." })) return ctx.render();
   try {
     const r = await saveSnapshot(snap);
-    toast(r?.taken ? "A snapshot with that number was just saved on another phone. Try again." : `Saved snapshot v${snap.version}. Later changes won't alter it.`);
+    toast(r?.taken ? "A snapshot with that number was just saved on another phone. Try again." : `Saved snapshot v${snap.version}. Later changes won't alter it.${files.ok ? "" : ` ${files.why}`}`);
     ctx.render();
   } catch (_) { toast("Couldn't save the snapshot. Try again."); }
 }
