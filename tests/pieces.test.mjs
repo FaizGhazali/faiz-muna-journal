@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { splitCount, pieceFrom, pieceOf, countOf, gramsOf, snapToPieces, countText, guessPiece, readPiece, singular, plural } from "../public/logic/pieces.js";
+import { namedPortion, splitCount, pieceFrom, pieceOf, countOf, gramsOf, snapToPieces, countText, guessPiece, readPiece, singular, plural } from "../public/logic/pieces.js";
 import { parseMeals, presetsFrom } from "../public/logic/mealcsv.js";
 import { plateOf, rowFor } from "../public/logic/meals.js";
 import { readFoodDraft } from "../public/logic/mealslib.js";
@@ -98,4 +98,27 @@ test("Foods & sets saves the piece or leaves it out", () => {
   assert.equal(readFoodDraft({ ...d, pieceG: "" }, [], "x").fields.piece, undefined);
   assert.ok(readFoodDraft({ ...d, pieceG: "0" }, [], "x").error);
   assert.deepEqual(readPiece("5", ""), { piece: { g: 5, one: "piece", many: "pieces" } });
+});
+
+test("multipliers use the named unit and respect explicit piece settings", () => {
+  const packet = namedPortion({ name: "Indomie Mi Goreng (1 packet)" }, 85);
+  const meat = namedPortion({ name: "Shabu Mutton (80g)" }, 160);
+  assert.equal(gramsOf(2, packet), 170);
+  assert.equal(gramsOf(2, meat), 160);
+  assert.equal(gramsOf(0.5, meat), 40);
+  assert.equal(gramsOf(2, namedPortion({ name: "Chocolate (3 small bars)" }, 30)), 20);
+  assert.equal(namedPortion({ name: "Fresh milk (150ml)" }), null);
+  assert.equal(namedPortion({ name: "Fresh milk (150ml)" }, 155).g, 155);
+  assert.equal(namedPortion({ name: "Nasi" }, 85), null);
+  assert.equal(namedPortion({ name: "Noodles (1 packet)" }), null);
+  assert.equal(namedPortion({ name: "Noodles (1 packet)", piece: { g: 90, one: "packet" } }, 85), null);
+});
+
+test("ikat works as a count with or without parentheses and stays ikat in the plural", () => {
+  for (const name of ["Kangkung (1 ikat)", "Kangkung 1 ikat", "Bayam (2 ikat)"]) {
+    const unit = namedPortion({ name }, name.includes("2") ? 300 : 150);
+    assert.equal(countText(1, unit), "1 ikat");
+    assert.equal(countText(3, unit), "3 ikat");
+    assert.equal(gramsOf(3, unit), 450);
+  }
 });

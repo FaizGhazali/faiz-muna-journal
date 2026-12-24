@@ -14,7 +14,7 @@ import { SLOTS, slotAt, portion, total, dayTotal, plateOf, rowFor, logItems, ran
 
 import { ico } from "../../core/icons.js";
 import { findByName } from "../../logic/search.js";
-import { pieceOf, guessPiece, countOf, gramsOf } from "../../logic/pieces.js";
+import { pieceOf, namedPortion, guessPiece, countOf, gramsOf } from "../../logic/pieces.js";
 import { offerWidget } from "../../shell/widget.js";
 import { confirmDelete } from "../../core/confirm.js";
 import { toast } from "../../core/toast.js";
@@ -323,21 +323,46 @@ async function renameSet() {
   $("mealPlate").querySelector("[data-act=rename]")?.focus({ preventScroll: true });
 }
 
-// A row of a food with a piece counts in pieces (unless switched to grams); every other row counts in grams.
-const rowPiece = (r) => (r.grams ? null : pieceOf(foods.find((f) => f.id === r.food) || r.per100));
+// Freeze the base when the food is picked so changing grams never redefines 1×.
+function withPortion(row, set) {
+  const saved = set?.items?.find((it) => it.food === row.food)?.g;
+  let base = saved;
+  if (!base) {
+    const weights = new Set(sets.flatMap((s) => (s.items || []).filter((it) => it.food === row.food && it.g > 0).map((it) => it.g)));
+    if (weights.size === 1) base = [...weights][0];
+    else if (!weights.size && row.n) {
+      // Later logs can be multiples. Keep the first measured serving as the reference.
+      const first = meals.filter((m) => m.person === who() && m.items?.some((it) => it.food === row.food && it.g > 0))
+        .sort((a, b) => (a.at || 0) - (b.at || 0))[0];
+      base = first?.items.find((it) => it.food === row.food)?.g;
+    }
+  }
+  const portion = namedPortion(row.per100, base);
+  if (portion) {
+    row.multiplier = portion;
+    row.g = saved || portion.start || portion.g;
+  }
+  return row;
+}
+const rowUnit = (r) => pieceOf(foods.find((f) => f.id === r.food) || r.per100) || r.multiplier;
+const rowPiece = (r) => r.grams ? null : rowUnit(r);
 function rowNote(r) {
-  const p = rowPiece(r), pf = pieceOf(foods.find((f) => f.id === r.food) || r.per100);
-  const swap = pf ? `${p ? " · " : ""}<button type="button" class="linkbtn" data-act="unit" data-i="${rows.indexOf(r)}">${p ? "Use grams" : `Count in ${esc(pf.many)}`}</button>` : "";
+  const p = rowPiece(r), pf = rowUnit(r);
+  const swap = pf ? `${p ? " · " : ""}<button type="button" class="linkbtn" data-act="unit" data-i="${rows.indexOf(r)}">${p ? "Use grams" : pf.measured ? "Use ×" : `Count in ${esc(pf.many)}`}</button>` : "";
   return (p ? `${r.g} g` : "") + swap;
 }
+function unitName(r, p) {
+  return (countOf(r.g, p) === 1 ? p.one : p.many).split(" ").at(-1);
+}
 function gramsBox(r, i) {
-  const p = rowPiece(r), unit = p ? p.many.split(" ").at(-1) : "g";
+  const p = rowPiece(r), unit = !p ? "g" : p.measured ? "×" : unitName(r, p);
   return p
-    ? `<div class="grams"><button type="button" class="mini" data-step="-1" data-i="${i}" aria-label="One ${esc(p.one)} less">−</button><input type="number" inputmode="decimal" min="0" max="${Math.floor(3000 / p.g)}" step="0.5" value="${countOf(r.g, p)}" data-i="${i}" data-pc="1" aria-label="${esc(r.name)}, ${esc(p.many)}"><span>${esc(unit)}</span><button type="button" class="mini" data-step="1" data-i="${i}" aria-label="One ${esc(p.one)} more">+</button></div>`
+    ? `<div class="grams"><button type="button" class="mini" data-step="-1" data-i="${i}" aria-label="One ${esc(p.one)} less">−</button><input type="number" inputmode="decimal" min="0" max="${Math.floor(3000 / p.g)}" step="0.5" value="${countOf(r.g, p)}" data-i="${i}" data-pc="1" aria-label="${esc(r.name)}, ${esc(p.many)}"><span id="pu-${i}">${esc(unit)}</span><button type="button" class="mini" data-step="1" data-i="${i}" aria-label="One ${esc(p.one)} more">+</button></div>`
     : `<div class="grams"><button type="button" class="mini" data-step="-10" data-i="${i}" aria-label="10 g less">−</button><input type="number" inputmode="numeric" min="0" max="3000" value="${r.g}" data-i="${i}" aria-label="${esc(r.name)}, grams"><span>g</span><button type="button" class="mini" data-step="10" data-i="${i}" aria-label="10 g more">+</button></div>`;
 }
 // A food without a piece that was logged as a count ("… (3 small bars)") offers to count in pieces from now on.
 function pieceOffer(r, i) {
+  if (r.multiplier) return "";
   const f = foods.find((x) => x.id === r.food);
   const g = f && guessPiece(f, meals);
   return g ? `<span class="pc-offer">Count it in ${esc(g.many)}? 1 ${esc(g.one)} = ${g.g} g <button type="button" class="mini" data-act="use-piece" data-i="${i}">Use ${esc(g.many.split(" ").at(-1))}</button></span>` : "";
@@ -375,7 +400,7 @@ function paintFind() {
 function addFood(id) {
   const f = foods.find((x) => x.id === id); if (!f || rows.some((r) => r.food === id)) return;
   if (picked === null) picked = "";
-  rows.push(rowFor(f, meals, who())); findText = "";
+  rows.push(withPortion(rowFor(f, meals, who()))); findText = "";
   renderPicker(); renderPlate();
   $("mealPlate").querySelector("[data-act=log]")?.focus({ preventScroll: true });
 }
@@ -417,6 +442,8 @@ function changed() {
 function updateTotals() {
   rows.forEach((r, i) => {
     const el = $("pk-" + i); if (el) el.textContent = portion(r.per100, r.g || 0).kcal;
+    const unit = $("pu-" + i), p = rowPiece(r);
+    if (unit && p && !p.measured) unit.textContent = unitName(r, p);
     const note = $("pg-" + i); if (note && rowPiece(r)) note.innerHTML = rowNote(r); // the grams a count makes
   });
   const el = $("mealTot"); if (el) el.innerHTML = totHtml(total(rows.map((r) => portion(r.per100, r.g || 0))));
@@ -426,7 +453,7 @@ function pick(id) {
   endGuide();
   picked = id; naming = false; renaming = false; renameErr = ""; cardMsg = ""; draftId = null; dup = dupOk = null; findText = "";
   const s = sets.find((x) => x.id === id);
-  rows = s ? plateOf(s, foods, meals, who()) : [];
+  rows = s ? plateOf(s, foods, meals, who()).map((r) => withPortion(r, s)) : [];
   renderPicker(); renderPlate(); setMsg("");
 }
 function setMsg(t) { cardMsg = t; const el = $("mealMsg"); if (el) el.textContent = t; }

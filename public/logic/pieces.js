@@ -10,7 +10,7 @@ export const PIECE_NAME_MAX = 20;
 const MEASURE = new Set(["g", "gm", "gr", "gram", "grams", "gramme", "kg", "mg", "ml", "l", "litre", "liter", "litres", "liters",
   "oz", "lb", "lbs", "kcal", "cal", "calorie", "calories", "cm", "mm", "kj", "%"]);
 // Malay words for a piece have no plural.
-const NO_PLURAL = new Set(["keping", "biji", "ketul", "mangkuk", "cawan", "gelas", "pinggan", "bungkus", "batang", "helai", "sudu", "senduk", "potong", "cucuk", "kotak", "tin", "botol", "paket", "ulas", "tangkai"]);
+const NO_PLURAL = new Set(["ikat", "keping", "biji", "ketul", "mangkuk", "cawan", "gelas", "pinggan", "bungkus", "batang", "helai", "sudu", "senduk", "potong", "cucuk", "kotak", "tin", "botol", "paket", "ulas", "tangkai"]);
 const VULGAR = { "½": 0.5, "¼": 0.25, "¾": 0.75, "⅓": 1 / 3, "⅔": 2 / 3 };
 
 const num = (s) => {
@@ -86,6 +86,22 @@ export function pieceFrom(g, n, one = "piece", many = plural(one)) {
 export function pieceOf(food) {
   const p = food?.piece;
   return p && p.g >= 1 && p.g <= PIECE_MAX_G && p.one ? p : null;
+}
+
+// Counts step in the named unit. A measured serving steps in multiples of the whole serving.
+// Counts and volumes need a recorded weight. Never assume a packet is 100 g or a ml is a gram.
+export function namedPortion(food, savedGrams) {
+  if (pieceOf(food)) return null;
+  const name = String(food?.name || "").trim();
+  const weight = name.match(/\((\d+(?:[.,]\d+)?)\s*(kg|g|gm|grams?)\)$/i);
+  const volume = /\(\d+(?:[.,]\d+)?\s*(?:ml|l|litres?|liters?)\)$/i.test(name);
+  if (!weight && !volume) {
+    const count = splitCount(name.replace(/\s+(\d+(?:[.,]\d+)?\s+(?:ikat|biji|keping|bungkus|ketul|packets?|pieces?|bars?|slices?))$/i, " ($1)"));
+    if (!count.n || !(savedGrams > 0 && savedGrams <= 3000)) return null;
+    return { g: savedGrams / count.n, one: count.one, many: count.many, start: Number(savedGrams) };
+  }
+  const g = weight ? num(weight[1]) * (weight[2].toLowerCase() === "kg" ? 1000 : 1) : Number(savedGrams);
+  return g >= 1 && g <= 3000 ? { g, one: "portion", many: "portions", measured: true } : null;
 }
 
 /** How many pieces g grams is, to one decimal ("2.5 bars"). */

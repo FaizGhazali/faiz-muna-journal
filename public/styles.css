@@ -4899,6 +4899,7 @@ html.li-lock { overflow: hidden; scrollbar-gutter: stable }
 .md-sheet .prow .pk { grid-area: 1 / 2 }
 .md-sheet .prow .grams { grid-area: 2 / 1 }
 .md-sheet .prow > .mini { grid-area: 2 / 2; justify-self: end }
+.md-sheet .grams span { min-width: 0; overflow-wrap: anywhere }
 .md-sheet .grams input { background: var(--surface); appearance: textfield }
 .md-sheet .grams input::-webkit-inner-spin-button { appearance: none }
 .md-sheet .actions .primary { flex-basis: 100% }
