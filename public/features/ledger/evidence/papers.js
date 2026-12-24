@@ -157,7 +157,12 @@ export function papersView(year) {
   const recs = store.records(), ix = store.indexState(year), mine = recs.filter((r) => r.year === year && r.itemId);
   return { on: available(), connected: connected(), problem: problem ?? (store.failed() ? { text: "Your saved papers couldn't be loaded, so nothing is sent or moved for now." } : null), working: !!working, folder: `${LHDN}/YA${year}/${personFolders(ctx.people())[ctx.me()] ?? ""}`, indexAt: ix?.at ?? 0, inStep: !!last?.ok,
     files: mine.length, missing: recs.filter((r) => r.itemId && r.check === "missing"), changed: recs.filter((r) => r.check === "changed"), waiting: held.filter((j) => j.owner === ctx.me()).length,
-    elsewhere: recs.filter((r) => !r.itemId).length, old: store.ready() ? inventory(claims(), recs).length : 0 };
+    elsewhere: recs.filter((r) => !r.itemId).length, old: store.ready() ? older().length : 0, moved: store.migrated() };
+}
+// Older files that could move. Ones on a payment too, or on a claim marked not for tax, are fine where they are.
+function older() {
+  const shared = new Set(ctx.txnDocs().map((d) => d.id));
+  return inventory(claims(), store.records()).filter((x) => !shared.has(x.doc.id) && x.claims.some((c) => !c.excluded));
 }
 export const evidenceOf = (itemId) => store?.records().find((r) => r.itemId === itemId && r.owner === ctx.me()) ?? null;
 /** What a paper is, corrected on its row; its file is renamed right after. */
@@ -189,12 +194,31 @@ export async function useThisOneDrive() {
   await engine.useThisDrive(); problem = null; sendWaiting(); syncSoon(0); ctx.changed();
 }
 
-/** The dry run for files from before the LHDN folders: rows for a CSV, nothing changed. Moving them (engine.js migrate,
- *  with its checkpoints and rollback) isn't offered here: it needs the family's own go-ahead first. */
+/** The dry run for files from before the LHDN folders: what would go where, nothing changed. */
 export async function previewOldFiles() {
   if (!canSync()) throw new Error(connected() ? "Your records are still loading. Try again in a moment." : "Connect OneDrive first.");
   await ctx.loadHistory();
+  // Without every older payment, a receipt it shares with a claim could be taken for a tax-only file and moved.
+  if (!ctx.historyLoaded()) throw new Error("Your older spending couldn't be loaded. Check your connection and try again.");
   const elsewhere = new Set(ctx.txnDocs().map((d) => d.id));
   const rows = await engine.previewMigration(elsewhere);
   return { rows, table: migrationRows(rows) };
 }
+
+// One long job at a time, and never beside a sync (another tab's included).
+async function alone(what, fn) {
+  const run = async () => {
+    working = what;
+    try { await engine.rightDrive(); return await fn(); }
+    catch (e) { if (e.wrongDrive) problem = { text: e.message, wrongDrive: true }; throw e; }
+    finally { working = ""; ctx.changed(); syncSoon(0); }
+  };
+  const busy = () => { throw new Error("OneDrive is being brought up to date. Try again in a moment."); };
+  if (!canSync()) throw new Error(connected() ? "Your records are still loading. Try again in a moment." : "Connect OneDrive first.");
+  if (working) busy();
+  return navigator.locks ? navigator.locks.request("journal-lhdn", { ifAvailable: true }, (l) => (l ? run() : busy())) : run();
+}
+/** Moves the rows of a preview the person has just said yes to. → { done, failed, skipped } */
+export const moveOldFiles = (rows, onStep) => alone("move", () => engine.migrate(rows, { approved: true, onStep }));
+/** Every moved older file back to its old folder and name. → { back, failed } */
+export const putBackOldFiles = (onStep) => alone("back", () => engine.rollback({ onStep }));

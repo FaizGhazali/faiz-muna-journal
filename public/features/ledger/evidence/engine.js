@@ -312,7 +312,7 @@ export function createEngine({ drive, store, me, folders, now = Date.now, newId 
     return planMigration({ items, records: store.records(), folders: folders(), metas, elsewhere, byYear });
   }
   /** Does the plan, one file at a time: each is given a record, moved, checked and ticked off before the next, so it can
-   *  stop anywhere and carry on. approved must be true: nothing calls this without the person's yes. */
+   *  stop anywhere and carry on. approved must be true: only the person's own yes (papers.js moveOldFiles) says so. */
   async function migrate(rows, { approved = false, onStep = () => {} } = {}) {
     if (approved !== true) throw stop("Moving older files needs your yes first.", { approval: true });
     const driveId = await rightDrive(), out = { done: 0, failed: 0, skipped: 0 };
@@ -342,7 +342,7 @@ export function createEngine({ drive, store, me, folders, now = Date.now, newId 
     return out;
   }
   /** Puts every migrated file back where it was, from the saved map, and lets go of its record. */
-  async function rollback() {
+  async function rollback({ onStep = () => {} } = {}) {
     await rightDrive();
     const run = await store.migration(), out = { back: 0, failed: 0 };
     for (const [itemId, step] of Object.entries(run?.done ?? {})) {
@@ -358,7 +358,7 @@ export function createEngine({ drive, store, me, folders, now = Date.now, newId 
         await store.relink(claimsWith(itemId, store.claims()).map((c) => c.key), itemId, { name: at.name, folder: at.folder, path: `${at.folder}/${at.name}`, ...(at.url ? { url: at.url } : {}) });
         if (rec) await store.patch(rec.id, (r) => ({ managed: false, folder: at.folder, name: at.name, want: "", op: null, ...noted(r, now(), me(), "Put back where it was") }));
         await store.migrationStep(itemId, { ...step, state: "back", at: now() });
-        out.back++;
+        out.back++; onStep(out);
       } catch (e) { if (e.connect || e.wrongDrive || e.offline) throw e; console.warn("Older tax file not put back", e); out.failed++; }
     }
     return out;

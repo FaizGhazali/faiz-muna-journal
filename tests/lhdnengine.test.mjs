@@ -266,8 +266,9 @@ T("older files moved, then put back: same files, links right both ways, ordinary
   assert.deepEqual(od.files().filter((f) => f.startsWith(F)).length, 2); assert.ok(od.files().includes("Ledger/2026/2026-03/Receipts/normal.jpg"));
   assert.deepEqual(rows.map((r) => `${r.to.folder}/${r.to.name}`).sort(), od.files().filter((f) => f.startsWith(F)), "as the preview said");
   assert.deepEqual([(await all("taxCases")).c1.docs[0].id, (await all("ledgerIncome")).r1.docs[0].id], [a.id, b.id]);
-  w = await app(od); assert.deepEqual(await w.engine.rollback(), { back: 2, failed: 0 }); assert.deepEqual(od.files(), before); assert.equal((await all("taxCases")).c1.docs[0].folder, OLD);
+  w = await app(od); assert.equal(w.store.migrated(), 2); const seen = []; assert.deepEqual(await w.engine.rollback({ onStep: (o) => seen.push(o.back) }), { back: 2, failed: 0 }); assert.deepEqual([seen, w.store.migrated()], [[1, 2], 0]); assert.deepEqual(od.files(), before); assert.equal((await all("taxCases")).c1.docs[0].folder, OLD);
   w = await app(od); await w.engine.settle(); assert.deepEqual(od.files(), before, "and they stay back");
+  const again = await w.engine.previewMigration(); assert.deepEqual(await w.engine.migrate(again, { approved: true }), { done: 2, failed: 0, skipped: 0 }); await w.engine.rollback(); assert.deepEqual(od.files(), before, "moved again and put back again");
 });
 T("moving older files cut at any step carries on, and can still be put back", async () => {
   const fresh = async () => { await clear(); for (const [id, t] of Object.entries(TXNS)) await put("ledgerTxns", id, t); return (await older()).od; };

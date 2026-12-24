@@ -177,6 +177,7 @@ test("dry run: destinations, shared files once, duplicates, missing, left alone"
   assert.equal(by.i1.to.folder, `${F}/02 - Lifestyle`);
   assert.match(by.i2.to.name, /_2\.pdf$/); assert.equal(by.i2.duplicateOf, "i1.pdf");
   assert.equal(by.i3.to.folder, `${F}/99 - Pending Review`);
+  assert.deepEqual([by.i1.unsorted, by.i3.unsorted], [undefined, true]);
   assert.deepEqual([by.i4.state, by.i5.state, by.i6.state], ["keep", "missing", "keep"]);
   assert.deepEqual(migrationCounts(rows), { move: 3, adopt: 0, keep: 2, missing: 1, duplicates: 1 });
 });

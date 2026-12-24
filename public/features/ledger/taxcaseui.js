@@ -15,8 +15,9 @@ import {
 } from "../../logic/taxcase.js";
 import { taxCases, taxSnaps, taxState, retryTaxCases, createCase, changeCase, overlayLegacy, linkPayment, createExpense, saveSplit, saveSnapshot, markFiled, caseIdFor, expenseId } from "./taxcases.js";
 import { docsOn, openDocs } from "./docsui.js";
-import { addPapers, waitingFor, sendWaiting, papersOn, papersView, keyOf, evidenceOf, useExisting, checkPapers, prepareFiling, previewOldFiles, useThisOneDrive } from "./evidence/papers.js";
+import { addPapers, waitingFor, sendWaiting, papersOn, papersView, keyOf, evidenceOf, useExisting, checkPapers, prepareFiling, previewOldFiles, moveOldFiles, putBackOldFiles, useThisOneDrive } from "./evidence/papers.js";
 import { UNSURE } from "../../logic/lhdn/categories.js";
+import { migrationCounts } from "../../logic/lhdn/migration.js";
 import { csvText } from "../../core/csv.js";
 import { connected, connect } from "../../shell/onedrive.js";
 import { scanButton, scannerOnPhone } from "../../shell/scanin.js";
@@ -163,20 +164,22 @@ function papersHtml(year) {
   const path = `Apps › Our Journal › ${v.folder.split("/").join(" › ")}`, n = (k, one, many) => `${k} ${k === 1 ? one : many}`;
   const lines = [["Papers", n(v.files, "file", "files")], ["Index files", v.indexAt ? `Updated ${new Date(v.indexAt).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : "Not made yet"]];
   if (v.waiting) lines.push(["Waiting on this phone", n(v.waiting, "file", "files")]);
+  const off = paperBusy ? "disabled" : "";
   const act = v.problem?.wrongDrive ? btn("switchod", "Connect the other OneDrive", "", "primary") + btn("thisod", "Use this one…")
-    : !v.connected ? btn("connectod", "Connect OneDrive", "", "primary") : btn("checkpapers", "Check files", paperBusy ? "disabled" : "") + (v.old ? btn("oldpreview", "Preview older files", paperBusy ? "disabled" : "") : "");
+    : !v.connected ? btn("connectod", "Connect OneDrive", "", "primary") : btn("checkpapers", "Check files", off) + (v.old ? btn("oldpreview", "Preview older files", off) + btn("oldmove", "Move older files…", off) : "") + (v.moved ? btn("oldback", "Put them back…", off) : "");
   return `<section class="taxgroup"><h3>Papers in OneDrive</h3><p class="note">${esc(path)}</p>
       <dl class="taxlines">${lines.map(([a, b]) => `<div><dt>${a}</dt><dd>${esc(b)}</dd></div>`).join("")}</dl>
       ${v.missing.length || v.changed.length ? `<ul class="taxreview">${v.missing.map((e) => `<li><b>Not found in OneDrive</b><span>${esc(e.name)}</span></li>`).join("")}${v.changed.map((e) => `<li><b>Changed since it was added</b><span>${esc(e.name)}</span></li>`).join("")}</ul>` : ""}
       ${v.problem ? `<p class="note tx-warn" role="alert">${esc(v.problem.text)}</p>` : ""}
-      ${v.old ? `<p class="note">${n(v.old, "older file is", "older files are")} still in the folder used before. They work as they are; the preview shows where each would go and moves nothing.</p>` : ""}
-      ${paperBusy ? `<p class="note" role="status">${esc(paperBusy)}</p>` : ""}
+      ${v.old ? `<p class="note">${n(v.old, "older file is", "older files are")} still in the folder used before. They work as they are. The preview shows where each would go and moves nothing.</p>` : ""}
+      ${v.moved ? `<p class="note">${n(v.moved, "older file was", "older files were")} moved here. "Put them back" returns each to its old folder and name.</p>` : ""}
+      ${paperBusy ? `<p class="note" role="status" id="tcPaperBusy">${esc(paperBusy)}</p>` : ""}
       <div class="actions">${act}</div></section>`;
 }
 async function paperWork(words, fn) {
   if (paperBusy) return;
   paperBusy = words; ctx.render();
-  try { toast(await fn()); } catch (e) { toast(e.message || "OneDrive didn't answer. Try again."); } finally { paperBusy = ""; ctx.render(); }
+  try { const done = await fn(); if (done) toast(done); } catch (e) { toast(e.message || "OneDrive didn't answer. Try again."); } finally { paperBusy = ""; ctx.render(); }
 }
 const checkFiles = () => paperWork("Checking each file in OneDrive…", async () => {
   const r = await checkPapers(), bits = [r.missing && `${r.missing} not found`, r.changed && `${r.changed} changed`, r.moved && `${r.moved} moved or renamed by hand, noted`, r.recovered && `${r.recovered} put back on ${r.recovered === 1 ? "its receipt" : "their receipts"}`,
@@ -188,6 +191,31 @@ const oldFiles = () => paperWork("Looking at the older files…", async () => {
   saveText(`Older-tax-files-preview-${ctx.today()}.csv`, "\ufeff" + csvText(table));
   return `Preview saved: ${rows.length} ${rows.length === 1 ? "file" : "files"}. Nothing was moved.`;
 });
+const filesN = (k) => `${k} ${k === 1 ? "file" : "files"}`;
+// Progress in place: drawing the whole page for every file would jump it about.
+const paperStep = (words) => { paperBusy = words; const p = $("tcPaperBusy"); if (p) p.textContent = words; };
+async function moveOld() {
+  let rows;
+  await paperWork("Looking at the older files…", async () => { ({ rows } = await previewOldFiles()); return ""; });
+  if (!rows) return;
+  const n = migrationCounts(rows), go = rows.filter((r) => r.state === "move" || r.state === "adopt"), unsorted = go.filter((r) => r.unsorted).length;
+  const also = [unsorted && `${filesN(unsorted)} with no category or year yet ${unsorted === 1 ? "goes" : "go"} to a folder to sort later, and ${unsorted === 1 ? "moves" : "move"} on once you fill that in.`,
+    n.keep && `${filesN(n.keep)} ${n.keep === 1 ? "stays" : "stay"} put: also on a Ledger payment, or not for tax.`, n.missing && `${filesN(n.missing)} can't be found in this OneDrive.`, n.duplicates && `${filesN(n.duplicates)} ${n.duplicates === 1 ? "is a copy" : "are copies"} of another. All are kept.`].filter(Boolean);
+  if (!go.length) return toast(["Nothing to move.", ...also].join(" "));
+  if (!await confirmDelete({ title: `Move ${filesN(go.length)} in OneDrive?`, body: `<p>${go.length === 1 ? "It goes" : "They go"} to Ledger › LHDN with ${go.length === 1 ? "a new name" : "new names"}. Nothing is copied or deleted, and your receipts keep their links.</p>${also.map((x) => `<p>${esc(x)}</p>`).join("")}`, yes: "Move them", note: "The Put them back button undoes it, any time." })) return;
+  return paperWork(`Moving 0 of ${go.length}…`, async () => {
+    const r = await moveOldFiles(go, (o) => paperStep(`Moving ${o.done} of ${go.length}…`)), left = go.length - r.done;
+    return left ? `${r.done} moved. ${filesN(left)} didn't move yet. The app tries again by itself; if ${left === 1 ? "it's" : "they're"} still listed here later, tap Move older files again.` : `${filesN(r.done)} moved to Ledger › LHDN.`;
+  });
+}
+async function putBackOld() {
+  const n = papersView(ctx.year()).moved;
+  if (!await confirmDelete({ title: `Put ${filesN(n)} back?`, body: "<p>Each returns to the folder and name it had before. Files added since stay in Ledger › LHDN.</p>", yes: "Put back", note: "You can move them again later." })) return;
+  return paperWork(`Putting back 0 of ${n}…`, async () => {
+    const r = await putBackOldFiles((o) => paperStep(`Putting back ${o.back} of ${n}…`));
+    return r.failed ? `${r.back} put back. ${filesN(r.failed)} couldn't be: not found, or the old name is taken.` : `${filesN(r.back)} put back.`;
+  });
+}
 function saveText(name, text) {
   const url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" })), a = document.createElement("a");
   a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
@@ -404,6 +432,8 @@ export async function caseAction(b) {
   if (a === "snapshot") { b.disabled = true; return snapshot(); }
   if (a === "checkpapers") return checkFiles();
   if (a === "oldpreview") return oldFiles();
+  if (a === "oldmove") return moveOld();
+  if (a === "oldback") return putBackOld();
   if (a === "switchod") return connect(location.hash, { choose: true });
   if (a === "thisod") return useThisOneDrive().catch((e) => toast(e.message || "Couldn't save that. Try again."));
   if (a === "reload") { const s = ui.stale; ui.stale = null; if (s) ui.draft = draftOf(s); return ctx.render(); }

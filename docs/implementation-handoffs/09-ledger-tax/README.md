@@ -38,7 +38,7 @@ Folders appear only when a file needs them. Not known is said: `Undated`, `Unkno
 
 ## Older files
 
-Nothing is moved. Filing › **Preview older files** saves a CSV of what would go where (move, adopt, keep, missing, duplicate). `engine.migrate(rows, { approved: true })` and `engine.rollback()` exist and are tested, but **no button calls them**: that waits for a yes after reading the preview. Each file has a checkpoint in `taxStore/{person}_migration` with its old and new place, so it can stop and carry on. Files also used by a payment are left alone.
+Nothing is moved. Filing › **Preview older files** saves a CSV of what would go where (move, adopt, keep, missing, duplicate). `engine.migrate(rows, { approved: true })` and `engine.rollback()` run only from Filing's **Move older files…** (which counts them and asks) and **Put them back…**, on the owner's own phone. Each file has a checkpoint in `taxStore/{person}_migration` with its old and new place, so it can stop and carry on. Files also used by a payment are left alone.
 
 ## Releasing
 

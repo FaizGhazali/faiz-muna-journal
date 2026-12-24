@@ -31,7 +31,7 @@ export function initTax(context) {
     taxDocEntry, me: context.me, show: showTax });
   const txnOf = (id) => (id ? ctx.allTxns().find((t) => t.id === id) ?? null : null);
   initPapers({ db: context.db, me: context.me, people: context.people, cases: myCases, statusFn, taxRecords: context.taxRecords, incomes: context.incomes, txn: txnOf, settled: () => ctx.people().length > 0 && taxState() === "ready" && ctx.recordsReady(),
-    loadHistory: context.loadTxns, txnDocs: () => ctx.allTxns().flatMap((t) => t.docs ?? []), open: () => location.hash === TAX,
+    loadHistory: context.loadTxns, historyLoaded: context.historyLoaded, txnDocs: () => [...ctx.allTxns(), ...ctx.incomes()].flatMap((t) => t.docs ?? []), open: () => location.hash === TAX,
     changed: () => { ctx.docsChanged(); if (location.hash === TAX && !ui.draft && !ui.inline && !draft && !busy) renderTax(true); } });
   findScanner().then((on) => { if (on && location.hash === TAX) refreshTax(); });
   page().addEventListener("click", (event) => {

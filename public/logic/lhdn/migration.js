@@ -34,7 +34,7 @@ export function planMigration({ items, records, folders, metas = new Map(), else
     row.to = { folder: place.folder, name: place.name(n), want: place.want };
     used.add(`${row.to.folder}/${row.to.name}`.toLowerCase());
     if (samePath(`${from.folder}/${from.name}`, `${row.to.folder}/${row.to.name}`)) { row.state = "adopt"; row.note = "Already in the right place"; }
-    if (!isClassified(c)) row.note = "Category or year not known: goes to Pending Review";
+    if (!isClassified(c)) row.unsorted = true, row.note = "Category or year not known: goes to Pending Review";
     // The same content twice is two files with one job. Both are kept; the second is only pointed out.
     if (row.sha256) { const twin = bySum.get(row.sha256); if (twin) { row.duplicateOf = twin; row.note = `Same content as ${twin}`; } else bySum.set(row.sha256, from.name); }
     return row;

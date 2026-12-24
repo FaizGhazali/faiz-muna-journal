@@ -92,6 +92,8 @@ export function createStore({ db, me, claims, claimOf, changed = () => {} }) {
     saveIndexFile: (year, token, name, file, more) => keep(`${me()}_${year}`, (cur) => (cur?.lease?.token !== token ? null : { ...more, files: { ...cur.files, [name]: file } })).then((r) => !!r.data),
     releaseIndex: (year, token) => keep(`${me()}_${year}`, (cur) => (cur?.lease?.token !== token ? null : { lease: null })),
 
+    /** How many older files are in their new place now (moved, and not put back since). */
+    migrated: () => Object.values(kept[`${me()}_migration`]?.done ?? {}).filter((x) => x.state !== "back").length,
     async migration() { const s = await getDoc(keepRef(`${me()}_migration`)); return s.exists() ? s.data() : null; },
     migrationStep: (itemId, step) => keep(`${me()}_migration`, (cur) => ({ kind: "migration", done: { ...(cur?.done ?? {}), [itemId]: step } })).then((r) => r.data),
   };
