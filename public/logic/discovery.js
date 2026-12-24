@@ -158,7 +158,7 @@ export const FEATURES = [
     about: "Add each account with what it holds today, move money between them, and check a balance against your bank's app. A difference becomes a question you answer, never a silent fix.",
     aliases: ["akaun", "baki akaun", "baki bank", "accounts", "bank balance", "pindahan wang", "transfer money", "hutang", "debt", "simpanan", "savings goal", "semak baki"],
     words: "accounts balance bank cash wallet loan debt transfer check reconcile savings goals net worth", open: "go", destination: "#ledger/accounts", access: "signedIn" },
-  { id: "hideamounts", icon: "eyeoff", journal: "ledger", title: "Keep amounts private", blurb: "Ledger: tap the eye (Hide amounts) under the tabs to cover every balance, bill and instalment. Tap it again to see them. Also in Settings, under Privacy.",
+  { id: "hideamounts", icon: "eyeoff", journal: "ledger", title: "Keep amounts private", blurb: "Ledger: tap the eye (Hide amounts) under the tabs to cover every balance, bill and instalment. Tap it again to see them. The sliders beside it choose which kinds stay visible. Also in Settings, under Privacy.",
     need: "Kept on this phone only. It hides money from someone beside you; it isn't a lock.",
     aliases: ["sembunyi jumlah", "sembunyi baki", "sorok duit", "privacy", "censor"],
     words: "hide amounts balance money private mask cover eye secret sensitive", open: "go", destination: "#ledger", access: "signedIn" },

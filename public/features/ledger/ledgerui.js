@@ -48,6 +48,7 @@ import { initSalaryBank } from "./salarybank.js";
 import { initIncome, renderIncome, incomeEntry, openIncome } from "./income.js";
 import { ico } from "../../core/icons.js";
 import { amountsButton } from "../../core/privacy.js";
+import { chooseButton } from "../../shell/amounts.js";
 // Accounts, recovery, savings, allocations and the guide (Dec 2026, Ledger-Complete).
 import { initSheet } from "./sheet.js";
 import * as Money from "./money.js";
@@ -176,8 +177,8 @@ export function initLedger(opts) {
     openResolve: (id) => openResolve(id), openLink: (id) => openLink(id), openFix: (c) => openFix(c), openCheck: (id) => openCheck(id), refreshMonth: () => renderMonth() };
   initAccounts({ ...more, uploadCard, rebateFacts }); initInbox(more); initGoals(more); initAlloc(more); initGuide(more);
   $("me").addEventListener("change", () => { f.who = null; formKey = ""; refreshLedger(); });
-  $("ledgerTabs").innerHTML = LEDGER_TABS.map((t) => `<a href="${t.href}" data-ltab="${t.id}">${TAB_ICONS[t.id] ? ico(TAB_ICONS[t.id]) : ""}<span>${t.label}</span></a>`).join("") + `${amountsButton({ label: true, cls: "am-tab" })}<span class="ltool" id="ledgerTool"></span>`;
-  $("ledgerEye").innerHTML = amountsButton({ label: true });
+  $("ledgerTabs").innerHTML = LEDGER_TABS.map((t) => `<a href="${t.href}" data-ltab="${t.id}">${TAB_ICONS[t.id] ? ico(TAB_ICONS[t.id]) : ""}<span>${t.label}</span></a>`).join("") + `${amountsButton({ label: true, cls: "am-tab" })}${chooseButton("am-tab")}<span class="ltool" id="ledgerTool"></span>`;
+  $("ledgerEye").innerHTML = amountsButton({ label: true }) + chooseButton();
   // The tab's one action, at the end of the tab row on a computer (on a phone it stays in the page). Each goes to the
   // feature that owns it; nothing here writes.
   $("ledgerTabs").addEventListener("click", (ev) => {

@@ -25,3 +25,24 @@ test("masking twice changes nothing", () => {
   const once = maskText("RM5 and 6", true);
   assert.equal(maskText(once, true), once);
 });
+
+// ---------- which kinds stay visible ----------
+import { KINDS, PLACES, cleanShown, isShown } from "../public/logic/amounts.js";
+
+test("nothing chosen, or a choice that can't be read, keeps every amount covered", () => {
+  for (const bad of [null, undefined, "due", { due: true }, ["nope"]]) assert.deepEqual(cleanShown(bad), []);
+  assert.deepEqual(cleanShown(["due", "due", "x", "cash"]), ["due", "cash"]);
+  for (const k of KINDS) assert.equal(isShown(k.id, []), false);
+});
+test("showing one kind leaves the others covered; mixed places need every kind they give away", () => {
+  assert.equal(isShown("cashback", ["cashback"]), true);
+  assert.equal(isShown("total", ["cashback"]), false);
+  assert.equal(isShown("total cashback", ["cashback"]), false);
+  assert.equal(isShown("total cashback", ["cashback", "total"]), true);
+  assert.equal(isShown("", ["due"]), false, "an amount with no place is Everything else");
+  assert.equal(isShown("", ["other"]), true);
+});
+test("every place names real kinds", () => {
+  const ids = KINDS.map((k) => k.id);
+  for (const [sel, kinds] of PLACES) for (const k of kinds.split(" ")) assert.ok(ids.includes(k), `${sel}: ${k}`);
+});

@@ -9,6 +9,8 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import { initPassFields } from "./core/passfield.js";
 import { initPrivacy } from "./core/privacy.js";
+import { PLACES, cleanShown, isShown } from "./logic/amounts.js";
+import { initAmounts } from "./shell/amounts.js";
 import "./core/icons.js"; // adds the icon sprite every page uses
 import { collection, doc, getDoc, onSnapshot, useMemory } from "./core/fs.js";
 import { initAccount, signIn, personOf, mustChoosePassword, choosePassword } from "./shell/account.js";
@@ -85,7 +87,9 @@ let launchHash = location.hash;
 initPrivacy({
   areas: "#ledger, #lcSheet, #lsSheet, #lgSheet, #lxSheet, #ldSheet, #shopSheet, #setBody, #today, #calendar, #calSheet, #next, #activities, #dyWeek, #drSheet, #scanSheet",
   floating: ".toasts, .cdel", when: () => $("stocky").hidden,
+  places: PLACES, clean: cleanShown, allowed: isShown, // the kinds someone keeps visible (shell/amounts.js)
 });
+initAmounts();
 const LOCAL = location.hostname === "localhost" || location.hostname === "127.0.0.1";
 const show = (id) => ["loading", "login", "newpass", "setup", "app"].forEach((v) => { $(v).hidden = v !== id; });
 

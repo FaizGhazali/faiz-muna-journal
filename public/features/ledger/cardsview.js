@@ -63,9 +63,9 @@ function summaryHtml({ sum, futureSen, cache }) {
     <small>${sum.statements} ${sum.statements === 1 ? "statement" : "statements"}${sum.firstDue ? ` · first due ${shortDate(sum.firstDue)}` : ""}</small>
     ${sum.missing.length ? `<p class="note">Leaves out ${esc(sum.missing.join(", "))}: no statement or balance yet.</p>` : ""}
     <dl class="lcv-sumrows">
-      <div><dt>Total card balance</dt><dd>${sum.totalSen == null ? "–" : `${money(Math.abs(sum.totalSen))}${sum.totalSen < 0 ? " CR" : ""}`}</dd></div>
-      <div><dt>Net unbilled</dt><dd>${sum.unbilledSen == null ? "–" : money(sum.unbilledSen)}</dd></div>
-      ${futureSen ? `<div><dt>Future instalments &amp; PayLater <small>not in the total</small></dt><dd>${money(futureSen)}</dd></div>` : ""}
+      <div data-amt="total"><dt>Total card balance</dt><dd>${sum.totalSen == null ? "–" : `${money(Math.abs(sum.totalSen))}${sum.totalSen < 0 ? " CR" : ""}`}</dd></div>
+      <div data-amt="total"><dt>Net unbilled</dt><dd>${sum.unbilledSen == null ? "–" : money(sum.unbilledSen)}</dd></div>
+      ${futureSen ? `<div data-amt="future"><dt>Future instalments &amp; PayLater <small>not in the total</small></dt><dd>${money(futureSen)}</dd></div>` : ""}
     </dl>
     ${cache ? `<p class="note" role="status">Estimated from saved data.</p>` : ""}
     <button type="button" class="lcv-import" data-limport="">${ico("upload")} Import a statement</button>
@@ -114,7 +114,7 @@ function heroHtml({ a, sub, debt, state: s, mainName, lastLine, open }) {
   const bdOpen = open.has(`bd:${a.id}`);
   const breakdown = lines.length ? `<details class="lcv-bd" data-lkeep="bd:${esc(a.id)}"${bdOpen ? " open" : ""}><summary>View breakdown ${ico("down")}</summary>
       <div class="lcv-bdbody">
-        ${lines.map((r) => `<div class="lcv-line${r.sum ? " sum" : ""}"><span>${esc(r.label)}</span><b>${money(r.sen)}</b></div>`).join("")}
+        ${lines.map((r) => `<div class="lcv-line${r.sum ? " sum" : ""}"${r.balance ? ' data-amt="total"' : ""}><span>${esc(r.label)}</span><b>${money(r.sen)}</b></div>`).join("")}
         ${debt.last?.rebateSen ? cashbackDetails(debt.last.credits, `${rm(debt.last.rebateSen)} cashback applied`) : ""}
         ${debt.last?.rebateSen ? `<p class="note">Ledger applies cashback to the unpaid statement first. Confirm the amount with your bank before paying.</p>` : ""}
         ${debt.estimate ? `<p class="note">${ESTIMATE_NOTE}</p>` : ""}
@@ -142,7 +142,7 @@ function nextHtml({ a, v, history }) {
   return `<section class="panel lcv-panel" aria-labelledby="lcvNext">
     <h2 id="lcvNext">Next statement · ${shortDate(v.cycle.statement)}</h2>
     <p class="note">${cycleLine(v)}</p>
-    <div class="lcv-metrics"><div><small>${v.balanceSen < 0 ? "In credit" : "Cycle balance"}</small><b>${money(Math.abs(v.balanceSen))}</b></div></div>
+    <div class="lcv-metrics"><div data-amt="total"><small>${v.balanceSen < 0 ? "In credit" : "Cycle balance"}</small><b>${money(Math.abs(v.balanceSen))}</b></div></div>
     <p class="note">Assumes the previous statement is settled after credits. Add this card's rates and caps to track cashback.</p>
     <div class="actions"><button type="button" data-lrules="${esc(a.id)}">${ico("sliders")} Set up cashback</button></div>
     ${history}
@@ -175,7 +175,7 @@ function rewardsHtml({ a, reward: v, statements, status, history, topUp, eligibl
     <div class="lcv-ptop"><h2 id="lcvReward">Cashback progress</h2><span class="lcv-chip">${esc(r.tierLabel)} tier</span></div>
     ${picker}
     <div class="lcv-metrics">
-      <div><small>${v.balanceSen < 0 ? "In credit" : "Cycle balance"}</small><b>${money(Math.abs(v.balanceSen))}</b></div>
+      <div data-amt="total"><small>${v.balanceSen < 0 ? "In credit" : "Cycle balance"}</small><b>${money(Math.abs(v.balanceSen))}</b></div>
       <div><small>${past && !v.estimated ? "Calculated cashback" : "Est. cashback"}</small><b>${money(r.totalSen)}</b></div>
     </div>
     ${track}
@@ -212,7 +212,7 @@ function rewardsHtml({ a, reward: v, statements, status, history, topUp, eligibl
         ${!past && g.id === "petronas" ? topUp(v) : ""}
       </li>`;
     }).join("")}</ul>
-    ${!past && p.qualifier === "statement_balance" && r.tier > 0 && v.daysLeft >= 0 ? `<p class="note">Payment limit to keep this tier before ${shortDate(v.cycle.statement)}: <b>${money(v.safeSen)}</b>. Always meet the bank's statement due date.</p>` : ""}
+    ${!past && p.qualifier === "statement_balance" && r.tier > 0 && v.daysLeft >= 0 ? `<p class="note" data-amt="total">Payment limit to keep this tier before ${shortDate(v.cycle.statement)}: <b>${money(v.safeSen)}</b>. Always meet the bank's statement due date.</p>` : ""}
     ${!past && v.risky.length ? `<p class="note">${ico("alert")} ${v.risky.length} ${v.risky.length === 1 ? "swipe" : "swipes"} near the cut-off may post in the next cycle.</p>` : ""}
     <details class="lcv-more" data-lkeep="how:${esc(a.id)}"${howOpen ? " open" : ""}><summary>How cashback works ${ico("down")}</summary>
       <p class="note">${basis === "Statement balance" ? "The rate depends on the statement balance." : "The rate depends on what you spend in the cycle."}${past ? "" : ` This cycle assumes the previous statement is settled after credits. Next payment due ${shortDate(v.cycle.due)}.`}</p>

@@ -4,8 +4,9 @@
 // - What's covered comes from app.js (initPrivacy): `areas` always, `floating` (toasts, delete prompts) while `when()`.
 // - An amount drawn without its RM ("1,240" in a chart) needs data-money on it or on its parent.
 // - What someone types (inputs, textareas) is never touched.
+// - Kinds of amounts can stay visible (setShownKinds): `places` says which kinds an amount belongs to, nearest place first.
 // The choice is kept per device ("journal-hide-amounts"). It hides from eyes, it isn't a lock.
-const KEY = "journal-hide-amounts";
+const KEY = "journal-hide-amounts", SHOW = "journal-show-amounts"; // SHOW: the kinds kept visible while hidden (a JSON list)
 const DOTS = "••••";
 const ATTRS = ["aria-label", "title"];
 
@@ -16,12 +17,20 @@ export function maskText(s, bare = false) {
 }
 
 let hidden = false, areas = "", floating = "", when = () => true, watcher = null;
+let shown = [], places = [], anyPlace = "", clean = (x) => x, allowed = () => false;
 const texts = new WeakMap();  // text node → { was, now }
 const labels = new WeakMap(); // element → { attribute: { was, now } }
 
 export const amountsHidden = () => hidden;
+export const shownKinds = () => [...shown];
 
-const covered = (el) => !!el && (!!el.closest(areas) || (!!floating && !!el.closest(floating) && when()));
+function kindsAt(el) {
+  const at = anyPlace && el.closest(anyPlace); if (!at) return "";
+  // Several rules on one element: the last listed wins (its own data-amt comes last).
+  return places.findLast(([sel]) => at.matches(sel))[1];
+}
+
+const covered = (el) => !!el && (!!el.closest(areas) || (!!floating && !!el.closest(floating) && when())) && !(shown.length && allowed(kindsAt(el), shown));
 function coverText(n) {
   const el = n.parentElement;
   if (!el || el.closest("textarea, script, style") || (el.tagName === "OPTION" && !el.hasAttribute("value")) || !covered(el)) return;
@@ -77,16 +86,36 @@ export function setAmountsHidden(on) {
   dispatchEvent(new Event("amountschange"));
 }
 
+/** Which kinds stay visible while amounts are hidden; applied to the page at once. */
+export function setShownKinds(list) {
+  shown = clean(list);
+  try { shown.length ? localStorage.setItem(SHOW, JSON.stringify(shown)) : localStorage.removeItem(SHOW); } catch (_) {}
+  recover();
+  dispatchEvent(new Event("amountschange"));
+}
+function recover() {
+  if (!hidden) return;
+  watcher.disconnect();
+  walk(document.body, showText, showLabels);
+  apply();
+}
+function readShown() { try { shown = clean(JSON.parse(localStorage.getItem(SHOW) || "[]")); } catch (_) { shown = []; } }
+
 const icon = (name) => `<svg class="ico am-${name}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 /** The eye button (any number on a page; all follow the same switch). label: also in words, not only the icon. */
 export const amountsButton = ({ label = false, cls = "" } = {}) =>
   `<button type="button" class="am-btn ${cls}" data-amounts-toggle aria-pressed="${hidden}"${label ? "" : ' aria-label="Hide amounts" title="Hide amounts"'}>${icon("eye")}${icon("eyeoff")}${label ? " <span>Hide amounts</span>" : ""}</button>`;
 
 export function initPrivacy(o) {
-  ({ areas, floating = "", when = () => true } = o);
+  ({ areas, floating = "", when = () => true, places = [], clean, allowed } = o);
+  anyPlace = places.map(([sel]) => sel).join(", ");
+  readShown();
   try { hidden = localStorage.getItem(KEY) === "1"; } catch (_) {}
   document.addEventListener("click", (ev) => { if (ev.target.closest?.("[data-amounts-toggle]")) setAmountsHidden(!hidden); });
   // The same switch in another tab of this browser.
-  addEventListener("storage", (ev) => { if (ev.key === KEY) setAmountsHidden(ev.newValue === "1"); });
+  addEventListener("storage", (ev) => { 
+    if (ev.key === KEY) setAmountsHidden(ev.newValue === "1");
+    if (ev.key === SHOW) { readShown(); recover(); dispatchEvent(new Event("amountschange")); }
+  });
   if (hidden) apply();
 }

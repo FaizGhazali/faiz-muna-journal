@@ -5149,3 +5149,16 @@ p.cx-big { font: 600 clamp(26px, 6vw, 34px)/1.15 var(--display) }
 @media (max-width: 959px) { #ledgerTabs .am-tab { display: none } }
 @media (min-width: 960px) { .am-row { display: none } #ledgerTabs .am-tab { margin-left: auto } #ledgerTabs .am-tab ~ .ltool { margin-left: 0 } }
 [data-amounts="hidden"] .lcv-scale > b:first-child { visibility: hidden } /* the RM0 end would run into the first tier once both are dots */
+/* Choose what stays visible (shell/amounts.js): one row per kind, its state in words and with the eye. */
+.am-pair { display: flex; flex: none; gap: 4px }
+@media (min-width: 960px) { #ledgerTabs .am-tab + .am-tab { margin-left: -22px; padding: 0 } }
+.am-sheet { max-height: min(86dvh, 760px); grid-template-rows: auto auto minmax(0, 1fr) auto auto }
+.am-sheet .mhead > button { margin-left: auto }
+.am-sheet .actions button { flex: 1 1 0; min-width: 0; padding-inline: 8px; white-space: nowrap }
+.am-sheet h2:focus { outline: none }
+.am-list { display: grid; align-content: start; overflow-y: auto; border-block: 1px solid var(--line) }
+.am-kind { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 60px; padding: 8px 12px 8px 4px; border: 0; border-radius: 0; background: none; color: var(--ink); text-align: left }
+.am-kind + .am-kind { border-top: 1px solid var(--line) }
+.am-kind b { display: block; font-weight: 600 } .am-kind small { display: block; color: var(--muted); font-size: 13px; font-weight: 400 }
+.am-state { flex: none; display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 14px; font-weight: 600 }
+.am-kind[aria-pressed="true"] .am-state { color: var(--accent) }

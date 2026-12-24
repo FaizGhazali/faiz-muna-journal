@@ -50,7 +50,7 @@ function cash(v) {
   return `<section class="panel lm-card lm-cash" aria-labelledby="lmcTitle" data-title="Cash and plan">
     <div class="lhead"><h2 id="lmcTitle">Plan and cash</h2><a class="note" href="#ledger/accounts">Accounts →</a></div>
     <dl class="lm-cashdl">
-      ${v ? `<div><dt>Plan: can still spend</dt><dd>${rm(v.freeSen)}</dd></div>` : ""}
+      ${v ? `<div data-amt="left"><dt>Plan: can still spend</dt><dd>${rm(v.freeSen)}</dd></div>` : ""}
       <div><dt>Known cash${c.complete ? "" : ` <small>(${c.unknown} not known)</small>`}</dt><dd>${rm(c.cashSen)}</dd></div>
       <div><dt>Set aside and pending</dt><dd>−${rm(c.reservedSen)}</dd></div>
       <div><dt>Due before payday</dt><dd>−${rm(c.dueSen)}</dd></div>

@@ -157,7 +157,7 @@ function hero(v) {
   return `<section class="lhero lart" data-art="plan" aria-labelledby="lpHeroTitle">
     <h2 id="lpHeroTitle">${ico("pie")} ${realIncome().fromPlan ? "Income in your plan" : "Household income"} · ${esc(v.label)}</h2>
     <p class="lh-big">${rm(v.incomeSen)}</p>
-    <dl class="lh-stats"><div><dt>Bills</dt><dd>${rm(v.committedSen)}</dd></div><div><dt>Day-to-day spending</dt><dd>${rm(v.spentSen)}</dd></div></dl>
+    <dl class="lh-stats"><div data-amt="bills"><dt>Bills</dt><dd>${rm(v.committedSen)}</dd></div><div data-amt="spending"><dt>Day-to-day spending</dt><dd>${rm(v.spentSen)}</dd></div></dl>
     ${v.estimate ? `<p class="lh-sub" role="status">${esc(v.estimate)}</p>` : ""}
   </section>`;
 }

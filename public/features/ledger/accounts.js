@@ -100,7 +100,7 @@ function summary(p, waiting) {
 }
 // The side stack: how the cash figure is worked out (every line once), then debts and investments kept apart from it.
 function cashCard(p) {
-  const line = (l) => `<div><dt>${esc(l.label)}${l.date ? ` <small>(by ${shortDate(l.date)})</small>` : ""}${l.id === "liquid" ? `<small>${l.known} known${l.unknown ? `, ${l.unknown} not known yet and left out` : ""}</small>` : ""}${l.id === "cards" && l.ofSen ? `<small>of ${rm(l.ofSen)} owed on cards in all</small>` : ""}</dt><dd>${l.sen < 0 ? `−${rm(-l.sen)}` : rm(l.sen)}</dd></div>`;
+  const line = (l) => `<div><dt>${esc(l.label)}${l.date ? ` <small>(by ${shortDate(l.date)})</small>` : ""}${l.id === "liquid" ? `<small>${l.known} known${l.unknown ? `, ${l.unknown} not known yet and left out` : ""}</small>` : ""}${l.id === "cards" && l.ofSen ? `<small data-amt="total">of ${rm(l.ofSen)} owed on cards in all</small>` : ""}</dt><dd>${l.sen < 0 ? `−${rm(-l.sen)}` : rm(l.sen)}</dd></div>`;
   return `<section class="panel lac-cash" id="lacMath" aria-labelledby="lacmTitle" data-title="Cash through payday"><h2 id="lacmTitle">Cash through payday</h2>
     <dl class="lm-cashdl">${p.lines.map(line).join("")}<div class="tot"><dt>Cash after what's due</dt><dd class="${p.cashAfterSen < 0 ? "over" : ""}">${rm(p.cashAfterSen)}</dd></div></dl>
     <p class="note">Each figure once, from saved records. A credit limit, a future salary, a rebate not yet credited and investments are never counted as cash. What's left of a card's last statement is part of what the card owes, so it's taken off once. Your monthly plan's "can still spend" is a separate measure: it's on This month.</p>
@@ -110,7 +110,7 @@ function otherCard(p) {
   return `<section class="panel lac-other" aria-labelledby="lacoTitle" data-title="Other balances"><h2 id="lacoTitle">Other balances</h2>
     <dl class="lac-tiles">
       <div><dt>Card debt</dt><dd>${rm(p.cardDebtSen)}</dd><small>${p.cardDueSen ? `${rm(p.cardDueSen)} due before payday` : "Nothing due before payday"}</small></div>
-      <div><dt>Loans and money owed</dt><dd>${rm(p.otherDebtSen)}</dd><small>${p.loanDueSen ? `${rm(p.loanDueSen)} instalments due` : "Total still owed"}</small></div>
+      <div data-amt="future"><dt>Loans and money owed</dt><dd>${rm(p.otherDebtSen)}</dd><small>${p.loanDueSen ? `${rm(p.loanDueSen)} instalments due` : "Total still owed"}</small></div>
       <div><dt>Set aside</dt><dd>${rm(p.reservedSen)}</dd><small>Savings goals and reserved money</small></div>
       <div><dt>Investments</dt><dd>${rm(p.investSen)}</dd><small>${p.investUnknown.length ? `${p.investUnknown.length} value not known` : "Tracked, not cash"}</small></div>
     </dl>
@@ -551,8 +551,8 @@ export function statementLines(card) {
     rebate ? { label: "Cashback applied", sen: -rebate } : null,
     credits ? { label: "Other credits", sen: -credits } : null,
     { label: "Left to pay", sen: card.stmtLeftSen, sum: true },
-    { label: card.unbilledSen < 0 ? "Credit balance" : "Unbilled", sen: card.unbilledSen },
-    { label: "Total outstanding", sen: card.totalSen, sum: true },
+    { label: card.unbilledSen < 0 ? "Credit balance" : "Unbilled", sen: card.unbilledSen, balance: true },
+    { label: "Total outstanding", sen: card.totalSen, sum: true, balance: true },
   ].filter(Boolean);
 }
 
