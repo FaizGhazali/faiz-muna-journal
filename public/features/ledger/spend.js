@@ -114,6 +114,12 @@ export const loadSpending = () => loadHistory();
 // Whether every older item has been fetched (Income Tax only calls an old payment missing once it has).
 export const historyLoaded = () => !!history;
 
+/** Opens the every-month page with a search already typed (from Spending's Items list). */
+export function searchEveryMonth(q, who = "") {
+  Object.assign(st, { q, who, month: ALL, shown: PAGE, allShops: false, route: ALL });
+  frameKey = "";
+  location.hash = `ledger/spend/${ALL}`;
+}
 export function renderSpend(failed = false) {
   const id = spendRoute(), host = $("ledgerSpend");
   $("ledger").classList.toggle("spendpage", !!id);

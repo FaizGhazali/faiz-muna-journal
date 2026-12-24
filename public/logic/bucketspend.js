@@ -1,7 +1,8 @@
 // Ledger: what a money-plan bucket was spent on (the #ledger/spend/<bucket> page): its day-to-day
 // items by month, by shop and by category, a search, and one shop's whole history.
 // Pure: no Firebase, no DOM. Tests: tests/bucketspend.test.mjs.
-import { isSpend, norm, catName } from "./ledger.js";
+import { isSpend, norm, catName, rm, shortDate } from "./ledger.js";
+import { findByName } from "./search.js";
 import { txnBucket, monthOf, addMonths, monthsBetween, shopName, shopKey, payOf } from "./moneyplan.js";
 
 export { shopName, shopKey };
@@ -22,10 +23,23 @@ export function byNick(text, shops = []) {
 }
 
 
-// Does an item match the search? Shop name, your name for it, statement text or category name, ignoring case and spaces.
+// Does an item match the search? Shop name, your name for it, statement text, category name or amount, ignoring case and spaces.
 export function matches(t, q, nicks = {}) {
   const k = norm(q);
-  return !k || [shopName(t), nicks[shopKey(t)], t.raw, catName(t.cat)].some((s) => norm(s).includes(k));
+  return !k || [shopName(t), nicks[shopKey(t)], t.raw, catName(t.cat), amountText(t)].some((s) => norm(s).includes(k));
+}
+const amountText = (t) => (Math.abs(t.amountSen) / 100).toFixed(2);
+
+// Search the Items list by anything its rows show: shop, your name for it, statement text, category, amount, day, person,
+// card or collection. Every typed word must be there, in any order ("faiz groceries", "28.70"). The list keeps its order.
+// { hits, close }: close = up to 3 shop names for "Did you mean", only when nothing hits.
+export function findItems(items, q, { nicks = {}, people = {}, cards = {} } = {}) {
+  const text = (t) => [shopName(t), nicks[shopKey(t)], t.raw, catName(t.cat), amountText(t), rm(Math.abs(t.amountSen)), shortDate(t.date),
+    people[t.spentBy], cards[t.account], ...collectionNames(t.collections)].filter(Boolean).join(" ");
+  const found = new Set(findByName(items, q, text).hits);
+  if (found.size) return { hits: items.filter((t) => found.has(t)), close: [] };
+  const shops = [...new Set(items.map((t) => nicks[shopKey(t)] || shopName(t)).filter(Boolean))];
+  return { hits: [], close: findByName(shops, q, (n) => n).close };
 }
 
 // The category most of a shop's items have (ties: the newest item's), for its Edit popup.

@@ -16,7 +16,8 @@ import {
   manualTxn, payWarning, warningText, tierLabel, ruleMatches, topUpToCap, setelFeeBps, SETEL_FEE_BPS,
 } from "../../logic/ledger.js";
 import { suggestPattern } from "../../logic/ledgerimport.js";
-import { shopKey, byNick, usualCat } from "../../logic/bucketspend.js";
+import { shopKey, byNick, usualCat, nickMap, findItems } from "../../logic/bucketspend.js";
+import { SEARCH_MIN } from "../../logic/search.js";
 import { ledgerShopNames, whereChoices, whereMatches } from "../../logic/shops.js";
 import { LEDGER_TABS, ledgerRoute, sameSpending, lastPaidWith, payForecast, afterSpending, rebateHistory, upcomingDates } from "../../logic/ledgertabs.js";
 import { createOutbox } from "../../logic/outbox.js";
@@ -32,7 +33,7 @@ import { initPlan, planSubs, renderPlan, planState, billEntry, monthView, billsV
 // Today (decision 02, through app.js): bills due or overdue and how sure that is, the shared ticks, and opening a bill here.
 export { todayBills, billFacts, reviewBill, spendLeft, paydayFacts } from "./plan.js";
 import { bucketsOf, txnBucket, ownBucket } from "../../logic/moneyplan.js";
-import { initSpend, renderSpend, shopHtml, editCollections } from "./spend.js";
+import { initSpend, renderSpend, shopHtml, editCollections, searchEveryMonth } from "./spend.js";
 export { allSpending, loadSpending, editShop, editCollections } from "./spend.js";
 import { allSpending as allTxns, loadSpending as loadTxns, historyLoaded } from "./spend.js";
 import { initAnalytics, renderAnalytics } from "./analytics.js";
@@ -82,7 +83,7 @@ let offer = null, openRow = null;
 // The add form. catAuto: the category came from a merchant rule (it follows the shop until picked by hand).
 // bucket / bucketPicked: "Counts in", which follows the category and shop until a chip is tapped.
 const f = { who: null, type: "purchase", amount: "", raw: "", cat: "other", catAuto: true, bucket: null, bucketPicked: false, account: null, date: today(), fundGoal: "", fundAmt: "" }; // account null = the app's pick (acct()); fundGoal/fundAmt = "Pay part from savings"
-let msg = "", cardForm = false, backToAdd = false, cardMsg = "", formKey = "", extra = 0, listKey = "", accountsIn = false;
+let msg = "", cardForm = false, backToAdd = false, cardMsg = "", formKey = "", extra = 0, listKey = "", itemQ = "", accountsIn = false;
 // The Recent item being fixed in place (its own row turns into the form): { id, where, who, type, amount, raw,
 // cat, account, date, msg }. where = the Where text it opened with. While it's open the list isn't redrawn.
 let edit = null;
@@ -842,15 +843,39 @@ function withEligible(r) {
 // (which offers "always categorise"), fix it or delete it.
 function renderList() {
   const host = $("ledgerList"), page = route().page, month = page === "month", picked = page === "spending" ? spendingItems() : null;
+  if (month || (page === "spending" && !picked)) itemQ = ""; // leaving Items ends its search; Back from a page behind it keeps it
   host.hidden = !(month ? live().length || txns.length : picked);
   if (host.hidden) { listKey = ""; host.innerHTML = ""; return; } // a fix that was being typed waits in `edit`
   const same = listKey === page; listKey = page;
   // A row being fixed keeps what's typed: no redraw until it's saved or cancelled (unless it was deleted elsewhere).
   if (same && edit && $("leForm")) { if (!isKnown("txns") || txns.some((x) => x.id === edit.id)) return; edit = null; }
-  const list = [...(month ? txns : picked.items)].sort((a, b) => b.date.localeCompare(a.date) || (b.at ?? 0) - (a.at ?? 0));
+  const list = itemsOf(month, picked);
+  if (month) {
+    host.innerHTML = `<div class="lhead"><h2>Recent</h2><span class="lbtnrow"><a class="btn mini" href="#ledger/spending" data-lgall>See all</a></span></div><div id="lgOffer"></div>${list.length ? rowsHtml(list.slice(0, LATEST), true) : `<p class="note">Nothing yet. What you add shows here.</p>`}`;
+  } else {
+    // The frame (with the search box) is drawn once, so typing keeps its place; only the count and the rows redraw.
+    if (!same || !$("lgFind")) host.innerHTML = `<div class="lhead"><h2 id="lgCount" aria-live="polite"></h2><span class="lbtnrow"><button type="button" class="mini" data-lgadd>${ico("plus")} Add spending</button></span></div>
+      <input type="search" id="lgFind" class="gsearch" placeholder="Search shop, category or amount" aria-label="Search these items" aria-controls="lgRows" autocomplete="off" enterkeyhint="search" value="${esc(itemQ)}"><div id="lgOffer"></div><div id="lgRows"></div>`;
+    paintItems(list);
+  }
+  paintOffer("lgOffer");
+}
+const itemsOf = (month, picked) => [...(month ? txns : picked.items)].sort((a, b) => b.date.localeCompare(a.date) || (b.at ?? 0) - (a.at ?? 0));
+function paintItems(list) {
+  const q = itemQ.trim(), { hits, close } = findItems(list, q, { nicks: nickMap(shopNames), people: Object.fromEntries(people().map((p) => [p.id, p.name])), cards: Object.fromEntries(accounts.map((a) => [a.id, a.name])) });
+  const found = new Set(hits), shown = PAGE + extra;
+  // An open row (or one being fixed) stays even when the search or its new category no longer fits it.
+  const matching = q ? list.filter((t) => found.has(t) || t.id === openRow) : list;
+  const rows = matching.filter((t, i) => i < shown || t.id === openRow);
+  $("lgFind").hidden = list.length < SEARCH_MIN && !itemQ;
+  $("lgCount").textContent = q ? `${hits.length} of ${list.length} ${list.length === 1 ? "item" : "items"}` : list.length === 1 ? "1 item" : `${list.length} items`;
+  $("lgRows").innerHTML = `${q && !hits.length ? `<p class="note">Nothing here matches "${esc(q)}".</p>${close.length ? `<div class="chips"><span class="note">Did you mean</span>${close.map((n) => `<button type="button" class="chip" data-lgmean="${esc(n)}">${esc(n)}</button>`).join("")}</div>` : ""}` : ""}
+    ${rows.length ? rowsHtml(rows, false) : q ? "" : `<p class="note">Nothing logged here.</p>`}
+    ${matching.length > shown ? `<button type="button" class="mini" id="lgMore">Show more</button>` : ""}${q ? `<button type="button" class="mini" id="lgEvery">Search every month</button>` : ""}`;
+}
+function rowsHtml(list, month) {
   const names = Object.fromEntries(accounts.map((a) => [a.id, a.name])), shopDocs = Object.fromEntries(shopNames.filter((x) => x.key).map((x) => [x.key, x]));
-  const shown = month ? LATEST : PAGE + extra;
-  host.innerHTML = `<div class="lhead"><h2>${month ? "Recent" : list.length === 1 ? "1 item" : `${list.length} items`}</h2>${month ? `<span class="lbtnrow"><a class="btn mini" href="#ledger/spending" data-lgall>See all</a></span>` : `<span class="lbtnrow"><button type="button" class="mini" data-lgadd>${ico("plus")} Add spending</button></span>`}</div><div id="lgOffer"></div>${list.length ? `<div class="llist">${list.slice(0, shown).map((t) => {
+  return `<div class="llist">${list.map((t) => {
     const c = cat(t.cat), credit = t.amountSen < 0, open = openRow === t.id, name = t.merchant || t.raw || c.name;
     if (open && edit?.id === t.id) return `<div class="lrow open editing" data-row="${t.id}">${editForm(t)}</div>`;
     const glow = flashed?.id === t.id && Date.now() - flashed.at < FLASH_MS;
@@ -868,9 +893,7 @@ function renderList() {
           ${t.type === "purchase" && t.amountSen > 0 ? `<button type="button" class="mini" data-ltax="${t.id}">For tax</button>` : ""}<button type="button" class="mini" data-ldel="${t.id}">Delete</button></div>
       </div>` : ""}
     </div>`;
-  }).join("")}</div>${!month && list.length > shown ? `<button type="button" class="mini" id="lgMore">Show more</button>` : ""}`
-    : `<p class="note">${month ? "Nothing yet. What you add shows here." : "Nothing logged here."}</p>`}`;
-  paintOffer("lgOffer");
+  }).join("")}</div>`;
 }
 
 // What makes an item count differently: part paid from savings, explaining an adjustment, funding a wallet, a transfer's side.
@@ -1134,6 +1157,7 @@ function wireRest() {
   });
   // The in-row fix form: every field goes straight into `edit`.
   const list = $("ledgerList");
+  const repaintItems = () => { const picked = spendingItems(); if (picked) paintItems(itemsOf(false, picked)); };
   const readEdit = (el) => {
     if (!edit) return;
     if (el.id === "leAmt") edit.amount = el.value;
@@ -1143,9 +1167,13 @@ function wireRest() {
     if (el.id === "leCat") { edit.cat = el.value; paintBucket(); }
     if (el.name === "leWho") edit.who = el.value;
   };
-  list.addEventListener("input", (ev) => readEdit(ev.target));
+  list.addEventListener("input", (ev) => {
+    if (ev.target.id !== "lgFind") return readEdit(ev.target);
+    itemQ = ev.target.value; extra = 0; if (!edit) openRow = null;
+    repaintItems();
+  });
   list.addEventListener("submit", (ev) => { ev.preventDefault(); saveEdit(); });
-  list.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && edit) cancelEdit(); });
+  list.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && edit && ev.target.id !== "lgFind") cancelEdit(); });
   list.addEventListener("change", async (ev) => {
     readEdit(ev.target);
     const id = ev.target.dataset.lcat; if (!id) return;
@@ -1173,6 +1201,8 @@ function wireRest() {
     if (b.dataset.lcollect) return editCollections(b.dataset.lcollect);
     if (b.dataset.ltax) { const t = txns.find((x) => x.id === b.dataset.ltax); if (t && own(t)) openTaxFor(t); }
     if (b.dataset.lopen) { edit = null; openRow = openRow === b.dataset.lopen ? null : b.dataset.lopen; renderList(); }
+    if (b.dataset.lgmean) { itemQ = $("lgFind").value = b.dataset.lgmean; repaintItems(); $("lgFind").focus({ preventScroll: true }); }
+    if (b.id === "lgEvery") return searchEveryMonth(itemQ.trim(), spendWho());
     if (b.id === "lgMore") { extra += PAGE; renderList(); }
     if (b.dataset.ldel) removeTxn(b.dataset.ldel);
     if (b.dataset.ledit) startEdit(b.dataset.ledit);

@@ -1556,6 +1556,8 @@ button.mini.primary, a.btn.mini.primary { color: var(--on-accent); font-weight: 
 .lamt { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap }
 .lamt.cr { color: var(--good) }
 .lrecent > .mini { justify-self: start }
+#lgRows { display: grid; gap: 14px; justify-items: start }
+#lgRows > .llist { width: 100% }
 .lcats { display: grid; gap: 6px }
 .lcat { display: grid; grid-template-columns: minmax(0, 9em) minmax(0, 1fr) auto; gap: 8px; align-items: center; font-size: 14px; font-variant-numeric: tabular-nums }
 .lcat span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }

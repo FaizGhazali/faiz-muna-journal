@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DEFAULT_BUCKETS, txnBucket, spentByBucket, catBucket, shopBucketsWith } from "../public/logic/moneyplan.js";
-import { collectionNames, collectionItems, collectionGroups, ALL, bucketItems, byMonth, byShop, byCat, totals, shopTrack, monthsWith, matches, shopKey, usualCat, byNick, nickMap, cleanNick } from "../public/logic/bucketspend.js";
+import { collectionNames, collectionItems, collectionGroups, ALL, bucketItems, byMonth, byShop, byCat, totals, shopTrack, monthsWith, matches, shopKey, usualCat, byNick, nickMap, cleanNick, findItems } from "../public/logic/bucketspend.js";
 
 const PLAN = { incomeSen: 400000, payDay: 1, buckets: DEFAULT_BUCKETS }; // calendar months; pay months are tested below
 const T = (date, cat, sen, merchant, extra = {}) => ({ date, cat, amountSen: sen, merchant, type: sen < 0 ? "refund" : "purchase", spentBy: "p1", ...extra });
@@ -131,4 +131,17 @@ test("overlapping collections count a payment once per group and once overall", 
   ], { month: "2026-12", person: "p1" });
   assert.deepEqual(collectionGroups(items).map(g => [g.key, g.sen]), [["running", 6000], ["pregnancy", 5500]]);
   assert.equal(totals(items, "2026-12").sen, 5500);
+});
+
+test("findItems: any words a row shows, in any order, list order kept, Did you mean when nothing hits", () => {
+  const names = { people: { p1: "Amir", p2: "Lina" }, cards: { c1: "Fuel card" } }, find = (q) => findItems(TX, q, names);
+  assert.deepEqual(find("").hits, TX);
+  assert.deepEqual(find("lina groceries").hits, [TX[1]]);
+  assert.deepEqual(find("25.00").hits, [TX[2]]);
+  assert.deepEqual(find("RM25").hits, [TX[2]]);
+  assert.deepEqual(find("econsave nov").hits, [TX[0], TX[1], TX[7]]);
+  assert.deepEqual(findItems([{ ...TX[2], account: "c1" }, TX[0]], "fuel card", names).hits.length, 1);
+  assert.deepEqual(findItems(TX, "bawah", { nicks: { ECONSAVE: "Kedai bawah" } }).hits.length, 4);
+  assert.deepEqual(find("kopitaim"), { hits: [], close: ["Kopitiam"] });
+  assert.ok(matches(TX[2], "25.00"));
 });
