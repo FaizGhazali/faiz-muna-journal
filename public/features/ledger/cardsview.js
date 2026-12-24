@@ -5,7 +5,8 @@
 // The rules for what's picked and what the hero says are pure in logic/cardview.js.
 import { esc } from "../../core/util.js";
 import { ico } from "../../core/icons.js";
-import { rm, shortDate, computeRebate, tierLabel } from "../../logic/ledger.js";
+import { rm, shortDate, computeRebate, tierLabel, countsForRebate, catName } from "../../logic/ledger.js";
+import { monthName } from "../../logic/moneyplan.js";
 import { tierMarks } from "../../logic/cardview.js";
 import { statementLines, lastImportDate, ESTIMATE_NOTE } from "./accounts.js";
 import { cashbackProgress, cashbackDetails } from "./cashback.js";
@@ -82,7 +83,7 @@ function datesHtml(rows) {
     }).join("")}</ul>` : `<p class="note">No dates coming up.</p>`}</section>`;
 }
 
-/** The picked card. c = { a, sub, debt, state, mainName, v (cycleView), lastLine, history, topUp, eligible, groupName, open } */
+/** The picked card. c = { a, sub, debt, state, mainName, v (cycleView), lastLine, history, topUp, eligible, groupName, shopName (a txn's shop as safe HTML, by the name shown first), open } */
 export function detailHtml(c) {
   const { a, v } = c;
   return `<article class="lcv-detail" aria-labelledby="lcvName" data-card="card:${esc(a.id)}">
@@ -135,7 +136,7 @@ function heroHtml({ a, sub, debt, state: s, mainName, lastLine, open }) {
   </div>`;
 }
 
-const cycleLine = (v) => `${shortDate(v.cycle.start)} – ${shortDate(v.cycle.statement)} · Due ${shortDate(v.cycle.due)}`;
+const cycleLine = (v, past = false) => `${shortDate(v.cycle.start)} – ${shortDate(v.cycle.statement)}${past ? "" : ` · Due ${shortDate(v.cycle.due)}`}`;
 
 function nextHtml({ a, v, history }) {
   return `<section class="panel lcv-panel" aria-labelledby="lcvNext">
@@ -148,12 +149,23 @@ function nextHtml({ a, v, history }) {
   </section>`;
 }
 
-function rewardsHtml({ a, v, history, topUp, eligible, groupName, open }) {
+function rewardsHtml({ a, reward: v, statements, status, history, topUp, eligible, groupName, shopName, open }) {
+  const past = v.cycle.statement !== statements[0];
+  const picker = `<div class="lcv-cycle"><select id="lcvCycle" aria-label="Cashback statement month">
+    ${statements.map((d, i) => `<option value="${i ? esc(d) : ""}"${d === v.cycle.statement ? " selected" : ""}>${i ? "" : "Now · "}${monthName(d.slice(0, 7))}</option>`).join("")}
+    </select><span class="note">${cycleLine(v, past)}</span></div>`;
+  if (past && (!v.program || !v.txns.length)) return `<section class="panel lcv-panel" aria-labelledby="lcvReward">
+    <h2 id="lcvReward">Cashback progress</h2>${picker}
+    <p class="note">${v.program ? "No transactions recorded for this cycle." : "No cashback rules for this cycle."}</p>
+    ${status ? `<p class="lcv-gap">${esc(status)}</p>` : ""}${history}</section>`;
   const p = v.program, r = v.rebate, basis = p.qualifier === "statement_balance" ? "Statement balance" : "Cycle spending";
   const marks = tierMarks(p, r.qualifierSen);
   // At a tier that pays nothing, each group shows what the first paying tier would give, labelled so: never as earned.
-  const preview = !p.tiers[r.tier].rates.length && v.next && p.qualifier === "statement_balance";
-  const gs = eligible(preview ? computeRebate(p, { txns: v.txns, balanceSen: p.tiers[v.next.tier].minSen }) : r);
+  const belowTier = !p.tiers[r.tier].rates.length && v.next && p.qualifier === "statement_balance";
+  const preview = !past && belowTier;
+  const gs = eligible(belowTier ? computeRebate(p, { txns: v.txns, balanceSen: p.tiers[v.next.tier].minSen }) : r);
+  // Keep the category breakdown for closed zero-tier months without showing hypothetical rewards.
+  if (past && belowTier) gs.groups = gs.groups.map(g => ({ ...g, cappedSen: 0, finalSen: 0, capUse: 0 }));
   const howOpen = open.has(`how:${a.id}`);
   const track = marks ? `<div class="lcv-track" role="img" aria-label="${basis} ${rm(r.qualifierSen)}. Tiers start at ${marks.marks.map((m) => `${rm(m.minSen, { whole: true })} (${m.label})`).join(" and ")}.">
       <div class="lcv-rail"><i style="width:${marks.fill}%"></i>${marks.marks.map((m) => `<em class="${m.reached ? "on" : ""}" style="left:${m.at}%"></em>`).join("")}</div>
@@ -161,27 +173,49 @@ function rewardsHtml({ a, v, history, topUp, eligible, groupName, open }) {
     </div>` : "";
   return `<section class="panel lcv-panel" aria-labelledby="lcvReward">
     <div class="lcv-ptop"><h2 id="lcvReward">Cashback progress</h2><span class="lcv-chip">${esc(r.tierLabel)} tier</span></div>
-    <p class="note">${cycleLine(v)}</p>
+    ${picker}
     <div class="lcv-metrics">
       <div><small>${v.balanceSen < 0 ? "In credit" : "Cycle balance"}</small><b>${money(Math.abs(v.balanceSen))}</b></div>
-      <div><small>Est. cashback</small><b>${money(r.totalSen)}</b></div>
+      <div><small>${past && !v.estimated ? "Calculated cashback" : "Est. cashback"}</small><b>${money(r.totalSen)}</b></div>
     </div>
     ${track}
+    ${past ? `<p class="lcv-gap">${v.estimated ? "Estimated from recorded transactions" : "Calculated from statement activity"}${status ? " · " + esc(status) : ""}</p>` : `
     <p class="lcv-gap"><b>${esc(cashbackProgress(v))}</b>${preview && v.txns.some((t) => t.type === "payment" && t.date <= v.cycle.statement) ? ` Paying before ${shortDate(v.cycle.statement)} lowers the statement balance.` : ""}</p>
+    `}
     <ul class="lcv-groups">${gs.groups.map((g) => {
       const full = g.capSen != null && g.cappedSen >= g.capSen;
+      const items = v.txns.filter(t => g.cats.includes(t.cat) && countsForRebate(p, t))
+        .sort((x, y) => y.date.localeCompare(x.date));
+      const net = items.reduce((sum, t) => sum + t.amountSen, 0);
       return `<li class="lcv-group">
+        <button type="button" class="lcv-spend-open" aria-haspopup="dialog">
         <span class="lcv-gic${g.id === "petronas" ? "" : " alt"}" aria-hidden="true">${ico(g.id === "petronas" ? "fuel" : "bag")}</span>
-        <span class="lcv-gname"><b>${esc(groupName(g))}</b><small>${money(g.eligible)} spent</small></span>
+        <span class="lcv-gname"><b>${esc(groupName(g))} ${ico("down")}</b><small>${money(g.eligible)} spent</small></span>
         <span class="lcv-gamt"><b>${preview ? `<small>at ${esc(v.next.label)}:</small> ` : ""}${money(g.finalSen)}</b><small>${g.capSen != null ? `${full ? "Cap reached · " : ""}${rm(g.cappedSen)} of ${rm(g.capSen, { whole: true })} cap` : "No cap"}</small></span>
         ${g.capSen != null ? `<span class="lcv-cap" aria-hidden="true"><i style="width:${Math.round(Math.min(1, g.capUse ?? 0) * 100)}%"></i></span>` : ""}
-        ${g.id === "petronas" ? topUp(v) : ""}
+        </button>
+        <dialog class="gsheet lcv-popup" aria-label="${esc(groupName(g))} transactions">
+          <div class="gsin">
+            <div class="lcv-popup-head">
+              <div><h2>${esc(groupName(g))}</h2><small>${money(g.eligible)} spent · ${shortDate(v.cycle.start)} – ${shortDate(v.cycle.statement)}</small></div>
+              <form method="dialog"><button class="mini" type="submit" autofocus>Close</button></form>
+            </div>
+            <div class="lcv-popup-body">
+        ${items.length ? `<ul class="lcv-spend">${items.map(t => `<li>
+          <span>${shopName(t)}<small>${shortDate(t.date)} · ${esc(catName(t.cat))}${t.type === "refund" ? " · Refund" : ""}</small></span>
+          <b>${money(t.amountSen)}</b></li>`).join("")}</ul>
+          ${net < g.eligible ? '<p class="note">Refunds can only reduce spending to zero within each category.</p>' : ""}`
+          : '<p class="note">No eligible transactions this cycle.</p>'}
+            </div>
+          </div>
+        </dialog>
+        ${!past && g.id === "petronas" ? topUp(v) : ""}
       </li>`;
     }).join("")}</ul>
-    ${p.qualifier === "statement_balance" && r.tier > 0 && v.daysLeft >= 0 ? `<p class="note">Payment limit to keep this tier before ${shortDate(v.cycle.statement)}: <b>${money(v.safeSen)}</b>. Always meet the bank's statement due date.</p>` : ""}
-    ${v.risky.length ? `<p class="note">${ico("alert")} ${v.risky.length} ${v.risky.length === 1 ? "swipe" : "swipes"} near the cut-off may post in the next cycle.</p>` : ""}
+    ${!past && p.qualifier === "statement_balance" && r.tier > 0 && v.daysLeft >= 0 ? `<p class="note">Payment limit to keep this tier before ${shortDate(v.cycle.statement)}: <b>${money(v.safeSen)}</b>. Always meet the bank's statement due date.</p>` : ""}
+    ${!past && v.risky.length ? `<p class="note">${ico("alert")} ${v.risky.length} ${v.risky.length === 1 ? "swipe" : "swipes"} near the cut-off may post in the next cycle.</p>` : ""}
     <details class="lcv-more" data-lkeep="how:${esc(a.id)}"${howOpen ? " open" : ""}><summary>How cashback works ${ico("down")}</summary>
-      <p class="note">${basis === "Statement balance" ? "The rate depends on the statement balance." : "The rate depends on what you spend in the cycle."} This cycle assumes the previous statement is settled after credits. Next payment due ${shortDate(v.cycle.due)}.</p>
+      <p class="note">${basis === "Statement balance" ? "The rate depends on the statement balance." : "The rate depends on what you spend in the cycle."}${past ? "" : ` This cycle assumes the previous statement is settled after credits. Next payment due ${shortDate(v.cycle.due)}.`}</p>
       <ul class="lcv-tiers">${p.tiers.map((t, i) => `<li><span>${t.minSen ? `From ${rm(t.minSen, { whole: true })}` : p.tiers[i + 1] ? `Below ${rm(p.tiers[i + 1].minSen, { whole: true })}` : "Any amount"}</span><b>${esc(tierLabel(t))}</b></li>`).join("")}</ul>
       ${gs.groups.length ? `<p class="note">${gs.groups.map((g) => `${esc(groupName(g))}${g.capSen != null ? `: ${rm(g.capSen, { whole: true })} cap` : ""}`).join(" · ")}.</p>` : ""}
       ${p.needsMinPay ? `<p class="note">The bank pays the cashback on the next statement, if at least the minimum is paid on time.</p>` : ""}

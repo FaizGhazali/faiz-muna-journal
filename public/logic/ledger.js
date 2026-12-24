@@ -348,12 +348,15 @@ function rebateExclusion(program, t) {
   return (program.exclusions ?? []).find(x => x.cat ? x.cat === t.cat : ruleMatches(x, t.raw));
 }
 
+export function countsForRebate(program, t) {
+  return (t.type === "purchase" || t.type === "refund") && !rebateExclusion(program, t);
+}
+
 // Spend that counts toward the rebate, per category: purchases less refunds, minus exclusions.
 export function eligibleByCat(program, txns) {
   const out = {};
   for (const t of txns) {
-    if (t.type !== "purchase" && t.type !== "refund") continue;
-    if (rebateExclusion(program, t)) continue;
+    if (!countsForRebate(program, t)) continue;
     out[t.cat] = (out[t.cat] ?? 0) + t.amountSen;
   }
   return out;
@@ -394,11 +397,17 @@ export function computeRebate(program, { txns, balanceSen }) {
 
 // Recalculate a statement with the same inputs as Cards, using the bank's closing
 // balance when available. A tick means eligible spend, before rounding and caps.
-export function reviewStatement(account, data, statement) {
+export function statementView(account, data, statement) {
   const view = cycleView(account, { ...data, day: statement });
   const { cycle, program, txns } = view;
   const actual = data.cycles?.[cycle.id]?.balanceSen;
   const result = program && actual != null ? computeRebate(program, { txns, balanceSen: actual }) : view.rebate;
+  return { ...view, balanceSen: actual ?? view.balanceSen, rebate: result, estimated: actual == null,
+    daysLeft: daysBetween(data.day ?? statement, statement), next: program ? toNextTier(program, result.qualifierSen) : null };
+}
+
+export function reviewStatement(account, data, statement) {
+  const { cycle, program, txns, rebate: result, estimated } = statementView(account, data, statement);
   const rows = txns.map(t => {
     if (!["purchase", "refund"].includes(t.type)) return { t, status: "other" };
     if (!program) return { t, status: "unknown" };
@@ -409,7 +418,7 @@ export function reviewStatement(account, data, statement) {
     const rated = program.tiers.some(tier => tier.rates.some(r => r.cat === t.cat && r.bps > 0));
     return { t, status: rated ? "tier" : "category" };
   }).sort((a, b) => cycleDate(account, b.t).localeCompare(cycleDate(account, a.t)));
-  return { cycle, program, result, rows, estimated: actual == null };
+  return { cycle, program, result, rows, estimated };
 }
 
 // Setel's card top-up fee when no top-up has been imported yet: 1% (the fee line on the statement).

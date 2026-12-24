@@ -12,7 +12,7 @@ import { failText } from "../../core/outcome.js";
 import { backAction } from "../../core/returnto.js";
 import { viewNow } from "../../core/journal.js";
 import {
-  SYSTEM_CATEGORIES, PRESETS, toSen, rm, shortDate, norm, categorise, lastStatement, cycleView, computeRebate,
+  SYSTEM_CATEGORIES, PRESETS, toSen, rm, shortDate, norm, categorise, lastStatement, cycleView, cycleOf, cycleForTxn, prevStatement, statementView, computeRebate,
   manualTxn, payWarning, warningText, tierLabel, ruleMatches, topUpToCap, setelFeeBps, SETEL_FEE_BPS,
 } from "../../logic/ledger.js";
 import { suggestPattern } from "../../logic/ledgerimport.js";
@@ -218,6 +218,7 @@ function uploadCard(id) {
 }
 function paintTabs() {
   const on = viewNow() === "ledger", { tab, page } = route();
+  if (!on || page !== "cards") document.querySelector(".lcv-popup[open]")?.close();
   if (importing() && (!on || page !== "cards")) stopImport(); // the import's dialog never stays over another page
   $("ledgerTabs").hidden = !on;
   $("ledgerTabs").querySelectorAll("a").forEach((a) => (a.dataset.ltab === tab ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
@@ -273,6 +274,7 @@ async function olderTxns(from) {
   return s.docs.map((d) => ({ id: d.id, ...d.data() })).filter((t) => t.date < until && Number.isInteger(t.amountSen));
 }
 export function stopLedger() {
+  cashbackDate = "";
   stopImport(); stopTaxCases(); stopPapers();
   unsubs.forEach((u) => u()); unsubs = []; beginReads(); stopPlanReads(); Money.stopMoney();
   txns = []; credits = []; incomes = []; taxRecords = []; cycles = {}; rebates = {}; sending = new Set(); accountsIn = false;
@@ -743,13 +745,15 @@ const groupName = (g) => GROUP_NAMES[g.id] ?? g.cats.map((c) => cat(c).name).joi
 
 // One card at a time (cards-revamp handoff): the wallet picks (renderCardsSide), this draws the picked card. The pick is
 // by account id: a link to #ledger/cards/<id> wins, then the one already picked, then the earliest unpaid due date.
-let selCard = "", cardsMenu = false;
+let cashbackDate = "", selCard = "", cardsMenu = false;
 const keptOpen = new Set(); // the breakdown / "How cashback works" left open, by "bd:<id>" / "how:<id>", through redraws
 const linkedCard = () => decodeURIComponent((location.hash.split("?")[0].split("/")[1] === "cards" && location.hash.split("?")[0].split("/")[2]) || "");
 const subOf = (a) => [a.last4 ? `··${a.last4}` : "", a.owner === "both" || !a.owner ? "Shared" : personName(a.owner)].filter(Boolean).join(" · ");
 function cardList(cards, day) {
   const data = Money.moneyData(), debts = cards.map((a) => ({ a, debt: cardDebt(a, data) }));
+  const previousCard = selCard;
   selCard = pickCard(debts.map(({ a, debt }) => ({ id: a.id, debt })), day, { wanted: linkedCard(), keep: selCard });
+  if (previousCard !== selCard) cashbackDate = "";
   return debts.map(({ a, debt }) => ({ a, debt, state: heroState(debt, day), sub: subOf(a), mainName: debt.shares ? accounts.find((x) => x.id === debt.shares)?.name ?? "" : "" }));
 }
 // Redraw only what changed, keeping the picker's sideways scroll and the focused button (a live update from the other
@@ -784,12 +788,24 @@ function renderCards() {
   const last = Object.values(cycles).filter((x) => x.account === a.id && x.status === "closed").sort((x, y) => y.statement.localeCompare(x.statement))[0];
   const lastReb = last && rebates[last.id];
   const lastLine = last?.statement === v.last.statement ? `<p class="note">Last statement ${shortDate(last.statement)}: <b>${last.balanceSen == null ? "–" : rm(last.balanceSen)}</b>${lastReb ? ` · cashback <b>${rm(lastReb.totalSen)}</b> (${esc(lastReb.tierLabel)} tier)` : ""} ✓</p>` : "";
-  paintCards(host, detailHtml({ ...c, v, lastLine, history: historyHtml(a), topUp: topUpHtml, eligible: withEligible, groupName, open: keptOpen }));
+  const history = rebateHistory(a, rebateFacts());
+  const rows = history.filter(r => r.expectedSen != null || r.creditedSen);
+  const dates = new Set([v.cycle.statement, prevStatement(a, v.cycle.statement)]);
+  for (const row of history) dates.add(row.statement);
+  for (const t of txns) if (t.account === a.id) dates.add(cycleForTxn(a, t).statement);
+  const statements = [...dates].filter(d => d <= v.cycle.statement && cycleOf(a, d).statement === d).sort().reverse();
+  const past = cashbackDate && cashbackDate !== v.cycle.statement && statements.includes(cashbackDate);
+  const reward = past ? statementView(a, { programs, cycles, txns: allTxns(), day }, cashbackDate) : v;
+  const credit = past && rows.find(r => r.statement === cashbackDate);
+  const status = credit ? [credit.creditedSen ? rm(credit.creditedSen) : "", rebateWord(credit)].filter(Boolean).join(" · ") : "";
+  const shopDocs = Object.fromEntries(shopNames.filter((x) => x.key).map((x) => [x.key, x]));
+  paintCards(host, detailHtml({ ...c, v, reward, statements, status, lastLine, history: historyHtml(a, rows), topUp: topUpHtml, eligible: withEligible, groupName, shopName: (t) => shopHtml(shopDocs[shopKey(t)], t.merchant || t.raw || cat(t.cat).name), open: keptOpen }));
 }
 // Pick a card: the address names it (replaceState, so Back still leaves Cards), and the picked button stays in view.
 function selectCard(id, from) {
   if (!accounts.some((a) => a.id === id)) return;
   const was = selCard; selCard = id;
+  if (was !== id) cashbackDate = "";
   const menu = from?.closest(".lcv-menu");
   if (menu) cardsMenu = false;
   if (was !== id) history.replaceState(history.state, "", `#ledger/cards/${encodeURIComponent(id)}`);
@@ -815,8 +831,7 @@ function noCardsHtml() {
 }
 // Every closed statement: the rebate it earned and whether the bank really paid it.
 const openHistory = new Set();
-function historyHtml(a) {
-  const rows = rebateHistory(a, rebateFacts()).filter((r) => r.expectedSen != null || r.creditedSen);
+function historyHtml(a, rows) {
   if (!rows.length) return "";
   const ok = (r) => ["credited", "more"].includes(r.status);
   return `<details class="lhist" data-lhist="${a.id}"${openHistory.has(a.id) ? " open" : ""}><summary><span>Cashback history</span><span class="note">${rows.length} ${rows.length === 1 ? "statement" : "statements"}</span></summary>
@@ -1139,6 +1154,33 @@ function openCardForm() {
   setTimeout(() => { $("ledgerAdd").scrollIntoView({ block: "nearest" }); $("lcName")?.focus({ preventScroll: true }); }, 80);
 }
 function wireRest() {
+  $("ledgerCards").addEventListener("click", (ev) => {
+    const trigger = ev.target.closest(".lcv-spend-open");
+    if (trigger) {
+      const popup = trigger.closest(".lcv-group").querySelector(".lcv-popup");
+      popup.showModal();
+      popup.querySelector(".lcv-popup-body").scrollTop = 0;
+    }
+    if (ev.target.matches(".lcv-popup")) ev.target.close();
+  });
+  $("ledgerCards").addEventListener("change", async (ev) => {
+    if (ev.target.id !== "lcvCycle") return;
+    const date = ev.target.value, card = live().find(a => a.id === selCard);
+    if (!card) return;
+    if (date && cycleOf(card, date).start < loadedFrom && !historyLoaded()) {
+      ev.target.disabled = true;
+      await loadTxns();
+      if (!ev.target.isConnected || card.id !== selCard) return;
+      ev.target.disabled = false;
+      if (!historyLoaded()) {
+        ev.target.value = cashbackDate;
+        toast("Couldn't load older transactions. Try again online.", { kind: "error" });
+        return;
+      }
+    }
+    cashbackDate = date;
+    renderCards();
+  });
   $("ledgerCards").addEventListener("toggle", (ev) => {
     const id = ev.target.dataset.lhist, keep = ev.target.dataset.lkeep;
     if (id) openHistory[ev.target.open ? "add" : "delete"](id);

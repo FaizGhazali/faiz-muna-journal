@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { CIMB_PETRONAS, reviewStatement, cycleView } from "../public/logic/ledger.js";
+import { CIMB_PETRONAS, reviewStatement, statementView, cycleView } from "../public/logic/ledger.js";
 import { cardReviewHtml, selectedTotal } from "../public/features/ledger/cardreview.js";
 
 const card = { id: "cimb", statementDay: 20, dueDay: 10, cycleBasis: "posted" };
@@ -76,4 +76,20 @@ test("PB transactions remain visible without rules and never get another card's 
   assert.match(html, /PB purchase/);
   assert.match(html, /Eligibility unknown/);
   assert.doesNotMatch(html, /✓ Eligible|MARKET|Calculated cashback/);
+});
+
+test("cashback month uses the closing balance and keeps January's current cycle separate", () => {
+  const current = cycleView(card, data);
+  const past = statementView(card, data, statement);
+  assert.equal(current.cycle.statement, "2027-01-20");
+  assert.equal(past.cycle.start, "2026-11-21");
+  assert.equal(past.daysLeft, -3);
+  assert.equal(past.balanceSen, 340813);
+  assert.equal(past.rebate.totalSen, 6700);
+  assert.equal(past.next, null);
+  assert.equal(past.txns.some(t => t.type === "rebate_credit"), false);
+  assert.equal(current.txns.length, 2);
+  const estimated = statementView(card, { ...data, cycles: {} }, statement);
+  assert.equal(estimated.estimated, true);
+  assert.equal(estimated.balanceSen, cycleView(card, { ...data, day: statement, cycles: {} }).balanceSen);
 });
