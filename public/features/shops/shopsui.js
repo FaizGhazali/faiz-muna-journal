@@ -9,7 +9,8 @@ import { $, esc, today } from "../../core/util.js";
 import { ico } from "../../core/icons.js";
 import { rm, shortDate } from "../../logic/ledger.js";
 import { payOf, monthOf, monthName, payLabel } from "../../logic/moneyplan.js";
-import { shopTrack } from "../../logic/bucketspend.js";
+import { canEdit } from "../../core/owner.js";
+import { collectionNames, shopTrack } from "../../logic/bucketspend.js";
 import { findByName } from "../../logic/search.js";
 import { unitLabel } from "../../logic/stocky.js";
 import { VEHICLES } from "../../logic/fuel.js";
@@ -40,8 +41,11 @@ export function initShops(hooks) {
     if (a === "more") { v.shown += LIST_SHOWN; paintBody(); }
     if (a === "filter") { v.filter = b.dataset.k; v.items = ITEMS_SHOWN; paint(); }
     if (a === "moreitems") { v.items += ITEMS_SHOWN * 3; paint(); }
-    if (a === "who") { v.who = b.dataset.k; paint(); }
+    if (a === "who") { v.visits = 3; v.who = b.dataset.k; paint(); }
     if (a === "item") h.openPrices(b.dataset.id);
+    if (a === "collect") h.editCollections(b.dataset.id, refreshShops);
+    if (a === "visits") { v.visits += VISITS_SHOWN; paint(); }
+    if (a === "collections") close();
     if (a === "edit") h.editShop(b.dataset.key);
     if (a === "pricebook") { const n = b.dataset.name; close(); h.priceBook(n); }
     if (a === "fuel") close();
@@ -58,7 +62,7 @@ export function openShops() {
 }
 // One shop by its id (a Ledger shop's key, or "s:<name>" for a Stocky-only one). "← All shops" goes to the list.
 export function openStore(id) {
-  v.view = "store"; v.id = id; v.filter = "all"; v.items = ITEMS_SHOWN;
+  v.view = "store"; v.visits = 3; v.id = id; v.filter = "all"; v.items = ITEMS_SHOWN;
   show();
   $("shopSheet").scrollTop = 0;
 }
@@ -164,10 +168,11 @@ function storeHtml(s, d) {
     ${sub ? `<p class="note">${esc(sub)}</p>` : ""}
     ${s.key && h.people().length > 1 ? `<div class="chips" role="group" aria-label="Whose spending">${[["", "Both"], ...h.people().map((p) => [p.id, p.name])].map(([k, n]) => `<button type="button" class="chip" data-sh="who" data-k="${esc(k)}" aria-pressed="${k === v.who}">${esc(n)}</button>`).join("")}</div>` : ""}
     <div class="sh-tiles">${tiles.map(([k, n]) => `<div class="sh-tile"><small>${k}</small><b>${esc(String(n))}</b></div>`).join("")}</div>
+    ${track?.items.length ? visitsHtml(s, track, d) : ""}
     ${saved ? `<p class="sh-tip"><b>${saved.items === 1 ? "1 thing is" : `${saved.items} things are`} cheaper elsewhere.</b> Buying ${saved.items === 1 ? "it" : "them"} at the cheapest shop would have saved about ${money(saved.rm)} in the last 30 days.</p>` : ""}
     ${fuel ? fuelHtml(s, fuel, d) : itemsHtml(s, items)}
     ${track ? moneyHtml(s, track, d) : ""}
-    ${visitsHtml(s, track, d)}
+    ${!track?.items.length ? visitsHtml(s, track, d) : ""}
   </div>`;
 }
 
@@ -218,9 +223,18 @@ function moneyHtml(s, t, d) {
 
 function visitsHtml(s, t, d) {
   const names = Object.fromEntries(h.people().map((p) => [p.id, p.name]));
-  if (t?.items.length) return `<details class="sh-fold"><summary><b>Every visit</b><small>${t.items.length}</small></summary>
-    <div class="sh-visits">${t.items.slice(0, VISITS_SHOWN * 4).map((x) => `<div><span>${esc(shortDate(x.date))} ${esc(x.date.slice(0, 4))}${names[x.spentBy] ? ` · ${esc(names[x.spentBy])}` : ""}${x.place && x.place !== s.label.main ? ` · ${esc(x.place)}` : ""}${x.litres ? ` · ${x.litres.toFixed(1)} L` : ""}</span><b>${rm(x.amountSen)}</b></div>`).join("")}</div>
-    ${t.items.length > VISITS_SHOWN * 4 ? `<p class="note">The ${VISITS_SHOWN * 4} latest.</p>` : ""}</details>`;
+  if (t?.items.length) return `<section class="sh-payments">
+    <div class="sh-top"><b>Visits · ${t.items.length}</b><a href="#ledger/spend/collections" data-sh="collections">View collections →</a></div>
+    ${t.items.slice(0, v.visits).map(x => {
+      const labels = collectionNames(x.collections);
+      return `<div class="sh-payment">
+        <div><span>${esc(shortDate(x.date))} ${esc(x.date.slice(0, 4))}${names[x.spentBy] ? ` · ${esc(names[x.spentBy])}` : ""}${x.place && x.place !== s.label.main ? ` · ${esc(x.place)}` : ""}${x.litres ? ` · ${x.litres.toFixed(1)} L` : ""}</span><b>${rm(x.amountSen)}</b></div>
+        ${labels.length ? `<small>${esc(labels.join(" · "))}</small>` : ""}
+        ${!x.spentBy || canEdit(x.spentBy) ? `<button type="button" class="mini" data-sh="collect" data-id="${esc(x.id)}">${labels.length ? "Edit collections" : "+ Add to collections"}</button>` : ""}
+      </div>`;
+    }).join("")}
+    ${t.items.length > v.visits ? `<button type="button" class="mini" data-sh="visits">More visits (${t.items.length - v.visits} left)</button>` : ""}
+  </section>`;
   const days = stockyDays(s, d.st.buys);
   if (!days.length) return "";
   const item = Object.fromEntries(d.st.pantry.map((p) => [p.id, p.name]));

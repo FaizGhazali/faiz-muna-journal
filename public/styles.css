@@ -4990,3 +4990,122 @@ button.tx-row:hover { background: var(--accent-soft) }
 .lc-options input[type=checkbox] { width: 20px; height: 20px; flex: none }
 .lc-groups .chip, .lc-edit { max-width: 100%; white-space: normal; overflow-wrap: anywhere }
 .lc-edit { margin-bottom: 8px }
+
+/* Collections belong to ledger payments, including individual shop visits. */
+.sh-payments, .sh-payment { display: grid; gap: 8px; min-width: 0 }
+.sh-payments { border: 1px solid var(--line); border-radius: var(--r-sm); padding: 0 14px 12px }
+.sh-payments .sh-top { justify-content: space-between; flex-wrap: wrap; margin: 0 }
+.sh-payments a { display: inline-flex; align-items: center; min-height: 44px; font-size: 14px }
+.sh-payment { border-top: 1px solid var(--line); padding-top: 12px; overflow-wrap: anywhere }
+.sh-payment > div { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-size: 14px }
+.sh-payment b { white-space: nowrap; font-size: 17px }
+.sh-payment small { color: var(--accent); font-weight: 600 }
+.sh-payment button, .lc-edit { min-height: 44px; background: var(--accent-soft); color: var(--accent); border-color: transparent }
+.lc-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px }
+.lc-menu { max-height: 240px; overflow-y: auto; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-content: start }
+.lc-menu button { display: grid; gap: 4px; text-align: left; justify-content: stretch; min-width: 0; padding: 12px; overflow-wrap: anywhere }
+.lc-menu span { font-size: 13px }
+.lc-menu b, .lc-total strong { font-variant-numeric: tabular-nums }
+.lc-menu button[aria-pressed="true"] { color: var(--accent); background: var(--accent-soft); border-color: currentColor; box-shadow: inset 0 0 0 1px currentColor }
+.lc-detail { min-width: 0 }
+.lc-total { display: grid; gap: 4px; background: var(--accent); color: var(--on-accent); padding: 18px; border-radius: var(--r); overflow-wrap: anywhere }
+.lc-total strong { font: 700 clamp(26px, 4vw, 36px)/1.2 Georgia, serif }
+.lc-total span { font-size: 14px }
+.lc-detail .lmain :is(b,small) { white-space: normal; overflow-wrap: anywhere }
+.lc-detail .lsmonth h4 { flex-wrap: wrap; font-size: 14px }
+.lc-detail .lc-edit { padding: 8px 12px; font-size: 14px }
+.lc-detail .lrow { padding: 4px 0 }
+.lc-form .actions button { min-height: 44px }
+@media (min-width: 800px) {
+  .lc-layout { grid-template-columns: minmax(180px, 30%) minmax(0, 1fr); gap: 24px }
+  .lc-menu { max-height: 65vh; grid-template-columns: minmax(0, 1fr) }
+  .lc-menu button { padding: 16px }
+  .lc-menu b { font-size: 19px }
+}
+
+/* One collection's page (features/ledger/collect.js): a in --s1, b in --s2, categories in their Ledger colours. */
+#ledgerSpend.cx-on:not(.folded) { padding: 0; border: 0; background: none; box-shadow: none; gap: 16px }
+#ledgerSpend.cx-on:not(.folded) > .fold { display: none }
+.lc-menu em { font-style: normal; color: var(--muted) }
+.cx-head { display: grid; gap: 12px }
+.cx-name { min-width: 0 }
+.cx-name h2 { font: 500 clamp(28px, 6vw, 40px)/1.15 var(--display); letter-spacing: -.03em; overflow-wrap: anywhere }
+.cx-pick { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; max-width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-align: left }
+.cx-pick span { min-width: 0; overflow-wrap: anywhere }
+.cx-pick .ico { width: 32px; height: 32px; padding: 7px; border-radius: 50%; background: var(--accent-soft); color: var(--accent) }
+.cx-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center }
+.cx-filters select { flex: 1 1 150px; min-width: 0; min-height: 44px }
+.cx-tabs button { min-width: 0; padding-inline: 6px }
+.cx-top .g-switch button { white-space: nowrap }
+.cx-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start }
+.cx-card { display: grid; gap: 12px; align-content: start; min-width: 0; padding: 18px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); box-shadow: var(--shadow); overflow-wrap: anywhere }
+.cx-card p, .cx-line small { margin: 0 }
+.cx-card h3 { font: 550 20px/1.2 var(--display); letter-spacing: -.02em }
+.cx-grid .lhero h3 { font: 600 14px/1.35 var(--body); color: #f1f1ff }
+.cx-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px }
+.cx-top .mini, .cx-change .mini, .cx-back { min-height: 44px }
+.cx-back { justify-self: start }
+.cx-amt, .cx-big, .cx-side strong, .cx-bar b, .cx-pbar b { font-variant-numeric: tabular-nums }
+.cx-amt { white-space: nowrap } .cx-amt.cr { color: var(--good) }
+p.cx-big { font: 600 clamp(26px, 6vw, 34px)/1.15 var(--display) }
+.cx-also { display: grid; gap: 8px; padding-top: 14px; border-top: 1px solid var(--line) }
+/* Months: one bar each, wide enough to tap; more than fit slide sideways, newest in view. */
+.cx-bars { display: flex; gap: 4px; overflow-x: auto; padding: 4px 0 }
+.cx-bar { flex: 1 0 48px; display: grid; grid-template-rows: auto 1fr auto; justify-items: center; gap: 6px; height: 168px; padding: 4px 2px; border: 0; border-radius: 10px; background: none; color: var(--muted); font: 600 12px/1.25 var(--body) }
+.cx-bar b { color: var(--ink) }
+.cx-bar i { align-self: end; width: 30px; border-radius: 4px 4px 0 0; background: var(--accent); opacity: .5 }
+.cx-bar.now i { opacity: 1 } .cx-bar.now span { color: var(--ink) }
+.cx-bar.none i { align-self: stretch; height: auto !important; border: 1px dashed var(--line); background: none; opacity: 1 }
+.cx-bar small, .cx-pair small { display: block; font-size: 11px; font-weight: 400 }
+.cx-bar.neg i, .cx-pbar.neg i { background: repeating-linear-gradient(135deg, var(--good) 0 4px, transparent 4px 7px); opacity: 1 }
+.cx-change { padding-top: 12px; border-top: 1px solid var(--line) }
+.cx-lines { display: grid }
+.cx-line { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 8px 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; color: inherit; font: 500 15px/1.35 var(--body); text-align: left }
+.cx-line:first-child { border-top: 0 }
+.cx-line i, .cx-key i, .cx-side label i { flex: none; width: 10px; height: 10px; border-radius: 3px; background: var(--c) }
+.cx-line > span { flex: 1; min-width: 0; overflow-wrap: anywhere }
+.cx-line small { display: block; color: var(--muted); font-size: 13px }
+.cx-line em { color: var(--muted); font-style: normal }
+.cx-ringed { display: grid; gap: 14px }
+.cx-ring { position: relative; width: 168px; margin: auto }
+.cx-ring svg { display: block; transform: rotate(-90deg) }
+.cx-ring circle { fill: none; stroke-width: 5 }
+.cx-ring p { position: absolute; inset: 0; display: grid; align-content: center; justify-items: center; text-align: center; padding: 0 34px }
+.cx-ring b { font: 600 26px/1.1 var(--display) } .cx-ring small { font-size: 12px; line-height: 1.25; color: var(--muted) }
+/* Compare */
+.cx-config { display: flex; flex-wrap: wrap; gap: 10px }
+.cx-config .g-switch { flex: 1 1 220px } .cx-config select { flex: 1 1 200px; min-width: 0; min-height: 44px }
+.cx-sides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px }
+.cx-side { --c: var(--s1); display: grid; gap: 6px; min-width: 0; padding: 12px; border: 1px solid var(--line); border-top: 4px solid var(--c); border-radius: var(--r-ctl); background: var(--surface) }
+.cx-side.b, .cx-key .b, .cx-pbar.b { --c: var(--s2) } .cx-key .a, .cx-pbar.a { --c: var(--s1) }
+.cx-side label { display: flex; align-items: center; gap: 8px; min-width: 0 }
+.cx-side select { flex: 1; width: 100%; min-width: 0; min-height: 44px; padding-inline: 8px 30px; background-position: right 9px center; text-overflow: ellipsis }
+@media (max-width: 359px) { .cx-side label i { display: none } }
+.cx-side button { display: grid; justify-items: start; gap: 2px; min-width: 0; min-height: 48px; padding: 4px 0; border: 0; background: none; color: inherit; text-align: left }
+.cx-side strong { font: 600 clamp(18px, 5.2vw, 32px)/1.2 var(--display); overflow-wrap: anywhere }
+.cx-side button span { font-size: 13px; color: var(--muted) }
+.cx-key { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; color: var(--muted) }
+.cx-key span { display: inline-flex; align-items: center; gap: 6px }
+.cx-pair { display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: center; gap: 8px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted) }
+.cx-pbar { display: grid; grid-template-columns: minmax(0, 1fr) minmax(84px, auto); align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 0; border: 0; background: none; color: var(--ink); font: 600 13px var(--body) }
+.cx-pbar > span { height: 12px; border-radius: 4px; background: var(--surface-2) }
+.cx-pbar i { display: block; height: 100%; border-radius: 4px; background: var(--c) }
+.cx-pbar.none > span { border: 1px dashed var(--line); background: none }
+.cx-pbar b { text-align: right }
+.cx-tip { padding: 12px; border-radius: var(--r-ctl); background: var(--accent-soft) }
+.cx-find { display: grid; gap: 8px } .cx-find > * { min-width: 0; min-height: 44px; width: 100% }
+.cx-found { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0 }
+#cxResults { display: grid; gap: 8px }
+.cx-two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 0 }
+.cx-two dt { color: var(--muted); font-size: 13px } .cx-two dd { margin: 0; font: 600 22px/1.2 var(--display) }
+:is(.cx-card, .lx) .lrow :is(.lmain b, .lmain small) { white-space: normal; overflow-wrap: anywhere }
+:is(.cx-card, .lx) .lc-edit { padding: 8px 12px; font-size: 14px }
+@media (min-width: 560px) { .cx-find { grid-template-columns: minmax(0, 1fr) 180px } .cx-ringed { grid-template-columns: 168px minmax(0, 1fr); align-items: center } }
+@media (min-width: 800px) {
+  .cx-head { grid-template-columns: minmax(0, 1fr) auto; align-items: end }
+  .cx-tabs { max-width: 460px }
+  .cx-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .cx-grid > .lhero { min-height: 240px } .cx-wide { grid-column: 1 / -1 }
+  .cx-side { padding: 18px } .cx-config .g-switch { flex: 0 1 280px } .cx-config select { flex: 0 1 280px }
+}
+@media (forced-colors: active) { .cx-bar i, .cx-pbar i, .cx-line i { forced-color-adjust: none } }

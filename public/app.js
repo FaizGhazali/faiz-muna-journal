@@ -62,7 +62,7 @@ import { initWidget } from "./shell/widget.js";
 import { initSettings } from "./shell/settings.js";
 import { passHtml, onPassClick } from "./features/ledger/setelpass.js";
 import { initDiary, startDiary, stopDiary, refreshDiary, diaryList, diaryState, seedDiaryDate, journalDay } from "./features/diary/diaryui.js";
-import { initLedger, startLedger, stopLedger, refreshLedger, billsDue, billsRange, payBill, undoPayBill, ledgerShops, ledgerData, allSpending, loadSpending, editShop, receiptLedger, todayBills, billFacts, reviewBill, spendLeft, openSpending, txnsState, paydayFacts, scanToTax, scanCases } from "./features/ledger/ledgerui.js";
+import { initLedger, startLedger, stopLedger, refreshLedger, billsDue, billsRange, payBill, undoPayBill, ledgerShops, ledgerData, allSpending, loadSpending, editShop, editCollections, receiptLedger, todayBills, billFacts, reviewBill, spendLeft, openSpending, txnsState, paydayFacts, scanToTax, scanCases } from "./features/ledger/ledgerui.js";
 import { initScanIn, checkScans, resetScanIn } from "./shell/scanin.js";
 import { initShops, openShops, openStore, refreshShops } from "./features/shops/shopsui.js";
 import { setSelf, selfId } from "./core/owner.js";
@@ -190,7 +190,7 @@ initLedger({ db, people, me: doer, commit, token: DEMO ? null : () => auth?.curr
 initScanIn({ canTax: () => !!selfId(), cases: scanCases, toTax: scanToTax, canStocky: () => !!selfId(), toStocky: readScanned });
 addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && opened) checkScans(); });
 // Shops: one pop-up for a shop, the same from Stocky, Ledger and the wheel's ⋯ menu (features/shops/shopsui.js).
-initShops({ people, stocky: stockyData, ledger: ledgerData, spending: allSpending, loadSpending, editShop, openPrices: openStockyPrices, priceBook: openPriceBookAt });
+initShops({ people, stocky: stockyData, ledger: ledgerData, spending: allSpending, loadSpending, editShop, editCollections, openPrices: openStockyPrices, priceBook: openPriceBookAt });
 initWheel();
 initCollapse();
 initZoom();

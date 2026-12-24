@@ -220,6 +220,22 @@ export function sampleData(now = new Date()) {
     ["KEDAI SERBANEKA", "shopping", "Kedai Serbaneka", 10, 90, 0.06],
   ];
   const ledgerTxns = {};
+  // Practice data for assigning a single visit and exploring overlapping collections.
+  for (const [id, merchant, amount, cat, days, collections, spentBy = "p1", type = "purchase"] of [
+    ["checkup", "Sample Clinic", "149.00", "medical", 0, []],
+    ["vitamins", "Sample Pharmacy", "46.50", "medical", 2, ["Pregnancy", "Healthcare"]],
+    ["shoes", "Trail Sports", "189.90", "other", 5, ["Running"]],
+    ["scan", "Sample Clinic", "260.00", "medical", 34, ["Pregnancy", "Healthcare"], "p2"],
+    ["clothes", "Little Nest", "92.00", "shopping", 31, ["Pregnancy"], "p2"],
+    ["carrier", "Little Nest", "245.00", "shopping", 12, ["Pregnancy"], "p2"],
+    ["carrierback", "Little Nest", "35.00", "shopping", 8, ["Pregnancy"], "p2", "refund"],
+    ["race", "City 10K", "75.00", "other", 38, ["Running"]],
+    ["physio", "Physio Studio", "100.00", "medical", 62, ["Running", "Healthcare"]],
+    ["firstvisit", "Sample Clinic", "95.00", "medical", 64, ["Pregnancy", "Healthcare"], "p2"],
+  ]) {
+    const date = ago(days);
+    ledgerTxns["d-example-" + id] = { ...manualTxn(acc, { spentBy, date, amount, type, raw: merchant, cat, merchant }, parse(date).getTime() + 13 * 36e5), collections };
+  }
   let ln = 0;
   for (let i = 69; i >= 0; i--) {
     const d = ago(i);

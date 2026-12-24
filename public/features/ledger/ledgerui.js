@@ -33,7 +33,7 @@ import { initPlan, planSubs, renderPlan, planState, billEntry, monthView, billsV
 export { todayBills, billFacts, reviewBill, spendLeft, paydayFacts } from "./plan.js";
 import { bucketsOf, txnBucket, ownBucket } from "../../logic/moneyplan.js";
 import { initSpend, renderSpend, shopHtml, editCollections } from "./spend.js";
-export { allSpending, loadSpending, editShop } from "./spend.js";
+export { allSpending, loadSpending, editShop, editCollections } from "./spend.js";
 import { allSpending as allTxns, loadSpending as loadTxns, historyLoaded } from "./spend.js";
 import { initAnalytics, renderAnalytics } from "./analytics.js";
 import { initFuel, renderFuel } from "./fuel.js";

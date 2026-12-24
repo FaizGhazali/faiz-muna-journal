@@ -11,12 +11,15 @@ import { $, esc } from "../../core/util.js";
 import { SYSTEM_CATEGORIES, rm, shortDate, categorise, norm } from "../../logic/ledger.js";
 import { suggestPattern } from "../../logic/ledgerimport.js";
 import { bucketsOf, bucketFor, monthOf, monthName, monthBills, txnBucket, catBucket, shopBucketsWith, payOf, payLabel } from "../../logic/moneyplan.js";
-import { ALL, collectionNames, collectionItems, collectionGroups, bucketItems, byMonth, byShop, byCat, totals, monthsWith, shopKey, shopName, usualCat, nickMap, cleanNick, NICK_MAX } from "../../logic/bucketspend.js";
+import { ALL, collectionNames, collectionItems, collectionGroups, matches, bucketItems, byMonth, byShop, byCat, totals, monthsWith, shopKey, shopName, usualCat, nickMap, cleanNick, NICK_MAX } from "../../logic/bucketspend.js";
 import { planState, bucketColours } from "./plan.js";
 import { shopLabel, whichFirst } from "../../logic/shops.js";
 import { ico } from "../../core/icons.js";
+import * as C from "../../logic/collections.js";
+import { readState, isKnown, waitingHtml } from "./reads.js";
+import { initCollect, renderCollect, leaveCollect, collectRoute, collectHref } from "./collect.js";
 
-const ROUTE = /^#ledger\/spend\/([\w-]+)$/;
+const ROUTE = /^#ledger\/spend\/([\w-]+)(?:\/.*)?$/; // a collection has its own page under "collections" (collect.js)
 export const spendRoute = () => location.hash.match(ROUTE)?.[1] ?? null;
 const SHOPS_SHOWN = 6, PAGE = 40;
 const CATS = SYSTEM_CATEGORIES.filter((c) => !c.hidden);
@@ -39,6 +42,8 @@ const thisMonth = () => monthOf(ctx.today(), pay());
 const mLabel = (m) => (pay() > 1 ? `${payLabel(m, pay())}${m.slice(0, 4) !== thisMonth().slice(0, 4) ? ` ${m.slice(0, 4)}` : ""}` : monthName(m));
 
 let ctx, history = null, loading = null, frameKey = "";
+let histState = "loading"; // the older months: loading | ready | cache (this phone's copy: some may be missing) | failed
+let listTop = 0, openedKey = null; // where the collections list was, for coming back to it
 // month: "YYYY-MM" or ALL (null = this month); who: "" = both.
 // msg: what the last Edit did. ed: the Edit popup's choices { key, bucket, cat, touched }.
 const st = { month: null, who: "", q: "", allShops: false, shown: PAGE, route: null, msg: "" };
@@ -66,29 +71,40 @@ export function initSpend(c) {
     if (!ed.touched) ed.bucket = planState().plan?.shopBuckets?.[ed.key] ?? catBucket(ed.cat, planState().plan);
     paintSheet();
   });
+  initCollect({
+    host, st, all, pay, today: ctx.today, people: ctx.people, mLabel, nicks, periodText,
+    known: () => ({ complete: histState === "ready", first: C.eligible(all()).at(-1)?.date, loadedFrom: ctx.loadedFrom() }),
+    status: historyHtml, who: whoHtml, period: () => periodHtml(monthsOf()),
+    shop: (key, name) => shopHtml(shopDocs()[key], name), row: rowHtml, edit: (id) => editCollections(id), openStore: ctx.openStore, render: renderSpend,
+  });
+  addEventListener("online", () => { if (histState !== "ready" && spendRoute()) loadHistory(true); });
   addEventListener("hashchange", () => {
     if (spendRoute() !== st.route) { st.msg = ""; st.allShops = false; st.shown = PAGE; frameKey = ""; }
     closeEdit();
     renderSpend();
-    if (spendRoute()) scrollTo({ top: 0 });
+    const back = st.route === "collections" && !collectRoute() && openedKey;
+    if (spendRoute()) scrollTo({ top: back ? listTop : 0 });
+    if (back) $("lsBody")?.querySelector(`[data-copen="${CSS.escape(openedKey)}"]`)?.focus({ preventScroll: true });
+    if (!collectRoute()) openedKey = null;
   });
 }
 
 // Every item: the full history for older months, the live list for the loaded ones (so edits and deletes show).
 function all() {
   const live = ctx.txns(); if (!history) return live;
-  const from = ctx.loadedFrom();
-  return [...history.filter((t) => t.date < from), ...live];
+  return C.mergeTxns(history, live, ctx.loadedFrom());
 }
-function loadHistory() {
-  if (history) return Promise.resolve();
+function loadHistory(again = false) {
+  if (history && !again) return Promise.resolve();
   loading ??= (async () => {
+    if (!history) histState = "loading";
     try {
       const s = await getDocs(collection(ctx.db(), "ledgerTxns"));
       history = s.docs.map((d) => ({ id: d.id, ...d.data() })).filter((t) => /^\d{4}-\d{2}-\d{2}$/.test(t.date || "") && Number.isInteger(t.amountSen));
-    } catch (_) { /* offline: the loaded months still show */ }
+      histState = s.metadata?.fromCache ? "cache" : "ready";
+    } catch (_) { if (!history) histState = "failed"; /* offline: the loaded months still show */ }
     loading = null;
-    if (history) renderSpend();
+    if (spendRoute()) renderSpend(histState === "failed");
   })();
   return loading;
 }
@@ -98,7 +114,7 @@ export const loadSpending = () => loadHistory();
 // Whether every older item has been fetched (Income Tax only calls an old payment missing once it has).
 export const historyLoaded = () => !!history;
 
-export function renderSpend() {
+export function renderSpend(failed = false) {
   const id = spendRoute(), host = $("ledgerSpend");
   $("ledger").classList.toggle("spendpage", !!id);
   if (id !== st.route && (id === "collections" || st.route === "collections")) {
@@ -106,21 +122,36 @@ export function renderSpend() {
     frameKey = "";
   }
   st.route = id;
+  const one = id === "collections" && collectRoute();
+  host?.classList.toggle("cx-on", !!one);
+  if (!one) leaveCollect();
   if (!id || !host || !ctx.people().length) return;
-  loadHistory();
+  if (!failed) loadHistory(); // straight after a failure it waits for Try again, the network or the next change
   const { plan } = planState(), buckets = bucketsOf(plan), now = thisMonth();
   const bucket = id === ALL ? ALL : bucketFor(plan, id);
   if (!st.month) st.month = now;
   if (st.who && !ctx.people().some((p) => p.id === st.who)) st.who = "";
-  const months = id === "collections"
-    ? [...new Set([now, ...collectionItems(all()).map(t => monthOf(t.date, pay()))])].sort().reverse()
-    : monthsWith(all(), plan, bucket, now);
-  if (st.month !== ALL && !months.includes(st.month)) st.month = now;
+  if (id === "collections" && !isKnown("txns")) { frameKey = ""; leaveCollect(); host.innerHTML = `<div class="lhead"><a class="btn mini" href="#ledger/spending">← Spending</a></div><h2 id="lsTitle">Spending collections</h2>${waitingHtml(readState("txns"), "Your spending")}`; return; }
+  const months = id === "collections" ? monthsOf() : monthsWith(all(), plan, bucket, now);
+  if (st.month !== ALL && !C.PERIODS[st.month] && !months.includes(st.month)) st.month = now;
+  if (one) { frameKey = ""; renderCollect(); return; }
   // The frame (with the search box) is drawn once per shape, so typing keeps its place.
   const key = [bucket, st.month, st.who, months.join(), buckets.map((b) => b.id + b.name).join(), ctx.people().map((p) => p.id + p.name).join()].join("|");
   if (key !== frameKey || !$("lsQ")) { frameKey = key; host.innerHTML = frame(bucket, buckets, months, now); }
   paintBody();
 }
+
+// The pay months with payments, newest first, for the collections' period menu.
+const monthsOf = () => [...new Set([thisMonth(), ...collectionItems(all()).map((t) => monthOf(t.date, pay()))])].sort().reverse();
+const whoHtml = () => `<div class="chips" role="group" aria-label="Whose spending">${[["", "Both"], ...ctx.people().map((p) => [p.id, p.name])].map(([i, n]) => `<button type="button" class="chip" data-lsw="${i}" aria-pressed="${st.who === i}">${esc(n)}</button>`).join("")}</div>`;
+function periodHtml(months, spans = true) {
+  const now = thisMonth(), opt = (v, n) => `<option value="${v}"${v === st.month ? " selected" : ""}>${n}</option>`;
+  return `<select id="lsMonth" aria-label="Which ${spans ? "months" : "month"}">${opt(ALL, "All months")}${spans ? Object.entries(C.PERIODS).map(([v, n]) => opt(v, `Last ${n} months`)).join("") : ""}${months.map((m) => opt(m, m === now ? "This month" : esc(mLabel(m)))).join("")}</select>`;
+}
+// The period in words: "Last 6 months", or a month's dates.
+const periodText = ({ from, to }) => (st.month === ALL ? "all months" : C.PERIODS[st.month] ? `last ${C.PERIODS[st.month]} months` : from === to ? mLabel(from) : `${mLabel(from)} to ${mLabel(to)}`);
+// Older months that aren't (all) here are said, never counted as nothing.
+const historyHtml = () => (histState === "ready" ? "" : `<p class="note" role="status">${histState === "loading" ? "Loading older months…" : `${histState === "cache" ? "This is what this phone has saved, so older months may be missing." : "Older months couldn't be loaded, so they're missing here."} <button type="button" class="mini" data-ls="history">Try again</button>`}</p>`);
 
 function frame(bucket, buckets, months, now) {
   const col = bucketColours(), b = buckets.find((x) => x.id === bucket);
@@ -131,8 +162,8 @@ function frame(bucket, buckets, months, now) {
     <div class="chips" role="group" aria-label="Bucket">${[...buckets.map((x) => [x.id, x.name]), [ALL, "All"]].map(([i, n]) => `<button type="button" class="chip" data-lsb="${i}" aria-pressed="${i === bucket}">${esc(n)}</button>`).join("")}</div>
     `}
     <div class="ltf">
-      <div class="chips" role="group" aria-label="Whose spending">${[["", "Both"], ...ctx.people().map((p) => [p.id, p.name])].map(([i, n]) => `<button type="button" class="chip" data-lsw="${i}" aria-pressed="${st.who === i}">${esc(n)}</button>`).join("")}</div>
-      <select id="lsMonth" aria-label="Which month"><option value="${ALL}"${st.month === ALL ? " selected" : ""}>All months</option>${months.map((m) => `<option value="${m}"${m === st.month ? " selected" : ""}>${m === now ? "This month" : esc(mLabel(m))}</option>`).join("")}</select>
+      ${whoHtml()}
+      ${periodHtml(months, st.route === "collections")}
     </div>
     <input type="search" id="lsQ" placeholder="Search a shop or category" autocomplete="off" aria-label="Search a shop or category" value="${esc(st.q)}">
     <div id="lsBody" class="lsbody"></div>`;
@@ -147,7 +178,7 @@ function paintBody() {
 // ---------- the bucket ----------
 function body(plan, bucket) {
   const now = thisMonth(), month = st.month === ALL ? null : st.month, q = st.q.trim();
-  if (st.route === "collections") return collectionsHtml(month, q);
+  if (st.route === "collections") return collectionsHtml(q);
   const nk = nicks(), sd = shopDocs(), items = bucketItems(all(), plan, bucket, { month, person: st.who || null, q, nicks: nk });
   const t = totals(items, now, pay()), b = bucketsOf(plan).find((x) => x.id === bucket);
   const { commitments, paid } = planState();
@@ -191,19 +222,21 @@ function billsHtml(bills) {
       <span class="lpba">${rm(r.amountSen)}</span>
     </div>`).join("")}</div>`;
 }
+// One payment: a tap opens its shop, the button beside it its collections (only the names on the other person's).
+function rowHtml(t) {
+  const who = ctx.people().find((p) => p.id === t.spentBy)?.name, year = t.date.slice(0, 4) === ctx.today().slice(0, 4) ? "" : ` ${t.date.slice(0, 4)}`, names = esc(collectionNames(t.collections).join(" · "));
+  return `<div class="lrow"><button type="button" class="lopen" data-lshop="${esc(shopKey(t))}">
+        <span class="lic" aria-hidden="true">${ico(cat(t.cat).icon)}</span>
+        <span class="lmain"><b>${shopHtml(shopDocs()[shopKey(t)], t.merchant || t.raw || cat(t.cat).name)}</b><small>${[shortDate(t.date) + year, esc(who ?? ""), esc(cat(t.cat).name), t.amountSen < 0 ? "Refund" : ""].filter(Boolean).join(" · ")}</small></span>
+        <span class="lamt${t.amountSen < 0 ? " cr" : ""}">${money(t.amountSen)}</span>
+      </button>${ctx.own(t) ? `<button class="mini lc-edit" type="button" data-collect="${esc(t.id)}">${names || "+ Add to collections"}</button>` : `<small>${names}</small>`}</div>`;
+}
 // Items grouped by month (newest first), a page at a time. Tapping one opens its shop.
 function itemsHtml(items) {
-  const names = Object.fromEntries(ctx.people().map((p) => [p.id, p.name])), sd = shopDocs();
   const whole = Object.fromEntries(byMonth(items, pay()).map((g) => [g.month, g]));
   return `${byMonth(items.slice(0, st.shown), pay()).map((g) => `<div class="lsmonth">
       <h4>${esc(mLabel(g.month))} <span>${rm(whole[g.month].sen)} · ${times(whole[g.month].n)}</span></h4>
-      <div class="llist">${g.items.map((t) => `<div class="lrow"><button type="button" class="lopen" data-lshop="${esc(shopKey(t))}">
-        <span class="lic" aria-hidden="true">${ico(cat(t.cat).icon)}</span>
-        <span class="lmain"><b>${shopHtml(sd[shopKey(t)], t.merchant || t.raw || cat(t.cat).name)}</b><small>${shortDate(t.date)} · ${esc(names[t.spentBy] ?? "")} · ${esc(cat(t.cat).name)}</small></span>
-        <span class="lamt${t.amountSen < 0 ? " cr" : ""}">${money(t.amountSen)}</span>
-      </button>${ctx.own(t)
-        ? `<button class="mini lc-edit" type="button" data-collect="${esc(t.id)}">${esc(collectionNames(t.collections).join(" · ") || "+ Collections")}</button>`
-        : `<small>${esc(collectionNames(t.collections).join(" · "))}</small>`}</div>`).join("")}</div>
+      <div class="llist">${g.items.map(rowHtml).join("")}</div>
     </div>`).join("")}
     ${items.length > st.shown ? `<button type="button" class="mini" data-ls="more">Show more (${items.length - st.shown} left)</button>` : ""}`;
 }
@@ -288,30 +321,47 @@ async function saveEdit() {
 
 function click(b) {
   if (b.dataset.collect) return editCollections(b.dataset.collect);
-  if (b.dataset.group != null) { st.selected = b.dataset.group; st.shown = PAGE; paintBody(); return; }
+  if (b.dataset.group != null) { const top = b.parentElement.scrollTop;
+    st.selected = b.dataset.group; st.shown = PAGE; paintBody();
+    $("lsBody").querySelector(".lc-menu").scrollTop = top;
+    $("lsBody").querySelector('[data-group][aria-pressed="true"]')?.focus({ preventScroll: true });
+    return; }
+  if (b.dataset.copen) { listTop = scrollY; openedKey = b.dataset.copen; location.hash = collectHref(openedKey); return; }
   if (b.dataset.lsb) { location.hash = `#ledger/spend/${b.dataset.lsb}`; return; }
   if (b.dataset.lsw != null) { st.who = b.dataset.lsw; st.shown = PAGE; renderSpend(); return; }
   if (b.dataset.lshop) { ctx.openStore(b.dataset.lshop); return; }
   const a = b.dataset.ls;
   if (a === "allshops") { st.allShops = !st.allShops; paintBody(); }
+  if (a === "history") loadHistory(true);
   if (a === "more") { st.shown += PAGE; paintBody(); }
 }
 
-function collectionsHtml(month, q) {
-  const items = collectionItems(all(), { person: st.who, month, pay: pay(), q, nicks: nicks() });
-  const groups = collectionGroups(items);
-  const selected = groups.find(g => g.key === st.selected);
-  const visible = st.selected ? selected?.items ?? [] : items;
-  const chip = (key, label, sen) => `<button type="button" class="chip" data-group="${esc(key)}" aria-pressed="${key === st.selected}">${esc(label)} · ${rm(sen)}</button>`;
-  return `<p class="note">Choose a payment below to add it to Running, Pregnancy or your own collections. Each collection counts the full payment. All spending counts it once.</p>
-    ${history ? "" : '<p role="status">Showing loaded payments only. Older months may be missing.</p>'}
-    <div class="chips lc-groups">${chip("", "All spending", totals(items, thisMonth(), pay()).sen)}
-      ${groups.map(g => chip(g.key, g.name, g.sen)).join("")}</div>
-    <h3 class="lth">${esc(selected?.name || st.selected || "All spending")} · ${visible.length} payments</h3>
-    ${visible.length ? itemsHtml(visible) : '<p class="note">No matching payments. Try All spending or change the filters.</p>'}`;
+// The list: every collection (each opens its own page, collect.js), with All spending and Unassigned read right here.
+// The amounts are for whose and which months; the search only narrows the payments below them.
+function collectionsHtml(q) {
+  const everyone = C.eligible(all()), mine = C.eligible(everyone, st.who || ""), names = C.collectionList(everyone);
+  const period = C.periodOf(st.month, thisMonth(), mine, pay()), items = C.inPeriod(mine, period, pay()), sen = (x) => totals(x, thisMonth(), pay()).sen;
+  const sums = Object.fromEntries(collectionGroups(items).map((g) => [g.key, g.sen])), groups = names.map((c) => ({ ...c, sen: sums[c.key] ?? 0 })).sort((a, b) => b.sen - a.sen || a.name.localeCompare(b.name));
+  const here = [{ key: "", name: "All spending", items }, { key: "none", name: "Unassigned", items: items.filter((t) => !collectionNames(t.collections).length) }];
+  const active = here.find((g) => g.key === st.selected) ?? here[0], nk = nicks(), found = active.items.filter((t) => matches(t, q, nk));
+  const pick = (g) => `<button type="button" data-group="${g.key}" aria-pressed="${g === active}"><span>${g.name}</span><b>${rm(sen(g.items))}</b></button>`;
+  return `${historyHtml()}
+    <div class="lc-layout">
+      <div class="lc-menu" role="group" aria-label="Choose a collection">
+        ${pick(here[0])}
+        ${groups.map((g) => `<button type="button" data-copen="${esc(g.key)}"><span>${esc(g.name)} <em aria-hidden="true">›</em></span><b>${rm(g.sen)}</b></button>`).join("")}
+        ${pick(here[1])}
+      </div>
+      <div class="lc-detail">
+        <div class="lc-total" aria-live="polite"><b>${active.name}</b><strong>${rm(sen(found))}</strong>
+          <span>${found.length} ${found.length === 1 ? "payment" : "payments"}${q ? ` matching “${esc(q)}”` : ""} · ${esc(periodText(period))}</span></div>
+        <p class="note">${groups.length ? "Tap a collection for its totals and comparisons. A payment can be in several; All spending counts it once." : "Use Add to collections on a payment to start tracking Running, Pregnancy or another goal."}</p>
+        ${found.length ? itemsHtml(found) : '<p class="note">No matching payments. Try All spending or change the filters.</p>'}
+      </div>
+    </div>`;
 }
 
-export async function editCollections(id) {
+export async function editCollections(id, saved) {
   const sheet = $("lcSheet");
   if (!history && !all().some(x => x.id === id)) await loadHistory();
   const t = all().find(x => x.id === id);
@@ -323,7 +373,7 @@ export async function editCollections(id) {
     <b>${esc(t.merchant || t.raw || "Payment")} · ${rm(t.amountSen)}</b>
     <p class="note">${shortDate(t.date)} · Select as many as you like. This keeps the spending category and tax decision unchanged.</p>
     <div class="lc-options">${choices.map(name => `<label><input type="checkbox" name="group" value="${esc(name)}" ${current.includes(name) ? "checked" : ""}>${esc(name)}</label>`).join("")}</div>
-    <label>New collections<input name="names" placeholder="Separate names with commas" maxlength="250"></label>
+    <label>New collections<input type="text" name="names" placeholder="Separate names with commas" maxlength="250"></label>
     <p role="alert" hidden></p>
     <div class="actions"><button class="primary" type="submit">Save collections</button><button type="button">Cancel</button></div>
   </form>`;
@@ -344,6 +394,7 @@ export async function editCollections(id) {
       if (old) old.collections = collections;
       if (sheet.contains(form)) sheet.close();
       renderSpend();
+      saved?.();
     } catch {
       error.textContent = "Could not save the collections. Please try again.";
       save.disabled = false;
