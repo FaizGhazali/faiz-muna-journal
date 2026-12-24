@@ -35,3 +35,13 @@ test("made: cooked and bought", () => {
   assert.equal(readMade({ made: "bought", price: "8.505" }).made.price, 8.51);
   assert.ok(readMade({ made: "bought", price: "0" }).error);
 });
+
+test("readSetName trims, refuses blanks, long names and another set's name", async () => {
+  const { readSetName } = await import("../public/logic/mealslib.js");
+  const sets = [{ id: "a", name: "Bubur Nasi" }, { id: "b", name: "Mi Goreng" }];
+  assert.deepEqual(readSetName("  Bubur   ayam ", sets, "a"), { name: "Bubur ayam" });
+  assert.deepEqual(readSetName("bubur nasi", sets, "a"), { name: "bubur nasi" }); // its own name, different case
+  assert.ok(readSetName("  ", sets, "a").error);
+  assert.ok(readSetName("x".repeat(61), sets, "a").error);
+  assert.equal(readSetName("mi goreng", sets, "a").error, "There's already a set with that name.");
+});

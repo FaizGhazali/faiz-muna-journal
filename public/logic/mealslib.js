@@ -31,6 +31,15 @@ export function readMade({ made, price, ingredients: rows = [], serves: typed })
   return { made: { made: "cooked", ingredients, serves } };
 }
 
+// A new name for a saved set (renamed in place on the meal card): trimmed, 1–60 characters, never another set's name.
+export function readSetName(name, sets, id) {
+  const n = String(name || "").trim().replace(/\s+/g, " ");
+  if (!n) return { error: "Give the set a name." };
+  if (n.length > 60) return { error: "Keep the name to 60 characters." };
+  if (taken(sets, id, n)) return { error: "There's already a set with that name." };
+  return { name: n };
+}
+
 // d = { name, slots, rows: [{ food, g }], made, ingredients: [{ item, qty }], serves, price }
 export function readSetDraft(d, sets, id, pregnancyDish) {
   const name = String(d.name || "").trim();

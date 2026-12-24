@@ -4917,3 +4917,8 @@ html.li-lock { overflow: hidden; scrollbar-gutter: stable }
   .md-sheet .grams input { width: 58px; padding-inline: 2px }
   .md-sheet .prow { padding-inline: 6px }
 }
+/* The picked set's name above its plate on the meal card, with Rename in place. */
+.msethead { display: flex; align-items: center; gap: 10px; margin: 0 0 10px }
+.msethead b { flex: 1; min-width: 0; overflow-wrap: anywhere }
+.mrename { margin: 0 0 10px }
+.mrename-err { margin: -4px 0 10px; color: var(--obese) }

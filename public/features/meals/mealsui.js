@@ -6,6 +6,7 @@ import { spot, hasSpot } from "../../core/spots.js";
 import { collection, doc, setDoc, deleteDoc, writeBatch, onSnapshot, query, where } from "../../core/fs.js";
 import { initMealPaste, openMealPaste, resetMealPaste } from "./mealpaste.js";
 import { initLibrary, renderLibrary, editLibrary, resetLibrary, costLine } from "./mealslib.js";
+import { readSetName } from "../../logic/mealslib.js";
 import { initPregnancy } from "./pregnancyui.js";
 import { guideStats } from "../../logic/pregnancy.js";
 import { scansOf, freshLean } from "../../logic/body.js"; // a recent scale scan's fat-free mass for the resting burn
@@ -42,7 +43,7 @@ const ro = () => !canEdit(who());
 const CAL_DAYS = 14;
 let burnEdit = null; // the person whose watch burn is being typed
 // The plate being put together on the card.
-let date = today(), slot = slotAt(new Date().getHours()), picked = null, rows = [], naming = false, cardMsg = "";
+let date = today(), slot = slotAt(new Date().getHours()), picked = null, rows = [], naming = false, renaming = false, renameText = "", renameErr = "", cardMsg = "";
 let findText = ""; // what's typed in the plate's food search (kept through redraws)
 let followToday = true; // the day moves on at midnight unless another day was picked
 let openRows = new Set(), flash = null; // log rows opened in place; { ids, at } = rows just added, lit up once
@@ -229,7 +230,7 @@ function addMeal(want) {
   }
   openSheet();
 }
-function resetPlate() { findText = ""; guidePlate = null; picked = null; rows = []; naming = false; cardMsg = ""; draftId = null; dup = dupOk = null; }
+function resetPlate() { findText = ""; guidePlate = null; picked = null; rows = []; naming = false; renaming = false; renameErr = ""; cardMsg = ""; draftId = null; dup = dupOk = null; }
 function renderCard() {
   const day = date === today() ? "Today" : parse(date).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
   $("mealTitle").textContent = guidePlate ? guidePlate.name : "Add a meal";
@@ -274,7 +275,7 @@ function renderPlate() {
   if (!foods.length && !rows.length && !guidePlate) { host.innerHTML = ""; return; }
   const left = foods.filter((f) => !rows.some((r) => r.food === f.id));
   const t = total(rows.map((r) => portion(r.per100, r.g || 0)));
-  host.innerHTML = `${guidePlate ? `<p class="note">Put what was on the plate. Skip anything you don't weigh.</p>` : ""}<div class="plate">
+  host.innerHTML = `${guidePlate ? `<p class="note">Put what was on the plate. Skip anything you don't weigh.</p>` : setHead()}<div class="plate">
     ${rows.map((r, i) => `<div class="prow">
       <div class="pname">${esc(r.name)}<small id="pg-${i}">${rowNote(r)}</small>${pieceOffer(r, i)}</div>
       ${gramsBox(r, i)}
@@ -297,6 +298,31 @@ function renderPlate() {
       <button type="button" data-act="clear">${guidePlate ? "Cancel" : "Clear"}</button>
     </div>` : ""}</div>`;
 }
+// The picked set's name above its plate, with Rename in place (while the plate is still that set).
+function setHead() {
+  const s = sets.find((x) => x.id === picked);
+  if (!s || changed()) return "";
+  if (renaming) return `<div class="addrow1 mrename"><input type="text" id="setRename" maxlength="60" value="${esc(renameText)}" aria-label="New name for ${esc(s.name)}" enterkeyhint="done">
+    <button type="button" data-act="rename-save" class="primary"${renaming === "saving" ? " disabled" : ""}>${renaming === "saving" ? "Saving…" : "Save name"}</button><button type="button" data-act="rename-no">Cancel</button></div>${renameErr ? `<p class="note mrename-err" role="alert">${esc(renameErr)}</p>` : ""}`;
+  return `<div class="msethead"><span class="meal-symbol">${ico("bowl", { label: "Meal set" })}</span><b>${esc(s.name)}</b>
+    <button type="button" class="mini" data-act="rename" aria-label="Rename ${esc(s.name)}">✎ Rename</button></div>`;
+}
+async function renameSet() {
+  const s = sets.find((x) => x.id === picked), el = $("setRename");
+  if (!s || !el || renaming === "saving") return;
+  const out = readSetName(el.value, sets, s.id);
+  if (out.error) { renameErr = out.error; renderPlate(); $("setRename")?.focus(); return; }
+  renameErr = "";
+  if (out.name === s.name) { renaming = false; renderPlate(); return; }
+  renameText = out.name; renaming = "saving"; renderPlate();
+  try { await commit(() => setDoc(doc(setsCol, s.id), { name: out.name, updated: Date.now() }, { merge: true }), `Renamed to "${out.name}". Meals already logged keep their old name.`); }
+  catch (_) { if (renaming !== "saving") return; renameErr = "The name didn't save. It's still here: try again."; renaming = true; renderPlate(); $("setRename")?.focus(); return; }
+  if (renaming !== "saving") return; // the plate moved on meanwhile
+  s.name = out.name; renaming = false;
+  renderPicker(); renderPlate();
+  $("mealPlate").querySelector("[data-act=rename]")?.focus({ preventScroll: true });
+}
+
 // A row of a food with a piece counts in pieces (unless switched to grams); every other row counts in grams.
 const rowPiece = (r) => (r.grams ? null : pieceOf(foods.find((f) => f.id === r.food) || r.per100));
 function rowNote(r) {
@@ -398,7 +424,7 @@ function updateTotals() {
 
 function pick(id) {
   endGuide();
-  picked = id; naming = false; cardMsg = ""; draftId = null; dup = dupOk = null; findText = "";
+  picked = id; naming = false; renaming = false; renameErr = ""; cardMsg = ""; draftId = null; dup = dupOk = null; findText = "";
   const s = sets.find((x) => x.id === id);
   rows = s ? plateOf(s, foods, meals, who()) : [];
   renderPicker(); renderPlate(); setMsg("");
@@ -558,10 +584,14 @@ function wire() {
     if (act === "name") { naming = true; renderPlate(); $("setName")?.focus(); }
     if (act === "name-no") { naming = false; renderPlate(); }
     if (act === "save-set") saveSetFromPlate();
+    if (act === "rename") { renaming = true; renameText = sets.find((x) => x.id === picked)?.name || ""; renameErr = ""; renderPlate(); const i = $("setRename"); if (i) { i.focus(); i.select(); } }
+    if (act === "rename-no") { renaming = false; renameErr = ""; renderPlate(); $("mealPlate").querySelector("[data-act=rename]")?.focus({ preventScroll: true }); }
+    if (act === "rename-save") renameSet();
     if (act === "stock-list") { b.replaceWith(Object.assign(document.createElement("span"), { className: "note", textContent: "On the list" })); stock.list(b.dataset.food); }
   });
   card.addEventListener("input", (ev) => {
     if (ev.target.id === "mealFind") { findText = ev.target.value; paintFind(); renderPicker(); return; }
+    if (ev.target.id === "setRename") { renameText = ev.target.value; if (renameErr) { renameErr = ""; card.querySelector(".mrename-err")?.remove(); } return; }
     if (guidePlate) guidePlate.touched = true; // tapping outside keeps it open
     if (dup || dupOk) { dup = dupOk = null; const d = card.querySelector(".mdup"); if (d) d.remove(); } // changed grams: ask again next time
     const i = ev.target.dataset.i;
@@ -576,6 +606,8 @@ function wire() {
   });
   card.addEventListener("keydown", (ev) => {
     if (ev.key === "Enter" && ev.target.id === "setName") { ev.preventDefault(); saveSetFromPlate(); }
+    if (ev.key === "Enter" && ev.target.id === "setRename") { ev.preventDefault(); renameSet(); }
+    if (ev.key === "Escape" && ev.target.id === "setRename") { ev.preventDefault(); ev.stopPropagation(); renaming = false; renameErr = ""; renderPlate(); $("mealPlate").querySelector("[data-act=rename]")?.focus({ preventScroll: true }); }
     // Enter in the food search adds the first match (never a "Did you mean" guess).
     if (ev.key === "Enter" && ev.target.id === "mealFind") {
       ev.preventDefault();
