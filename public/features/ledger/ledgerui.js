@@ -34,10 +34,13 @@ export { todayBills, billFacts, reviewBill, spendLeft, paydayFacts } from "./pla
 import { bucketsOf, txnBucket, ownBucket } from "../../logic/moneyplan.js";
 import { initSpend, renderSpend, shopHtml } from "./spend.js";
 export { allSpending, loadSpending, editShop } from "./spend.js";
+import { allSpending as allTxns, loadSpending as loadTxns, historyLoaded } from "./spend.js";
 import { initAnalytics, renderAnalytics } from "./analytics.js";
 import { initFuel, renderFuel } from "./fuel.js";
 import { initDocs, openDocs, refreshDocs, resumeDocs, afterSignIn, docsOn } from "./docsui.js";
-import { initTax, TAX, refreshTax, taxDocEntry } from "./taxui.js";
+import { initTax, TAX, refreshTax, taxDocEntry, openTaxFor } from "./taxui.js";
+import { startTaxCases, stopTaxCases } from "./taxcases.js";
+import { findCaseEntry } from "./taxcaseui.js";
 import { initIncome, renderIncome, incomeEntry, openIncome } from "./income.js";
 import { ico } from "../../core/icons.js";
 // Accounts, recovery, savings, allocations and the guide (Dec 2026, Ledger-Complete).
@@ -119,6 +122,12 @@ export const receiptLedger = {
     await commit(() => saveItem(db, id, t, a), `Saved ${rm(amountSen)} at ${raw} in Ledger for ${personName(me())}.`, { waiting: `${rm(amountSen)} at ${raw} is kept on this phone and still waiting to reach Ledger.` });
   },
 };
+// Income Tax's Create expense (taxcases.js writes it in one transaction with the case, id tax_<case id>): the same
+// purchase shape Add spending saves, always the signed-in person's own.
+function taxTxn({ account, date, amountSen, merchant, cat, caseId }) {
+  const raw = String(merchant || "Purchase").trim(), r = categorise(raw, aliases);
+  return { ...manualTxn(account, { spentBy: me(), date, amount: (amountSen / 100).toFixed(2), type: "purchase", raw, cat: cat || (r.rule && r.cat !== "payment" ? r.cat : "other"), merchant: r.merchant || raw }, Date.now()), taxCase: caseId };
+}
 // Stocky's side of the one shop list (from app.js): its shop names, what it bought at a shop, renaming its rows.
 let stocky = { shops: () => [], at: () => null, since: () => null, rename: async () => 0 };
 // For Stocky (through app.js): every shop Ledger has spending at, so one shop list serves both journals.
@@ -149,7 +158,8 @@ export function initLedger(opts) {
   initFuel(shared);
   initDocs({ db: () => db, commit, me });
   initIncome({ ...shared, me, token: opts.token, taxRoute: TAX });
-  initTax({ ...shared, me, taxRecords: () => taxRecords, openIncome, incomeEntry });
+  initTax({ ...shared, me, taxRecords: () => taxRecords, openIncome, incomeEntry, allTxns, loadTxns, historyLoaded, aliases: () => aliases,
+    payable: () => live().filter((a) => canPayWith(a)), buildTxn: taxTxn });
   afterSignIn();
   initSpend({ ...shared, aliases: () => aliases, stocky });
   initSheet();
@@ -245,6 +255,7 @@ export function startLedger() {
   unsubs.push(follow(query(collection(db, "ledgerTxns"), where("type", "==", "rebate_credit")), "credits", (x) => { credits = valid(x); }, changedRead));
   unsubs.push(...planSubs(db));
   unsubs.push(...Money.moneySubs(db));
+  startTaxCases(db, () => refreshTax());
   if (!seeded) { seeded = true; ensureSeeds(db).catch(() => { seeded = false; }); }
 }
 // Money from before is dropped, never shown as if it were fresh; a form being typed stays (startLedger clears it only for
@@ -257,7 +268,7 @@ async function olderTxns(from) {
   return s.docs.map((d) => ({ id: d.id, ...d.data() })).filter((t) => t.date < until && Number.isInteger(t.amountSen));
 }
 export function stopLedger() {
-  stopImport();
+  stopImport(); stopTaxCases();
   unsubs.forEach((u) => u()); unsubs = []; beginReads(); stopPlanReads(); Money.stopMoney();
   txns = []; credits = []; incomes = []; taxRecords = []; cycles = {}; rebates = {}; sending = new Set(); accountsIn = false;
 }
@@ -290,6 +301,7 @@ export function refreshLedger() {
   renderAnalytics();
   renderFuel();
   renderIncome();
+  if (db) startTaxCases(db, () => refreshTax()); // once the signed-in person is known (no-op after that)
   refreshTax();
   refreshDocs(findEntry); resumeDocs(findEntry);
   renderAdd();
@@ -845,7 +857,7 @@ function renderList() {
       ${open && !own(t) ? `<div class="ledit">${t.raw && t.raw !== norm(name) ? `<p class="note">On the statement: ${esc(t.raw)}</p>` : ""}${viewOnly(t.spentBy, "spending")}${docsOn() && t.docs?.length ? `<div class="actions">${docsBtn(t)}</div>` : ""}</div>` : open ? `<div class="ledit">
         ${t.type === "payment" ? "" : `<label>Category<select data-lcat="${t.id}">${CATS.map((x) => `<option value="${x.id}"${x.id === t.cat ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>`}
         ${t.raw && t.raw !== norm(name) ? `<p class="note">On the statement: ${esc(t.raw)}</p>` : ""}
-        <div class="actions"><button type="button" class="mini" data-ledit="${t.id}">${ico("pen")} Edit</button>${docsOn() ? docsBtn(t) : ""}<button type="button" class="mini" data-ldel="${t.id}">Delete</button></div>
+        <div class="actions"><button type="button" class="mini" data-ledit="${t.id}">${ico("pen")} Edit</button>${docsOn() ? docsBtn(t) : ""}${t.type === "purchase" && t.amountSen > 0 ? `<button type="button" class="mini" data-ltax="${t.id}">For tax</button>` : ""}<button type="button" class="mini" data-ldel="${t.id}">Delete</button></div>
       </div>` : ""}
     </div>`;
   }).join("")}</div>${!month && list.length > shown ? `<button type="button" class="mini" id="lgMore">Show more</button>` : ""}`
@@ -873,6 +885,7 @@ function findEntry(coll, id) {
     const x = incomes.find((y) => y.id === id), tax = taxRecords.find((y) => y.id === id);
     return x ? incomeEntry(x) : tax ? taxDocEntry(tax) : null;
   }
+  if (coll === "taxCases") return findCaseEntry(id);
   if (coll === "ledgerPaid") { const { paid, commitments } = planState(), p = paid[id], c = p && commitments.find((x) => x.id === p.commitment); return c ? billEntry(p, c) : null; }
   return null;
 }
@@ -1149,6 +1162,7 @@ function wireRest() {
   $("ledgerList").addEventListener("click", async (ev) => {
     const b = ev.target.closest("button"); if (!b) return;
     if (b.dataset.ldocs) { const t = txns.find((x) => x.id === b.dataset.ldocs); if (t) openDocs(txnEntry(t)); }
+    if (b.dataset.ltax) { const t = txns.find((x) => x.id === b.dataset.ltax); if (t && own(t)) openTaxFor(t); }
     if (b.dataset.lopen) { edit = null; openRow = openRow === b.dataset.lopen ? null : b.dataset.lopen; renderList(); }
     if (b.id === "lgMore") { extra += PAGE; renderList(); }
     if (b.dataset.ldel) removeTxn(b.dataset.ldel);

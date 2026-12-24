@@ -14,8 +14,9 @@ const APP = "our-journal";
 const VERSION = 1;
 export const COLS = ["config", "entries", "activities", "habitDays", "moves", "foods", "mealSets", "meals", "burns", "diary", "diaryPhotos", "diaryStyle", "pantry", "buys", "prices", "shopList", "kinds", "receipts", "receiptAliases", "ledgerAccounts", "ledgerAliases", "ledgerCycles", "ledgerTxns", "ledgerPrograms", "ledgerRebates", "ledgerPlan", "ledgerCommitments", "ledgerPaid", "ledgerShops", "ledgerIncome", "ledgerTransfers", "ledgerChecks", "ledgerAdjustments", "ledgerInbox", "ledgerGoals", "ledgerGoalMoves", "ledgerPresets", "ledgerFavourites", "ledgerAllocations", "ledgerMonthReviews", "workouts", "prefs", "calendarEvents", "healthDays", "roomNights", "masteryWorlds"];
 // Not backed up on purpose: nextMove (rebuilt by the app), visits (public visitor count) and accounts (who has
-// chosen their own password; restoring it could skip that step).
-export const COLS_SKIPPED = ["nextMove", "visits", "accounts"];
+// chosen their own password; restoring it could skip that step). taxCases / taxSnapshots are private to each person (the
+// rules let nobody else read them), so the household file can't hold them; Income Tax's Export CSV is their copy.
+export const COLS_SKIPPED = ["nextMove", "visits", "accounts", "taxCases", "taxSnapshots"];
 const LABELS = {
   entries: "journal entries", meals: "meals", foods: "foods", mealSets: "meal sets", burns: "watch burns",
   diary: "diary entries", diaryPhotos: "diary photos", diaryStyle: "diary settings",

@@ -5,30 +5,51 @@ import { confirmDelete } from "../../core/confirm.js";
 import { rm, shortDate } from "../../logic/ledger.js";
 import { EA_FIELDS, RELIEFS, employerKey, inputAmount, readAmounts, taxCsv, taxOverview } from "../../logic/tax.js";
 import { docsOn, openDocs } from "./docsui.js";
+import { selfId } from "../../core/owner.js";
+import { caseRows } from "../../logic/taxcase.js";
+import { ui, initTaxCases, overviewHtml, resumeHtml, receiptsHtml, searchResults, reliefsHtml, filingHtml, subHtml, caseAction, caseSubmit, myCases, statusFn, openForTxn } from "./taxcaseui.js";
 
 export const TAX = "#ledger/tax";
+// Tabs (decided with the tax handoff, 24 Dec 2026): receipts first, then the old EA and payroll comparison.
+const TABS = [["overview", "Overview"], ["resume", "Resume"], ["receipts", "Receipts"], ["reliefs", "Reliefs"], ["ea", "EA & Payroll"], ["filing", "Filing"]];
+const PRIVATE = ["resume", "receipts", "reliefs", "filing"]; // the signed-in person's own receipts only
 
 const RELIEF_FIELDS = [["amount", "Recorded amount"]];
-let ctx, owner, person, year, tab = "overview", draft, busy = false;
+let ctx, owner, person, year, tab = "overview", draft, busy = false, qTimer;
 const page = () => $("ledgerTax");
 const report = () => taxOverview(ctx.incomes(), ctx.taxRecords(), person, year);
 const cash = (item) => item?.count ? rm(item.amount) : "Not entered";
 
 export function initTax(context) {
   ctx = context;
+  initTaxCases({ ...context, render: () => renderTax(true), tab: () => tab, year: () => year, years: yearList, eaDone,
+    taxDocEntry, me: context.me });
   page().addEventListener("click", (event) => {
+    const tc = event.target.closest("button[data-tc]");
+    if (tc && !busy) { if (tc.dataset.tc === "tab") { tab = tc.dataset.tab; ui.sub = null; renderTax(true); scrollTo({ top: 0 }); } else caseAction(tc); return; }
     const button = event.target.closest("button[data-tax]");
     if (button && !busy) act(button);
   });
   page().addEventListener("change", (event) => {
-    if (event.target.id === "taxPerson") person = event.target.value;
-    else if (event.target.id === "taxYear") year = event.target.value;
+    const t = event.target;
+    if (t.id === "taxPerson") person = t.value;
+    else if (t.id === "taxYear") year = t.value;
+    else if (t.dataset.tcsel === "fyear") ui.fyear = t.value;
+    else if (t.dataset.tcsel === "byear") ui.byear = t.value;
+    else if (t.dataset.tcsel === "all") ui.all = t.checked;
+    else if (t.name === "yearOnly" && t.form?.id === "tcForm") { t.form.elements.date.disabled = t.checked; return; }
     else return;
-    renderTax();
+    renderTax(true);
+  });
+  page().addEventListener("input", (event) => {
+    if (event.target.id === "tcSearch") { ui.search = event.target.value; $("tcResults").innerHTML = searchResults(year); }
+    if (event.target.id === "tcMatchQ") { ui.search = event.target.value; clearTimeout(qTimer); qTimer = setTimeout(() => { renderTax(true); const q = $("tcMatchQ"); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }, 250); }
   });
   page().addEventListener("submit", (event) => {
     event.preventDefault();
-    if (draft && !busy) save(new FormData(event.target), event.target);
+    if (busy) return;
+    if (event.target.id === "taxForm") { if (draft) save(new FormData(event.target), event.target); }
+    else caseSubmit(event.target);
   });
   addEventListener("hashchange", () => {
     const entering = location.hash === TAX;
@@ -50,9 +71,23 @@ export function refreshTax() {
     owner = person = signedIn;
     year = ctx.today().slice(0, 4);
     tab = "overview";
+    Object.assign(ui, { sub: null, id: null, draft: null, filter: "all", fyear: "", search: "", inline: "", msg: "" });
   }
+  // A receipt form or an open note / reason box keeps what's typed: live updates wait until it's saved or cancelled.
+  if (ui.sub === "form" || ui.sub === "create" || (ui.inline && document.querySelector("#ledgerTax .tx-inline"))) return;
   renderTax();
 }
+/** From a Ledger purchase (Spending's list): its tax receipt, or a new one prefilled from it. */
+export function openTaxFor(t) {
+  location.hash = TAX;
+  requestAnimationFrame(() => { person = ctx.me(); refreshTax(); openForTxn(t); });
+}
+function yearList() {
+  const current = Number(ctx.today().slice(0, 4));
+  return [...new Set([year, ...Array.from({ length: 8 }, (_, i) => String(current - i)),
+    ...ctx.incomes().map((item) => item.date.slice(0, 4)), ...ctx.taxRecords().map((item) => item.year), ...myCases().map((c) => c.year)].filter(Boolean))].sort().reverse();
+}
+function eaDone() { return ctx.taxRecords().some((r) => r.taxType === "ea" && r.person === selfId() && r.year === year); }
 
 function button(action, label, attrs = "") {
   return `<button type="button" class="mini" data-tax="${action}" ${attrs}>${esc(label)}</button>`;
@@ -61,31 +96,34 @@ const metric = (label, item) => `<div><span class="note">${label}</span><strong>
 const select = (id, label, items, value) => `<label>${label}<select id="${id}">${items.map(([key, name]) =>
   `<option value="${esc(key)}"${key === value ? " selected" : ""}>${esc(name)}</option>`).join("")}</select></label>`;
 
-function renderTax() {
-  const current = Number(ctx.today().slice(0, 4));
-  const years = [...new Set([year, ...Array.from({ length: 8 }, (_, i) => String(current - i)),
-    ...ctx.incomes().map((item) => item.date.slice(0, 4)), ...ctx.taxRecords().map((item) => item.year)])].sort().reverse();
+function renderTax(keep = false) {
+  const years = yearList();
   const data = report();
   if (location.hash !== TAX) return;
+  const mine = person === selfId();
+  const sub = !draft && mine ? subHtml() : "";
+  const y = keep ? scrollY : null;
   page().innerHTML = `<div class="taxsheet">
     <div class="lhead taxheading">
       <a class="btn mini" href="#ledger/plan">← Plan</a>
     </div>
     <h2 id="ledgerTaxTitle" tabindex="-1">Income Tax</h2>
-    ${draft ? editForm(data) : `
+    ${draft ? editForm(data) : sub ? sub : `
       <div class="taxfilters">
         ${select("taxPerson", "Person", ctx.people().map((p) => [p.id, p.name]), person)}
         ${select("taxYear", "Year of Assessment", years.map((y) => [y, y]), year)}
       </div>
-      <nav class="chips" aria-label="Income tax sections">
-        ${[["overview", "Year overview"], ["ea", "Compare EA"], ["relief", "Relief checklist"]].map(([key, label]) =>
-          button(key, label, `aria-pressed="${tab === key}"`)).join("")}
+      <nav class="tx-tabs" aria-label="Income tax sections">
+        ${TABS.map(([key, label]) => `<button type="button" data-tax="${key}" aria-pressed="${tab === key}">${label}</button>`).join("")}
       </nav>
-      ${tab === "ea" ? compare(data) : tab === "relief" ? reliefs(data) : tab === "payroll" ? payrollHistory(data) : overview(data)}
+      ${!mine && PRIVATE.includes(tab) ? `<p class="note">${esc(ctx.people().find((p) => p.id === person)?.name || "")}'s receipts are private to them. Their EA and payroll comparison is under EA &amp; Payroll.</p>`
+        : tab === "ea" ? compare(data) + payrollHistory(data) : tab === "payroll" ? payrollHistory(data) : tab === "resume" ? resumeHtml(years) : tab === "receipts" ? receiptsHtml(year)
+        : tab === "reliefs" ? reliefsHtml(year, { epf: cash(data.totals.epf), social: cash(data.totals.social) }) : tab === "filing" ? filingHtml(year, eaDone()) : overview(data)}
       <div class="actions">${button("export", "Export CSV")}</div>
     `}
     <p id="taxMsg" class="msg" role="status"></p>
   </div>`;
+  if (y != null && !sub) scrollTo({ top: y });
 }
 
 function overview(data) {
@@ -94,7 +132,7 @@ function overview(data) {
     group.comparison.filter((row) => row.difference).map((row) => [group.name, row]));
   const missing = employers.filter((group) => group.payslips.length && !group.ea);
   const partial = payroll.length && EA_FIELDS.some(([key]) => totals[key].count < payroll.length);
-  return `<div class="taxmetrics">${metric("Gross pay logged", totals.gross)}${metric("PCB withheld", totals.pcb)}</div>
+  return `${person === selfId() ? overviewHtml(year) : ""}<h3 class="tx-sub">Pay and EA · YA ${esc(year)}</h3><div class="taxmetrics">${metric("Gross pay logged", totals.gross)}${metric("PCB withheld", totals.pcb)}</div>
     <p class="note">${payroll.length} payroll ${payroll.length === 1 ? "entry" : "entries"} by calendar year of Date received.</p>
     ${payroll.length ? `<div class="actions">${button("payroll", "Review payroll entries")}</div>` : ""}
     <section class="taxgroup"><h3>Needs review</h3>
@@ -143,20 +181,6 @@ function docButton(item) {
   return docsOn() && (canEdit(item.person) || n) ? button("docs", n ? `Attachments (${n})` : "Attach document", `data-id="${esc(item.id)}"`) : "";
 }
 
-function reliefs(data) {
-  return `<p class="note">Record amounts and evidence for review. Check eligibility and limits for YA ${esc(year)} before filing.</p>
-    <dl class="taxlines">
-      <div><dt>Employee EPF recorded in payroll</dt><dd>${cash(data.totals.epf)}</dd></div>
-      <div><dt>Employee SOCSO + EIS recorded in payroll</dt><dd>${cash(data.totals.social)}</dd></div>
-    </dl>
-    <div class="actions">${canEdit(person) ? button("new-relief", "Add relief evidence") : ""}</div>
-    ${data.reliefs.map((item) => `<section class="taxgroup">
-      <div class="mhead"><h3>${esc(item.name)}</h3><span class="note">${item.checked ? "Reviewed" : "To review"}</span></div>
-      <p class="note">${esc(item.category)} · ${item.amounts?.amount == null ? "Amount not entered" : rm(item.amounts.amount)}</p>
-      <div class="actions">${canEdit(person) ? button("edit", "Edit", `data-id="${esc(item.id)}"`) : ""}${docButton(item)}</div>
-    </section>`).join("") || '<p class="note">No additional relief evidence recorded.</p>'}`;
-}
-
 function editForm(data) {
   const ea = draft.taxType === "ea";
   const names = ea ? `<datalist id="taxEmployers">${data.employers.filter((item) => item.name !== "Employer not entered").map((item) =>
@@ -184,7 +208,7 @@ export function taxDocEntry(item) {
 function act(control) {
   const action = control.dataset.tax;
   if (action === "export") return exportCsv();
-  if (["overview", "ea", "relief", "payroll"].includes(action)) tab = action;
+  if (["overview", "resume", "receipts", "reliefs", "ea", "filing", "payroll"].includes(action)) { tab = action; ui.sub = null; }
   if (action === "edit-income" || action === "income-docs") {
     const item = report().payroll.find((row) => row.id === control.dataset.id);
     if (!item) return;
@@ -196,7 +220,7 @@ function act(control) {
     return;
   }
   if (action === "new-ea" && canEdit(person)) draft = { taxType: "ea", name: control.dataset.name };
-  if (action === "new-relief" && canEdit(person)) draft = { taxType: "relief" };
+
   if (action === "back") draft = null;
   if (action === "delete") return remove();
   if (["edit", "docs"].includes(action)) {
@@ -251,7 +275,15 @@ async function remove() {
 
 function exportCsv() {
   const name = ctx.people().find((p) => p.id === person)?.name || "";
-  const url = URL.createObjectURL(new Blob(["\ufeff", taxCsv(report(), year, name)], { type: "text/csv;charset=utf-8" }));
+  let csv = taxCsv(person === selfId() ? { ...report(), reliefs: [] } : report(), year, name);
+  if (person === selfId()) {
+    const cases = myCases().filter((c) => c.year === year), st = statusFn();
+    csv += "\r\n\r\n" + caseRows(cases, st).map((r) => r.map((cell) => {
+      const v = String(cell ?? ""), safe = /^[\s]*[=+@-]/.test(v) && !/^-?\d+(\.\d+)?$/.test(v) ? "'" + v : v;
+      return '"' + safe.replace(/"/g, '""') + '"';
+    }).join(",")).join("\r\n");
+  }
+  const url = URL.createObjectURL(new Blob(["\ufeff", csv], { type: "text/csv;charset=utf-8" }));
   const link = document.createElement("a");
   link.href = url;
   link.download = `Ledger-Income-Tax-${year}.csv`;

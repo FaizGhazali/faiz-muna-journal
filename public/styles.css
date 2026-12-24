@@ -4923,3 +4923,47 @@ html.li-lock { overflow: hidden; scrollbar-gutter: stable }
 .msethead b { flex: 1; min-width: 0; overflow-wrap: anywhere }
 .mrename { margin: 0 0 10px }
 .mrename-err { margin: -4px 0 10px; color: var(--obese) }
+
+/* ---------- Income Tax receipts (24 Dec 2026, taxcaseui.js): Overview hero, Resume, a receipt and its next step ---------- */
+.tx-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none }
+.tx-tabs button { flex: 1 0 auto; min-height: 44px; padding: 8px 10px; background: none; border: 0; border-bottom: 3px solid transparent; border-radius: 0; color: var(--muted); font: inherit; font-size: .9rem; cursor: pointer }
+.taxsheet .tx-tabs [aria-pressed=true] { background: none; color: var(--accent); border-color: var(--accent); font-weight: 700 }
+.tx-hero { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 18px; border-radius: var(--r, 16px); background: var(--butter, var(--accent-soft)) }
+.tx-hero strong { display: block; font-family: var(--display, Georgia, serif); font-size: clamp(28px, 7vw, 40px); line-height: 1.1; margin: 4px 0 }
+.tx-hero small, .tx-row small, .tx-hist small { display: block; color: var(--muted); font-size: .8rem }
+.tx-ring { width: 92px; aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center; background: conic-gradient(var(--good) var(--done), color-mix(in srgb, var(--ink) 12%, transparent) 0) }
+.tx-ring span { display: grid; place-content: center; text-align: center; width: 76px; aspect-ratio: 1; border-radius: 50%; background: var(--butter, var(--surface)); font-weight: 700; font-size: 1.1rem }
+.tx-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 56px; padding: 10px 0; background: none; border: 0; border-top: 1px solid var(--line); border-radius: 0; color: inherit; font: inherit; text-align: start; cursor: pointer }
+button.tx-row:hover { background: var(--accent-soft) }
+.tx-main { flex: 1; min-width: 0; overflow-wrap: anywhere }
+.tx-amt { text-align: end; font-weight: 700; white-space: nowrap }
+.tx-warn { color: color-mix(in oklch, var(--over) 55%, var(--ink)) }
+.tx-ok { color: color-mix(in oklch, var(--good) 65%, var(--ink)) }
+.tx-guide summary, .tx-cat summary, .tx-snap summary { cursor: pointer; min-height: 44px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px }
+.tx-cat summary span, .tx-snap summary span { color: var(--muted); font-size: .88rem }
+.tx-guide ol { margin: 6px 0 0; padding-inline-start: 20px; display: grid; gap: 6px }
+.tx-filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: end }
+.tx-back { display: flex; align-items: center; justify-content: space-between; gap: 8px }
+.tx-big { display: block; font-family: var(--display, Georgia, serif); font-size: clamp(30px, 8vw, 42px); line-height: 1.1 }
+.tx-next { padding: 14px; border-radius: 14px; background: var(--accent-soft) }
+.tx-next p { margin: 4px 0 10px !important }
+.tx-note { padding: 10px 12px; border-radius: 12px; background: var(--butter, var(--accent-soft)) }
+.tx-inline { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 14px }
+.tx-inline :is(input, textarea, select), #tcForm :is(input, textarea, select), #tcCreate :is(input, select) { display: block; width: 100%; margin-top: 4px }
+#tcForm, #tcCreate { max-width: 580px }
+.tx-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px }
+.tx-warnbox { padding: 12px; border-radius: 12px; background: var(--blush, var(--accent-soft)); display: grid; gap: 6px }
+.tx-hist, .tx-snaprows { list-style: none; padding: 0; margin: 6px 0 0; display: grid; gap: 8px }
+.tx-months { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 4px; text-align: center; font-size: .74rem }
+.tx-months li { padding: 6px 0; border-radius: 8px; background: var(--accent-soft) }
+.tx-months span { display: block; color: var(--muted) }
+.tx-bf { cursor: default; flex-wrap: wrap }
+.tx-bf .actions { margin: 0 }
+.tx-sub { margin-top: 8px !important }
+@media (max-width: 520px) {
+  .tx-hero { padding: 14px } .tx-ring { width: 72px } .tx-ring span { width: 58px; font-size: .95rem }
+  .tx-two { grid-template-columns: 1fr }
+  .tx-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); overflow: visible }
+  .tx-tabs button { padding: 6px 4px; font-size: .85rem }
+  .tx-months { grid-template-columns: repeat(6, minmax(0, 1fr)) }
+}

@@ -95,6 +95,8 @@ function loadHistory() {
 // For the Shops pop-up (through app.js): every Ledger item (older months once fetched), and fetching them.
 export const allSpending = () => all();
 export const loadSpending = () => loadHistory();
+// Whether every older item has been fetched (Income Tax only calls an old payment missing once it has).
+export const historyLoaded = () => !!history;
 
 export function renderSpend() {
   const id = spendRoute(), host = $("ledgerSpend");
