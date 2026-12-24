@@ -4879,3 +4879,41 @@ html.li-lock { overflow: hidden; scrollbar-gutter: stable }
 .ml-piece { border: 1px solid var(--line); border-radius: var(--r-ctl); padding: 10px 12px; margin: 12px 0 0 }
 .ml-piece legend { font-weight: 600; padding: 0 4px }
 .ml-piece .two > label { min-width: 0 }
+/* Add a meal */
+.md-sheet .meal-slots { display: grid; grid-template-columns: 1.3fr 1fr 1fr 1fr; gap: 2px; padding: 4px; background: var(--bg); border-radius: 18px }
+.md-sheet .meal-slots .chip { padding: 0 2px; font-size: 13px; border: none; min-height: 44px; border-radius: 14px }
+.md-sheet .meal-slots .chip[aria-pressed=false] { background: transparent }
+.md-sheet .meal-search { position: relative; display: flex; align-items: center; margin: 0 }
+.meal-search svg { position: absolute; left: 15px; width: 20px; height: 20px; color: var(--muted); pointer-events: none }
+#mealFind { padding-left: 44px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; min-height: 50px }
+#mealPicker:empty, #mealPlate:empty, #mealCost:empty { display: none }
+#mealPicker summary { cursor: pointer; padding: 12px 0; font-weight: 600; color: var(--accent) }
+#mealPicker { border-top: 1px solid var(--line) }
+.md-sheet .mfindlist { display: grid; gap: 0 }
+.md-sheet .mfindlist:empty { display: none }
+#mealPicker button, #mealFindList .chip { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; font-size: 14px; font-weight: 500; width: 100%; text-align: left; border: none; border-radius: 0; padding: 10px 6px; min-height: 46px; background: transparent; overflow-wrap: anywhere }
+#mealPicker button:hover, #mealFindList .chip:hover { background: var(--accent-soft) }
+#mealFindList .chip + .chip, #mealPicker button + button { border-top: 1px solid var(--line) }
+.md-sheet .prow { grid-template-columns: minmax(0, 1fr) auto; padding: 12px; border: none; border-radius: 16px; background: var(--bg) }
+.md-sheet .pname { overflow-wrap: anywhere }
+.md-sheet .prow .pk { grid-area: 1 / 2 }
+.md-sheet .prow .grams { grid-area: 2 / 1 }
+.md-sheet .prow > .mini { grid-area: 2 / 2; justify-self: end }
+.md-sheet .grams input { background: var(--surface); appearance: textfield }
+.md-sheet .grams input::-webkit-inner-spin-button { appearance: none }
+.md-sheet .actions .primary { flex-basis: 100% }
+.md-sheet .actions button:not(.primary), .md-sheet .md-lib { background: transparent; border: none; color: var(--muted); font-size: 14px }
+.md-sheet .md-lib { justify-self: center }
+.md-sheet .mtot > div { padding: 8px 2px; text-align: center }
+#mealPicker button { grid-template-columns: auto minmax(0, 1fr) auto auto }
+#mealCard .meal-symbol { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--bg); color: var(--muted) }
+#mealCard #mealPicker .meal-symbol, #mealPicker button small { background: var(--accent-soft); color: var(--accent); border-radius: 10px }
+#mealPicker button small { white-space: nowrap; font-size: 12px; font-weight: 600; padding: 4px 8px }
+#mealPicker button > span:last-child { font-size: 22px; line-height: 1; color: var(--accent) }
+#mealFindList .chip > svg, #mealCard .meal-symbol svg { width: 19px; height: 19px }
+#mealFindList .chip > svg { color: var(--accent) }
+@media (max-width: 370px) {
+  .md-sheet .gsin { padding-inline: 12px }
+  .md-sheet .grams input { width: 58px; padding-inline: 2px }
+  .md-sheet .prow { padding-inline: 6px }
+}
