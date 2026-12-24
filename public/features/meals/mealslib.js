@@ -130,6 +130,7 @@ export async function editLibrary(kind, id = null, name = "") {
   let d;
   if (kind === "food") {
     d = Object.fromEntries(["name", "kcal", "carb", "protein", "fat"].map((k) => [k, String(x?.[k] ?? "")]));
+    d.pieceG = String(x?.piece?.g ?? ""); d.pieceName = x?.piece?.one || "";
     if (!x) d.name = name;
   } else {
     d = {
@@ -199,7 +200,10 @@ function foodFields() {
   const d = ed.d, n = (k, label, max, step = "") => `<label>${label}<input type="number" name="${k}" inputmode="decimal" min="0" max="${max}"${step} value="${esc(d[k])}"></label>`;
   return `<label>Food<input type="text" name="name" maxlength="60" value="${esc(d.name)}" placeholder="Ikan patin goreng"></label>
     <p class="note">Numbers per 100 g, from the pack or a nutrition website. Any portion is worked out from them.</p>
-    <div class="four">${n("kcal", "kcal", 900)}${n("carb", "Carbs g", 100, ' step="0.1"')}${n("protein", "Protein g", 100, ' step="0.1"')}${n("fat", "Fat g", 100, ' step="0.1"')}</div>`;
+    <div class="four">${n("kcal", "kcal", 900)}${n("carb", "Carbs g", 100, ' step="0.1"')}${n("protein", "Protein g", 100, ' step="0.1"')}${n("fat", "Fat g", 100, ' step="0.1"')}</div>
+    <fieldset class="ml-piece"><legend>Count it in pieces <small>(optional)</small></legend>
+      <div class="two"><label>One<input type="text" name="pieceName" maxlength="20" value="${esc(d.pieceName)}" placeholder="piece, bar, slice, keping"></label>${n("pieceG", "weighs (g)", 1000, ' step="0.1"')}</div>
+      <small class="note">Then the plate counts it, like 3 bars, and works out the grams. Leave the grams empty to weigh it in grams.</small></fieldset>`;
 }
 
 const options = (list, picked, empty) => `<option value="">${empty}</option>` + list.map((x) => `<option value="${esc(x.id)}"${x.id === picked ? " selected" : ""}>${esc(x.name)}</option>`).join("");

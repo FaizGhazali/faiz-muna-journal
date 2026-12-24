@@ -1,9 +1,12 @@
 // Meals journal maths. Pure: no Firebase, no DOM (tests in tests/meals.test.mjs).
-//   foods/{auto id}     { name, kcal, carb, protein, fat }  per 100 g, shared by both people
+//   foods/{auto id}     { name, kcal, carb, protein, fat, piece? }  per 100 g, shared by both people;
+//                       piece = { g, one, many }: one piece's grams and name, so the plate can count it (logic/pieces.js)
 //   mealSets/{auto id}  { name, items: [{ food, g }], slots? } a plate eaten often, shared; g = starting grams;
 //                       slots = the meals it's offered at (breakfast|lunch|dinner|snack), missing = all
 //   meals/{auto id}     { person, date, slot, name, items: [{ food, name, g, kcal, carb, protein, fat }], at }
 //                       one per meal logged; numbers are copied in, so editing a food later never changes history
+import { pieceOf, snapToPieces } from "./pieces.js";
+
 export const SLOTS = { breakfast: "Breakfast", lunch: "Lunch", dinner: "Dinner", snack: "Snack" };
 export const MACROS = ["kcal", "carb", "protein", "fat"];
 export const LEARN_AFTER = 3; // weigh a food this many times and its usual grams are trusted
@@ -50,13 +53,15 @@ export function plateOf(set, foods, meals, person) {
   return (set.items || []).filter((it) => byId.has(it.food)).map((it) => {
     const f = byId.get(it.food), u = usual(meals, person, it.food);
     const learned = !!u && u.n >= LEARN_AFTER;
-    return { food: f.id, name: f.name, g: learned ? u.g : it.g || u?.g || 100, learned, n: u?.n || 0, per100: f };
+    return { food: f.id, name: f.name, g: whole(f, learned ? u.g : it.g || u?.g || 100), learned, n: u?.n || 0, per100: f };
   });
 }
+// A food counted in pieces starts on whole pieces (a usual 28 g of 10 g bars is 3 bars); others as they are.
+const whole = (food, g) => { const p = pieceOf(food); return p ? snapToPieces(g, p) : g; };
 // One food added to a plate by hand.
 export function rowFor(food, meals, person) {
   const u = usual(meals, person, food.id), learned = !!u && u.n >= LEARN_AFTER;
-  return { food: food.id, name: food.name, g: u?.g || 100, learned, n: u?.n || 0, per100: food };
+  return { food: food.id, name: food.name, g: u?.g ? whole(food, u.g) : pieceOf(food)?.g || 100, learned, n: u?.n || 0, per100: food };
 }
 
 // What gets saved for each row of a plate.

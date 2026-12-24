@@ -9,6 +9,7 @@ import { $, esc, parse, today } from "../../core/util.js";
 import { SLOTS, total } from "../../logic/meals.js";
 import { parseMeals, pastedCsv, presetsFrom, presetWrites, linkFoods, saveNewMeals } from "../../logic/mealcsv.js";
 import { reviewOf, receiptText, plural } from "../../logic/mealpaste.js";
+import { countText } from "../../logic/pieces.js";
 
 const FILE_MAX = 256 * 1024;
 let ctx = null, box = null, from = null;
@@ -158,7 +159,7 @@ function reviewHtml() {
     const t = total(body.items);
     return `<li class="mp-meal${isNew.has(id) ? "" : " is-in"}">
       <p class="mp-when"><b>${esc(dayText(body.date))} · ${esc(time)} · ${SLOTS[body.slot]}</b>${isNew.has(id) ? "" : ' <span class="mp-in-tag">Already in</span>'}</p>
-      <ul>${body.items.map(it => `<li><span>${esc(it.name)} ${it.g} g</span>
+      <ul>${body.items.map(it => `<li><span>${esc(it.name)} ${it.count ? "· " + esc(countText(it.count.n, it.count)) + " · " : ""}${it.g} g</span>
         <small>${Math.round(it.kcal)} kcal · ${it.carb} g carbs · ${it.protein} g protein · ${it.fat} g fat</small></li>`).join("")}</ul>
       ${body.items.length > 1 ? `<p class="mp-sum">Total ${t.kcal} kcal · ${t.carb} g carbs · ${t.protein} g protein · ${t.fat} g fat</p>` : ""}
     </li>`;

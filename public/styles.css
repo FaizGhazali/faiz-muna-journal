@@ -4871,3 +4871,11 @@ html.li-lock { overflow: hidden; scrollbar-gutter: stable }
   .lcv-metrics { gap: 8px 18px }
 }
 @media (prefers-reduced-motion: reduce) { :is(.lcv-bd, .lcv-more)[open] > summary .ico, .lcv-allbtn .ico { transition: none } }
+
+/* Meals: counting a food in pieces (logic/pieces.js) */
+.pname .linkbtn { font-size: inherit; min-height: 0 }
+.pc-offer { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 6px; padding: 6px 10px; border-radius: var(--r-ctl); background: var(--butter); color: var(--ink); font-size: 13px; font-weight: 400 }
+.pc-offer .mini { min-height: 32px }
+.ml-piece { border: 1px solid var(--line); border-radius: var(--r-ctl); padding: 10px 12px; margin: 12px 0 0 }
+.ml-piece legend { font-weight: 600; padding: 0 4px }
+.ml-piece .two > label { min-width: 0 }

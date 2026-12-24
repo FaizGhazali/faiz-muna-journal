@@ -1,6 +1,7 @@
 // Pure rules for the Foods & sets library (features/meals/mealslib.js): what a typed food or set saves, or what's wrong.
 import { SLOTS, readFood } from "./meals.js";
 import { SERVES_MAX } from "./stocky.js";
+import { readPiece } from "./pieces.js";
 
 const taken = (list, id, name) => list.some((x) => x.id !== id && String(x.name).toLowerCase() === name.toLowerCase());
 
@@ -8,7 +9,11 @@ const taken = (list, id, name) => list.some((x) => x.id !== id && String(x.name)
 export function readFoodDraft(d, foods, id) {
   const { food, error } = readFood(d);
   if (error) return { error };
-  return taken(foods, id, food.name) ? { error: "That food is already in the list." } : { fields: food };
+  if (taken(foods, id, food.name)) return { error: "That food is already in the list." };
+  // The editor saves the whole doc, so no piece = the field left out (a food stops counting in pieces).
+  const p = readPiece(d.pieceG, d.pieceName);
+  if (p.error) return { error: p.error };
+  return { fields: p.piece ? { ...food, piece: p.piece } : food };
 }
 
 // The "Made" part of the set form as fields to save: {} when not picked.

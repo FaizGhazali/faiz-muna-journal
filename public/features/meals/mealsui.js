@@ -13,6 +13,7 @@ import { SLOTS, LEARN_AFTER, slotAt, portion, total, dayTotal, plateOf, rowFor, 
 
 import { ico } from "../../core/icons.js";
 import { findByName } from "../../logic/search.js";
+import { pieceOf, guessPiece, countOf, gramsOf, countText } from "../../logic/pieces.js";
 import { offerWidget } from "../../shell/widget.js";
 import { confirmDelete } from "../../core/confirm.js";
 import { toast } from "../../core/toast.js";
@@ -273,8 +274,8 @@ function renderPlate() {
   const t = total(rows.map((r) => portion(r.per100, r.g || 0)));
   host.innerHTML = `${guidePlate ? `<p class="note">Put what was on the plate. Skip anything you don't weigh.</p>` : ""}<div class="plate">
     ${rows.map((r, i) => `<div class="prow">
-      <div class="pname">${esc(r.name)}<small>${r.learned ? `your usual ${r.g} g` : r.n ? `weighed ${r.n} of ${LEARN_AFTER} times` : "weigh it the first time"}</small></div>
-      <div class="grams"><button type="button" class="mini" data-step="-10" data-i="${i}" aria-label="10 g less">−</button><input type="number" inputmode="numeric" min="0" max="3000" value="${r.g}" data-i="${i}" aria-label="${esc(r.name)}, grams"><span>g</span><button type="button" class="mini" data-step="10" data-i="${i}" aria-label="10 g more">+</button></div>
+      <div class="pname">${esc(r.name)}<small id="pg-${i}">${rowNote(r)}</small>${pieceOffer(r, i)}</div>
+      ${gramsBox(r, i)}
       <b class="pk" id="pk-${i}">${portion(r.per100, r.g || 0).kcal}</b>
       <button type="button" class="mini" data-act="drop" data-i="${i}" aria-label="Take ${esc(r.name)} off the plate">✕</button>
     </div>`).join("") || `<p class="note">Add the foods on your plate.</p>`}
@@ -293,6 +294,35 @@ function renderPlate() {
       <button type="button" data-act="clear">Cancel</button>
     </div></div>`;
 }
+// A row of a food with a piece counts in pieces (unless switched to grams); every other row counts in grams.
+const rowPiece = (r) => (r.grams ? null : pieceOf(foods.find((f) => f.id === r.food) || r.per100));
+function rowNote(r) {
+  const p = rowPiece(r), pf = pieceOf(foods.find((f) => f.id === r.food) || r.per100);
+  const amount = p ? countText(countOf(r.g, p), p) : `${r.g} g`;
+  const how = r.learned ? `your usual ${amount}` : r.n ? `weighed ${r.n} of ${LEARN_AFTER} times` : p ? "" : "weigh it the first time";
+  const swap = pf ? ` · <button type="button" class="linkbtn" data-act="unit" data-i="${rows.indexOf(r)}">${p ? "Use grams" : `Count in ${esc(pf.many)}`}</button>` : "";
+  return [p ? `${r.g} g` : "", how].filter(Boolean).join(" · ") + swap;
+}
+function gramsBox(r, i) {
+  const p = rowPiece(r), unit = p ? p.many.split(" ").at(-1) : "g";
+  return p
+    ? `<div class="grams"><button type="button" class="mini" data-step="-1" data-i="${i}" aria-label="One ${esc(p.one)} less">−</button><input type="number" inputmode="decimal" min="0" max="${Math.floor(3000 / p.g)}" step="0.5" value="${countOf(r.g, p)}" data-i="${i}" data-pc="1" aria-label="${esc(r.name)}, ${esc(p.many)}"><span>${esc(unit)}</span><button type="button" class="mini" data-step="1" data-i="${i}" aria-label="One ${esc(p.one)} more">+</button></div>`
+    : `<div class="grams"><button type="button" class="mini" data-step="-10" data-i="${i}" aria-label="10 g less">−</button><input type="number" inputmode="numeric" min="0" max="3000" value="${r.g}" data-i="${i}" aria-label="${esc(r.name)}, grams"><span>g</span><button type="button" class="mini" data-step="10" data-i="${i}" aria-label="10 g more">+</button></div>`;
+}
+// A food without a piece that was logged as a count ("… (3 small bars)") offers to count in pieces from now on.
+function pieceOffer(r, i) {
+  const f = foods.find((x) => x.id === r.food);
+  const g = f && guessPiece(f, meals);
+  return g ? `<span class="pc-offer">Count it in ${esc(g.many)}? 1 ${esc(g.one)} = ${g.g} g <button type="button" class="mini" data-act="use-piece" data-i="${i}">Use ${esc(g.many.split(" ").at(-1))}</button></span>` : "";
+}
+async function usePiece(i) {
+  const r = rows[i], f = foods.find((x) => x.id === r?.food), p = f && guessPiece(f, meals);
+  if (!p) return;
+  try { await commit(() => setDoc(doc(foodsCol, f.id), { piece: p, updated: Date.now() }, { merge: true }), `${f.name} now counts in ${p.many}. Change it in Foods & sets.`); }
+  catch (_) { return; }
+  r.per100 = { ...r.per100, piece: p }; r.grams = false; renderPlate();
+}
+
 // The food search's results: nothing typed = their most logged foods; else name matches, then "Did you mean",
 // then a way to make the food. Each result is a button that adds the food to the plate.
 const FIND_SHOWN = 6;
@@ -357,7 +387,10 @@ function changed() {
   return a !== b;
 }
 function updateTotals() {
-  rows.forEach((r, i) => { const el = $("pk-" + i); if (el) el.textContent = portion(r.per100, r.g || 0).kcal; });
+  rows.forEach((r, i) => {
+    const el = $("pk-" + i); if (el) el.textContent = portion(r.per100, r.g || 0).kcal;
+    const note = $("pg-" + i); if (note && rowPiece(r)) note.innerHTML = rowNote(r); // the grams a count makes
+  });
   const el = $("mealTot"); if (el) el.innerHTML = totHtml(total(rows.map((r) => portion(r.per100, r.g || 0))));
 }
 
@@ -513,10 +546,13 @@ function wire() {
     if (b.dataset.addfood) { addFood(b.dataset.addfood); return; }
     if (b.dataset.act === "new-food") { newFood(findText.trim()); return; }
     if (b.dataset.step) {
-      const r = rows[+b.dataset.i]; r.g = Math.max(0, Math.round((Number(r.g) || 0) + Number(b.dataset.step)));
-      const inp = card.querySelector(`input[data-i="${b.dataset.i}"]`); if (inp) inp.value = r.g;
+      const r = rows[+b.dataset.i], p = rowPiece(r), inp = card.querySelector(`input[data-i="${b.dataset.i}"]`);
+      if (p) { const n = Math.max(0, Math.round((countOf(r.g, p) + Number(b.dataset.step)) * 10) / 10); r.g = gramsOf(n, p); if (inp) inp.value = n; }
+      else { r.g = Math.max(0, Math.round((Number(r.g) || 0) + Number(b.dataset.step))); if (inp) inp.value = r.g; }
       updateTotals(); return;
     }
+    if (b.dataset.act === "unit") { const r = rows[+b.dataset.i]; r.grams = !r.grams; renderPlate(); card.querySelector(`input[data-i="${b.dataset.i}"]`)?.focus(); return; }
+    if (b.dataset.act === "use-piece") { usePiece(+b.dataset.i); return; }
     const act = b.dataset.act;
     if (act === "drop") { rows.splice(+b.dataset.i, 1); renderPlate(); }
     if (act === "clear") { const guided = !!guidePlate; pick(null); if (guided) closeSheet(); }
@@ -533,7 +569,10 @@ function wire() {
     if (guidePlate) guidePlate.touched = true; // tapping outside keeps it open
     if (dup || dupOk) { dup = dupOk = null; const d = card.querySelector(".mdup"); if (d) d.remove(); } // changed grams: ask again next time
     const i = ev.target.dataset.i;
-    if (i !== undefined && ev.target.type === "number") { rows[+i].g = Number(ev.target.value) || 0; updateTotals(); }
+    if (i !== undefined && ev.target.type === "number") {
+      const r = rows[+i], p = ev.target.dataset.pc && rowPiece(r);
+      r.g = p ? gramsOf(ev.target.value, p) : Number(ev.target.value) || 0; updateTotals();
+    }
   });
   card.addEventListener("change", (ev) => {
     if (ev.target.id === "guideKeep" && guidePlate) guidePlate.remember = ev.target.checked;

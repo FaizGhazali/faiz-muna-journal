@@ -2,6 +2,7 @@ import { csvRows } from "../core/csv.js";
 import { iso, parse, addDays } from "../core/util.js";
 import { SLOTS, MACROS, readFood } from "./meals.js";
 import { G_MAX } from "./daily.js";
+import { splitCount, pieceFrom } from "./pieces.js";
 
 const fields = "date,time,meal_type,food_name,weight_g,calories_kcal,carbs_g,protein_g,fat_g".split(",");
 
@@ -89,7 +90,11 @@ export function parseMeals(text, person, today) {
       groups.set(id, { id, time, body: { person, date, slot, at: new Date(date + "T" + time).getTime(), items: [] } });
     }
     const { body } = groups.get(id);
-    const item = { food: id + "-" + body.items.length, name, g, kcal, carb, protein, fat };
+    // "Dark Chocolate 99% (3 small bars)" is the food "Dark Chocolate 99%" eaten as 3 small bars, so 2 bars next time
+    // is still the same food and set, and the plate can count it in bars.
+    const c = splitCount(name);
+    const item = { food: id + "-" + body.items.length, name: c.name, g, kcal, carb, protein, fat };
+    if (c.n) item.count = { n: c.n, one: c.one, many: c.many };
     item.csvPer100 = Object.fromEntries(MACROS.map(k => [k, item[k] * 100 / g]));
     body.items.push(item);
     body.name = body.items.map(x => x.name).join(" + ").slice(0, 80);
@@ -118,6 +123,8 @@ export function presetsFrom(entries, library, savedSets, newId, now = Date.now()
   const know = (name, id) => { const k = nameKey(name); if (k && !foodOf.has(k)) foodOf.set(k, id); };
   for (const f of library) know(f.name, f.id);
   for (const f of library) know(f.csvName, f.id);
+  // A food saved before counts were read ("… (3 small bars)") is the same food as "…" now.
+  for (const f of library) { know(splitCount(f.name).name, f.id); know(splitCount(f.csvName).name, f.id); }
   // Two library foods with one name count as the same food when plates are compared.
   const same = new Map(library.map(f => [f.id, foodOf.get(nameKey(f.name)) || f.id]));
   const plateKey = items => [...new Set(items.map(x => same.get(x.food) || x.food))].sort().join("|");
@@ -136,8 +143,8 @@ export function presetsFrom(entries, library, savedSets, newId, now = Date.now()
     if (cut && library.some(f => f.id === cut && !f.csvName)) { foodOf.set(k, cut); continue; }
     const { food } = readFood({ name: it.name, ...it.csvPer100 });
     if (!food) { bad.push(it.name); continue; }
-    const id = newId();
-    foods.push({ id, body: { ...food, from: "csv", csvName: it.name, created: now, updated: now } });
+    const id = newId(), piece = it.count && pieceFrom(it.g, it.count.n, it.count.one, it.count.many);
+    foods.push({ id, body: { ...food, ...(piece ? { piece } : {}), from: "csv", csvName: it.name, created: now, updated: now } });
     foodOf.set(k, id);
   }
   for (const { id: mealId, body } of entries) {
