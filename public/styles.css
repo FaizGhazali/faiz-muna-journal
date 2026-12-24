@@ -4967,3 +4967,14 @@ button.tx-row:hover { background: var(--accent-soft) }
   .tx-tabs button { padding: 6px 4px; font-size: .85rem }
   .tx-months { grid-template-columns: repeat(6, minmax(0, 1fr)) }
 }
+
+/* ---------- Scans coming in (24 Dec 2026, shell/scanin.js): where a scan goes ---------- */
+.sc-sheet .sc-pic { display: grid; place-items: center; min-height: 120px; max-height: 38vh; margin: 8px 0 12px; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--bg); overflow: hidden }
+.sc-sheet .sc-pic img { display: block; max-width: 100%; max-height: 38vh; object-fit: contain }
+.sc-opts { display: grid; gap: 8px }
+.sc-opt { display: grid; gap: 2px; width: 100%; min-height: 56px; padding: 10px 14px; text-align: left; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--surface); color: var(--ink) }
+.sc-opt small { color: var(--muted); font-weight: 400 }
+.sc-opt[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft) }
+.sc-case { display: grid; gap: 4px; margin-top: 12px }
+.tx-held { display: block; margin-top: 6px; color: var(--muted); font-size: 13px }
+.tx-scan { display: flex; gap: 6px; align-items: flex-start }

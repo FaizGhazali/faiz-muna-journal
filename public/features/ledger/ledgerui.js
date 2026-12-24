@@ -38,7 +38,8 @@ import { allSpending as allTxns, loadSpending as loadTxns, historyLoaded } from 
 import { initAnalytics, renderAnalytics } from "./analytics.js";
 import { initFuel, renderFuel } from "./fuel.js";
 import { initDocs, openDocs, refreshDocs, resumeDocs, afterSignIn, docsOn } from "./docsui.js";
-import { initTax, TAX, refreshTax, taxDocEntry, openTaxFor } from "./taxui.js";
+import { initTax, TAX, refreshTax, taxDocEntry, openTaxFor, scanToTax, scanCases } from "./taxui.js";
+export { scanToTax, scanCases }; // for the scan intake sheet (shell/scanin.js), wired in app.js
 import { startTaxCases, stopTaxCases } from "./taxcases.js";
 import { findCaseEntry } from "./taxcaseui.js";
 import { initIncome, renderIncome, incomeEntry, openIncome } from "./income.js";

@@ -14,7 +14,8 @@ import { $, esc, parse, today, lastUsed, tagKey } from "../../core/util.js";
 import { ico } from "../../core/icons.js";
 import { priceHistory } from "../../logic/stocky.js";
 import { historyChart, shopComparison } from "./pricehistory.js";
-import { initReceipts, startReceipts, stopReceipts, wireReceipts, receiptsPage, receiptPage, scanPage, canScan } from "./receipt.js";
+import { initReceipts, startReceipts, stopReceipts, wireReceipts, receiptsPage, receiptPage, scanPage, canScan, readScanned } from "./receipt.js";
+export { readScanned }; // the scan intake sheet (shell/scanin.js) hands a picture to Stocky through app.js
 
 const day = (d) => parse(d).toLocaleDateString(undefined, { day: "numeric", month: "short" });
 

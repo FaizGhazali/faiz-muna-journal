@@ -7,7 +7,10 @@ import { EA_FIELDS, RELIEFS, employerKey, inputAmount, readAmounts, taxCsv, taxO
 import { docsOn, openDocs } from "./docsui.js";
 import { selfId } from "../../core/owner.js";
 import { caseRows } from "../../logic/taxcase.js";
-import { ui, initTaxCases, overviewHtml, resumeHtml, receiptsHtml, searchResults, reliefsHtml, filingHtml, subHtml, caseAction, caseSubmit, myCases, statusFn, openForTxn } from "./taxcaseui.js";
+import { ui, initTaxCases, overviewHtml, resumeHtml, receiptsHtml, searchResults, reliefsHtml, filingHtml, subHtml, caseAction, caseSubmit, myCases, statusFn, openForTxn, scanToTax, scanCases } from "./taxcaseui.js";
+import { initTaxScan } from "./taxscan.js";
+import { findScanner } from "../../shell/scanin.js";
+export { scanToTax, scanCases }; // a scan from Next Move (shell/scanin.js, through ledgerui and app.js)
 
 export const TAX = "#ledger/tax";
 // Tabs (decided with the tax handoff, 24 Dec 2026): receipts first, then the old EA and payroll comparison.
@@ -23,7 +26,9 @@ const cash = (item) => item?.count ? rm(item.amount) : "Not entered";
 export function initTax(context) {
   ctx = context;
   initTaxCases({ ...context, render: () => renderTax(true), tab: () => tab, year: () => year, years: yearList, eaDone,
-    taxDocEntry, me: context.me });
+    taxDocEntry, me: context.me, show: showTax });
+  initTaxScan({ db: context.db, me: context.me, name: (pid) => context.people().find((p) => p.id === pid)?.name ?? "", changed: () => { if (location.hash === TAX && !ui.draft && !ui.inline) renderTax(true); } });
+  findScanner().then((on) => { if (on && location.hash === TAX) refreshTax(); });
   page().addEventListener("click", (event) => {
     const tc = event.target.closest("button[data-tc]");
     if (tc && !busy) { if (tc.dataset.tc === "tab") { tab = tc.dataset.tab; ui.sub = null; renderTax(true); scrollTo({ top: 0 }); } else caseAction(tc); return; }
@@ -78,9 +83,11 @@ export function refreshTax() {
   renderTax();
 }
 /** From a Ledger purchase (Spending's list): its tax receipt, or a new one prefilled from it. */
-export function openTaxFor(t) {
-  location.hash = TAX;
-  requestAnimationFrame(() => { person = ctx.me(); refreshTax(); openForTxn(t); });
+export function openTaxFor(t) { showTax(() => openForTxn(t)); }
+/** Opens Income Tax on the signed-in person's own receipts, then runs `fn` (a receipt, or the new receipt form). */
+function showTax(fn) {
+  if (location.hash !== TAX) location.hash = TAX;
+  requestAnimationFrame(() => { person = ctx.me(); refreshTax(); fn(); });
 }
 function yearList() {
   const current = Number(ctx.today().slice(0, 4));

@@ -47,6 +47,8 @@ export function stopReceipts() { unsubs.forEach((u) => u()); unsubs = []; }
 export const canScan = () => S?.demo || readerReady();
 
 // ---------- reading a picture ----------
+/** A scan the intake sheet (shell/scanin.js) sent to Stocky: read it like a picked photo. */
+export const readScanned = (blob) => readFile(blob);
 async function readFile(file) {
   scan = { step: "reading", msg: "Reading your receipt…" };
   if (!location.hash.startsWith("#stocky/receipts")) location.hash = "#stocky/receipts"; else S.refresh(true);
@@ -111,7 +113,7 @@ const scanButtons = () => {
   if (S.demo) return `<button type="button" class="primary" data-rc="sample">${ico("receipt")} Try a sample receipt</button>`;
   const pick = `<label class="btn${scannerApp ? "" : " primary"} rc-pick">${ico("camera")} ${scannerApp ? "Take a photo instead" : "Scan receipt"}<input type="file" accept="image/*" capture="environment" data-rc-file hidden></label>
     <label class="btn rc-pick">${ico("image")} Choose a picture<input type="file" accept="image/*" data-rc-file hidden></label>`;
-  return scannerApp ? `<a class="btn primary" href="${esc(scannerLink())}">${ico("receipt")} Scan receipt</a>${pick}` : pick;
+  return scannerApp ? `<a class="btn primary" href="${esc(scannerLink())}" data-scan-for="stocky">${ico("receipt")} Scan receipt</a>${pick}` : pick;
 };
 
 export function receiptsPage() {

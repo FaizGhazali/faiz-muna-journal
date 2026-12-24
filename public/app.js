@@ -52,7 +52,7 @@ import { initBackup } from "./shell/backup.js";
 import { initFitDetail, refreshFitDetail } from "./features/weight/fitdetail.js";
 import { initMood, refreshMood } from "./features/mood/moodui.js";
 import { initMeals, startMeals, stopMeals, refreshMeals, refreshCalories, refreshMealCost, initWheel, openWheel, mealData, healthSource, putBurn, openMealsFor, mealsToday } from "./features/meals/mealsui.js";
-import { addGuideGroceries, groceryState, initStocky, startStocky, stopStocky, refreshStocky, stockOf, listFood, priceItems, costOf, stockyShops, stockyAtShop, stockySince, renameStockyShop, openStockyAddFromLedger, stockyData, openStockyPrices, openPriceBookAt, listCount, focusListAdd } from "./features/stocky/stockyui.js";
+import { addGuideGroceries, groceryState, initStocky, startStocky, stopStocky, refreshStocky, stockOf, listFood, priceItems, costOf, stockyShops, stockyAtShop, stockySince, renameStockyShop, openStockyAddFromLedger, stockyData, openStockyPrices, openPriceBookAt, listCount, focusListAdd, readScanned } from "./features/stocky/stockyui.js";
 import { initCollapse } from "./core/collapse.js";
 import { initZoom } from "./core/zoom.js";
 import { initMotion } from "./core/motion.js";
@@ -62,7 +62,8 @@ import { initWidget } from "./shell/widget.js";
 import { initSettings } from "./shell/settings.js";
 import { passHtml, onPassClick } from "./features/ledger/setelpass.js";
 import { initDiary, startDiary, stopDiary, refreshDiary, diaryList, diaryState, seedDiaryDate, journalDay } from "./features/diary/diaryui.js";
-import { initLedger, startLedger, stopLedger, refreshLedger, billsDue, billsRange, payBill, undoPayBill, ledgerShops, ledgerData, allSpending, loadSpending, editShop, receiptLedger, todayBills, billFacts, reviewBill, spendLeft, openSpending, txnsState, paydayFacts } from "./features/ledger/ledgerui.js";
+import { initLedger, startLedger, stopLedger, refreshLedger, billsDue, billsRange, payBill, undoPayBill, ledgerShops, ledgerData, allSpending, loadSpending, editShop, receiptLedger, todayBills, billFacts, reviewBill, spendLeft, openSpending, txnsState, paydayFacts, scanToTax, scanCases } from "./features/ledger/ledgerui.js";
+import { initScanIn, checkScans, resetScanIn } from "./shell/scanin.js";
 import { initShops, openShops, openStore, refreshShops } from "./features/shops/shopsui.js";
 import { setSelf, selfId } from "./core/owner.js";
 import { uploadsReady, resumeUploads } from "./shell/onedrive.js";
@@ -185,6 +186,9 @@ initStocky({ db, people, me: doer, commit, mealData, pricesChanged: () => { refr
 initHolidays({ db }); // public holiday files and each person's region, for the Calendar and Dearly (shell/holidays.js)
 initPrefs({ db, commit, demo: DEMO }); // each person's own settings
 initLedger({ db, people, me: doer, commit, token: DEMO ? null : () => auth?.currentUser?.getIdToken(), billsChanged: () => { refreshActivities(); refreshCalendar(); refreshToday(); refreshInsights(); }, readsChanged: () => { refreshToday(); refreshDayReview(); refreshInsights(); }, stocky: { shops: stockyShops, at: stockyAtShop, since: stockySince, rename: renameStockyShop, addFromLedger: openStockyAddFromLedger }, shopsChanged: () => refreshStocky(), openStore, changed: () => { refreshShops(); refreshStocky(); refreshInsights(); } });
+// Scans from Next Move or any app's Share (#scan): the sheet asks where each goes; nothing is imported across journals.
+initScanIn({ canTax: () => !!selfId(), cases: scanCases, toTax: scanToTax, canStocky: () => !!selfId(), toStocky: readScanned });
+addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && opened) checkScans(); });
 // Shops: one pop-up for a shop, the same from Stocky, Ledger and the wheel's ⋯ menu (features/shops/shopsui.js).
 initShops({ people, stocky: stockyData, ledger: ledgerData, spending: allSpending, loadSpending, editShop, openPrices: openStockyPrices, priceBook: openPriceBookAt });
 initWheel();
@@ -379,6 +383,7 @@ function openApp() {
   applyOpening();
   show("app");
   refreshAll();
+  setTimeout(checkScans, 400); // a scan that just came in (or ones still waiting) after the journal is on screen
   if (!landing) return;
   // Just named: a link they opened wins; else the journal they picked; else the journal picker over the usual dashboard.
   const { name, interest } = landing; landing = null;
@@ -390,7 +395,7 @@ function openApp() {
 function stop() {
   unsubs.forEach((u) => u()); unsubs = []; entries = []; rawEntries = []; entriesReady = false; resetMatch();
   PEOPLE = []; legacy = undefined; opened = false; landing = null; rosterKey = ""; clearTimeout(timer); clearTimeout(openWait); openWait = null;
-  resetSetup(); resetPerson(); resetDiscovery(); stopToday(); stopInsights(); resetQuickAdd(); resetDayReview(); // no draft, roster or "For" choice carries over to whoever signs in next
+  resetSetup(); resetPerson(); resetDiscovery(); resetScanIn(); stopToday(); stopInsights(); resetQuickAdd(); resetDayReview(); // no draft, roster or "For" choice carries over to whoever signs in next
   watchBedroom(null);
   closeCheckin(); stopBaselineData(); stopPrefs(); stopHolidays(); stopActivities(); stopTraining(); stopMeals(); stopDiary(); stopStocky(); stopLedger(); stopCalendar(); stopMastery();
 }

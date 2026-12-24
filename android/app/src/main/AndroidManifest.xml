@@ -33,7 +33,7 @@
             </intent-filter>
         </activity>
 
-        <!-- Scan a receipt for Stocky: from the journal's button (journalscan://scan) or the widget. -->
+        <!-- Scan a receipt for Stocky or an Income Tax receipt: from the journal (journalscan://scan?for=stocky|tax) or the widget. -->
         <activity
             android:name=".ScanActivity"
             android:exported="true"

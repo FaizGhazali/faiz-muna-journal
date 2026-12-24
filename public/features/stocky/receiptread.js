@@ -5,6 +5,7 @@
 // takes a photo with a file input. Plan: docs/receipt-scan-plan.md.
 
 import { READER_URL, readerReady, shrinkTo, askReader } from "../../core/reader.js";
+import { scanLink } from "../../logic/scanin.js";
 export { READER_URL, readerReady }; // the shared reader client (core/reader.js), also used by Income and Running
 
 export const LONG_EDGE = 1600; // px; plenty for receipt text, a few hundred KB as JPEG
@@ -63,7 +64,7 @@ export async function hasScannerApp() {
   } catch (_) { return false; }
 }
 // The link that opens the widget app's scanner; back to this page if it isn't there after all.
-export const scannerLink = () => `intent://scan#Intent;scheme=journalscan;package=${WIDGET_PKG};S.browser_fallback_url=${encodeURIComponent(location.origin + "/#stocky/receipts")};end`;
+export const scannerLink = () => scanLink("stocky", location.origin + "/#stocky/receipts", WIDGET_PKG);
 
 // The demo never calls the reader: a made-up answer, as Gemini would give it, from the demo's own shops and items.
 export const SAMPLE = {

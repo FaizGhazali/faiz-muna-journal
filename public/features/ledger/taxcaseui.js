@@ -6,6 +6,7 @@ import { $, esc } from "../../core/util.js";
 import { selfId } from "../../core/owner.js";
 import { confirmDelete } from "../../core/confirm.js";
 import { toast } from "../../core/toast.js";
+import { ico } from "../../core/icons.js";
 import { rm, shortDate, SYSTEM_CATEGORIES, categorise } from "../../logic/ledger.js";
 import { RELIEFS, inputAmount } from "../../logic/tax.js";
 import {
@@ -14,6 +15,9 @@ import {
 } from "../../logic/taxcase.js";
 import { taxCases, taxSnaps, taxState, retryTaxCases, createCase, changeCase, overlayLegacy, linkPayment, createExpense, saveSplit, saveSnapshot, markFiled, caseIdFor, expenseId } from "./taxcases.js";
 import { docsOn, openDocs } from "./docsui.js";
+import { attachScan, heldFor, sendWaiting, scansSaveOnline } from "./taxscan.js";
+import { connected, connect } from "../../shell/onedrive.js";
+import { scanButton, scannerOnPhone } from "../../shell/scanin.js";
 
 let ctx;
 // sub: null | case | form | match | create | split | backfill. back: the tab (and scroll) to return to.
@@ -65,7 +69,7 @@ export function overviewHtml(year) {
         <small>${rm(t.proposed - t.reviewed)} still to check · before relief limits</small></div>
       <div class="tx-ring" style="--done:${pct}%" role="img" aria-label="${done} of ${t.count} reviewed"><span>${done}/${t.count}<small>reviewed</small></span></div>
     </section>
-    <div class="actions">${btn("new", "+ Add receipt", "", "primary")}${btn("backfill", "Check old spending")}${btn("tab", "Resume all years →", 'data-tab="resume"')}</div>
+    <div class="actions">${btn("new", "+ Add receipt", "", "primary")}${scannerOnPhone() ? scanButton("tax", "Scan a receipt") : ""}${btn("backfill", "Check old spending")}${btn("tab", "Resume all years →", 'data-tab="resume"')}</div>
     <section class="taxgroup tx-pick"><div class="mhead"><h3>Pick up where you left off</h3><span class="note">${here.length} open in ${esc(year)} · ${open.length} in all years</span></div>
       ${last ? row(last, st(last), last.year !== year) : `<p class="note">${open.length ? "Start with the oldest item below." : "Nothing unfinished. Add a receipt when you have one."}</p>`}
       ${guideHtml()}</section>
@@ -163,6 +167,7 @@ function nextStep(c, s) {
             : "Another receipt is linked to the same payment. Open Receipts to check which one is the duplicate.";
     return { text, act: k === "overPayment" ? btn("edit", "Change the claim", "", "primary") : btn("match", k === "unmatched" ? "Choose the payment" : "Link another payment", "", "primary") };
   }
+  if (k === "noFile" && heldFor(c.id)) return { text: "The scan is kept on this phone and goes to OneDrive once it's connected.", act: connected() ? btn("sendscans", "Try again", "", "primary") : btn("connectod", "Connect OneDrive", "", "primary") };
   if (k === "noFile" || k === "needs") return { text: `${s.reasons[0].label}. Add it now, or note that you keep the paper copy.`, act: (c.legacy ? (docsOn() ? btn("files", "Attach file", "", "primary") : "") : (docsOn() ? btn("files", "Attach file", "", "primary") : "")) + (c.legacy ? "" : btn("paper", c.need ? `I have the ${esc(c.need.toLowerCase())} on paper` : "I keep the paper copy")) };
   if (k === "noClaim" || k === "overClaim") return { text: s.reasons[0].label + ".", act: btn("edit", "Change the claim", "", "primary") };
   return { text: c.legacy ? "This came from the old relief checklist. Check the amount and category, then confirm." : "Check the amount, category and proof, then confirm.", act: btn("review", "Confirm review", "", "primary") };
@@ -191,7 +196,8 @@ function caseHtml(c) {
     </section>
     <section class="taxgroup"><h3>What's already saved</h3><dl class="taxlines">
       <div><dt>Ledger payment</dt><dd>${c.disposition === "evidenceOnly" ? `Evidence only${c.reason ? ` · ${esc(c.reason)}` : ""}` : t ? `${esc(t.merchant || t.raw || "")} · ${shortDate(t.date)} · ${rm(Math.abs(t.amountSen))}${acct ? ` · ${esc(acct)}` : ""}` : c.payment ? (known(c) ? "Not found in Ledger" : "Loading…") : "Not chosen"}</dd></div>
-      <div><dt>Files</dt><dd>${c.docs?.length ? `${c.docs.length} in OneDrive` : c.paper ? "Paper copy at home" : "None yet"} ${docsOn() ? btn("files", c.docs?.length ? "Open files" : "Attach file") : ""}</dd></div>
+      <div><dt>Files</dt><dd>${c.docs?.length ? `${c.docs.length} in OneDrive` : c.paper ? "Paper copy at home" : heldFor(c.id) ? "" : "None yet"} ${docsOn() ? btn("files", c.docs?.length ? "Open files" : "Attach file") : ""}${!c.legacy && scannerOnPhone() ? scanButton("tax", "Scan with Next Move", { caseId: c.id }) : ""}
+        ${heldFor(c.id) ? `<span class="tx-held" role="status">${heldFor(c.id) === 1 ? "1 scan" : `${heldFor(c.id)} scans`} kept on this phone, waiting for OneDrive. ${connected() ? btn("sendscans", "Try again") : btn("connectod", "Connect OneDrive")}</span>` : ""}</dd></div>
       ${c.need ? `<div><dt>Still needed</dt><dd>${esc(c.need)}</dd></div>` : ""}
       ${c.legacyChecked ? `<div><dt>Old checklist</dt><dd>It was ticked as reviewed there</dd></div>` : ""}
       ${c.payment ? `<div><dt>Effect on spending</dt><dd>None: the payment is counted once, in Ledger</dd></div>` : ""}
@@ -222,6 +228,7 @@ function formHtml() {
   return `<div class="tx-back">${btn("back", "← Cancel", "", "mini")}</div>
     <form id="tcForm" class="taxgroup" data-dirty-watch>
       <h3 id="tcTitle" tabindex="-1">${d.id ? "Edit receipt" : "Add receipt"}</h3>
+      ${d.scan ? `<p class="note tx-scan">${ico("camera")} The scanned picture is added to this receipt when you save${scansSaveOnline() ? ", and saved to your OneDrive" : ""}. Cancel and it waits on this phone for later.</p>` : ""}
       ${d.fromTxn ? `<p class="note">From the Ledger payment of ${rm(d.fromTxn.amountSen)} on ${shortDate(d.fromTxn.date)}. Spending won't change.</p>` : ""}
       <label>Shop or issuer<input type="text" name="merchant" required maxlength="100" value="${esc(d.merchant || "")}" autocomplete="off"></label>
       <div class="tx-two"><label>Year of assessment<select name="year">${years.map((y) => `<option${y === d.year ? " selected" : ""}>${esc(y)}</option>`).join("")}</select></label>
@@ -354,6 +361,8 @@ export async function caseAction(b) {
   if (a === "edit") { ui.draft = draftOf(c); return go("form"); }
   if (a === "match") { ui.search = ""; return go("match"); }
   if (a === "create") { ui.draft = null; return go("create"); }
+  if (a === "sendscans") return sendWaiting();
+  if (a === "connectod") return connect(location.hash);
   if (a === "files") return c.legacy ? openDocs(ctx.taxDocEntry(record(c))) : openDocs(docEntry(c));
   if (a === "link") { const t = txnsAll().find((x) => x.id === b.dataset.txn); if (t) await doLink(c, t); return; }
   if (a === "paper") return apply(c, { paper: true }, "Proof kept on paper", "Noted: you keep the paper copy.");
@@ -394,6 +403,33 @@ function docEntry(c) {
   return { coll: "taxCases", id: c.id, kind: "relief", date: c.date || `${c.year}-01-01`, what: c.merchant, person: name(c.owner), docs: c.docs,
     title: `YA ${c.year} · ${c.merchant}`, canEdit: c.owner === me() };
 }
+// ---------- scans from Next Move (shell/scanin.js, through app.js) ----------
+/** The receipts a scan may be added to: your own, not the old checklist's, newest touched first. */
+export function scanCases() {
+  return myCases().filter((c) => !c.legacy && c.disposition !== "excluded").sort((a, b) => (b.touched || b.updated || 0) - (a.touched || a.updated || 0))
+    .slice(0, 40).map((c) => ({ id: c.id, label: `${c.merchant} · ${c.date ? shortDate(c.date) : c.year} · ${rm(c.claimSen ?? 0)}` }));
+}
+/** A scan for a tax receipt. caseId: add it to that receipt (true once it's kept on this phone). No caseId: the new
+ *  receipt form opens with it ("form"); settle() is called once that receipt is saved, so a cancelled form leaves the
+ *  scan in the inbox for later. */
+export async function scanToTax(blob, { caseId = null, settle = async () => {} } = {}) {
+  if (caseId) {
+    const c = caseById(caseId); if (!c || c.legacy) return false;
+    const ok = await keepScan(c, blob);
+    if (ok) ctx.show(() => go("case", c.id));
+    return ok;
+  }
+  ctx.show(() => { openNew({ scan: blob, settle }); });
+  return "form";
+}
+// after: the new receipt's own save, when it was only just made (its upload waits for it).
+async function keepScan(c, blob, after = null) {
+  if (!scansSaveOnline()) { toast("In the demo the scanned picture isn't kept anywhere."); return true; }
+  const ok = await attachScan(c, blob, after);
+  if (!ok) { toast("The scan couldn't be kept on this phone. It's still in the scan list; try again.", { kind: "error" }); return false; }
+  return true;
+}
+
 export function findCaseEntry(id) { const c = taxCases().find((x) => x.id === id); return c ? docEntry(c) : null; }
 
 // A new case's save: the page moves on at once; if the journal refuses it later, say so (the case then disappears).
@@ -428,8 +464,9 @@ async function saveForm(form) {
     const d = ui.draft;
     if (!d.id) {
       const extra = d.fromTxn ? { id: caseIdFor(d.fromTxn.id), disposition: "linked", payment: d.fromTxn.id, paymentSen: d.fromTxn.amountSen } : {};
-      const { id, saved } = createCase({ ...body, ...extra }, d.fromTxn ? "Added from a Ledger payment · spending unchanged" : "Added");
+      const { id, saved } = createCase({ ...body, ...extra }, d.fromTxn ? "Added from a Ledger payment · spending unchanged" : d.scan ? "Added from a scan" : "Added");
       await settled(saved, `Saved ${body.merchant}. Link or create its payment next.`);
+      if (d.scan) keepScan({ id, owner: me(), year: body.year, date: body.date, merchant: body.merchant }, d.scan, saved).then((ok) => ok && d.settle?.());
       ui.draft = null; ui.sub = "case"; ui.id = id; ui.waitId = id; ui.msg = ""; ctx.render(); top();
       return;
     }
