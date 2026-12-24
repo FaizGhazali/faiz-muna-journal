@@ -11,7 +11,7 @@ import { $, esc } from "../../core/util.js";
 import { SYSTEM_CATEGORIES, rm, shortDate, categorise, norm } from "../../logic/ledger.js";
 import { suggestPattern } from "../../logic/ledgerimport.js";
 import { bucketsOf, bucketFor, monthOf, monthName, monthBills, txnBucket, catBucket, shopBucketsWith, payOf, payLabel } from "../../logic/moneyplan.js";
-import { ALL, collectionNames, collectionItems, collectionGroups, matches, bucketItems, byMonth, byShop, byCat, totals, monthsWith, shopKey, shopName, usualCat, nickMap, cleanNick, NICK_MAX } from "../../logic/bucketspend.js";
+import { ALL, collectionNames, collectionItems, collectionGroups, searchItems, bucketItems, byMonth, byShop, byCat, totals, monthsWith, shopKey, shopName, usualCat, nickMap, cleanNick, NICK_MAX } from "../../logic/bucketspend.js";
 import { planState, bucketColours } from "./plan.js";
 import { shopLabel, whichFirst } from "../../logic/shops.js";
 import { ico } from "../../core/icons.js";
@@ -349,7 +349,7 @@ function collectionsHtml(q) {
   const period = C.periodOf(st.month, thisMonth(), mine, pay()), items = C.inPeriod(mine, period, pay()), sen = (x) => totals(x, thisMonth(), pay()).sen;
   const sums = Object.fromEntries(collectionGroups(items).map((g) => [g.key, g.sen])), groups = names.map((c) => ({ ...c, sen: sums[c.key] ?? 0 })).sort((a, b) => b.sen - a.sen || a.name.localeCompare(b.name));
   const here = [{ key: "", name: "All spending", items }, { key: "none", name: "Unassigned", items: items.filter((t) => !collectionNames(t.collections).length) }];
-  const active = here.find((g) => g.key === st.selected) ?? here[0], nk = nicks(), found = active.items.filter((t) => matches(t, q, nk));
+  const active = here.find((g) => g.key === st.selected) ?? here[0], nk = nicks(), found = searchItems(active.items, q, nk);
   const pick = (g) => `<button type="button" data-group="${g.key}" aria-pressed="${g === active}"><span>${g.name}</span><b>${rm(sen(g.items))}</b></button>`;
   return `${historyHtml()}
     <div class="lc-layout">

@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DEFAULT_BUCKETS, txnBucket, spentByBucket, catBucket, shopBucketsWith } from "../public/logic/moneyplan.js";
-import { collectionNames, collectionItems, collectionGroups, ALL, bucketItems, byMonth, byShop, byCat, totals, shopTrack, monthsWith, matches, shopKey, usualCat, byNick, nickMap, cleanNick, findItems } from "../public/logic/bucketspend.js";
+import { collectionNames, collectionItems, collectionGroups, ALL, bucketItems, byMonth, byShop, byCat, totals, shopTrack, monthsWith, searchItems, shopKey, usualCat, byNick, nickMap, cleanNick, findItems } from "../public/logic/bucketspend.js";
 
 const PLAN = { incomeSen: 400000, payDay: 1, buckets: DEFAULT_BUCKETS }; // calendar months; pay months are tested below
 const T = (date, cat, sen, merchant, extra = {}) => ({ date, cat, amountSen: sen, merchant, type: sen < 0 ? "refund" : "purchase", spentBy: "p1", ...extra });
@@ -42,7 +42,7 @@ test("byShop joins spellings and nets refunds; byMonth and byCat sum", () => {
   assert.deepEqual(byMonth(items).map((g) => [g.month, g.sen]), [["2026-11", 19000], ["2026-10", 6000], ["2026-09", 5000]]);
   assert.deepEqual(byCat(items).map((g) => g.cat), ["groceries", "fuel-petronas"]);
   assert.equal(shopKey(TX[1]), shopKey(TX[0]));
-  assert.ok(matches(TX[0], "  eCoN "));
+  assert.equal(searchItems([TX[0]], "  eCoN ").length, 1);
 });
 
 test("totals spread the total over every month since the first, empty months included", () => {
@@ -108,8 +108,8 @@ test("your own shop names: search finds them, Where maps them back to the statem
   const shops = [{ key: "ECONSAVE", name: "Econsave", nick: "Kedai bawah rumah" }, { key: "X", name: "X", nick: "" }];
   const nicks = nickMap(shops);
   assert.deepEqual(nicks, { ECONSAVE: "Kedai bawah rumah" });
-  assert.ok(matches(TX[1], "bawah", nicks)); // "ECONSAVE " spelling too
-  assert.ok(!matches(TX[2], "bawah", nicks));
+  assert.equal(searchItems([TX[1]], "bawah", nicks).length, 1); // "ECONSAVE " spelling too
+  assert.equal(searchItems([TX[2]], "bawah", nicks).length, 0);
   assert.equal(bucketItems(TX, PLAN, ALL, { q: "kedai bawah", nicks }).length, 4);
   assert.equal(byNick("  kedai BAWAH rumah ", shops).name, "Econsave");
   assert.equal(byNick("Econsave", shops), null);
@@ -143,5 +143,24 @@ test("findItems: any words a row shows, in any order, list order kept, Did you m
   assert.deepEqual(findItems([{ ...TX[2], account: "c1" }, TX[0]], "fuel card", names).hits.length, 1);
   assert.deepEqual(findItems(TX, "bawah", { nicks: { ECONSAVE: "Kedai bawah" } }).hits.length, 4);
   assert.deepEqual(find("kopitaim"), { hits: [], close: ["Kopitiam"] });
-  assert.ok(matches(TX[2], "25.00"));
+  assert.equal(searchItems(TX, "25.00")[0], TX[2]);
+});
+
+test("search: word starts first, the middle of a word only when nothing else fits, in Items and every month", () => {
+  const ansa = T("2026-10-19", "insurance", 61923, "Ansa", { raw: "RVM*ANSA DIGITAL" }), tea = T("2026-12-08", "dining", 870, "LOOB INTEGRATED", { raw: "LOOB INTEGRATED DAMANSARA MY" });
+  const speed = T("2026-12-01", "groceries", 2870, "99 Speedmart"), big = T("2026-11-28", "shopping", 123470, "Kedai"), list = [tea, speed, big, ansa];
+  const both = (q, want) => {
+    assert.deepEqual(findItems(list, q).hits, want, q);
+    assert.deepEqual(bucketItems(list, PLAN, ALL, { q }), want, q);
+    assert.deepEqual(collectionItems(list, { q }), want, q);
+  };
+  both("ansa", [ansa]);
+  both("daman", [tea]);
+  both("mart", [speed]); // nothing starts with it
+  both("mart 28.70", [speed]);
+  both("8.70", [tea]); // not RM28.70
+  both("28.7", [speed]); // not 28 Nov with a .70 amount
+  both("1,234.70", [big]);
+  both("1234", [big]);
+  both("", list);
 });

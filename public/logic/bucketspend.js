@@ -2,7 +2,7 @@
 // items by month, by shop and by category, a search, and one shop's whole history.
 // Pure: no Firebase, no DOM. Tests: tests/bucketspend.test.mjs.
 import { isSpend, norm, catName, rm, shortDate } from "./ledger.js";
-import { findByName } from "./search.js";
+import { findByName, searchKey } from "./search.js";
 import { txnBucket, monthOf, addMonths, monthsBetween, shopName, shopKey, payOf } from "./moneyplan.js";
 
 export { shopName, shopKey };
@@ -23,21 +23,27 @@ export function byNick(text, shops = []) {
 }
 
 
-// Does an item match the search? Shop name, your name for it, statement text, category name or amount, ignoring case and spaces.
-export function matches(t, q, nicks = {}) {
-  const k = norm(q);
-  return !k || [shopName(t), nicks[shopKey(t)], t.raw, catName(t.cat), amountText(t)].some((s) => norm(s).includes(k));
+// ---------- search ----------
+// Every typed word must be there, in any order, ignoring case and punctuation. Words are matched from their start, so "ansa"
+// finds Ansa and not Damansara; only when nothing in the list matches that way is the middle of a word tried ("mart" finds
+// Speedmart). An amount stays one word ("28.70"). The list keeps its order.
+const wordsOf = (s) => searchKey(String(s ?? "").replace(/(\d),(?=\d{3})/g, "$1").replace(/(\d)\.(?=\d)/g, "$1p")).split(" ").filter(Boolean);
+function searchBy(items, q, textOf) {
+  const typed = wordsOf(q); if (!typed.length) return items;
+  const rows = items.map((t) => ({ t, words: wordsOf(textOf(t)) }));
+  const by = (fits) => rows.filter((r) => typed.every((w) => r.words.some((x) => fits(x, w)))).map((r) => r.t);
+  const starts = by((x, w) => x.startsWith(w));
+  return starts.length ? starts : by((x, w) => x.includes(w));
 }
-const amountText = (t) => (Math.abs(t.amountSen) / 100).toFixed(2);
+const itemText = (t, nicks) => [shopName(t), nicks[shopKey(t)], t.raw, catName(t.cat), (Math.abs(t.amountSen) / 100).toFixed(2), rm(Math.abs(t.amountSen))].filter(Boolean).join(" ");
+/** The items a search finds by shop name, your name for it, statement text, category or amount. */
+export const searchItems = (items, q, nicks = {}) => searchBy(items, q, (t) => itemText(t, nicks));
 
-// Search the Items list by anything its rows show: shop, your name for it, statement text, category, amount, day, person,
-// card or collection. Every typed word must be there, in any order ("faiz groceries", "28.70"). The list keeps its order.
+// The Items list searches everything its rows show: the same, plus day, person, card and collection ("faiz groceries").
 // { hits, close }: close = up to 3 shop names for "Did you mean", only when nothing hits.
 export function findItems(items, q, { nicks = {}, people = {}, cards = {} } = {}) {
-  const text = (t) => [shopName(t), nicks[shopKey(t)], t.raw, catName(t.cat), amountText(t), rm(Math.abs(t.amountSen)), shortDate(t.date),
-    people[t.spentBy], cards[t.account], ...collectionNames(t.collections)].filter(Boolean).join(" ");
-  const found = new Set(findByName(items, q, text).hits);
-  if (found.size) return { hits: items.filter((t) => found.has(t)), close: [] };
+  const hits = searchBy(items, q, (t) => [itemText(t, nicks), shortDate(t.date), people[t.spentBy], cards[t.account], ...collectionNames(t.collections)].filter(Boolean).join(" "));
+  if (hits.length) return { hits, close: [] };
   const shops = [...new Set(items.map((t) => nicks[shopKey(t)] || shopName(t)).filter(Boolean))];
   return { hits: [], close: findByName(shops, q, (n) => n).close };
 }
@@ -52,10 +58,11 @@ export function usualCat(items) {
 // The bucket's items, newest first. month null = every month; person null = both. Months are pay months (the plan's payday).
 export function bucketItems(txns, plan, bucket, { month = null, person = null, q = "", nicks = {} } = {}) {
   const pay = payOf(plan);
-  return txns.filter((t) => {
+  const items = txns.filter((t) => {
     const b = txnBucket(t, plan);
-    return b && (bucket === ALL || b === bucket) && (!month || monthOf(t.date, pay) === month) && (!person || t.spentBy === person) && matches(t, q, nicks);
-  }).sort((a, b) => b.date.localeCompare(a.date) || (b.at ?? 0) - (a.at ?? 0));
+    return b && (bucket === ALL || b === bucket) && (!month || monthOf(t.date, pay) === month) && (!person || t.spentBy === person);
+  });
+  return [...searchItems(items, q, nicks)].sort((a, b) => b.date.localeCompare(a.date) || (b.at ?? 0) - (a.at ?? 0));
 }
 
 const sum = (items) => items.reduce((s, t) => s + t.amountSen, 0);
@@ -118,9 +125,8 @@ export function collectionNames(values) {
 }
 
 export function collectionItems(txns, { person, month, pay = 1, q = "", nicks = {} } = {}) {
-  return txns.filter(t => isSpend(t) && (!person || t.spentBy === person)
-    && (!month || monthOf(t.date, pay) === month) && matches(t, q, nicks))
-    .sort((a, b) => b.date.localeCompare(a.date));
+  const items = txns.filter(t => isSpend(t) && (!person || t.spentBy === person) && (!month || monthOf(t.date, pay) === month));
+  return [...searchItems(items, q, nicks)].sort((a, b) => b.date.localeCompare(a.date));
 }
 
 export function collectionGroups(items) {

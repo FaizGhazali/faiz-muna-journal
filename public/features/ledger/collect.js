@@ -6,7 +6,7 @@
 import { $, esc } from "../../core/util.js";
 import { ico } from "../../core/icons.js";
 import { rm, shortDate, catName } from "../../logic/ledger.js";
-import { matches } from "../../logic/bucketspend.js";
+import { searchItems } from "../../logic/bucketspend.js";
 import { monthOf, monthName } from "../../logic/moneyplan.js";
 import { sumOf } from "../../logic/ledgertabs.js";
 import * as C from "../../logic/collections.js";
@@ -206,7 +206,7 @@ const paymentsHtml = () => `<section class="cx-card"><div class="cx-find"><input
     <div id="cxResults"></div></section>`;
 function paintResults() {
   const box = $("cxResults"); if (!box) return;
-  const q = s.q.trim(), nicks = h.nicks(), items = current().items.filter((t) => matches(t, q, nicks) && (s.order !== "refunds" || t.amountSen < 0));
+  const q = s.q.trim(), nicks = h.nicks(), items = [...searchItems(current().items.filter((t) => s.order !== "refunds" || t.amountSen < 0), q, nicks)];
   if (s.order === "big") items.sort((a, b) => b.amountSen - a.amountSen);
   const html = `<p class="cx-found" role="status"><span>${count(items.length)}</span>${amount(sumOf(items))}</p>
     ${items.length ? `<div class="llist">${items.slice(0, s.shown).map(h.row).join("")}</div>` : `<p class="note">${q ? `Nothing matches “${esc(q)}”${s.order === "refunds" ? " among the refunds" : ""}.` : s.order === "refunds" ? "No refunds here." : "No payments for this choice."}</p>`}
