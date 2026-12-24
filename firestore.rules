@@ -28,10 +28,41 @@ service cloud.firestore {
 
     // Everything shared (Stocky, foods, meal sets, the Ledger plan, bills, cards, rules, config): both people.
     match /{coll}/{rest=**} {
-      allow read: if family();
+      allow read: if family() && !(coll in ['taxCases', 'taxSnapshots']);
       allow write: if person() && !(coll in ['entries', 'activities', 'habitDays', 'moves', 'meals', 'burns', 'diary',
         'diaryPhotos', 'diaryStyle', 'nextMove', 'accounts', 'ledgerTxns', 'ledgerIncome', 'prefs', 'workouts', 'calendarEvents', 'healthDays',
-        'ledgerAccounts', 'ledgerTransfers', 'ledgerAdjustments', 'ledgerGoals', 'ledgerGoalMoves', 'ledgerFavourites']);
+        'ledgerAccounts', 'ledgerTransfers', 'ledgerAdjustments', 'ledgerGoals', 'ledgerGoalMoves', 'ledgerFavourites',
+        'taxCases', 'taxSnapshots']);
+    }
+
+    // ---------- Income Tax receipts (24 Dec 2026, logic/taxcase.js): private to their owner ----------
+    // Not even the other person or the widget login reads them (both are left out of the catch-all above, for reads too).
+    // A missing doc may be "read" (a transaction checking it's free learns nothing). Owner never changes; the revision only
+    // moves forward; amounts are whole sen.
+    match /taxCases/{id} {
+      function shape(d) {
+        return d.keys().hasOnly(['schemaVersion', 'owner', 'year', 'merchant', 'date', 'datePrecision', 'category', 'paidSen', 'refundSen', 'claimSen',
+            'need', 'disposition', 'payment', 'paymentSen', 'reason', 'note', 'nextReviewAt', 'reviewed', 'reviewedRev', 'rev', 'docs', 'paper',
+            'legacyRef', 'legacyChecked', 'group', 'history', 'created', 'updated', 'touched'])
+          && d.owner == me() && d.year is string && d.year.matches('^[0-9]{4}$')
+          && d.merchant is string && d.merchant.size() > 0 && d.merchant.size() <= 100
+          && d.paidSen is int && d.paidSen >= 0 && d.claimSen is int && d.claimSen >= 0
+          && d.rev is int && d.disposition in ['pending', 'linked', 'evidenceOnly', 'excluded']
+          && d.history is list && d.history.size() <= 40 && d.docs is list && d.docs.size() <= 20
+          && d.get('note', '') is string && d.get('note', '').size() <= 500;
+      }
+      allow read: if person() && (resource == null || resource.data.owner == me());
+      allow create: if person() && shape(request.resource.data);
+      allow update: if person() && resource.data.owner == me() && shape(request.resource.data) && request.resource.data.rev >= resource.data.rev;
+      allow delete: if person() && resource.data.owner == me();
+    }
+    // Filing snapshots, taxSnapshots/{person}_{YA}_v{n}: written once by their owner; afterwards only Mark filed, once.
+    match /taxSnapshots/{id} {
+      allow read: if person() && (resource == null || resource.data.owner == me());
+      allow create: if person() && request.resource.data.owner == me() && id.matches('^' + me() + '_[0-9]{4}_v[0-9]+$')
+        && request.resource.data.filed == null && request.resource.data.rows is list;
+      allow update: if person() && resource.data.owner == me() && resource.data.filed == null
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['filed']) && request.resource.data.filed is map;
     }
 
     // Provision the device UID separately. It has no read access to family data.

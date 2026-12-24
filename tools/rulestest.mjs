@@ -179,5 +179,35 @@ await expect("p2 writes retention in their own prefs claiming p1", false, () => 
 await expect("old widget login writes retention", false, () => call("family", "PATCH", "p1", ret("p1", ["d1"]), "prefs"));
 await expect("a stranger writes retention", false, () => call("stranger", "PATCH", "p1", ret("p1", ["d1"]), "prefs"));
 
+// ---------- Income Tax receipts (24 Dec 2026): private to their owner, reads included ----------
+const tcase = (owner, o = {}) => ({ schemaVersion: 1, owner, year: "2026", merchant: "Klinik", date: "2026-03-10", datePrecision: "day", category: "Medical expenses",
+  paidSen: 28000, refundSen: 0, claimSen: 28000, need: "", disposition: "pending", payment: null, paymentSen: null, reason: "", note: "", nextReviewAt: "",
+  reviewed: false, reviewedRev: 0, rev: 1, docs: [], legacyRef: null, group: null, history: [], created: 1, updated: 1, touched: 1, ...o });
+const read = async (who, col, id) => (await fetch(`${BASE}/${col}/${id}`, { headers: who ? { Authorization: `Bearer ${token(who)}` } : {} })).status;
+await expect("p1 adds their own tax receipt", true, () => call("p1", "PATCH", "tc1", tcase("p1"), "taxCases"));
+await expect("p1 reads their own tax receipt", true, () => read("p1", "taxCases", "tc1"));
+await expect("p2 reads p1's tax receipt", false, () => read("p2", "taxCases", "tc1"));
+await expect("old widget login reads a tax receipt", false, () => read("family", "taxCases", "tc1"));
+await expect("a stranger reads a tax receipt", false, () => read("stranger", "taxCases", "tc1"));
+await expect("nobody signed in reads a tax receipt", false, () => read(null, "taxCases", "tc1"));
+await expect("p1 checks a tax receipt id is free (missing doc)", true, async () => { const s = await read("p1", "taxCases", "nothere"); return s === 404 ? 200 : s; });
+await expect("p2 adds a tax receipt owned by p1", false, () => call("p2", "PATCH", "tc2", tcase("p1"), "taxCases"));
+await expect("p2 changes p1's tax receipt", false, () => call("p2", "PATCH", "tc1", tcase("p2", { rev: 2 }), "taxCases"));
+await expect("p1 gives their tax receipt to p2", false, () => call("p1", "PATCH", "tc1", tcase("p2", { rev: 2 }), "taxCases"));
+await expect("p1 moves the revision backwards", false, () => call("p1", "PATCH", "tc1", tcase("p1", { rev: 0 }), "taxCases"));
+await expect("p1 saves a claim in ringgit decimals", false, () => call("p1", "PATCH", "tc1", tcase("p1", { claimSen: 280.5, rev: 2 }), "taxCases"));
+await expect("p1 adds an unknown field", false, () => call("p1", "PATCH", "tc1", tcase("p1", { rev: 2, secret: "x" }), "taxCases"));
+await expect("p1 corrects their receipt (rev 2)", true, () => call("p1", "PATCH", "tc1", tcase("p1", { rev: 2, claimSen: 20000 }), "taxCases"));
+await expect("old widget login writes a tax receipt", false, () => call("family", "PATCH", "tc3", tcase("p1"), "taxCases"));
+await expect("p2 deletes p1's tax receipt", false, () => call("p2", "DELETE", "tc1", null, "taxCases"));
+const snap = (owner, o = {}) => ({ owner, year: "2026", version: 1, at: 1, complete: false, ea: false, totals: { reviewed: 0 }, rows: [], filed: null, ...o });
+await expect("p1 saves a filing snapshot", true, () => call("p1", "POST", "p1_2026_v1", snap("p1"), "taxSnapshots"));
+await expect("p2 reads p1's snapshot", false, () => read("p2", "taxSnapshots", "p1_2026_v1"));
+await expect("p1 saves a snapshot under p2's id", false, () => call("p1", "POST", "p2_2026_v1", snap("p1"), "taxSnapshots"));
+await expect("p1 rewrites a saved snapshot's rows", false, () => call("p1", "PATCH", "p1_2026_v1?updateMask.fieldPaths=rows", { rows: [{ a: 1 }] }, "taxSnapshots"));
+await expect("p1 marks the snapshot filed", true, () => call("p1", "PATCH", "p1_2026_v1?updateMask.fieldPaths=filed", { filed: { date: "2027-04-30", ref: "", at: 2 } }, "taxSnapshots"));
+await expect("p1 changes the filed date afterwards", false, () => call("p1", "PATCH", "p1_2026_v1?updateMask.fieldPaths=filed", { filed: { date: "2027-05-01", ref: "", at: 3 } }, "taxSnapshots"));
+await expect("p1 deletes a snapshot", false, () => call("p1", "DELETE", "p1_2026_v1", null, "taxSnapshots"));
+
 console.log(`\n${n - fails}/${n} rule checks passed.`);
 process.exit(fails ? 1 : 0);
