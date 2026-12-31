@@ -5172,6 +5172,12 @@ p.cx-big { font: 600 clamp(26px, 6vw, 34px)/1.15 var(--display) }
 .dc-in .msg:empty { display: none }
 .dc-band { display: grid; gap: 10px; padding: 12px 14px; border-radius: var(--r-sm); background: var(--butter); color: var(--ink) }
 .dc-form { display: grid; gap: 14px }
+.dc-row { display: flex; align-items: center; gap: 8px; padding-right: 10px; border-top: 1px solid var(--line) }
+.dc-row > .sh-row { flex: 1; width: auto; min-width: 0; border-top: 0 }
+.dc-row > .mini { flex: none }
+.dc-row.lflash { animation: lflash 1.8s ease-out }
+@media (prefers-reduced-motion: reduce) { .dc-row.lflash { animation: none; background: var(--good-soft) } }
+.dc-ren { display: grid; gap: 8px; padding: 12px 14px; border-top: 1px solid var(--line); background: var(--surface-2) }
 .dc-form label { display: grid; gap: 4px }
 .dc-lab { display: block; margin-bottom: 8px }
 .dc-else { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line) }

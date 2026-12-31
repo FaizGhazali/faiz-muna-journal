@@ -23,7 +23,7 @@ const DONE = "taxscanned"; // sorts after "taxscan" in the queue, so the tax cop
 const AGAIN_MS = [15000, 60000, 300000];
 let h = { person: () => "", changed: () => {}, tax: null, stocky: null }, store;
 // What's on screen. remote = { sort: [docs], folders: [names], in: { folder: [docs] } } as last read from OneDrive (null = not yet).
-const v = { view: "list", folder: "", doc: null, form: null, q: "", msg: "", busy: "", pic: "" };
+const v = { view: "list", folder: "", doc: null, form: null, q: "", msg: "", busy: "", pic: "", ren: null, lit: "" }; // ren = the row being renamed { d, title, msg }; lit = the row just renamed
 let phone = [], going = new Set(), remote = null, problem = null, loading = false, run = 0, tries = 0, timer = 0;
 
 export const documentsOn = () => available();
@@ -42,13 +42,16 @@ export function initDocuments(hooks) {
   }, () => connected() && !!selfId());
   onResume(DONE, letGo, () => connected() && !!selfId());
   const sheet = $("docsSheet");
+  // The two pickers stay put while the rest is redrawn: a picker answers to the input it was opened from, so a redraw
+  // while the camera is open would lose the photo.
+  sheet.innerHTML = `<input type="file" id="dcCam" accept="image/*" capture="environment" hidden data-dc-file><input type="file" id="dcPick" multiple hidden data-dc-file><div id="dcBody"></div>`;
   document.addEventListener("click", (ev) => { if (ev.target.closest?.("[data-documents]")) { ev.preventDefault(); openDocuments(); } });
   sheet.addEventListener("click", onClick);
-  sheet.addEventListener("submit", (ev) => { ev.preventDefault(); save(); });
+  sheet.addEventListener("submit", (ev) => { ev.preventDefault(); if (ev.target.matches(".dc-ren")) rename(); else save(); });
   sheet.addEventListener("change", onChange);
   sheet.addEventListener("input", onInput);
-  sheet.addEventListener("cancel", (ev) => { if (v.busy) ev.preventDefault(); else if (v.view !== "list") { ev.preventDefault(); back(); } });
-  sheet.addEventListener("close", () => { dropPic(); if (v.view === "doc") v.view = "list"; });
+  sheet.addEventListener("cancel", (ev) => { if (ev.target !== sheet) return; /* a picker closed with nothing picked */ if (v.busy) ev.preventDefault(); else if (v.ren) { ev.preventDefault(); endRename(); } else if (v.view !== "list") { ev.preventDefault(); back(); } });
+  sheet.addEventListener("close", () => { dropPic(); v.ren = null; if (v.view === "doc") v.view = "list"; });
   addEventListener("hashchange", () => { if (sheet.open && !v.busy) sheet.close(); });
   addEventListener("online", () => { tries = 0; resumeUploads(); });
 }
@@ -59,7 +62,7 @@ export function startDocuments() {
   if (again) setTimeout(openDocuments, 400);
   countPhone();
 }
-export function resetDocuments() { const s = $("docsSheet"); if (s?.open) s.close(); Object.assign(v, { view: "list", folder: "", doc: null, form: null, q: "", msg: "", busy: "" }); phone = []; going = new Set(); remote = null; problem = null; clearTimeout(timer); run++; }
+export function resetDocuments() { const s = $("docsSheet"); if (s?.open) s.close(); Object.assign(v, { view: "list", folder: "", doc: null, form: null, q: "", msg: "", busy: "", ren: null }); phone = []; going = new Set(); remote = null; problem = null; clearTimeout(timer); run++; }
 
 /** How many wait to be sorted, for a row on another page: this phone's, plus OneDrive's as last seen from here. */
 export function documentsWaiting() {
@@ -74,7 +77,7 @@ export async function keepDocuments(files, opts) {
 }
 export function openDocuments() {
   if (!available()) { toast("Documents need OneDrive, which isn't used in the demo.", { kind: "info" }); return; }
-  Object.assign(v, { view: "list", q: "", msg: "" });
+  Object.assign(v, { view: "list", q: "", msg: "", ren: null });
   paint();
   const s = $("docsSheet"); if (!s.open) s.showModal();
   s.scrollTop = 0;
@@ -116,14 +119,14 @@ const folderNames = () => [...new Set([...(remote?.folders ?? []), ...phone.map(
 // ---------- drawing ----------
 // Live news never redraws a document being named, a busy sheet, or a search box in use.
 function paintLive() {
-  if (!$("docsSheet").open || v.view === "doc" || v.busy) return;
+  if (!$("docsSheet").open || v.view === "doc" || v.busy || $("dcRen")) return;
   if (document.activeElement?.id === "dcQ") { const r = $("dcRows"); if (r) r.innerHTML = rowsHtml(v.view === "folder" ? v.folder : TO_SORT); return; }
   paint();
 }
 const btn = (act, label, cls = "", more = "") => `<button type="button" class="${cls}" data-dc="${act}"${more}${v.busy ? " disabled" : ""}>${label}</button>`;
 function paint() {
   const sheet = $("docsSheet"), f = document.activeElement, focus = sheet.contains(f) ? (f.id ? `#${f.id}` : f.dataset.dc ? `[data-dc="${f.dataset.dc}"]${f.dataset.k ? `[data-k="${CSS.escape(f.dataset.k)}"]` : ""}` : "") : "";
-  sheet.innerHTML = `<div class="gsin dc-in">${v.view === "doc" ? docHtml() : v.view === "folder" ? folderHtml() : listHtml()}</div>`;
+  $("dcBody").innerHTML = `<div class="gsin dc-in">${v.view === "doc" ? docHtml() : v.view === "folder" ? folderHtml() : listHtml()}</div>`;
   if (focus) sheet.querySelector(focus)?.focus({ preventScroll: true });
 }
 const head = (title, where = "") => `<div class="mhead">${where ? btn("back", "←", "mini", ` aria-label="${where}"`) : ""}<h3 id="docsTitle" tabindex="-1">${title}</h3>${btn("close", "✕", "mini lsx", ` aria-label="Close"`)}</div>`;
@@ -139,8 +142,8 @@ function listHtml() {
   return `${head("Documents")}
     <p class="note">Save it now, sort it later. Files stay in your OneDrive until you move or delete them.</p>
     <div class="actions dc-add">
-      <label class="btn primary${v.busy ? " disabled" : ""}">${ico("camera")} Take a photo<input type="file" accept="image/*" capture="environment" hidden data-dc-file${v.busy ? " disabled" : ""}></label>
-      <label class="btn${v.busy ? " disabled" : ""}">${ico("folder")} Choose files<input type="file" multiple hidden data-dc-file${v.busy ? " disabled" : ""}></label>
+      <button type="button" class="btn primary" data-dc="camera"${v.busy ? " disabled" : ""}>${ico("camera")} Take a photo</button>
+      <button type="button" class="btn" data-dc="pick"${v.busy ? " disabled" : ""}>${ico("folder")} Choose files</button>
     </div>
     <p class="msg" role="status">${esc(v.busy || v.msg)}</p>
     ${bandHtml()}
@@ -157,9 +160,13 @@ const findHtml = (all) => (all.length > SEARCH_MIN || v.q ? `<input type="search
 function rowsHtml(folder) {
   const all = inHere(folder), r = v.q.trim() ? findByName(all, v.q, (d) => d.title) : null, list = r ? (r.hits.length ? r.hits : r.close) : all;
   return `${r && !r.hits.length ? `<p class="note">${r.close.length ? "Did you mean…" : `Nothing called "${esc(v.q.trim())}".`}</p>` : ""}
-    <div class="sh-list">${list.map((d) => `<button type="button" class="sh-row" data-dc="open" data-k="${esc(d.id)}"><span class="sh-ic${d.where === "phone" ? " fuel" : " lg"}">${ico(docIcon(fileType(d.file, d.type)))}</span>
-      <span class="sh-main"><b>${esc(d.title)}</b><small>${[d.date ? fmt(d.date, { day: "numeric", month: "short", year: "numeric" }) : "", sizeText(d.size), going.has(d.id) ? "Going to Income Tax" : d.where === "phone" ? "On this phone, going to OneDrive" : "In OneDrive"].filter(Boolean).join(" · ")}</small>${d.error ? `<small class="dc-err">${esc(d.error)}</small>` : ""}</span><span aria-hidden="true">›</span></button>`).join("")}</div>`;
+    <div class="sh-list">${list.map((d) => isIt(d, v.ren?.d) ? renameHtml(d) : `<div class="dc-row${v.lit && v.lit === d.file ? " lflash" : ""}"><button type="button" class="sh-row" data-dc="open" data-k="${esc(d.id)}"><span class="sh-ic${d.where === "phone" ? " fuel" : " lg"}">${ico(docIcon(fileType(d.file, d.type)))}</span>
+      <span class="sh-main"><b>${esc(d.title)}</b><small>${[d.date ? fmt(d.date, { day: "numeric", month: "short", year: "numeric" }) : "", sizeText(d.size), going.has(d.id) ? "Going to Income Tax" : d.where === "phone" ? "On this phone, going to OneDrive" : "In OneDrive"].filter(Boolean).join(" · ")}</small>${d.error ? `<small class="dc-err">${esc(d.error)}</small>` : ""}</span></button>${btn("rename", "Rename", "mini", ` data-k="${esc(d.id)}" aria-label="Rename ${esc(d.title)}"`)}</div>`).join("")}</div>`;
 }
+// The same document, even if it went up to OneDrive (and got another id) since the row was drawn.
+const isIt = (d, x) => !!x && (d.id === x.id || (!!d.ref && d.ref === x.ref));
+const renameHtml = (d) => `<form class="dc-ren" novalidate><label for="dcRen">New name</label><input id="dcRen" type="text" maxlength="${TITLE_MAX}" autocomplete="off" enterkeyhint="done" value="${esc(v.ren.title)}"${v.busy ? " disabled" : ""}>
+  <p class="msg" role="status">${esc(v.busy || v.ren.msg)}</p><div class="actions"><button type="submit" class="primary"${v.busy ? " disabled" : ""}>Save</button>${btn("norename", "Cancel")}</div></form>`;
 function docHtml() {
   const d = v.doc, f = v.form, sorted = d.folder !== TO_SORT, kind = fileType(d.file, d.type), cases = h.tax?.cases() ?? [];
   const chip = (to, label, on) => `<button type="button" class="chip" data-dc="to" data-k="${esc(to)}" aria-pressed="${on}"${v.busy ? " disabled" : ""}>${label}</button>`;
@@ -185,12 +192,38 @@ function docHtml() {
 }
 const picHtml = (kind) => (v.pic ? `<img src="${esc(v.pic)}" alt="${esc(v.doc.title)}">` : `<span class="note">${v.pic === null ? "Getting the picture…" : kind === "pdf" ? "A PDF" : kind === "image" ? "No preview for this picture" : "No preview for this kind of file"}</span>`);
 
+// ---------- a new name, in its row ----------
+function startRename(id) {
+  const d = inHere(v.view === "folder" ? v.folder : TO_SORT).find((x) => x.id === id); if (!d) return;
+  Object.assign(v, { ren: { d, title: d.title, msg: "" }, msg: "", lit: "" });
+  paint(); $("dcRen").focus(); $("dcRen").select();
+}
+function endRename(lit = "") {
+  const d = v.ren.d; v.ren = null; v.lit = lit; paint(); v.lit = "";
+  const rows = [...$("docsSheet").querySelectorAll('[data-dc="rename"]')];
+  (rows.find((b) => b.dataset.k === d.id) ?? $("docsTitle")).focus({ preventScroll: true });
+  refresh();
+}
+async function rename() {
+  const { d, title } = v.ren; if (v.busy) return;
+  if (!title.trim()) { v.ren.msg = "Type a name first."; paint(); $("dcRen").focus(); return; }
+  if (title.trim() === d.title) return endRename();
+  await busy("Saving…", async () => {
+    const now = await store.sort(d, { folder: d.folder, title });
+    forget(d);
+    if (now.where === "phone") { phone.push(now); resumeUploads(); }
+    else if (remote) (now.folder === TO_SORT ? remote.sort : remote.in[now.folder])?.push(now);
+    v.busy = ""; v.ren.d = now; toast(`Renamed to ${now.title}.`); endRename(now.file);
+  });
+  if (v.ren && $("dcRen")) { v.ren.msg = v.msg; v.msg = ""; paint(); $("dcRen").focus(); }
+}
+
 // ---------- one document ----------
 function dropPic() { if (v.pic) URL.revokeObjectURL(v.pic); v.pic = ""; }
 async function openDoc(id) {
   const d = [...inHere(v.view === "folder" ? v.folder : TO_SORT)].find((x) => x.id === id); if (!d) return;
   dropPic();
-  Object.assign(v, { view: "doc", doc: d, msg: "", pic: null, form: { title: d.title, to: d.folder === TO_SORT ? "" : `f:${d.folder}`, folder: "", caseId: "" } });
+  Object.assign(v, { view: "doc", doc: d, ren: null, msg: "", pic: null, form: { title: d.title, to: d.folder === TO_SORT ? "" : `f:${d.folder}`, folder: "", caseId: "" } });
   paint(); $("docsSheet").scrollTop = 0; $("docsTitle").focus({ preventScroll: true });
   let blob = null;
   try { blob = d.where === "phone" ? (fileType(d.file, d.type) === "image" ? await store.blob(d) : null) : await thumbnail(d.id, "large"); } catch (_) {}
@@ -270,6 +303,11 @@ async function toStocky(d, f) {
 
 // ---------- taps and typing ----------
 async function add(files) {
+  if (v.busy || v.view !== "list" || v.ren) { // something else is under way here: keep them without touching it
+    const r = await keepDocuments(files);
+    toast([r.kept ? "Saved in To sort." : "", ...r.refused].filter(Boolean).join(" "), r.kept ? {} : { kind: "error" });
+    return refresh();
+  }
   await busy("Keeping it on this phone…", async () => {
     const r = await keepDocuments(files);
     v.msg = [r.kept ? `${r.kept === 1 ? "Saved." : `${r.kept} files saved.`} Sort ${r.kept === 1 ? "it" : "them"} any time.` : "", ...r.refused].filter(Boolean).join(" ");
@@ -277,23 +315,28 @@ async function add(files) {
   refresh();
 }
 function onChange(ev) {
-  if (ev.target.matches("[data-dc-file]") && ev.target.files.length) { add([...ev.target.files]); return; }
+  if (ev.target.matches("[data-dc-file]") && ev.target.files.length) { const files = [...ev.target.files]; ev.target.value = ""; add(files); return; }
   if (ev.target.id === "dcCase") { v.form.caseId = ev.target.value; paint(); }
 }
 function onInput(ev) {
   if (ev.target.id === "dcQ") { v.q = ev.target.value; $("dcRows").innerHTML = rowsHtml(v.view === "folder" ? v.folder : TO_SORT); }
+  if (ev.target.id === "dcRen") { v.ren.title = ev.target.value; v.ren.msg = ""; ev.target.form.querySelector(".msg").textContent = ""; }
   if (ev.target.id === "dcFolder") v.form.folder = ev.target.value;
   if (ev.target.id === "dcName") { v.form.title = ev.target.value; const f = v.form, d = v.doc; if (!f.to || f.to === `f:${d.folder}`) $("dcGo").disabled = !f.title.trim() || f.title.trim() === d.title; }
 }
 async function onClick(ev) {
   const sheet = $("docsSheet");
-  if (ev.target === sheet) { if (!v.busy && v.view !== "doc") sheet.close(); return; } // never over a name being typed
+  if (ev.target === sheet) { if (!v.busy && v.view !== "doc" && !v.ren) sheet.close(); return; } // never over a name being typed
   const b = ev.target.closest("button[data-dc]"); if (!b || v.busy) return;
   const a = b.dataset.dc, k = b.dataset.k;
   if (a === "close") sheet.close();
-  if (a === "back") back();
+  if (a === "camera") $("dcCam").click();
+  if (a === "pick") $("dcPick").click();
+  if (a === "back") { v.ren = null; back(); }
+  if (a === "rename") startRename(k);
+  if (a === "norename") endRename();
   if (a === "open") openDoc(k);
-  if (a === "folder") { Object.assign(v, { view: "folder", folder: k, q: "", msg: "" }); paint(); sheet.scrollTop = 0; $("docsTitle").focus({ preventScroll: true }); refresh(); }
+  if (a === "folder") { Object.assign(v, { view: "folder", folder: k, q: "", msg: "", ren: null }); paint(); sheet.scrollTop = 0; $("docsTitle").focus({ preventScroll: true }); refresh(); }
   if (a === "to") { v.form.to = v.form.to === k && v.doc.folder === TO_SORT ? "" : k; v.msg = ""; paint(); if (v.form.to === "new") $("dcFolder").focus(); }
   if (a === "again") { problem = null; tries = 0; paint(); resumeUploads(); refresh(); }
   if (a === "connect" || a === "choose") { try { sessionStorage.setItem(REOPEN, "1"); } catch (_) {} connect(location.hash, { choose: a === "choose" }); }

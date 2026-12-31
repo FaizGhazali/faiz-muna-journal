@@ -162,10 +162,10 @@ export const FEATURES = [
     need: "Kept on this phone only. It hides money from someone beside you; it isn't a lock.",
     aliases: ["sembunyi jumlah", "sembunyi baki", "sorok duit", "privacy", "censor"],
     words: "hide amounts balance money private mask cover eye secret sensitive", open: "go", destination: "#ledger", access: "signedIn" },
-  { id: "documents", icon: "folder", journal: "app", title: "Documents: save now, sort later", blurb: "Round button, ⋯, then Documents (or the row on Today). Keep any photo, PDF or file in your OneDrive, then move it to a folder, Income Tax or Stocky when you have time. Scans you left for later are here too.",
+  { id: "documents", icon: "folder", journal: "app", title: "Documents: save now, sort later", blurb: "Round button, ⋯, then Documents (or the row on Today). Keep any photo, PDF or file in your OneDrive, then move it to a folder, Income Tax or Stocky when you have time. Tap Rename on any of them to give it a name. Scans you left for later are here too.",
     need: "Your own OneDrive. Files wait on this phone until it's connected.",
     aliases: ["dokumen", "simpan dokumen", "documents", "my scans", "scans waiting", "fail saya", "onedrive"],
-    words: "document documents scan scans folder letter medical certificate pdf keep later sort inbox upload", open: "documents", destination: null, access: "signedIn" },
+    words: "document documents scan scans folder letter medical certificate pdf keep later sort inbox upload rename", open: "documents", destination: null, access: "signedIn" },
 ];
 
 // Search with nothing typed is a directory (decided 21 Dec 2026): "Browse by journal", one closed group per journal in
