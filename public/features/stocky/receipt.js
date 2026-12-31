@@ -125,6 +125,7 @@ export function receiptsPage() {
     <p class="note">Take a photo of a shop receipt and Stocky adds what you bought, with the prices. You check every line before anything is saved. The photo isn't kept.</p>
     ${scan ? `<p class="rc-status${scan.step === "error" ? " bad" : ""}" role="status">${scan.step === "reading" ? `<span class="rc-spin" aria-hidden="true"></span>` : ico("alert")} ${esc(scan.msg)}</p>` : ""}
     ${scan?.step === "reading" ? "" : `<div class="actions">${scanButtons()}</div>`}
+    ${S.demo ? "" : `<p class="note">Not a shop receipt, or no time now? <button type="button" class="link" data-documents>Save it in Documents</button> and sort it later.</p>`}
     ${S.demo ? `<p class="note">In the demo a made-up receipt is read instead of a photo.</p>` : ""}
   </section>
   <section class="panel" aria-labelledby="rcListTitle" data-title="Receipts">

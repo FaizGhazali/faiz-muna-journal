@@ -164,6 +164,8 @@ function older() {
   const shared = new Set(ctx.txnDocs().map((d) => d.id));
   return inventory(claims(), store.records()).filter((x) => !shared.has(x.doc.id) && x.claims.some((c) => !c.excluded));
 }
+/** Has this very file (by its fingerprint) reached OneDrive as one of this person's tax papers? */
+export const paperSaved = (sha) => !!store?.records().some((r) => r.sha256 === sha && r.itemId && r.owner === ctx.me());
 export const evidenceOf = (itemId) => store?.records().find((r) => r.itemId === itemId && r.owner === ctx.me()) ?? null;
 /** What a paper is, corrected on its row; its file is renamed right after. */
 export async function setPaperType(id, docType) { await engine.setDocType(id, docType); await sync({ force: true }); }

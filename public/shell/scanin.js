@@ -3,18 +3,21 @@
 // (#scanSheet, made on first use) asks where it goes: a tax receipt (one picked, or a new one) or Stocky's receipt
 // reader, or keep it for later. Nothing is decided for the person: when the journal opened the scanner itself it
 // noted what for (markCapture), and that only pre-selects the answer. A scan leaves the inbox only once its new home
-// has it (the tax receipt's upload queue, or Stocky reading it). Rules: logic/scanin.js. Destinations come from
+// has it (the tax receipt's upload queue, or Stocky reading it). One left for later goes to Documents (31 Dec 2026: it
+// used to wait here with no way back, and was dropped after 7 days): kept, listed, and sorted from there any time. Rules: logic/scanin.js. Destinations come from
 // app.js as hooks (no feature is imported here).
 import { $, esc } from "../core/util.js";
 import { selfId } from "../core/owner.js";
 import { toast } from "../core/toast.js";
 import { confirmDelete } from "../core/confirm.js";
-import { WIDGET_PKG, INBOX, PREFIX, intakeId, intakeKey, captureFor, waiting, expired, suggestion, landingFor, newScanId, scanLink } from "../logic/scanin.js";
+import { WIDGET_PKG, INBOX, PREFIX, intakeId, intakeKey, captureFor, waiting, expired, suggestion, landingFor, newScanId, scanLink, KEEP_DAYS } from "../logic/scanin.js";
 
 const CAPTURE = "journal-scan-capture"; // { id, owner, for, caseId?, at } on this phone, set just before opening the scanner
-let hooks = {}, items = [], cur = null, busy = false, choice = null, pickOpen = false, url = "", told = false, failed = false;
+let hooks = {}, items = [], cur = null, busy = false, choice = null, pickOpen = false, url = "", told = false, failed = false, first = true;
+const inForm = new Set(); // scans a new tax receipt's open form holds: they leave only when it's saved
 
-/** hooks: { canTax(), cases() → [{ id, label }], toTax(blob, { caseId, type }) → Promise<bool>, canStocky(), toStocky(blob) } */
+/** hooks: { canTax(), cases() → [{ id, label }], toTax(blob, { caseId, type }) → Promise<bool>, canStocky(), toStocky(blob),
+ *  docs: { on(), keep(files, { ids, ats }) → Promise<{ kept }>, open() } } */
 export function initScanIn(h) {
   hooks = h;
   // Any [data-scan-for] link (the scanner's intent:// link) notes what the scan is for before Android opens Next Move.
@@ -65,11 +68,38 @@ let wanted = false;
 export async function checkScans() {
   if (!selfId() || $("app")?.hidden) return;
   await load();
-  if (wanted || failed) { wanted = false; if (items.length || failed) return open(); }
+  const opening = first; first = false;
+  if (wanted || failed) {
+    wanted = false;
+    if (items.length || failed) {
+      if (opening) await toDocuments(items.slice(0, -1)); // older ones, left behind earlier: only the new one is asked about
+      return open();
+    }
+  }
+  if (docsOn()) {
+    const n = $("scanSheet")?.open ? 0 : await toDocuments(items);
+    if (n) toast(n === 1 ? "A scan is in Documents, ready to sort." : `${n} scans are in Documents, ready to sort.`, { action: { label: "Open", run: hooks.docs.open } });
+    if (n || !items.length) return;
+  }
   if (items.length && !told && !$("scanSheet")?.open) {
     told = true;
     toast(items.length === 1 ? "A scan is waiting to be sorted." : `${items.length} scans are waiting to be sorted.`, { action: { label: "Sort it", run: open } });
   }
+}
+
+const docsOn = () => !!hooks.docs?.on();
+/** Scans into Documents; each leaves this inbox only once it's kept there. The scan's own id is the document's, so a
+ *  half-finished move done again is still one document. → how many went */
+async function toDocuments(list) {
+  if (!docsOn()) return 0;
+  let n = 0;
+  for (const x of list.filter((i) => !inForm.has(i.id))) {
+    const blob = await blobOf(x.id); if (!blob) continue;
+    try { if ((await hooks.docs.keep([new File([blob], "", { type: x.type })], { ids: [x.id], ats: [x.at] })).kept) { await drop(x.id); n++; } }
+    catch (e) { console.warn("Scan not moved to Documents", e); }
+  }
+  if (n) await load();
+  return n;
 }
 
 async function load() {
@@ -80,8 +110,9 @@ async function load() {
       const res = await c.match(req);
       all.push({ id, at: Number(res?.headers.get("X-At")) || 0, type: res?.headers.get("Content-Type") || "image/jpeg", size: Number(res?.headers.get("X-Size")) || 0 });
     }
-    for (const x of expired(all)) await c.delete(intakeKey(x.id));
-    items = waiting(all, selfId());
+    const days = docsOn() ? Infinity : KEEP_DAYS;
+    for (const x of expired(all, Date.now(), days)) await c.delete(intakeKey(x.id));
+    items = waiting(all, selfId(), Date.now(), days).filter((x) => !inForm.has(x.id));
   } catch (_) { items = []; }
 }
 async function blobOf(id) {
@@ -97,7 +128,7 @@ function sheet() {
   document.body.append(d);
   d.addEventListener("click", onClick);
   d.addEventListener("change", (ev) => { if (ev.target.name === "scCase") { choice = { for: "tax", caseId: ev.target.value || null }; paint(); } });
-  d.addEventListener("cancel", (ev) => { if (busy) ev.preventDefault(); });
+  d.addEventListener("cancel", (ev) => { ev.preventDefault(); if (!busy) leave(); });
   d.addEventListener("close", () => { if (url) URL.revokeObjectURL(url); url = ""; cur = null; });
   return d;
 }
@@ -153,7 +184,7 @@ function paint() {
     <p class="msg" aria-live="polite">${busy ? esc(busy) : ""}</p>
     <div class="actions">
       <button type="button" class="primary" data-sc="go"${!choice || busy ? " disabled" : ""}>${!choice ? "Pick where it goes" : choice.for === "stocky" ? "Read it in Stocky" : choice.caseId ? "Add to this receipt" : "Start a new receipt with it"}</button>
-      <button type="button" data-sc="later"${busy ? " disabled" : ""}>Keep for later</button>
+      <button type="button" data-sc="later"${busy ? " disabled" : ""}>${docsOn() ? "Save to Documents" : "Keep for later"}</button>
       <button type="button" class="mini" data-sc="discard"${busy ? " disabled" : ""}>Discard…</button>
     </div>
   </div>`;
@@ -161,11 +192,12 @@ function paint() {
 
 async function onClick(ev) {
   const d = sheet();
-  if (ev.target === d && !busy) return d.close();
+  if (ev.target === d && !busy) return leave();
   const b = ev.target.closest("button[data-sc]"); if (!b || busy) return;
   const a = b.dataset.sc;
-  if (a === "close") return d.close();
+  if (a === "close") return leave();
   if (a === "pick") { choice = { for: b.dataset.v, caseId: b.dataset.v === "tax" ? choice?.caseId ?? null : null }; return paint(); }
+  if (a === "later" && docsOn()) return leave();
   if (a === "later") { d.close(); return toast("Kept on this phone. You'll be asked again next time you open the journal."); }
   if (a === "discard") {
     const item = cur;
@@ -176,6 +208,15 @@ async function onClick(ev) {
     return items.length ? show(items[items.length - 1]) : d.close();
   }
   if (a === "go") return send();
+}
+
+/** Closed without choosing (✕, Escape, outside, or "Save to Documents"): every scan here goes to Documents. */
+async function leave() {
+  const list = items; sheet().close();
+  if (!list.length || !docsOn()) return;
+  const n = await toDocuments(list);
+  if (n) toast(`${n === 1 ? "The scan is" : `${n} scans are`} in Documents. Sort ${n === 1 ? "it" : "them"} any time.`, { action: { label: "Open", run: hooks.docs.open } });
+  else toast("Kept on this phone. You'll be asked again next time you open the journal.");
 }
 
 async function send() {
@@ -191,13 +232,13 @@ async function send() {
   busy = "";
   if (!ok) { paint(); return toast("That didn't work. The scan is still here; try again.", { kind: "error" }); }
   // A new tax receipt: its form has the picture now; the scan leaves the list only once that receipt is saved.
-  if (ok === "form") { sheet().close(); return; }
+  if (ok === "form") { inForm.add(item.id); sheet().close(); return; }
   await drop(item.id); forget(); await load();
   // Stocky and a new tax receipt take the page; any other scans are offered next time.
   if (items.length && ch.for === "tax" && ch.caseId) return show(items[items.length - 1]);
   sheet().close();
-  if (items.length) { told = false; setTimeout(checkScans, 1500); }
+  if (items.length) { if (docsOn()) first = false; told = false; setTimeout(checkScans, 1500); }
 }
 
 /** On sign-out: nothing of the last person's stays on screen. */
-export function resetScanIn() { const d = $("scanSheet"); if (d?.open) d.close(); items = []; told = false; wanted = false; }
+export function resetScanIn() { const d = $("scanSheet"); if (d?.open) d.close(); items = []; told = false; wanted = false; first = true; inForm.clear(); }

@@ -6,7 +6,7 @@
 
 export const SCAN_FOR = ["stocky", "tax"]; // where a scan may be meant for (Next Move takes the same words)
 export const CAPTURE_MS = 15 * 60 * 1000; // a capture older than this is forgotten: the scan is then a plain share
-export const KEEP_DAYS = 7; // a scan nobody sorted is dropped after this
+export const KEEP_DAYS = 7; // only where Documents isn't on (no OneDrive set up): a scan nobody sorted is dropped after this
 export const INBOX = "receipt-inbox"; // the cache sw.js keeps shared pictures in (not "journal-*", which updates clear)
 export const PREFIX = "/receipt-inbox/i/"; // one entry per scan: PREFIX + id
 export const LATEST = "/receipt-inbox/latest"; // the single slot older service workers used (Stocky still reads it)
@@ -42,11 +42,11 @@ export function captureFor(capture, owner, now = Date.now()) {
 }
 
 /** Scans to sort, oldest first: not expired, and either nobody's in particular or this person's. */
-export function waiting(items = [], owner, now = Date.now()) {
-  return items.filter((x) => x && x.id && x.at > now - KEEP_DAYS * DAY && (!x.owner || x.owner === owner)).sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1));
+export function waiting(items = [], owner, now = Date.now(), days = KEEP_DAYS) {
+  return items.filter((x) => x && x.id && x.at > now - days * DAY && (!x.owner || x.owner === owner)).sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1));
 }
-/** Scans past KEEP_DAYS, to drop. */
-export const expired = (items = [], now = Date.now()) => items.filter((x) => x && !(x.at > now - KEEP_DAYS * DAY));
+/** Scans past KEEP_DAYS, to drop. (days = Infinity: none; Documents keeps them, so nothing runs out.) */
+export const expired = (items = [], now = Date.now(), days = KEEP_DAYS) => items.filter((x) => x && !(x.at > now - days * DAY));
 
 /** The chooser's suggestion for one scan. Only the newest scan, arriving within CAPTURE_MS of the capture, gets it:
  *  { for: "tax" | "stocky" | null, caseId }. A plain share (no capture) suggests nothing. */

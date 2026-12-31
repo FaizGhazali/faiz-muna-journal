@@ -5162,3 +5162,22 @@ p.cx-big { font: 600 clamp(26px, 6vw, 34px)/1.15 var(--display) }
 .am-kind b { display: block; font-weight: 600 } .am-kind small { display: block; color: var(--muted); font-size: 13px; font-weight: 400 }
 .am-state { flex: none; display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 14px; font-weight: 600 }
 .am-kind[aria-pressed="true"] .am-state { color: var(--accent) }
+
+/* ---------- Documents (31 Dec 2026, features/documents/): save now, sort later ---------- */
+.dc-in { gap: 12px }
+.dc-in .mhead { align-items: center; flex-wrap: nowrap }
+.dc-in .mhead h3 { margin: 0; min-width: 0; overflow-wrap: anywhere; outline: none }
+.dc-in .mhead .lsx { margin-left: auto }
+.dc-add > .btn { flex: 1; white-space: nowrap }
+.dc-in .msg:empty { display: none }
+.dc-band { display: grid; gap: 10px; padding: 12px 14px; border-radius: var(--r-sm); background: var(--butter); color: var(--ink) }
+.dc-form { display: grid; gap: 14px }
+.dc-form label { display: grid; gap: 4px }
+.dc-lab { display: block; margin-bottom: 8px }
+.dc-else { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line) }
+.dc-err { color: var(--obese) !important }
+.dc-sheet .sc-pic { margin: 0 }
+.dc-sheet .sc-pic, .dc-sheet .sc-pic img { max-height: 26vh }
+.dc-form > .actions { position: sticky; bottom: 0; margin: 0 -20px; padding: 12px 20px; background: var(--surface); border-top: 1px solid var(--line) }
+.dc-form > .dc-more { position: static; border: 0; padding-top: 0 }
+.sc-sheet .mhead .lsx { margin-left: auto }

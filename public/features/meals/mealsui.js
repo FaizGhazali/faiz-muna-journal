@@ -992,6 +992,7 @@ export function initWheel() {
     hide();
     if (go === "widget") { offerWidget(); return; }
     if (go === "shops") return; // its [data-shops] opens the Shops pop-up (features/shops/shopsui.js)
+    if (go === "documents") return; // its [data-documents] opens the Documents pop-up (features/documents/)
     if (go === "settings") return; // its [data-settings] opens the Settings pop-up (shell/settings.js)
     location.hash = `#${go}`;
     scrollTo({ top: 0 });

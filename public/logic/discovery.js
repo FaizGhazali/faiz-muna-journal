@@ -2,7 +2,7 @@
 // One catalogue for "Show me how" (shell/tour.js) and the header Search (shell/discovery.js): each feature has a
 // stable id, what it's for, English and Malay words people might type, where it lives, its guide, and who can use it.
 // Pure: no DOM, no Firestore. Walkthrough steps and button handlers stay in the shell; here they are only plain keys
-// (`open`: "go" = a hash, "page" = a standalone page, "shops" or "widget" = a sheet, null = guide only).
+// (`open`: "go" = a hash, "page" = a standalone page, "shops", "documents" or "widget" = a sheet, null = guide only).
 // It only ever searches these static words, never anyone's records, and a query is never treated as an address.
 import { searchKey, findByName } from "./search.js";
 import { FUEL_PAGE } from "./fuel.js";
@@ -162,6 +162,10 @@ export const FEATURES = [
     need: "Kept on this phone only. It hides money from someone beside you; it isn't a lock.",
     aliases: ["sembunyi jumlah", "sembunyi baki", "sorok duit", "privacy", "censor"],
     words: "hide amounts balance money private mask cover eye secret sensitive", open: "go", destination: "#ledger", access: "signedIn" },
+  { id: "documents", icon: "folder", journal: "app", title: "Documents: save now, sort later", blurb: "Round button, ⋯, then Documents (or the row on Today). Keep any photo, PDF or file in your OneDrive, then move it to a folder, Income Tax or Stocky when you have time. Scans you left for later are here too.",
+    need: "Your own OneDrive. Files wait on this phone until it's connected.",
+    aliases: ["dokumen", "simpan dokumen", "documents", "my scans", "scans waiting", "fail saya", "onedrive"],
+    words: "document documents scan scans folder letter medical certificate pdf keep later sort inbox upload", open: "documents", destination: null, access: "signedIn" },
 ];
 
 // Search with nothing typed is a directory (decided 21 Dec 2026): "Browse by journal", one closed group per journal in

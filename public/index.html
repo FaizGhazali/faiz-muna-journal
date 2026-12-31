@@ -471,6 +471,7 @@ try {
   <section class="info" aria-labelledby="l-new">
     <h2 id="l-new">What's new</h2>
     <ol class="changes">
+      <li><time datetime="2026-12-31">31 Dec 2026</time> Documents: save any photo, scan or PDF now and sort it later. It goes to your own OneDrive and waits there with no time limit, until you pick its folder and the journal moves it.</li>
       <li><time datetime="2026-12-24">24 Dec 2026</time> Ledger: tap Hide amounts (the eye) to cover your money when someone's beside you, and tap the sliders next to it to choose which amounts stay visible. It stays hidden on that phone until you tap it again.</li>
       <li><time datetime="2026-12-24">24 Dec 2026</time> Ledger: search the items in Spending by shop, category, amount, day, person or card, then carry the same search over every month.</li>
       <li><time datetime="2026-12-24">24 Dec 2026</time> Ledger: tell it once which bank your salary goes into, and each payslip you save adds the pay to that bank's balance. Change the bank any time in Settings.</li>
@@ -792,6 +793,7 @@ try {
   <div class="view stocky" id="stocky" hidden aria-label="Stocky, your groceries"></div>
   <dialog class="gsheet sk-sheet" id="skSheet" aria-labelledby="skSheetTitle"></dialog>
   <dialog class="gsheet sh-sheet" id="shopSheet" aria-labelledby="shopSheetTitle"></dialog>
+  <dialog class="gsheet sh-sheet sc-sheet dc-sheet" id="docsSheet" aria-labelledby="docsTitle"></dialog>
   <dialog class="gsheet sh-sheet st-sheet" id="setSheet" aria-labelledby="setTitle"><div class="gsin">
     <div id="setBody"></div>
     <section class="st-sec data" aria-labelledby="dataTitle">
@@ -976,6 +978,7 @@ try {
       <button type="button" role="menuitem" data-go="today"><span aria-hidden="true"><svg class="ico" aria-hidden="true"><use href="#i-sun"/></svg></span>Today</button>
       <button type="button" role="menuitem" data-go="guide"><span aria-hidden="true"><svg class="ico" aria-hidden="true"><use href="#i-help"/></svg></span>Show me how</button>
       <button type="button" role="menuitem" data-go="shops" data-shops><span aria-hidden="true"><svg class="ico" aria-hidden="true"><use href="#i-bag"/></svg></span>Shops</button>
+      <button type="button" role="menuitem" data-go="documents" data-documents><span aria-hidden="true"><svg class="ico" aria-hidden="true"><use href="#i-folder"/></svg></span>Documents</button>
       <button type="button" role="menuitem" data-go="mealsets"><span aria-hidden="true"><svg class="ico" aria-hidden="true"><use href="#i-plate"/></svg></span>Meal sets and foods</button>
       <button type="button" role="menuitem" data-go="settings" data-settings><span aria-hidden="true"><svg class="ico" aria-hidden="true"><use href="#i-sliders"/></svg></span>Settings and backup</button>
       <button type="button" role="menuitem" data-go="widget" hidden><span aria-hidden="true"><svg class="ico" aria-hidden="true"><use href="#i-phone"/></svg></span>Home-screen widget</button>
