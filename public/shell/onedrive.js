@@ -234,6 +234,10 @@ export async function heldJobs(kind) {
   try { return ((await idb("readonly", (s) => s.getAll())) ?? []).filter((j) => j.kind === kind).map(({ id, kind: k, data, at }) => ({ id, kind: k, data, at })); }
   catch (_) { return []; }
 }
+// One waiting job with its files ({ data, files }), or null when it isn't waiting. Throws when this phone can't say, so a
+// storage hiccup is never taken for "gone".
+export async function heldJob(kind, key) { return (await idb("readonly", (s) => s.get(`${kind}:${key}`))) ?? null; }
+export async function dropJob(kind, key) { await idb("readwrite", (s) => s.delete(`${kind}:${key}`)); }
 // Forgets every job of a kind still waiting on this phone (run pictures, no longer kept since 16 Dec 2026).
 export async function dropHeld(kind) {
   if (DEMO) return;

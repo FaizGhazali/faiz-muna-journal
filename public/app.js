@@ -68,6 +68,9 @@ import { salaryBankHtml, onSalaryBankPick } from "./features/ledger/salarybank.j
 import { initDiary, startDiary, stopDiary, refreshDiary, diaryList, diaryState, seedDiaryDate, journalDay } from "./features/diary/diaryui.js";
 import { initLedger, startLedger, stopLedger, refreshLedger, billsDue, billsRange, payBill, undoPayBill, ledgerShops, ledgerData, allSpending, loadSpending, editShop, editCollections, receiptLedger, todayBills, billFacts, reviewBill, spendLeft, openSpending, txnsState, paydayFacts, scanToTax, scanCases } from "./features/ledger/ledgerui.js";
 import { initScanIn, checkScans, resetScanIn } from "./shell/scanin.js";
+import { initDocuments, startDocuments, resetDocuments, keepDocuments, openDocuments, documentsOn, documentsWaiting } from "./features/documents/documentsui.js";
+import { personFolders } from "./logic/lhdn/folders.js";
+import { paperSaved } from "./features/ledger/evidence/papers.js";
 import { initShops, openShops, openStore, refreshShops } from "./features/shops/shopsui.js";
 import { setSelf, selfId } from "./core/owner.js";
 import { uploadsReady, resumeUploads } from "./shell/onedrive.js";
@@ -199,7 +202,10 @@ initHolidays({ db }); // public holiday files and each person's region, for the 
 initPrefs({ db, commit, demo: DEMO }); // each person's own settings
 initLedger({ db, people, me: doer, commit, token: DEMO ? null : () => auth?.currentUser?.getIdToken(), billsChanged: () => { refreshActivities(); refreshCalendar(); refreshToday(); refreshInsights(); }, readsChanged: () => { refreshToday(); refreshDayReview(); refreshInsights(); }, stocky: { shops: stockyShops, at: stockyAtShop, since: stockySince, rename: renameStockyShop, addFromLedger: openStockyAddFromLedger }, shopsChanged: () => refreshStocky(), openStore, changed: () => { refreshShops(); refreshStocky(); refreshInsights(); } });
 // Scans from Next Move or any app's Share (#scan): the sheet asks where each goes; nothing is imported across journals.
-initScanIn({ canTax: () => !!selfId(), cases: scanCases, toTax: scanToTax, canStocky: () => !!selfId(), toStocky: readScanned });
+initScanIn({ canTax: () => !!selfId(), cases: scanCases, toTax: scanToTax, canStocky: () => !!selfId(), toStocky: readScanned,
+  docs: { on: documentsOn, keep: keepDocuments, open: openDocuments } });
+// Documents: any file kept in the person's own OneDrive now and sorted later, into a folder, Income Tax or Stocky.
+initDocuments({ person: () => personFolders(PEOPLE)[selfId()] ?? "", changed: () => refreshToday(), tax: { cases: scanCases, send: scanToTax, saved: paperSaved }, stocky: { read: readScanned } });
 addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && opened) checkScans(); });
 // Shops: one pop-up for a shop, the same from Stocky, Ledger and the wheel's ⋯ menu (features/shops/shopsui.js).
 initShops({ people, stocky: stockyData, ledger: ledgerData, spending: allSpending, loadSpending, editShop, editCollections, openPrices: openStockyPrices, priceBook: openPriceBookAt });
@@ -210,7 +216,7 @@ initMotion();
 initReturn({ name: placeName, area: areaOf, home: () => "#" + journalView() }); // "← Back to Baseline": the way back after a hand-off, offered, never forced
 // Find a feature in your own words: Show me how and the header Search share one catalogue (logic/discovery.js).
 const findContext = () => ({ self: selfId(), viewed: currentPerson() });
-initGuides({ context: findContext, shops: openShops });
+initGuides({ context: findContext, shops: openShops, documents: openDocuments });
 initDiscovery({ context: findContext });
 initDiary({ db, people, me: currentPerson, commit, onDay: () => refreshMood(), lookback: lookbackDiary, retention: { prefs: retentionPrefs, save: saveRetention, memoryDoc }, onChange: () => { refreshMood(); refreshCalendar(); refreshInsights(); }, demo: DEMO, token: async () => (auth?.currentUser ? auth.currentUser.getIdToken() : null) });
 initMood({ db, people, entries: withTraining, diary: lookbackDiary, me: currentPerson, habitFacts, health: healthDoc, day: journalDay, seed: seedDiaryDate, commit });
@@ -232,7 +238,7 @@ const retryToday = () => {
 initToday({
   self: selfId, name: () => nameOf(selfId()), nameOf, otherName: () => PEOPLE.find((p) => p.id !== selfId())?.name || "",
   bills: todayBills, billFacts, reviewBill, spendLeft, events: todayEvents, activities: todayActivities, runs: trainToday,
-  listCount, meals: mealsToday, prefs: todayPrefs, save: saveToday, retry: retryToday, review: true,
+  documents: () => (documentsOn() ? { n: documentsWaiting() } : null), listCount, meals: mealsToday, prefs: todayPrefs, save: saveToday, retry: retryToday, review: true,
   insight: () => contextCard("today"), wireInsight: wireContext,
   retention: { prefs: retentionPrefs, diary: lookbackDiary, identity: identityLog, complete: () => todayActivities(selfId()).state === "ready" },
 });
@@ -395,6 +401,7 @@ function openApp() {
   applyOpening();
   show("app");
   refreshAll();
+  startDocuments();
   setTimeout(checkScans, 400); // a scan that just came in (or ones still waiting) after the journal is on screen
   if (!landing) return;
   // Just named: a link they opened wins; else the journal they picked; else the journal picker over the usual dashboard.
@@ -407,7 +414,7 @@ function openApp() {
 function stop() {
   unsubs.forEach((u) => u()); unsubs = []; entries = []; rawEntries = []; entriesReady = false; resetMatch();
   PEOPLE = []; legacy = undefined; opened = false; landing = null; rosterKey = ""; clearTimeout(timer); clearTimeout(openWait); openWait = null;
-  resetSetup(); resetPerson(); resetDiscovery(); resetScanIn(); stopToday(); stopInsights(); resetQuickAdd(); resetDayReview(); // no draft, roster or "For" choice carries over to whoever signs in next
+  resetSetup(); resetPerson(); resetDiscovery(); resetScanIn(); resetDocuments(); stopToday(); stopInsights(); resetQuickAdd(); resetDayReview(); // no draft, roster or "For" choice carries over to whoever signs in next
   watchBedroom(null);
   closeCheckin(); stopBaselineData(); stopPrefs(); stopHolidays(); stopActivities(); stopTraining(); stopMeals(); stopDiary(); stopStocky(); stopLedger(); stopCalendar(); stopMastery();
 }

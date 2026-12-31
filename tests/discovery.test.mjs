@@ -26,7 +26,7 @@ test("every feature has words, a known journal, access and a handler that resolv
     assert.ok(JOURNAL_NAMES[f.journal], `${f.id} journal`);
     assert.ok(ACCESS.includes(f.access), `${f.id} access`);
     assert.ok(Array.isArray(f.aliases) && f.aliases.length && f.aliases.every((a) => searchKey(a)), `${f.id} aliases`);
-    assert.ok(["go", "page", "shops", "widget", null].includes(f.open), `${f.id} open`);
+    assert.ok(["go", "page", "shops", "documents", "widget", null].includes(f.open), `${f.id} open`);
     if (f.open === "go") {
       assert.match(f.destination, /^#[a-z]+(\/[a-z]+)?$/, `${f.id} destination`);
       assert.ok(known.has(viewOf(f.destination, "meals")), `${f.id} → ${viewOf(f.destination, "meals")}`);

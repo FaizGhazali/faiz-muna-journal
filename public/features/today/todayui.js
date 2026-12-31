@@ -119,6 +119,7 @@ function render() {
     ${shortcutsHtml(prefs)}
     ${bedroomHtml()}
     ${reviewHtml()}
+    ${documentsHtml()}
     ${favouritesHtml(prefs, g)}
     ${sharedHtml(g)}
     ${H.insight?.() || ""}
@@ -195,6 +196,11 @@ function shortcutsHtml(prefs) {
     `<a class="td-short" href="${SHORT[k].href}">${spot(SHORT[k].spot, "td-spot")}<span>${esc(SHORTCUT_NAMES[k])}</span></a>`).join("")}</div></section>`;
 }
 
+// Documents kept and not sorted yet (features/documents/): the same kind of row.
+function documentsHtml() {
+  const d = H.documents?.(); if (!d) return "";
+  return `<section class="td-sec"><button type="button" class="td-review" data-documents><span><b>${d.n ? `${d.n === 1 ? "1 document" : `${d.n} documents`} to sort` : "Documents"}</b><small>Save any file to your OneDrive now, and choose where it goes later.</small></span><span class="td-chev" aria-hidden="true">›</span></button></section>`;
+}
 // Day Review (decision 03, shell/dayreview.js): its own row, never one of the two shortcuts.
 function reviewHtml() {
   if (!H.review) return "";

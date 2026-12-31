@@ -98,7 +98,7 @@ export function registerTour(id, steps, finish) { STEPS[id] = steps; if (finish)
 export const tourStep = () => (T && T.g.steps[T.i]) || null;
 export const tourId = () => T?.g.id ?? null;
 
-let hooks = { context: () => ({}), shops: () => {} };
+let hooks = { context: () => ({}), shops: () => {}, documents: () => {} };
 const ctx = () => ({ ...hooks.context(), widget: canWidget() });
 
 /** Open a feature: its page, or the pop-up / sheet it lives in. Checked again here, at the tap (D04-07).
@@ -107,6 +107,7 @@ export function openFeature(id, origin = location.hash) {
   const f = featureById(id);
   if (!f || !canUse(f, ctx())) { toast("That isn't available right now.", { kind: "error", ms: 4000 }); return false; }
   if (f.open === "shops") hooks.shops();
+  else if (f.open === "documents") hooks.documents();
   else if (f.open === "widget") offerWidget();
   else if (f.open === "page") location.assign(f.destination);
   else if (f.open === "go") {
@@ -140,7 +141,7 @@ let sheetFrom = null; // the button that opened the guide, for focus on close
 export function openGuide(id, origin = location.hash, opener = document.activeElement) {
   const g = guideOf(id);
   if (!g || !canUse(g, ctx())) { toast("That isn't available right now.", { kind: "error", ms: 4000 }); return; }
-  const sheet = $("guideSheet"), canOpen = ["go", "shops", "page"].includes(g.open);
+  const sheet = $("guideSheet"), canOpen = ["go", "shops", "documents", "page"].includes(g.open);
   sheetFrom = opener;
   sheet.innerHTML = `<form method="dialog" class="gsin">
     <div class="gshead"><span class="gico big" aria-hidden="true">${ico(g.icon)}</span>
@@ -148,7 +149,7 @@ export function openGuide(id, origin = location.hash, opener = document.activeEl
     <p>${esc(g.about || g.blurb)}</p>
     ${g.need ? `<p class="gneed">${ico("ok")} <span>${esc(g.need)}</span></p>` : ""}
     ${g.learn ? `<ol class="glearn">${g.learn.map((l) => `<li>${esc(l)}</li>`).join("")}</ol>` : ""}
-    <div class="actions">${g.steps ? `<button value="start" class="primary">${g.steps[0].at ? "Walk me through it" : "Start walkthrough"}</button>` : ""}${canOpen ? `<button value="open"${g.steps ? "" : ` class="primary"`}>Open ${esc(g.open === "shops" ? "Shops" : g.title)}</button>` : ""}<button value="close"${g.steps || canOpen ? "" : ` class="primary"`}>${g.steps || canOpen ? "Not now" : "OK"}</button></div>
+    <div class="actions">${g.steps ? `<button value="start" class="primary">${g.steps[0].at ? "Walk me through it" : "Start walkthrough"}</button>` : ""}${canOpen ? `<button value="open"${g.steps ? "" : ` class="primary"`}>Open ${esc(g.open === "shops" ? "Shops" : g.open === "documents" ? "Documents" : g.title)}</button>` : ""}<button value="close"${g.steps || canOpen ? "" : ` class="primary"`}>${g.steps || canOpen ? "Not now" : "OK"}</button></div>
   </form>`;
   sheet.returnValue = "";
   sheet.onclose = () => {

@@ -18,7 +18,7 @@
     "action": "/share-receipt",
     "method": "POST",
     "enctype": "multipart/form-data",
-    "params": { "files": [{ "name": "receipt", "accept": ["image/*"] }] }
+    "params": { "files": [{ "name": "receipt", "accept": ["image/*", "application/pdf"] }] }
   },
   "related_applications": [{ "platform": "play", "id": "com.faizmuna.journal.widget" }],
   "shortcuts": [

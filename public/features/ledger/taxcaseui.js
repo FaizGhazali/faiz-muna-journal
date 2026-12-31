@@ -305,7 +305,7 @@ function formHtml() {
   return `<div class="tx-back">${btn("back", "← Cancel", "", "mini")}</div>
     <form id="tcForm" class="taxgroup" data-dirty-watch${d.yearByHand || d.otherYear ? " data-year-by-hand" : ""}>
       <h3 id="tcTitle" tabindex="-1">${d.id ? "Edit receipt" : "Add receipt"}</h3>
-      ${d.scan ? `<p class="note tx-scan">${ico("camera")} The scanned picture is added to this receipt when you save${papersOn() ? ", and saved to your OneDrive" : ""}. Cancel and it waits on this phone for later.</p>` : ""}
+      ${d.scan ? `<p class="note tx-scan">${ico("camera")} The scanned picture is added to this receipt when you save${papersOn() ? ", and saved to your OneDrive" : ""}. Cancel and it's still kept, to sort later.</p>` : ""}
       ${d.fromTxn ? `<p class="note">From the Ledger payment of ${rm(d.fromTxn.amountSen)} on ${shortDate(d.fromTxn.date)}. Spending won't change.</p>` : ""}
       <label>Shop or issuer<input type="text" name="merchant" required maxlength="100" value="${esc(d.merchant || "")}" autocomplete="off"></label>
       <div class="tx-two"><label>Year of assessment<select name="year">${years.map((y) => `<option${y === d.year ? " selected" : ""}>${esc(y)}</option>`).join("")}</select></label>
