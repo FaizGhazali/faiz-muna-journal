@@ -1,7 +1,7 @@
-// Fitness recap (#recap, Grow → Health): a weekly and a monthly race bib to screenshot or save for an Instagram Story.
+// Fitness recap (#recap, Grow → Health): a weekly and a monthly race bib to share or save for an Instagram Story.
 // Always the signed-in person's own; nobody else can open it (firestore.rules). The bib itself is drawn by recapart.js and
 // never changes here; the rules are in logic/recap.js and saving is in recapdata.js. This file is the page around it: taps
-// on the bib's boxes, the two sheets (text, photo), adding photos, full screen and Save PNG.
+// on the bib's boxes, the two sheets (text, photo), adding photos, Share to Instagram Stories and Save PNG.
 import RECAP from "./recapart.js";
 import { initRecapData, startRecapData, stopRecapData, recapState, byKind, saveFields, savePhoto, deletePhoto, deleteAllRecaps, countAll, picture, pictureNow } from "./recapdata.js";
 import { keyOf, step, viewOfRecap, placeAll, slotFor, photoDay, drag, num, MONTHS, DAYS, SLOTS, TEXT_MAX, PHOTO_LONG, PHOTO_MAX } from "../../logic/recap.js";
@@ -38,13 +38,10 @@ export function initRecap(o) {
   el.addEventListener("click", tap);
   el.addEventListener("change", (ev) => { const f = [...ev.target.files || []], many = ev.target.id === "rcMany"; ev.target.value = ""; if (f.length) many ? addMany(f) : addOne(f[0]); });
   el.addEventListener("toggle", (ev) => { if (ev.target.id === "rcDays") daysOpen = ev.target.open; }, true);
-  addEventListener("hashchange", () => { shut(true); refreshRecap(); });
-  addEventListener("keydown", (ev) => { if (ev.key === "Escape" && $("rcFull")) { ev.preventDefault(); shut(); } });
-  addEventListener("resize", () => drawFull());
-  addEventListener("popstate", () => shut(true)); // the phone's Back closes the picture, not the page
+  addEventListener("hashchange", () => refreshRecap());
 }
 export function stopRecap() {
-  stopRecapData(); shut(true);
+  stopRecapData();
   view = draft = edit = target = null; note = ""; busy = 0; day = today(); dayPicked = false; daysOpen = false;
   document.querySelectorAll("#rcText, #rcPhoto").forEach((d) => d.remove());
   if ($("recap")) $("recap").innerHTML = "";
@@ -73,7 +70,7 @@ function build() {
       <div class="g-switch" role="group" aria-label="Recap"><button type="button" data-rc="week">Weekly</button><button type="button" data-rc="month">Monthly</button></div></div>
     <div class="rc-when"><button type="button" data-rc="prev" aria-label="Previous">‹</button><b id="rcWhen" aria-live="polite"></b><button type="button" data-rc="next" aria-label="Next">›</button></div>
     <div class="rc-stage"><canvas id="rcCv" width="1080" height="${SEEN}" role="img"></canvas><div id="rcHits"></div></div>
-    <div class="rc-acts"><button type="button" data-rc="add">Add photos</button><button type="button" class="primary" data-rc="full">Full screen</button><button type="button" data-rc="save">Save PNG</button></div>
+    <div class="rc-acts"><button type="button" class="primary" data-rc="share">Share to Instagram Stories</button><button type="button" data-rc="add">Add photos</button><button type="button" data-rc="save">Save PNG</button></div>
     <p class="note rc-msg" id="rcMsg" role="status"></p>
     <details class="rc-days" id="rcDays"><summary>Active days, bigger buttons</summary><div class="rc-grid" id="rcGrid"></div></details>
     <p class="note rc-own">${ico("eyeoff")} <span>Only you can see your recaps. They aren't in the journal's backup file.</span></p>
@@ -82,7 +79,7 @@ function build() {
   </section>`;
 }
 function say(t) { note = t; const m = $("rcMsg"); if (m) m.textContent = t; }
-const IDLE = "Tap any box to fill it. It saves to your account. In Full screen, take your screenshot, then tap to close.";
+const IDLE = "Tap any box to fill it. It saves to your account.";
 
 // What the bib shows now: the saved recap, with anything still being typed on top.
 function current() {
@@ -123,7 +120,7 @@ function frame(ready) {
 }
 function draw() {
   if (art[kind] && $("rcCv")) RECAP.draw($("rcCv").getContext("2d"), kind, view, art[kind], { top: -TOP, height: SEEN + TOP, hints: true });
-  drawFull(); paintCrop();
+  paintCrop();
 }
 // Invisible buttons over the bib's own boxes. Rows and days take the gap around them too, so they're easier to hit.
 function hits(ready) {
@@ -152,7 +149,7 @@ function tap(ev) {
   if (rc === "week" || rc === "month") { kind = rc; try { localStorage.setItem(MODE_KEY, rc); } catch (_) {} note = ""; return paint(); }
   if (rc === "prev" || rc === "next") { day = step(kind, day, rc === "next" ? 1 : -1); dayPicked = true; note = ""; return paint(); }
   if (rc === "add") return $("rcMany").click();
-  if (rc === "full") return full(b);
+  if (rc === "share") return share(b);
   if (rc === "save") return savePng(b);
   if (rc === "wipe") return wipe();
   if (rc === "again") return paint();
@@ -312,49 +309,36 @@ async function addMany(files) {
   busy = Math.max(0, busy - 1); paint();
 }
 
-// ---------- full screen and saving the picture ----------
-// It covers the page and never asks for the browser's own full screen: Chrome then lays "To exit full screen…" over the
-// bib and a site can't switch that off. The clock stays instead, on the track's dark colour. Nothing is written on the picture.
-function full(from) {
-  if (!view || !art[kind] || $("rcFull")) return;
-  const f = document.createElement("button");
-  f.type = "button"; f.id = "rcFull"; f.className = "rc-full"; f.setAttribute("aria-label", "Close full screen");
-  f.innerHTML = `<canvas width="1080" height="1920"></canvas>`;
-  f.addEventListener("click", () => shut());
-  document.body.append(f); document.documentElement.classList.add("rc-lock");
-  opener = from; $("app").inert = true;
-  f.focus({ preventScroll: true }); drawFull();
-  const bar = document.createElement("meta"); // first in <head> wins over the page's own colour
-  bar.name = "theme-color"; bar.content = "#1d1d1f"; bar.id = "rcBar"; document.head.prepend(bar);
-  history.pushState({ rcFull: true }, "");
+// ---------- sharing and saving the picture ----------
+async function storyFile() {
+  const c = document.createElement("canvas"); c.width = 1080; c.height = 1920; // exactly a Story
+  RECAP.draw(c.getContext("2d"), kind, view, art[kind]);
+  const blob = await new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error("png"))), "image/png"));
+  return new File([blob], `fitness-${kind}-${key()}.png`, { type: "image/png" });
 }
-function drawFull() {
-  const c = $("rcFull")?.querySelector("canvas"); if (!c || !view || !art[kind]) return;
-  const h = Math.round(Math.min(2520, Math.max(1920, (1080 * innerHeight) / innerWidth))); // the track grows to fill tall phones
-  c.height = h;
-  RECAP.draw(c.getContext("2d"), kind, view, art[kind], { top: (h - 1920) / 2, height: h });
+function download(file) {
+  const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = file.name; document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }
-function shut(gone = false) { // gone: Back or a new address already left the step full() added
-  const f = $("rcFull"); if (!f) return;
-  f.remove(); $("rcBar")?.remove(); document.documentElement.classList.remove("rc-lock"); $("app").inert = false;
-  if (!gone && history.state?.rcFull) history.back();
-  opener?.isConnected && opener.focus({ preventScroll: true }); opener = null;
-}
-async function savePng(btn) {
+// A website can't open Instagram's Story screen itself: the phone's share sheet takes the picture there. Where there's
+// no share sheet (most computers, or it refuses), the picture is saved instead and the page says what to do with it.
+async function share(btn) {
+  if (!view || !art[kind]) return;
   btn.disabled = true;
   try {
-    const c = document.createElement("canvas"); c.width = 1080; c.height = 1920;
-    RECAP.draw(c.getContext("2d"), kind, view, art[kind]);
-    const blob = await new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error("png"))), "image/png"));
-    const name = `fitness-${kind}-${key()}.png`, file = new File([blob], name, { type: "image/png" });
-    // A phone's share sheet can put it straight in Instagram or Photos; a computer just downloads it.
-    if (matchMedia("(pointer: coarse)").matches && navigator.canShare?.({ files: [file] })) {
+    const file = await storyFile();
+    if (navigator.canShare?.({ files: [file] })) {
       try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === "AbortError") return; }
     }
-    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-    say("Saved to your downloads.");
-  } catch (_) { say("Not saved. You can still use Full screen and take a screenshot."); }
+    download(file); say("Sharing didn't open here, so the picture is in your downloads. Add it to your Story from Instagram.");
+  } catch (_) { say("The picture couldn't be made. Try again."); }
+  finally { btn.disabled = false; }
+}
+async function savePng(btn) {
+  if (!view || !art[kind]) return;
+  btn.disabled = true;
+  try { download(await storyFile()); say("Saved to your downloads."); }
+  catch (_) { say("Not saved. Try again."); }
   finally { btn.disabled = false; }
 }
 
