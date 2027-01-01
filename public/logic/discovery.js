@@ -166,6 +166,10 @@ export const FEATURES = [
     need: "Your own OneDrive. Files wait on this phone until it's connected.",
     aliases: ["dokumen", "simpan dokumen", "documents", "my scans", "scans waiting", "fail saya", "onedrive"],
     words: "document documents scan scans folder letter medical certificate pdf keep later sort inbox upload rename", open: "documents", destination: null, access: "signedIn" },
+  { id: "recap", icon: "camera", journal: "weight", title: "Fitness recap for your Story", blurb: "Grow, then Health, then Fitness recap: your week or month as a race bib. Add photos, type KM, hours and KCAL, then open it full screen for a screenshot or save the picture.",
+    need: "Always your own. Only you can see it.",
+    aliases: ["rumusan kecergasan", "rumusan larian", "fitness recap", "instagram story", "race bib"],
+    words: "recap fitness week month story instagram bib photos km hours kcal summary share screenshot poster active days goal", open: "go", destination: "#recap", access: "signedIn" },
 ];
 
 // Search with nothing typed is a directory (decided 21 Dec 2026): "Browse by journal", one closed group per journal in

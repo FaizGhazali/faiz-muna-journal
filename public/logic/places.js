@@ -1,6 +1,6 @@
 // Short names for pages, by address, for "← Back to Baseline" (core/returnto.js). Pure.
 const NAMES = [
-  ["#today", "Today"], ["#grow", "Grow · My day"], ["#health", "Health"], ["#baseline", "Baseline"], ["#habits", "Habits"],
+  ["#today", "Today"], ["#grow", "Grow · My day"], ["#health", "Health"], ["#baseline", "Baseline"], ["#recap", "Fitness recap"], ["#habits", "Habits"],
   ["#activities", "My list"], ["#pursuits", "Pursuits"], ["#train", "Running"], ["#crochet", "Crochet"], ["#mastery", "Mastery"], ["#fitness", "Fitness"],
   ["#next", "Grow · My day"], ["#mealsets", "Foods & sets"], ["#meals", "Meals"], ["#diary", "Dearly"], ["#mood", "Mood"],
   ["#stocky", "Stocky"], ["#ledger", "Ledger"], ["#calendar", "Calendar"], ["#guide", "Show me how"],
@@ -22,7 +22,7 @@ export function placeName(hash) {
 // Which journal a page belongs to, so a tap that crosses from one to another hands off by itself (core/returnto.js),
 // while moves inside one journal (Health → Baseline, Meals → Meal sets and back) don't.
 const AREAS = {
-  grow: ["#grow", "#health", "#baseline", "#habits", "#activities", "#pursuits", "#train", "#crochet", "#mastery", "#fitness", "#next"],
+  grow: ["#grow", "#health", "#baseline", "#recap", "#habits", "#activities", "#pursuits", "#train", "#crochet", "#mastery", "#fitness", "#next"],
   today: ["#today"], meals: ["#meals", "#mealsets"], diary: ["#diary", "#mood"], stocky: ["#stocky"], ledger: ["#ledger"], calendar: ["#calendar"],
 };
 /** "#baseline" → "grow", "#mealsets" → "meals", "" → "" (the dashboard: whichever journal is picked), unknown → the page itself. */

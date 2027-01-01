@@ -81,19 +81,29 @@ function noUndefined(v, path = "") {
   if (v === undefined) throw new Error(`invalid-argument: unsupported field value undefined (found in field ${path || "document"})`);
   if (v && typeof v === "object" && !isSentinel(v)) for (const [k, x] of Object.entries(v)) noUndefined(x, path ? `${path}.${k}` : k);
 }
-export function setDoc(ref, body, opts) { noUndefined(body); return Promise.resolve(write(ref, body, !!opts?.merge)); }
+// Like Firestore's { mergeFields: ["km", "days.4"] }: only those fields change, each replaced whole.
+function pickFields(ref, body, fields) {
+  const out = clone(data[ref.col]?.[ref.id] || {});
+  for (const f of fields) {
+    const [a, b] = f.split(".");
+    if (b == null) out[a] = clone(body[a]); else (out[a] ||= {})[b] = clone(body[a][b]);
+  }
+  return out;
+}
+export function setDoc(ref, body, opts) { noUndefined(body); if (opts?.mergeFields) body = pickFields(ref, body, opts.mergeFields); return Promise.resolve(write(ref, body, !!opts?.merge)); }
 export function updateDoc(ref, patch) {
   noUndefined(patch);
   if (!data[ref.col]?.[ref.id]) return Promise.reject(new Error("not-found"));
   return Promise.resolve(write(ref, patch, true));
 }
 export async function deleteDoc(ref) { if (data[ref.col]) delete data[ref.col][ref.id]; touch(ref.col); }
+export const getDocFromCache = async (ref) => docSnap(ref);
 export const getDoc = async (ref) => docSnap(ref);
 export const getDocs = async (q) => colSnap(q);
 export function writeBatch() {
   const ops = [];
   return {
-    set(ref, body, opts) { noUndefined(body); ops.push({ ref, body, merge: !!opts?.merge }); return this; },
+    set(ref, body, opts) { noUndefined(body); ops.push({ ref, body, merge: !!opts?.merge, fields: opts?.mergeFields }); return this; },
     update(ref, body) { noUndefined(body); ops.push({ ref, body, merge: true, requireExisting: true }); return this; },
     delete(ref) { ops.push({ ref }); return this; },
     async commit() {
@@ -104,8 +114,8 @@ export function writeBatch() {
         if (requireExisting && !(exists.get(key) ?? !!data[ref.col]?.[ref.id])) throw new Error("not-found");
         exists.set(key, !!body);
       }
-      for (const { ref, body, merge } of ops) {
-        if (body) write(ref, body, merge);
+      for (const { ref, body, merge, fields } of ops) {
+        if (body) write(ref, fields ? pickFields(ref, body, fields) : body, merge);
         else { if (data[ref.col]) delete data[ref.col][ref.id]; touch(ref.col); }
       }
     },
