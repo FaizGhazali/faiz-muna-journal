@@ -5224,6 +5224,5 @@ p.cx-big { font: 600 clamp(26px, 6vw, 34px)/1.15 var(--display) }
 .rc-full:active:not(:disabled) { transform: none }
 .rc-full:focus { outline: none }
 .rc-full canvas { display: block; max-width: 100%; max-height: 100% }
-.rc-tip { position: absolute; left: 50%; bottom: max(24px, env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); padding: 8px 14px; border-radius: 8px; background: rgb(0 0 0 / .8); color: #fff; font-size: 15px; white-space: nowrap }
 /* On phones the round buttons would sit on the bib's number boxes: they come back when the top bar is opened (like Meals). */
 @media (max-width: 560px) { html:not(.touring) #app:not(.top-open):has(> #recap:not([hidden])) :is(.wheelbtn, .dumpbtn) { display: none } }

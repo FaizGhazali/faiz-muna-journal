@@ -11,7 +11,7 @@ import { ico } from "../../core/icons.js";
 import { $, esc, parse, fmt, addDays, today } from "../../core/util.js";
 
 const TOP = 190, SEEN = 1480;             // the page shows the bib without the Story's empty top and bottom
-const HINT_MS = 1500, MODE_KEY = "journal-recap-mode";
+const MODE_KEY = "journal-recap-mode";
 const UPPER = ["win", "goal", "name"];     // written in capitals, like the bib
 const LABEL = { num: "Week number", name: "Month", win: "Best achievement", goal: "Next goal", km: "KM", hours: "Hours", kcal: "KCAL", vkm: "KM vs last month", vhours: "Hours vs last month", vkcal: "KCAL vs last month" };
 
@@ -19,7 +19,7 @@ let commit, demo = false;
 let kind = "week", day = today(), dayPicked = false;
 let view = null, draft = null, edit = null, target = null, busy = 0, turn = 0, note = "", lost = false, daysOpen = false;
 const art = {};                            // the two backgrounds, once loaded
-let assets = null, tipTimer = 0, opener = null;
+let assets = null, opener = null;
 
 const key = () => keyOf(kind, day);
 const on = () => location.hash === "#recap" && !$("recap").hidden;
@@ -38,13 +38,13 @@ export function initRecap(o) {
   el.addEventListener("click", tap);
   el.addEventListener("change", (ev) => { const f = [...ev.target.files || []], many = ev.target.id === "rcMany"; ev.target.value = ""; if (f.length) many ? addMany(f) : addOne(f[0]); });
   el.addEventListener("toggle", (ev) => { if (ev.target.id === "rcDays") daysOpen = ev.target.open; }, true);
-  addEventListener("hashchange", () => { shut(); refreshRecap(); });
+  addEventListener("hashchange", () => { shut(true); refreshRecap(); });
   addEventListener("keydown", (ev) => { if (ev.key === "Escape" && $("rcFull")) { ev.preventDefault(); shut(); } });
   addEventListener("resize", () => drawFull());
-  document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) shut(); else drawFull(); });
+  addEventListener("popstate", () => shut(true)); // the phone's Back closes the picture, not the page
 }
 export function stopRecap() {
-  stopRecapData(); shut();
+  stopRecapData(); shut(true);
   view = draft = edit = target = null; note = ""; busy = 0; day = today(); dayPicked = false; daysOpen = false;
   document.querySelectorAll("#rcText, #rcPhoto").forEach((d) => d.remove());
   if ($("recap")) $("recap").innerHTML = "";
@@ -82,7 +82,7 @@ function build() {
   </section>`;
 }
 function say(t) { note = t; const m = $("rcMsg"); if (m) m.textContent = t; }
-const IDLE = "Tap any box to fill it. It saves to your account.";
+const IDLE = "Tap any box to fill it. It saves to your account. In Full screen, take your screenshot, then tap to close.";
 
 // What the bib shows now: the saved recap, with anything still being typed on top.
 function current() {
@@ -313,17 +313,20 @@ async function addMany(files) {
 }
 
 // ---------- full screen and saving the picture ----------
-async function full(from) {
+// It covers the page and never asks for the browser's own full screen: Chrome then lays "To exit full screen…" over the
+// bib and a site can't switch that off. The clock stays instead, on the track's dark colour. Nothing is written on the picture.
+function full(from) {
   if (!view || !art[kind] || $("rcFull")) return;
   const f = document.createElement("button");
   f.type = "button"; f.id = "rcFull"; f.className = "rc-full"; f.setAttribute("aria-label", "Close full screen");
-  f.innerHTML = `<canvas width="1080" height="1920"></canvas><span class="rc-tip">Screenshot now. Tap to close.</span>`;
-  f.addEventListener("click", shut);
+  f.innerHTML = `<canvas width="1080" height="1920"></canvas>`;
+  f.addEventListener("click", () => shut());
   document.body.append(f); document.documentElement.classList.add("rc-lock");
   opener = from; $("app").inert = true;
   f.focus({ preventScroll: true }); drawFull();
-  clearTimeout(tipTimer); tipTimer = setTimeout(() => f.querySelector(".rc-tip")?.remove(), HINT_MS);
-  try { await document.documentElement.requestFullscreen({ navigationUI: "hide" }); } catch (_) { /* iPhone: it covers the page instead */ }
+  const bar = document.createElement("meta"); // first in <head> wins over the page's own colour
+  bar.name = "theme-color"; bar.content = "#1d1d1f"; bar.id = "rcBar"; document.head.prepend(bar);
+  history.pushState({ rcFull: true }, "");
 }
 function drawFull() {
   const c = $("rcFull")?.querySelector("canvas"); if (!c || !view || !art[kind]) return;
@@ -331,10 +334,10 @@ function drawFull() {
   c.height = h;
   RECAP.draw(c.getContext("2d"), kind, view, art[kind], { top: (h - 1920) / 2, height: h });
 }
-function shut() {
+function shut(gone = false) { // gone: Back or a new address already left the step full() added
   const f = $("rcFull"); if (!f) return;
-  f.remove(); clearTimeout(tipTimer); document.documentElement.classList.remove("rc-lock"); $("app").inert = false;
-  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  f.remove(); $("rcBar")?.remove(); document.documentElement.classList.remove("rc-lock"); $("app").inert = false;
+  if (!gone && history.state?.rcFull) history.back();
   opener?.isConnected && opener.focus({ preventScroll: true }); opener = null;
 }
 async function savePng(btn) {
