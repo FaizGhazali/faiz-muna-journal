@@ -37,6 +37,7 @@ import { initCrochet, refreshCrochet, crochetResume, restCrochet } from "./featu
 import { initMastery, refreshMastery, stopMastery } from "./features/mastery/masteryui.js";
 import { initTraining, startTraining, stopTraining, refreshTraining, workoutList, workoutsState, trainToday, trainWeek, trainRange, quickLog, quickImport, logSession } from "./features/training/trainui.js";
 import { initGrow, refreshGrow } from "./features/grow/growui.js";
+import { initRecap, refreshRecap, stopRecap } from "./features/recap/recapui.js";
 import { initMatch, resetMatch } from "./features/grow/matchui.js";
 import { watchBedroom } from "./features/grow/bedroom.js";
 import { initBaselineData, startBaselineData, stopBaselineData, baselineChanged, onBaselineChange, readDay, availability, healthDays, healthDoc, healthMap, pendingDates, healthLoadedFrom } from "./features/grow/baselinedata.js";
@@ -193,6 +194,7 @@ initGrow({ people, healthSource, mealData, token: readerToken, workoutList, work
 initBaselineData({ db, commit, sources: { people, entries: allEntries, entriesReady: () => entriesReady, workouts: workoutList, workoutsState, meals: healthSource, putBurn } });
 initCheckin({ people, handoffs: { weight: openEntryFor, meals: openMealsFor, workout: (date, back) => { handOff(back); quickLog(date); } } });
 initBaselineUI({ people, me: currentPerson, insight: () => contextCard("grow"), wireInsight: wireContext });
+initRecap({ db, commit, demo: DEMO }); // Grow → Health → Fitness recap (#recap): the signed-in person's own, private even from the other person
 initBackup({ db });
 initMeals({ db, people, me: currentPerson, entries: withTraining, commit, healthChanged: () => { baselineChanged(); refreshToday(); refreshInsights(); }, stock: { addGroceries: addGuideGroceries, groceryState, of: stockOf, list: listFood, items: priceItems, cost: costOf, changed: () => { refreshStocky(); refreshToday(); } } });
 // Shared journals stamp who did it (a buy, a bill ticked, new spending): the one signed in, not who "For" shows.
@@ -369,6 +371,7 @@ function refreshAll() {
   refreshActivities();
   refreshCrochet();
   refreshMastery();
+  refreshRecap();
   refreshTraining();
   refreshMeals();
   refreshDiary();
@@ -416,7 +419,7 @@ function stop() {
   PEOPLE = []; legacy = undefined; opened = false; landing = null; rosterKey = ""; clearTimeout(timer); clearTimeout(openWait); openWait = null;
   resetSetup(); resetPerson(); resetDiscovery(); resetScanIn(); resetDocuments(); stopToday(); stopInsights(); resetQuickAdd(); resetDayReview(); // no draft, roster or "For" choice carries over to whoever signs in next
   watchBedroom(null);
-  closeCheckin(); stopBaselineData(); stopPrefs(); stopHolidays(); stopActivities(); stopTraining(); stopMeals(); stopDiary(); stopStocky(); stopLedger(); stopCalendar(); stopMastery();
+  closeCheckin(); stopBaselineData(); stopPrefs(); stopHolidays(); stopActivities(); stopTraining(); stopMeals(); stopDiary(); stopStocky(); stopLedger(); stopCalendar(); stopMastery(); stopRecap();
 }
 
 initDemo();

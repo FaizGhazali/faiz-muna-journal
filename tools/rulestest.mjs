@@ -9,7 +9,7 @@ const BASE = `http://${HOST}/v1/projects/${PROJECT}/databases/(default)/document
 const UID = { p1: "anhTfDbP4NS3efUYf1VnBTuXVTy2", p2: "EeSDAXmlrtYRKL2uN3ANhXp9W6s1", family: "wYR0YCfeWmVz6CvPeoqTViI8NRc2", stranger: "someone-else" };
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
 const token = (who) => (who === "owner" ? "owner" : `${b64({ alg: "none", typ: "JWT" })}.${b64({ sub: UID[who], user_id: UID[who], iss: "x", aud: PROJECT, iat: 0, exp: 9e9, firebase: { sign_in_provider: "password" } })}.`);
-const val = (v) => (v === null ? { nullValue: null } : typeof v === "string" ? { stringValue: v } : Number.isInteger(v) ? { integerValue: String(v) }
+const val = (v) => (v === null ? { nullValue: null } : v instanceof Uint8Array ? { bytesValue: Buffer.from(v).toString("base64") } : typeof v === "string" ? { stringValue: v } : Number.isInteger(v) ? { integerValue: String(v) }
   : typeof v === "number" ? { doubleValue: v } : typeof v === "boolean" ? { booleanValue: v } : Array.isArray(v) ? { arrayValue: { values: v.map(val) } } : { mapValue: { fields: Object.fromEntries(Object.entries(v).map(([k, x]) => [k, val(x)])) } });
 const body = (o) => JSON.stringify({ fields: Object.fromEntries(Object.entries(o).map(([k, v]) => [k, val(v)])) });
 
@@ -207,6 +207,39 @@ await expect("p1 rewrites a saved snapshot's rows", false, () => call("p1", "PAT
 await expect("p1 marks the snapshot filed", true, () => call("p1", "PATCH", "p1_2026_v1?updateMask.fieldPaths=filed", { filed: { date: "2027-04-30", ref: "", at: 2 } }, "taxSnapshots"));
 await expect("p1 changes the filed date afterwards", false, () => call("p1", "PATCH", "p1_2026_v1?updateMask.fieldPaths=filed", { filed: { date: "2027-05-01", ref: "", at: 3 } }, "taxSnapshots"));
 await expect("p1 deletes a snapshot", false, () => call("p1", "DELETE", "p1_2026_v1", null, "taxSnapshots"));
+
+// ---------- Fitness recap (1 Jan 2027): private to its owner, reads included ----------
+const rec = (owner, o = {}) => ({ owner, kind: "week", key: "2026-12-28", km: "12", hours: null, rest: { 2: true }, ph: { 0: { at: 1, z: 1, x: 0.5, y: 0.4 } }, created: 1, updated: 1, ...o });
+const shot = (owner, o = {}) => ({ owner, recap: `${owner}_2026-12-28`, slot: "0", data: new Uint8Array([255, 216]), w: 1600, h: 1200, at: 1, ...o });
+const R = "recaps", P = "recapPhotos", W = "p1_2026-12-28", PH = `${W}_0`;
+const asked = async (who, col, owner) => (await fetch(`${BASE}:runQuery`, { method: "POST", headers: { "Content-Type": "application/json", ...(who ? { Authorization: `Bearer ${token(who)}` } : {}) },
+  body: JSON.stringify({ structuredQuery: { from: [{ collectionId: col }], ...(owner ? { where: { fieldFilter: { field: { fieldPath: "owner" }, op: "EQUAL", value: { stringValue: owner } } } } : {}) } }) })).status;
+await expect("p1 saves their week", true, () => call("p1", "PATCH", W, rec("p1"), R));
+await expect("p1 saves their month", true, () => call("p1", "PATCH", "p1_2027-01", rec("p1", { kind: "month", key: "2027-01", rest: {}, days: { 1: true }, win: "LONGEST RUN: 8 KM" }), R));
+await expect("p1 saves a photo", true, () => call("p1", "PATCH", PH, shot("p1"), P));
+await expect("p1 replaces it", true, () => call("p1", "PATCH", PH, shot("p1", { at: 2 }), P));
+for (const [col, id] of [[R, W], [P, PH]]) {
+  await expect(`p1 reads their own (${col})`, true, () => read("p1", col, id));
+  for (const who of ["p2", "family", "stranger", null]) await expect(`${who || "nobody"} reads p1's (${col})`, false, () => read(who, col, id));
+  await expect(`p1 lists their own (${col})`, true, () => asked("p1", col, "p1"));
+  for (const who of ["p2", "family", "stranger", null]) await expect(`${who || "nobody"} lists p1's (${col})`, false, () => asked(who, col, "p1"));
+  await expect(`p2 lists everyone's (${col})`, false, () => asked("p2", col));
+  for (const who of ["p2", "family", "stranger", null]) await expect(`${who || "nobody"} deletes p1's (${col})`, false, () => call(who, "DELETE", id, null, col));
+}
+await expect("p2 changes p1's week", false, () => call("p2", "PATCH", W, rec("p1", { km: "99" }), R));
+await expect("p2 takes p1's week over", false, () => call("p2", "PATCH", W, rec("p2"), R));
+await expect("p2 plants a recap under p1's id", false, () => call("p2", "PATCH", "p1_2026-12-21", rec("p2", { key: "2026-12-21" }), R));
+await expect("p2 swaps p1's photo", false, () => call("p2", "PATCH", PH, shot("p2", { recap: W }), P));
+await expect("p2 plants a photo in p1's recap", false, () => call("p2", "PATCH", `${W}_1`, shot("p2", { recap: W, slot: "1" }), P));
+await expect("p1 gives their week to p2", false, () => call("p1", "PATCH", W, rec("p2"), R));
+await expect("a stranger saves a recap", false, () => call("stranger", "PATCH", "x_2026-12-28", rec("x"), R));
+await expect("a stranger saves a photo", false, () => call("stranger", "PATCH", "x_2026-12-28_0", shot("x"), P));
+await expect("an unknown field on a recap", false, () => call("p1", "PATCH", W, rec("p1", { shared: true }), R));
+await expect("text far too long", false, () => call("p1", "PATCH", W, rec("p1", { km: "9".repeat(81) }), R));
+await expect("a photo over the size limit", false, () => call("p1", "PATCH", PH, shot("p1", { data: new Uint8Array(900001) }), P));
+await expect("text where the photo should be", false, () => call("p1", "PATCH", PH, shot("p1", { data: "x" }), P));
+await expect("p1 deletes their photo", true, () => call("p1", "DELETE", PH, null, P));
+await expect("p1 deletes their week", true, () => call("p1", "DELETE", W, null, R));
 
 // ---------- LHDN papers (logic/lhdn/evidence.js): the record exactly as the app makes it, private to its owner, never deleted ----------
 const { newEvidence, claimOfCase } = await import("../public/logic/lhdn/evidence.js");

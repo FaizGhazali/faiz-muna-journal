@@ -41,6 +41,7 @@ export const DASH = {
   grow: { line: "What small step can we take today?" },
   baseline: { line: "What we know about each of us so far, and what's missing." },
   home: { people: "weight", line: "Our goal: both of us in the normal BMI range, 18.5 to 24.9." },
+  recap: { line: "Your week and month of training, ready to share." },
   meals: { people: "meals", line: "What we eat each day, and how it fits what we burn." },
   ledger: { line: "Where our money goes, and what's left this month." },
   diary: { line: "A few words a day, kept for later." },

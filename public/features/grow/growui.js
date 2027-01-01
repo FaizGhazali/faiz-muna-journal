@@ -281,5 +281,6 @@ function renderRun(p) {
     ${wk && wk.planned ? `<p class="note">${wk.done} of ${wk.planned} planned sessions done${wk.km ? ` · ${Math.round(wk.km * 10) / 10} km` : ""}</p>` : ""}
     ${nextRow}${tw && !tw.plan ? `<a class="g-row" href="#train/plan"><span class="g-chip sage" aria-hidden="true">${ico("road")}</span><span class="g-grow"><b>Start a running plan</b><small>Your long runs, week by week, up to race day</small></span>${ico("next")}</a>` : ""}
     <div class="actions"><button type="button" class="mini" data-g="workout">${ico("plus")} Workout</button><button type="button" class="mini" data-g="fit">${ico("file")} Run file</button><button type="button" class="mini" data-g="coros">${ico("camera")} Picture</button><a class="mini btn" href="#train/stats">Progress</a><a class="mini btn" href="#train/history">History</a></div>
+    <a class="g-row" href="#recap"><span class="g-chip butter" aria-hidden="true">${ico("camera")}</span><span class="g-grow"><b>Fitness recap</b><small>Your week or month as a race bib, to post as a Story</small></span>${ico("next")}</a>
     ${fitness}`;
 }

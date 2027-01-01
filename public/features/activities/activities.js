@@ -157,12 +157,12 @@ export function habitFacts(pid) {
   return out;
 }
 
-const RESUME = /^#(grow|health|baseline|activities|habits|train(?:\/(?:history|stats|types|plan|s\/[\w.-]+|w\/[\w.-]+))?|crochet(?:\/[\w-]+)?|mastery(?:\/[\w-]+)?|mood(?:\/(?:week|year))?|mealsets|meals\/(?:insights|pregnancy)|fitness\/[\w-]+|diary(?:\/(?:write|ai|memories(?:\/(?:calendar|photos))?|(?:edit|read)\/[\w-]+))?|stocky(?:\/(?:add|prices|plan|receipts|(?:item|receipt)\/[\w-]+))?|ledger(?:\/spend\/[\w-]+|\/analytics)?|calendar)$/;
+const RESUME = /^#(grow|health|baseline|recap|activities|habits|train(?:\/(?:history|stats|types|plan|s\/[\w.-]+|w\/[\w.-]+))?|crochet(?:\/[\w-]+)?|mastery(?:\/[\w-]+)?|mood(?:\/(?:week|year))?|mealsets|meals\/(?:insights|pregnancy)|fitness\/[\w-]+|diary(?:\/(?:write|ai|memories(?:\/(?:calendar|photos))?|(?:edit|read)\/[\w-]+))?|stocky(?:\/(?:add|prices|plan|receipts|(?:item|receipt)\/[\w-]+))?|ledger(?:\/spend\/[\w-]+|\/analytics)?|calendar)$/;
 const SPOT_OF = { meals: "meals", mealsets: "meals", diary: "diary", stocky: "stocky", ledger: "ledger" };
 const CHAPTER_NAME = { meals: "Meals", grow: "Grow", dearly: "Dearly", stocky: "Stocky", ledger: "Ledger" };
 // The chapter accent per journal (journalOfView in logic/nav.js says which journal a page is in; Grow's pages are "grow").
 const CHAPTER_OF = { meals: "meals", weight: "grow", diary: "dearly", stocky: "stocky", ledger: "ledger" };
-const VIEWS = ["today", "grow", "home", "baseline", "meals", "mealsets", "soon", "guide", "diary", "stocky", "ledger", "activities", "hbview", "crochet", "mastery", "train", "fitness", "mood", "calendar"];
+const VIEWS = ["today", "grow", "home", "baseline", "recap", "meals", "mealsets", "soon", "guide", "diary", "stocky", "ledger", "activities", "hbview", "crochet", "mastery", "train", "fitness", "mood", "calendar"];
 // The last page on this phone, if it may be reopened ("" when none). The journal itself is kept by the wheel ("journal-type").
 export const resumePage = () => { const last = store.get("journal-page", ""); return RESUME.test(last) ? last : ""; };
 function showView() {
@@ -201,7 +201,7 @@ function showView() {
   $("growNav").querySelectorAll("a").forEach((a) => (a.dataset.tab === gt ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
   const boxHome = gt ? $("growWho") : $("navRow"); // the For switch's own line under the primary links (Grow: its header)
   if (box.parentNode !== boxHome) boxHome.append(box);
-  box.hidden = ["today", "fitness", "guide", "stocky", "ledger", "crochet", "mastery", "train", "calendar"].includes(view); // Today is always your own // the calendar is shared: no For // the fitness page has its own person switch; groceries and money are shared (Spending has its own Household / person switch); crochet and the running plan are always your own
+  box.hidden = ["today", "recap", "fitness", "guide", "stocky", "ledger", "crochet", "mastery", "train", "calendar"].includes(view); // Today is always your own // the calendar is shared: no For // the fitness page has its own person switch; groceries and money are shared (Spending has its own Household / person switch); crochet and the running plan are always your own
   dispatchEvent(new Event("viewchange")); // the page is on screen: a journal with its own tabs (Meals) paints them
   // The primary row's current link is shell/nav.js's (navOf in logic/nav.js), worked out from the same address.
 }
