@@ -185,7 +185,7 @@ function oneDriveHtml() {
   const c = connection();
   return `${familyHtml()}<p class="st-status"><span class="st-dot${c.on ? " is-on" : ""}" aria-hidden="true"></span>
       ${c.on ? `Connected${c.until ? ` · ${leftText(c.until)}` : ""}` : "Not connected"}</p>
-    <p class="note">Ledger's receipts and payslips go to OneDrive › Apps › Our Journal. Microsoft keeps the connection for a day, then asks again.</p>
+    <p class="note">Ledger's receipts and payslips go to OneDrive › Apps › Our Journal. Microsoft keeps the connection for a day, then asks again. A file you add while it isn't connected is kept on this phone and goes up by itself once you connect.</p>
     <div class="actions">
       <button type="button" class="mini${c.on ? "" : " primary"}" data-st="connect">${c.on ? "Connect again" : "Connect OneDrive"}</button>
       ${c.on ? `<button type="button" class="mini danger" data-st="disconnect">Disconnect</button>` : ""}

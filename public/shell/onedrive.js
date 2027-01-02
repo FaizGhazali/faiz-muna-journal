@@ -139,6 +139,16 @@ export async function upload(blob, path, onProgress = () => {}) {
   return { id: item.id, name: item.name, path: `${folder}/${item.name}`, size: item.size ?? blob.size, url: item.webUrl ?? "" };
 }
 
+// The file already at `path` (inside the app folder): { id, name, path, size, url }, or null when nothing is there. Lets a
+// retry find its own earlier upload instead of sending a second copy (OneDrive would add " 1").
+export async function itemAt(path) {
+  const r = await fetch(`${GRAPH}:/${enc(path)}`, { headers: { Authorization: `Bearer ${await token()}` } });
+  if (r.status === 404) return null;
+  if (!r.ok) throw await failed(r);
+  const item = await r.json(), folder = path.split("/").slice(0, -1).join("/");
+  return { id: item.id, name: item.name, path: `${folder}/${item.name}`, size: item.size ?? 0, url: item.webUrl ?? "" };
+}
+
 // ---------- read and remove (Dearly photos) ----------
 const ITEMS = "https://graph.microsoft.com/v1.0/me/drive/items";
 // The file's bytes. Graph answers with a redirect to a short-lived download address, which the browser follows.

@@ -10,7 +10,8 @@ import { canEdit } from "../../core/owner.js";
 import { rm, toSen, shortDate } from "../../logic/ledger.js";
 import { monthOf, addMonths, payOf, payLabel } from "../../logic/moneyplan.js";
 import { INCOME_KINDS, incomeKind, checkIncome, monthIncome, lastIncome, sources, FROM_MAX, NOTE_MAX } from "../../logic/income.js";
-import { openDocs, docsOn } from "./docsui.js";
+import { openDocs, docsOn, syncOf, syncLabel, onHeld, retrySync, heldFor } from "./docsui.js";
+import { missingPayslips } from "../../logic/docsync.js";
 import { pageLines } from "../../logic/ledgerimport.js";
 import { payslipFields, scannedPayslipFields } from "../../logic/payslip.js";
 import { openLocalPdf } from "./pdf.js";
@@ -30,6 +31,7 @@ let ctx, form = null, msg = "", flash = null; // form: { id|null, kind, amount, 
 
 export function initIncome(c) {
   ctx = c;
+  onHeld(() => renderIncome()); // a payslip kept on this phone went up, or failed: the rows say so
   const host = $("ledgerIncome");
   host.addEventListener("click", (ev) => { const b = ev.target.closest("button"); if (b) click(b); });
   host.addEventListener("toggle", (ev) => {
@@ -78,17 +80,33 @@ export function renderIncome() {
     ${inc.salaries.length ? `<p class="note">Salaries: ${inc.salaries.map((s) => `${esc(names[s.person] ?? "")} ${rm(s.amountSen, { whole: true })}${s.expected ? " (last month's, until this month's is in)" : ""}`).join(" · ")}</p>` : ""}
     ${inc.items.length ? `<div class="lpbl">${inc.items.map((x) => row(x, names, true)).join("")}</div>` : `<p class="note">Nothing logged this month yet. Add a salary when it lands, and part-time pay or side money (selling, flipping) whenever it comes.</p>`}
     ${last.length ? `<h3 class="lph">${esc(payLabel(addMonths(m, -1), pay))}</h3><div class="lpbl">${last.map((x) => row(x, names, true)).join("")}</div>` : ""}
+    ${missingHtml(names)}
     <p class="msg" aria-live="polite">${esc(msg)}</p>`;
   if (flash && Date.now() - flash.at < 1800) host.querySelector(`[data-inc="${flash.id}"]`)?.classList.add("lflash");
 }
 
+// Your salaries this year and last (last year's payslips are needed for filing) with no payslip in OneDrive and none
+// waiting on this phone: each with its paperclip, so it can be added. A payslip is never made up for one.
+function missingHtml(names) {
+  if (!docsOn()) return "";
+  const y = Number(ctx.today().slice(0, 4)), jobs = heldJobsNow();
+  const gone = [y - 1, y].flatMap((year) => missingPayslips(ctx.incomes(), jobs, { person: ctx.me(), year }));
+  if (!gone.length) return "";
+  return `<h3 class="lph">Salaries with no payslip</h3><p class="note">Tap the paperclip to add each one. It's kept on this phone until OneDrive has it.</p>
+    <div class="lpbl">${gone.map((x) => row(x, names, true)).join("")}</div>`;
+}
+const heldJobsNow = () => ctx.incomes().flatMap((x) => heldFor("ledgerIncome", x.id));
+
 function row(x, names, actions) {
   const k = incomeKind(x.kind), mine = canEdit(x.person), n = x.docs?.length ?? 0;
+  const paper = x.kind === "salary" || x.kind === "parttime", st = docsOn() && actions ? syncOf({ coll: "ledgerIncome", id: x.id, docs: x.docs }) : null;
+  const stHtml = !st || (st === "none" && !(paper && mine)) ? "" : `<small class="lnsync" data-sync="${st}">${st === "none" ? "No payslip yet" : syncLabel(st)}</small>`;
+  const retry = st === "failed" || (st === "pending" && mine) ? `<button type="button" class="mini" data-ln="retry" data-id="${x.id}">Retry</button>` : "";
   return `<div class="lpb lnrow" data-inc="${x.id}">
     <span class="lpdue">${shortDate(x.date)}</span>
     <span class="lpbn"><b>${ico(k.icon)} ${esc(x.from || k.name)}</b><small>${esc(k.name)} · ${esc(names[x.person] ?? "")}${x.note ? ` · ${esc(x.note)}` : ""}${!actions && n ? ` · ${ico("clip")}${n > 1 ? ` ${n}` : ""}` : ""}</small></span>
     <b class="lpba ok">+${rm(x.amountSen)}</b>
-    ${actions ? `<span class="lbtnrow">${docsOn() && (mine || n) ? `<button type="button" class="mini" data-ln="docs" data-id="${x.id}" aria-label="Payslip or proof">${ico("clip")}${n ? ` ${n}` : ""}</button>` : ""}${mine ? `<button type="button" class="mini" data-ln="edit" data-id="${x.id}">Edit</button>` : ""}</span>` : ""}
+    ${actions ? `<span class="lbtnrow">${stHtml}${retry}${docsOn() && (mine || n) ? `<button type="button" class="mini" data-ln="docs" data-id="${x.id}" aria-label="Payslip or proof">${ico("clip")}${n ? ` ${n}` : ""}</button>` : ""}${mine ? `<button type="button" class="mini" data-ln="edit" data-id="${x.id}">Edit</button>` : ""}</span>` : ""}
   </div>`;
 }
 
@@ -179,6 +197,7 @@ async function readPayslip(file) {
   }
   $("ledgerIncome").querySelector("[data-form]")?.setAttribute("data-dirty", "1");
   f.file = file;
+  f.keep = docsOn(); // a payslip goes to OneDrive unless they untick it (2 Jan 2027: December's never did)
   f.preview = URL.createObjectURL(new Blob([file], { type: "application/pdf" }));
   f.beforePdf = Object.fromEntries(Object.keys(FORM_FIELDS).map((key) => [key, f[key] ?? ""]));
   f.pdfStatus = "Reading payslip on this device…";
@@ -397,4 +416,5 @@ function click(b) {
   if (a === "save") save();
   if (a === "del") remove(id);
   if (a === "docs") { const x = ctx.incomes().find((y) => y.id === id); if (x) openDocs(incomeEntry(x)); }
+  if (a === "retry") { const x = ctx.incomes().find((y) => y.id === id); if (x) retrySync(incomeEntry(x)); }
 }
